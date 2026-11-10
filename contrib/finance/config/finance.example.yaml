@@ -1,0 +1,52 @@
+# cios_finance configuration. Copy to config/finance.yaml.
+# Paper is the default. Live needs ALL of:
+#   mode: live, live_trading: true, and env FINANCE_LIVE_TRADING=true,
+#   plus a live order manager passed to AlphaLiveAdapter in code.
+
+mode: paper          # paper | live
+live_trading: false
+
+pairs:
+  - XBT/USD
+  - ETH/USD
+
+timeframes: [1m, 5m, 15m]
+
+risk:
+  max_position_pct: 0.08
+  max_daily_loss_pct: 0.03
+  max_drawdown_pct: 0.08
+  kill_switch_drawdown_pct: 0.05   # NeoCortex V3
+  max_open_positions: 4
+  min_edge_bps: 8.0
+  cooldown_seconds: 300
+  kelly_fraction: 0.10             # GQS V2
+  tax_loss_harvest_pct: -0.15      # GQS V2
+
+ensemble:
+  min_confidence: 0.45
+  max_candidates_per_cycle: 5
+  allow_experimental_in_live: false   # hard safety, keep false
+
+arbitrage:
+  min_spread: 0.005
+  taker_fee: 0.0026
+
+shield:
+  backend: keyword      # keyword (offline) | finbert (downloads ProsusAI/finbert)
+  panic_score: -0.4
+  emergency_confidence: 0.95
+  blacklist_hours: 24
+
+accounting:
+  ledger_path: data/tax_ledger.csv
+  tax_rate: 0.20
+
+journal:
+  path: data/finance.journal   # CIOS journal text: "TAG message"
+
+kraken:
+  api_key_env: KRAKEN_API_KEY
+  api_secret_env: KRAKEN_API_SECRET
+  nonce_path: data/kraken.nonce
+  timeout_sec: 15

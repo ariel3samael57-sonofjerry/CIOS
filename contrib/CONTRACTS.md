@@ -11,6 +11,7 @@ The persisted log is the journal file. `journal_flush` writes oldest-first lines
 | SEAL | No journal. `std/os.seal` and `std/net.seal` talk to host `write` / TCP builtins. | `contrib/seal/cios_journal.py` emits and parses the journal text. Host programs that need a log call that helper. They do not grow a SEAL log format. |
 | Reptilian | No journal file of its own. `rept-wire` frames JSON with a big-endian length prefix (`crates/rept-wire/src/transport.rs`). That is language RPC, not telemetry. | `contrib/reptilian/cios_journal.py` calls the SEAL helper. `runtime_log` appends one `TAG message\n` line. The JSON frame stays inside the language runtime. |
 | ai-lang | `src/manifest.ts` writes an `ai_version` build manifest (source hash, `infer` calls, effects). That is a compiler audit file, not `var/log/cios.log`. | `contrib/ai-lang/cios_journal.py` calls the SEAL helper. `note_infer` writes one journal line. The manifest file stays a compiler artifact. |
+| cios_finance | No journal of its own. Host package under `contrib/finance`. | `contrib/finance/cios_finance/journal.py` calls the SEAL helper. Messages start with `fin` and stay within 79 characters. |
 
 `contrib/seal/cios_journal.py` is the only formatter. `python3 contrib/seal/tests/test_cios_journal.py` checks tags, the 79-character clip, the NUL stop, oldest-first flush, the 64-entry ring, the 2047-byte load cap, and the loader's fourth-byte rule. An empty message flushes as `INF \n` and is dropped on load, which is what `journal_log` / `journal_load` do.
 
@@ -52,8 +53,12 @@ None of the three projects write `AIUP`, `AIPK`, or `AISG`. SEAL native binaries
 - Turning the ai-lang manifest into a log file or an update package.
 - A new on-disk observe ring, `telem_sample` dump, or agent envelope. 0.99.0 does not define those files.
 
+## Financial arm
+
+`contrib/finance` (`cios_finance` 0.1.0) is a host-side Python package. It does not change the kernel ABI, the signed-update layout, or the agent message. Telemetry is the journal text from `contrib/seal/cios_journal.py`: `TAG message`, at most 79 characters, with a `fin` prefix. Live trading stays off unless the config sets `mode: live` and `live_trading: true`, the environment sets `FINANCE_LIVE_TRADING=true`, and the caller passes a live order manager with `dry_run=False`. If any of those gates is closed, intents stay on the paper broker.
+
 ## This change
 
-`contrib/seal/cios_journal.py` is the journal formatter. Reptilian and ai-lang call it through their own modules. The kernel ABI is unchanged.
+`contrib/seal/cios_journal.py` is the journal formatter. Reptilian, ai-lang, and cios_finance call it through their own modules. The kernel ABI is unchanged.
 
-Recon, Ember Quest, PlayEarn, and Kraken/trading bots stay out. Admin scripts are still only the placeholder in [`README.md`](README.md).
+Recon, Ember Quest, and PlayEarn stay out. Admin scripts are still only the placeholder in [`README.md`](README.md).

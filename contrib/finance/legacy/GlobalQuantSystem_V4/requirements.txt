@@ -1,0 +1,24 @@
+# --- CORE EXCHANGE CONNECTORS ---
+ccxt>=4.2.0           # Universal Crypto Exchange API (Binance, Kraken, etc.)
+MetaTrader5>=5.0.45   # Direct integration for Forex.com and Stock Assets
+
+# --- MATHEMATICS & DATA ---
+numpy>=1.24.0         # Fourier Transforms and Vector Math
+pandas>=2.0.0         # Dataframes for Tax Logging and OHLCV storage
+pandas_ta>=0.3.14b    # Advanced Technical Analysis (RSI, EMA, Hurst)
+scipy>=1.10.0         # Signal processing for market cycles
+
+# --- ARTIFICIAL INTELLIGENCE & NLP ---
+torch>=2.0.0          # Backend for Deep Learning
+transformers>=4.30.0  # NLP Engine for News Sentiment (FinBERT)
+scikit-learn>=1.2.0   # Gradient Boosting and ML Classifiers
+
+# --- ASYNCHRONOUS & CONNECTIVITY ---
+asyncio               # Built-in, but listed for environment parity
+aiohttp>=3.8.0        # High-speed async web requests for News APIs
+python-dotenv>=1.0.0  # Secure management of .env API Keys
+aiosqlite>=0.19.0     # Async SQLite for the Self-Learning database
+
+# --- UTILS ---
+requests>=2.31.0      # Standard HTTP requests for fallback
+python-dateutil>=2.8.0 # Flexible timestamping for Tax Reports

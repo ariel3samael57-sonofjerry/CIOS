@@ -1,0 +1,87 @@
+To successfully deploy the **GlobalQuantSystem_V2**, follow these professional installation steps. For the best performance, I recommend using a **Windows VPS** (since MetaTrader 5/Forex.com requires a Windows environment to run natively).
+
+---
+
+### Step 1: Procurement of Infrastructure
+1.  **Select a VPS:** Sign up for a VPS (Vultr, AWS, or Contabo). 
+    *   *Requirement:* At least 4 CPU Cores, 8GB RAM.
+    *   *OS:* **Windows Server 2019 or 2022**.
+2.  **Remote Access:** Use "Remote Desktop Connection" (RDP) on your computer to log into your new VPS.
+
+---
+
+### Step 2: Install Python & External Software
+1.  **Install Python 3.10+:** 
+    *   Download from [Python.org](https://www.python.org/).
+    *   **CRITICAL:** During installation, check the box that says **"Add Python to PATH"**.
+2.  **Install MetaTrader 5 (MT5):**
+    *   Download the MT5 terminal from Forex.com or MetaQuotes.
+    *   Log in to your trading account. 
+    *   **Keep the MT5 terminal open**; the bot communicates with it while it is running.
+
+---
+
+### Step 3: Organize the Project Files
+On the VPS desktop, create a folder named `GlobalQuantSystem_V2`. 
+1.  Download your files from Google Drive.
+2.  Ensure the folder structure looks like this:
+    *   `GlobalQuantSystem_V2/main.py`
+    *   `GlobalQuantSystem_V2/.env`
+    *   `GlobalQuantSystem_V2/modules/` (containing all the module files)
+    *   `GlobalQuantSystem_V2/data/` (empty folder)
+
+---
+
+### Step 4: Configure your API Keys
+1.  Open the `.env` file with Notepad.
+2.  Enter your API keys for Binance and Kraken.
+3.  Enter your MT5 login, password, and server name (e.g., `Forex.com-Live 101`).
+4.  **Save the file.**
+
+---
+
+### Step 5: Install Project Dependencies (The Libraries)
+1.  Open the **Command Prompt** (type `cmd` in the Windows search bar).
+2.  Navigate to your folder:
+    cd Desktop\GlobalQuantSystem_V2
+3.  Install all required AI and trading libraries:
+    pip install -r requirements.txt
+
+---
+
+### Step 6: Initialize and Run the Bot
+1.  In the same Command Prompt window, launch the master script:
+    python main.py
+2.  **What to look for:**
+    *   The console should say: `V2 ASYNC BOT ONLINE: Scanning 500 assets...`
+    *   If you see `MT5 Initialization failed`, make sure your MT5 Terminal is open and logged in.
+
+---
+
+### Step 7: Setting up the Monitoring Dashboard (Optional)
+If you want to view the AI confidence and trades visually:
+1.  **Install Grafana:** Download the Grafana Windows Installer.
+2.  **Access Grafana:** Open your browser on the VPS and go to `http://localhost:3000`.
+3.  **Add Data Source:** Select **Prometheus**.
+4.  **URL:** Set the URL to `http://localhost:8000` (this is the port we set in `main.py`).
+5.  **Create Dashboard:** Add a graph for the metric `ai_confidence_level`.
+
+---
+
+### Troubleshooting Common Issues
+
+| Issue | Solution |
+| :--- | :--- |
+| **"ModuleNotFoundError"** | You missed a library. Run `pip install [module_name]`. |
+| **"Access Denied" (Binance/Kraken)** | Your API keys are incorrect or "Enable Spot Trading" is not checked in exchange settings. |
+| **"MT5 Connection Failed"** | Go to MT5 -> Tools -> Options -> Expert Advisors -> Check "Allow Algorithmic Trading". |
+| **Low Speed** | Ensure you are on a VPS with a fast internet connection (at least 1Gbps). |
+
+---
+
+### Maintenance Advice
+*   **Weekly Refresh:** Every Sunday, restart the bot to clear the memory cache.
+*   **Security:** Never share your `.env` file with anyone.
+*   **Tax Check:** Every month, open `data/tax_history.csv` to review your accumulated tax liability.
+
+**Your system is now ready for deployment. Once you have the VPS and MT5 open, running `python main.py` is the final step to going live.**

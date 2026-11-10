@@ -50,6 +50,14 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Finance arm (paper, offline)
+        run: |
+          python3 -m pip install -r contrib/finance/requirements.txt
+          cd contrib/finance && python3 -m pytest -q
+          python3 -m cios_finance preflight
       - name: Static checks
         run: |
           test -f VERSION
