@@ -1,0 +1,20 @@
+#cloud-config
+# LAMP stack provisioning via cloud-init (Amazon Linux). Paste into EC2 User Data.
+# Runs as root on first boot. "#cloud-config" must stay the first line.
+package_update: true
+package_upgrade: true
+packages:
+  - httpd
+  - mariadb105-server
+  - php8.1
+  - php8.1-mysqlnd  # was "php8.1-mysqld" (no such package)
+
+runcmd:
+  - systemctl start httpd
+  - systemctl enable httpd
+  - usermod -a -G apache ec2-user
+  - chown -R ec2-user:apache /var/www
+  - chmod 2775 /var/www
+  - find /var/www -type d -exec chmod 2775 {} \;
+  - find /var/www -type f -exec chmod 0664 {} \;
+  # - echo "<?php phpinfo(); ?>" > /var/www/html/phpinfo.php   # disabled: public phpinfo leaks server details
