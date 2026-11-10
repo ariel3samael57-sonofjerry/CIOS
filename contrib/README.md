@@ -15,6 +15,8 @@ The notes in [`docs/contracts/`](../docs/contracts/README.md) describe what 0.99
 
 Update packages are signed with Ed25519 over the whole package. The secret key stays outside this repository. See [`docs/SIGNING-FOLLOWUP.md`](../docs/SIGNING-FOLLOWUP.md).
 
+What each snapshot already does, and the first journal hook, are in [`CONTRACTS.md`](CONTRACTS.md).
+
 ## Imported snapshots
 
 | Path | Snapshot |
