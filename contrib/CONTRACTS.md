@@ -9,10 +9,12 @@ The persisted log is the journal file. `journal_flush` writes oldest-first lines
 | Project | What it has | What it should use |
 |---------|-------------|--------------------|
 | SEAL | No journal. `std/os.seal` and `std/net.seal` talk to host `write` / TCP builtins. | `contrib/seal/cios_journal.py` emits and parses the journal text. Host programs that need a log call that helper. They do not grow a SEAL log format. |
-| Reptilian | No journal file. `rept-wire` frames JSON with a big-endian length prefix (`crates/rept-wire/src/transport.rs`). That is language RPC, not telemetry. | Keep the runtime RPC inside the language. A log line for CIOS goes through the same `TAG message\n` rules. The note in [`docs/CIOS-HOOK.md`](reptilian/docs/CIOS-HOOK.md) points at the SEAL helper. Do not copy a second formatter into this tree. |
-| ai-lang | `src/manifest.ts` writes an `ai_version` build manifest (source hash, `infer` calls, effects). That is a compiler audit file, not `var/log/cios.log`. | Leave the manifest as a language artifact. A runtime log uses the journal line. The note in [`CIOS-HOOK.md`](ai-lang/CIOS-HOOK.md) points at the SEAL helper. |
+| Reptilian | No journal file of its own. `rept-wire` frames JSON with a big-endian length prefix (`crates/rept-wire/src/transport.rs`). That is language RPC, not telemetry. | `contrib/reptilian/cios_journal.py` calls the SEAL helper. `runtime_log` appends one `TAG message\n` line. The JSON frame stays inside the language runtime. |
+| ai-lang | `src/manifest.ts` writes an `ai_version` build manifest (source hash, `infer` calls, effects). That is a compiler audit file, not `var/log/cios.log`. | `contrib/ai-lang/cios_journal.py` calls the SEAL helper. `note_infer` writes one journal line. The manifest file stays a compiler artifact. |
 
-The first hook is the SEAL module. `python3 contrib/seal/tests/test_cios_journal.py` checks tags, the 79-character clip, the NUL stop, oldest-first flush, the 64-entry ring, the 2047-byte load cap, and the loader's fourth-byte rule. An empty message flushes as `INF \n` and is dropped on load, which is what `journal_log` / `journal_load` do.
+`contrib/seal/cios_journal.py` is the only formatter. `python3 contrib/seal/tests/test_cios_journal.py` checks tags, the 79-character clip, the NUL stop, oldest-first flush, the 64-entry ring, the 2047-byte load cap, and the loader's fourth-byte rule. An empty message flushes as `INF \n` and is dropped on load, which is what `journal_log` / `journal_load` do.
+
+`contrib/reptilian/cios_journal.py` and `contrib/ai-lang/cios_journal.py` bind that same module. Their tests check the functions are defined in the SEAL module, that a ring round-trips, and that a `rept-wire` JSON frame and an ai-lang manifest are not canonical journal files. Run them with `python3 contrib/reptilian/tests/test_cios_journal.py` and `python3 contrib/ai-lang/tests/test_cios_journal.py`.
 
 ## Agent message
 
@@ -52,6 +54,6 @@ None of the three projects write `AIUP`, `AIPK`, or `AISG`. SEAL native binaries
 
 ## This change
 
-`contrib/seal/cios_journal.py` is the working telemetry hook. Reptilian and ai-lang have notes only. The kernel ABI is unchanged.
+`contrib/seal/cios_journal.py` is the journal formatter. Reptilian and ai-lang call it through their own modules. The kernel ABI is unchanged.
 
 Recon, Ember Quest, PlayEarn, and Kraken/trading bots stay out. Admin scripts are still only the placeholder in [`README.md`](README.md).
