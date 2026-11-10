@@ -1,0 +1,11 @@
+[package]
+name = "rept-fmt"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+
+[dependencies]
+rept-ast    = { workspace = true }
+rept-lexer  = { workspace = true }
+rept-parser = { workspace = true }

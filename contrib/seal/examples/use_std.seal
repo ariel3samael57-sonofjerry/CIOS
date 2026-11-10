@@ -1,0 +1,7 @@
+// Resolve std via compiler-adjacent std/ search path
+use "ffi.seal";
+
+fn main() -> Unit {
+    // externs from std/ffi.seal are in scope for compile/link
+    print(size_of(u8));
+}

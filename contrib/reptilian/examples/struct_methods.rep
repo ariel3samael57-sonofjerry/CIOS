@@ -1,0 +1,15 @@
+struct Point {
+    x: Int,
+    y: Int
+}
+
+fn Point::sum(self) -> Int {
+    self.x + self.y
+}
+
+fn main() {
+    let p = Point { x: 3, y: 4 }
+    print(p.sum())
+}
+
+main()

@@ -1,0 +1,12 @@
+// Typed pointer annotations + extern libc
+
+extern fn memset(dst: *u8, val: i32, n: usize) -> *u8;
+
+fn main() -> Unit {
+    let mut x = 99;
+    unsafe {
+        let p = &x;
+        print(*p);
+    }
+    print(size_of(0));
+}

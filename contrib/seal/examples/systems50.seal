@@ -1,0 +1,33 @@
+// SEAL 0.50 — systems surface demo
+
+export fn seal_add(a: Int, b: Int) -> Int {
+    return a + b;
+}
+
+fn main() -> Unit {
+    // Bitwise + flags
+    let mut flags = 0;
+    flags = flags | (1 << 3);
+    print(flags);
+
+    // Pointers + unsafe region
+    let mut x = 100;
+    unsafe {
+        let p = &x;
+        print(*p);
+    }
+
+    // size_of / align_of (model: word size)
+    print(size_of(0));
+    print(align_of(0));
+
+    // memcpy on arrays
+    let mut dst = [0, 0, 0];
+    let src = [7, 8, 9];
+    print(memcpy(dst, src, 3));
+    print(dst[0]);
+    print(dst[2]);
+
+    // Exported helper still callable from SEAL
+    print(seal_add(20, 22));
+}

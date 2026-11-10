@@ -1,0 +1,25 @@
+import std::io;
+
+struct Greeting {
+    message: String,
+    confidence: Float,
+}
+
+fn greet(name: String) -> Result<Greeting, AIError> effect(infer) {
+    let r: Result<Greeting, AIError> = infer<Greeting>(
+        prompt: "Write a one-line friendly greeting for the name " + name
+    );
+    if (r.ok) {
+        return Ok(r.value);
+    }
+    return Err(r.error);
+}
+
+fn main() -> Result<(), AIError> effect(io, infer) {
+    let r: Result<Greeting, AIError> = greet("world");
+    if (r.ok) {
+        io::println(r.value.message);
+        return Ok(());
+    }
+    return Err(r.error);
+}

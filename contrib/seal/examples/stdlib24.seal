@@ -1,0 +1,7 @@
+fn main() -> Unit {
+    let j = "{\"name\":\"seal\",\"ver\":2}";
+    print(json_get(j, "name"));
+    print(regex_match("SEAL", "hello SEAL world"));
+    print(path_join("/tmp", "x.txt"));
+    print(path_exists("/tmp"));
+}

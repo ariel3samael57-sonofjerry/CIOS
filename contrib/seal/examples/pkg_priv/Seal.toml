@@ -1,0 +1,6 @@
+name = "privdemo"
+version = "0.1.0"
+entry = "src/main.seal"
+sources = ["src/helper.seal"]
+deps = []
+output = "target/privdemo"

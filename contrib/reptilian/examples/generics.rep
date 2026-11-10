@@ -1,0 +1,20 @@
+struct Box<T> {
+    value: T
+}
+
+fn unwrap<T>(b: Box<T>) -> T {
+    b.value
+}
+
+fn first<T>(xs: List) -> T {
+    xs[0]
+}
+
+fn main() {
+    let b = Box { value: 42 }
+    print(unwrap(b))
+    let xs = [10, 20, 30]
+    print(first(xs))
+}
+
+main()

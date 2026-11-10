@@ -1,0 +1,101 @@
+# ai Language Specification — v0.1.1
+
+## 1. File & Naming
+
+- Source files: `.ai` (primary), `.ail` (accepted alias)
+- Compiler: `aic`
+- Namespace: `ai::`
+
+## 2. Lexical Structure
+
+### Keywords
+
+fn struct let var return if else while for in true false null Ok Err Some None infer effect import as pub and or not
+
+### Operators
+
+- `==`, `!=`, `=`, `+`, `-`, `*`, `/`, `<`, `>`, `?`, `->`, `::`, `.`, `,`, `;`, `:`, `(`, `)`, `{`, `}`, `[`, `]`
+- Symbolic `&&`, `||`, `!` are **forbidden**; use `and`, `or`, `not` (error `AI0013`).
+
+### Assignment
+
+- Assignment is a **statement**, never an expression: `x = 2;`
+- Only `var` variables and struct fields are valid targets. `let` bindings are immutable (reassignment of a `let` fails type checking); assigning to a non-lvalue is error `AI0012`.
+
+## 3. Types
+
+- Primitives: `Int`, `Float`, `Bool`, `String`
+- Unit type: `()` — the return type of functions that produce no value
+- Generics: `List<T>`, `Result<T, E>`, `Option<T>`
+- Nullable: `T?`
+- Structs: `struct Name { field: Type, ... }`
+- Struct literals: `Name { field: expr, ... }` — unknown fields are error `AI0024`
+- No implicit conversions.
+
+## 4. Functions
+
+```
+fn name(param: Type, ...) -> ReturnType effect(effect1, effect2) { ... }
+```
+
+- `effect(infer)` required if the body calls `infer` — directly, transitively through calls to other user functions, or in an `if`/`while` condition (error `AI0021` otherwise).
+- `effect(io)` required if the body calls `io::println` / `io::print` — same transitivity rules (error `AI0025` otherwise).
+- Effect names may be reserved words (`infer` is both a keyword and an effect).
+- Standard library (v0.1): `io::println(x)`, `io::print(x)` (also reachable as `std::io::...`). Unknown stdlib functions are error `AI0023`.
+
+## 5. `infer<T>`
+
+```
+let x: T = infer<T>(prompt: "...");
+```
+
+- `T` must be a struct defined in the same module (error `AI0020` otherwise).
+- The compiler derives a JSON Schema from `T` and embeds it in the emitted TS.
+  - Nested struct fields are resolved to their full schemas (not unrestricted objects).
+  - `Result` fields and recursive structs are rejected (`AI0026`).
+- **Nullable fields are required** in the derived schema: `T?` means "present, may be null", never "may be absent".
+- Runtime contract — `infer<T>` **returns a `Result` and never throws**:
+  - provider call (`AI_API_KEY`/`AI_URL`/`AI_MODEL` env vars)
+  - response validated against the derived schema; one retry on failure
+  - typed failure codes: `AI0100` (no provider configured), `AI0101` (schema validation failed), `AI0102` (provider request failed)
+- `AIError` (the standard inference-error type: `{ code, message, detail? }`) is provided by the runtime shim.
+
+## 6. Error Codes
+
+| Code | Meaning |
+|---|---|
+| AI0001 | Unexpected token |
+| AI0002 | Unterminated string |
+| AI0003 | Invalid number literal |
+| AI0010 | Expected type annotation |
+| AI0011 | Nullable without `?` |
+| AI0012 | Invalid assignment target |
+| AI0013 | Symbolic logical operator used |
+| AI0020 | `infer<T>` target is not a struct |
+| AI0021 | `infer` without `effect(infer)` |
+| AI0022 | Unknown effect name |
+| AI0023 | Unknown stdlib function |
+| AI0024 | Struct literal names no/unknown field |
+| AI0025 | `io::` call without `effect(io)` |
+| AI0026 | `infer<T>` schema cannot express a type |
+| AI0027 | Invalid `main` signature |
+| AI0030 | Generated TypeScript failed type checking |
+| AI0099 | Internal compiler error |
+
+## 7. Build Manifest
+
+Every compile emits `{filename}.ai.build.json` with:
+- `ai_version`, `source`, `source_hash`
+- `infer_calls` (fn, schema, schema_definition, prompt_template)
+- `effects`
+- `unsafe_blocks`
+
+## 8. Entry Point
+
+`main` must be declared as `fn main() -> Result<(), Error>` (or `Result<(), AIError>`) with zero parameters; anything else is error `AI0027`. When present, the generated JS invokes `main()` and maps an `Err` return to a non-zero exit with the error printed as JSON.
+
+## 9. Type Checking
+
+`aic` invokes the TypeScript compiler API (strict mode) on the generated `.ts`. Type errors fail the build with `AI0030`. This is what enforces immutability (`let` → `const`), non-nullability, and correct `Result` handling at compile time.
+
+Caveats: `Int` and `Float` both map to `number`, so integer-only arithmetic is not enforced; `Error`/`AIError` are shim types rather than language-declared structs; each file is checked standalone (no cross-module checking).

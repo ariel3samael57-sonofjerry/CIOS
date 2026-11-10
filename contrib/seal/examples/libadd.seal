@@ -1,0 +1,9 @@
+// Library-style SEAL unit: no main, only export
+
+export fn seal_add(a: Int, b: Int) -> Int {
+    return a + b;
+}
+
+export fn seal_mul(a: Int, b: Int) -> Int {
+    return a * b;
+}

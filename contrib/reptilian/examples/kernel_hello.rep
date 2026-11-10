@@ -1,0 +1,11 @@
+# Boot with `rept kernel examples/kernel_hello.rep -o kernel.elf`.
+# Then: qemu-system-x86_64 -kernel kernel.elf -serial stdio -display none
+#
+# Output: "hello from reptilian" on COM1.
+
+fn kernel_main(mmap: MemoryMap) -> Int {
+    print("hello from reptilian")
+    print(mmap.usable_bytes)
+    hlt()
+    0
+}

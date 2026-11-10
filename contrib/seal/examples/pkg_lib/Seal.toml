@@ -1,0 +1,6 @@
+name = "utilslib"
+version = "0.2.0"
+entry = "src/lib.seal"
+sources = []
+deps = []
+output = "target/utilslib"

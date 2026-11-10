@@ -1,0 +1,8 @@
+use "std::fs";
+
+fn main() -> Unit {
+    let path = "/tmp/seal59_fs.txt";
+    write_string(path, "hello from std::fs\n");
+    print(exists(path));
+    print(read_to_string(path));
+}

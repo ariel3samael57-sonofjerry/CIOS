@@ -1,0 +1,6 @@
+# SEAL project manifest
+name = "demo"
+version = "0.1.0"
+entry = "src/main.seal"
+sources = ["src/util.seal"]
+output = "target/demo"

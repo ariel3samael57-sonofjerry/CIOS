@@ -1,0 +1,7 @@
+use "std::os";
+
+fn main() -> Unit {
+    let msg = "hello from SEAL via write()\n";
+    // write(fd=1 stdout, buf, nbytes)
+    write(1, str_ptr(msg), str_len(msg));
+}

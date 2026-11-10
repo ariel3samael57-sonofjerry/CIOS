@@ -1,0 +1,397 @@
+import * as fs from "fs";
+import * as path from "path";
+import * as cp from "child_process";
+import * as ts from "typescript";
+import { Lexer } from "../src/lexer";
+import { Parser } from "../src/parser";
+import { Transpiler } from "../src/transpiler";
+import { ManifestGenerator } from "../src/manifest";
+import { deriveJsonSchema } from "../src/schema";
+import { typeCheckGenerated } from "../src/index";
+import { AIError } from "../src/errors";
+
+let passed = 0;
+let failed = 0;
+
+function check(name: string, fn: () => void) {
+    try {
+        fn();
+        console.log(`PASS ${name}`);
+        passed++;
+    } catch (e) {
+        console.error(`FAIL ${name}: ${(e as Error).message}`);
+        failed++;
+    }
+}
+
+function expectAIError(fn: () => void, code: string) {
+    try {
+        fn();
+    } catch (e) {
+        if (e instanceof AIError && e.code === code) return;
+        throw new Error(`expected ${code}, got ${e instanceof AIError ? e.code : String(e)}`);
+    }
+    throw new Error(`expected ${code}, but no error was thrown`);
+}
+
+function parse(src: string) {
+    const lex = new Lexer(src, "test.ai");
+    const tokens = lex.tokenize();
+    const p = new Parser(tokens, "test.ai");
+    return p.parseProgram();
+}
+
+const projectRoot = path.join(__dirname, "..", "..");
+const tmpDir = path.join(projectRoot, ".tmp-tests");
+const examplesDir = path.join(projectRoot, "examples");
+const fixturesDir = path.join(projectRoot, "tests", "fixtures");
+fs.mkdirSync(tmpDir, { recursive: true });
+let fileCounter = 0;
+
+/** Transpile ai source to a fresh .ts file; returns its path. */
+function transpileFile(src: string, name: string): string {
+    const ast = parse(src);
+    const out = new Transpiler(ast, `${name}.ai`).transpile();
+    const p = path.join(tmpDir, `${name}-${fileCounter++}.ts`);
+    fs.writeFileSync(p, out);
+    return p;
+}
+
+function readExample(name: string): string {
+    return fs.readFileSync(path.join(examplesDir, name), "utf-8");
+}
+
+/** Compile a generated .ts to JS (no type check) and run it. */
+function runJs(tsPath: string, env: Record<string, string> = {}): { stdout: string; stderr: string; status: number } {
+    const compiled = ts.transpileModule(fs.readFileSync(tsPath, "utf-8"), {
+        compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
+    });
+    const jsPath = tsPath.replace(/\.ts$/, ".js");
+    fs.writeFileSync(jsPath, compiled.outputText);
+    const r = cp.spawnSync("node", [jsPath], {
+        encoding: "utf-8",
+        cwd: projectRoot,
+        env: { ...process.env, ...env },
+    });
+    return { stdout: r.stdout ?? "", stderr: r.stderr ?? "", status: r.status ?? -1 };
+}
+
+const MOCK_SERVER_SOURCE = `
+const http = require("http");
+const mode = process.env.MOCK_MODE;
+const port = Number(process.env.MOCK_PORT);
+let requests = 0;
+const server = http.createServer((req, res) => {
+    if (req.url === "/health") { res.statusCode = 200; res.end("ok"); return; }
+    if (req.url === "/count") { res.statusCode = 200; res.end(String(requests)); return; }
+    requests++;
+    let body = "";
+    req.on("data", (c) => (body += c));
+    req.on("end", () => {
+        if (mode === "http500") { res.statusCode = 500; res.end("boom"); return; }
+        res.setHeader("Content-Type", "application/json");
+        if (mode === "nullbody") { res.end("null"); return; }
+        const payload = mode === "valid"
+            ? { message: "Hi world", confidence: 0.9 }
+            : { message: "Hi world", extra_field: true };
+        res.end(JSON.stringify({ choices: [{ message: { content: JSON.stringify(payload) } }] }));
+    });
+});
+server.listen(port, "127.0.0.1");
+`;
+
+function startMockServer(mode: "valid" | "invalid" | "nullbody" | "http500", port: number): cp.ChildProcess {
+    const script = path.join(tmpDir, "mock-server.js");
+    fs.writeFileSync(script, MOCK_SERVER_SOURCE);
+    const child = cp.spawn("node", [script], {
+        env: { ...process.env, MOCK_MODE: mode, MOCK_PORT: String(port) },
+        stdio: "ignore",
+        detached: true,
+    });
+    const deadline = Date.now() + 5000;
+    while (Date.now() < deadline) {
+        const probe = cp.spawnSync("node", ["-e",
+            `require("http").get("http://127.0.0.1:${port}/health", res => process.exit(res.statusCode === 200 ? 0 : 1)).on("error", () => process.exit(1));`]);
+        if (probe.status === 0) return child;
+        Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 100);
+    }
+    throw new Error("mock server did not start");
+}
+
+function mockRequestCount(port: number): number {
+    const r = cp.spawnSync("node", ["-e",
+        `require("http").get("http://127.0.0.1:${port}/count", res => { let d = ""; res.on("data", c => d += c); res.on("end", () => process.stdout.write(d)); });`]);
+    return Number(r.stdout);
+}
+
+// ---- examples double as conformance tests ----
+
+check("hello.ai parses", () => {
+    const ast = parse(readExample("hello.ai"));
+    if (ast.functions.length !== 1 || ast.functions[0].name !== "main") throw new Error("expected main");
+});
+
+check("hello.ai transpiles, type-checks, and runs", () => {
+    const tsPath = transpileFile(readExample("hello.ai"), "hello");
+    const result = typeCheckGenerated(tsPath);
+    if (!result.ok) throw new Error("type errors: " + result.errors.join("; "));
+    const run = runJs(tsPath);
+    if (!run.stdout.includes("hello from ai v0.1")) throw new Error("unexpected output: " + run.stdout);
+    if (run.status !== 0) throw new Error("exit " + run.status);
+});
+
+check("greeting.ai parses with effect(infer)", () => {
+    const ast = parse(readExample("greeting.ai"));
+    const greet = ast.functions.find((f) => f.name === "greet");
+    if (!greet) throw new Error("expected greet fn");
+    if (!greet.effects.includes("infer")) throw new Error("effect(infer) not recorded");
+});
+
+check("greeting.ai transpiles and type-checks", () => {
+    const tsPath = transpileFile(readExample("greeting.ai"), "greeting");
+    const result = typeCheckGenerated(tsPath);
+    if (!result.ok) throw new Error("type errors: " + result.errors.join("; "));
+});
+
+check("greeting.ai runs against a valid provider response", () => {
+    const tsPath = transpileFile(readExample("greeting.ai"), "greeting-valid");
+    const server = startMockServer("valid", 18471);
+    try {
+        const run = runJs(tsPath, { AI_API_KEY: "test", AI_URL: "http://127.0.0.1:18471" });
+        if (!run.stdout.includes("Hi world")) throw new Error("unexpected stdout: " + run.stdout + run.stderr);
+        if (run.status !== 0) throw new Error("exit " + run.status + " stderr: " + run.stderr);
+    } finally {
+        server.kill("SIGTERM");
+    }
+});
+
+check("greeting.ai fails typed when response violates the schema (AI0101, exactly one retry)", () => {
+    const tsPath = transpileFile(readExample("greeting.ai"), "greeting-invalid");
+    const server = startMockServer("invalid", 18472);
+    try {
+        const run = runJs(tsPath, { AI_API_KEY: "test", AI_URL: "http://127.0.0.1:18472" });
+        if (run.status === 0) throw new Error("expected non-zero exit");
+        if (!run.stderr.includes("AI0101")) throw new Error("expected AI0101, stderr: " + run.stderr);
+        const count = mockRequestCount(18472);
+        if (count !== 2) throw new Error(`expected exactly 2 provider requests (1 try + 1 retry), got ${count}`);
+    } finally {
+        server.kill("SIGTERM");
+    }
+});
+
+check("malformed provider envelope (null body) stays inside the Result contract", () => {
+    const tsPath = transpileFile(readExample("greeting.ai"), "greeting-nullbody");
+    const server = startMockServer("nullbody", 18473);
+    try {
+        const run = runJs(tsPath, { AI_API_KEY: "test", AI_URL: "http://127.0.0.1:18473" });
+        if (run.status === 0) throw new Error("expected non-zero exit");
+        if (!run.stderr.includes("AI0101")) throw new Error("expected typed AI0101, stderr: " + run.stderr);
+    } finally {
+        server.kill("SIGTERM");
+    }
+});
+
+check("provider HTTP failure returns typed AI0102 (no unhandled rejection)", () => {
+    const tsPath = transpileFile(readExample("greeting.ai"), "greeting-http500");
+    const server = startMockServer("http500", 18474);
+    try {
+        const run = runJs(tsPath, { AI_API_KEY: "test", AI_URL: "http://127.0.0.1:18474" });
+        if (run.status === 0) throw new Error("expected non-zero exit");
+        if (!run.stderr.includes("AI0102")) throw new Error("expected typed AI0102, stderr: " + run.stderr);
+    } finally {
+        server.kill("SIGTERM");
+    }
+});
+
+check("error_demo.ai (corrected) transpiles, type-checks, and runs", () => {
+    const tsPath = transpileFile(readExample("error_demo.ai"), "error-demo");
+    const result = typeCheckGenerated(tsPath);
+    if (!result.ok) throw new Error("type errors: " + result.errors.join("; "));
+    const run = runJs(tsPath);
+    if (!run.stdout.includes("false")) throw new Error("expected `x and y` to print false, got: " + run.stdout);
+    if (run.status !== 0) throw new Error("exit " + run.status);
+});
+
+check("fixture error_demo_invalid.ai is rejected with AI0013", () => {
+    const src = fs.readFileSync(path.join(fixturesDir, "error_demo_invalid.ai"), "utf-8");
+    expectAIError(() => parse(src), "AI0013");
+});
+
+// ---- v0.1 defect regressions ----
+
+check("unit type () and Ok(()) parse", () => {
+    const ast = parse(`fn main() -> Result<(), Error> {\n    return Ok(());\n}\n`);
+    const ret = ast.functions[0].returnType;
+    if (ret.name !== "Result" || ret.args[0].name !== "Unit") throw new Error("expected Result<Unit, Error>");
+});
+
+check("effect(infer) is parseable (was: INFER token rejected)", () => {
+    const ast = parse(`fn f() -> Int effect(infer) {\n    return 1;\n}\n`);
+    if (!ast.functions[0].effects.includes("infer")) throw new Error("infer effect missing");
+});
+
+check("qualified io::println parses (was: DCOLON unsupported)", () => {
+    const ast = parse(`fn main() -> Result<(), Error> effect(io) {\n    io::println("hi");\n    return Ok(());\n}\n`);
+    const stmt = ast.functions[0].body[0];
+    if (stmt.kind !== "expr" || stmt.value.kind !== "qualified") throw new Error("expected qualified call");
+});
+
+check("std::io::println also supported", () => {
+    const out = fs.readFileSync(transpileFile(`fn main() -> Result<(), Error> effect(io) {\n    std::io::println("hi");\n    return Ok(());\n}\n`, "stdlib"), "utf-8");
+    if (!out.includes("console.log")) throw new Error("std::io::println should map to console.log");
+});
+
+check("var reassignment parses and type-checks (was: no assignment at all)", () => {
+    const tsPath = transpileFile(`fn main() -> Result<(), Error> effect(io) {\n    var x: Int = 1;\n    x = 2;\n    io::println(x);\n    return Ok(());\n}\n`, "var-ok");
+    const result = typeCheckGenerated(tsPath);
+    if (!result.ok) throw new Error("var reassignment must type-check: " + result.errors.join("; "));
+    const run = runJs(tsPath);
+    if (run.status !== 0) throw new Error("exit " + run.status);
+    if (!run.stdout.includes("2")) throw new Error("expected 2, got: " + run.stdout);
+});
+
+check("let is immutable: reassignment fails type check (enforced, not just conventional)", () => {
+    const tsPath = transpileFile(`fn f() -> Int {\n    let x: Int = 1;\n    x = 2;\n    return x;\n}\n`, "let-bad");
+    const result = typeCheckGenerated(tsPath);
+    if (result.ok) throw new Error("reassigning a let must fail the type check");
+    if (!result.errors.some((e) => e.includes("x"))) throw new Error("error should mention x");
+});
+
+check("assignment to non-lvalue is AI0012", () => {
+    expectAIError(() => parse(`fn main() -> Int {\n    1 = 2;\n    return 1;\n}\n`), "AI0012");
+});
+
+check("struct literals parse and emit object literals", () => {
+    const out = fs.readFileSync(transpileFile(`struct Point {\n    x: Int,\n    y: Int,\n}\nfn f() -> Point {\n    let p: Point = Point { x: 1, y: 2 };\n    return p;\n}\n`, "literal"), "utf-8");
+    if (!out.includes("const p: Point = { x: 1, y: 2 };")) throw new Error("struct literal not emitted correctly");
+});
+
+check("struct literal with unknown field is AI0024", () => {
+    expectAIError(() => transpileFile(`struct Point {\n    x: Int,\n}\nfn f() -> Point {\n    let p: Point = Point { x: 1, z: 2 };\n    return p;\n}\n`, "literal-bad"), "AI0024");
+});
+
+check("member access parses (was: no postfix .)", () => {
+    const out = fs.readFileSync(transpileFile(`struct P {\n    x: Int,\n}\nfn f() -> Int {\n    let p: P = P { x: 1 };\n    return p.x;\n}\n`, "member"), "utf-8");
+    if (!out.includes("return p.x;")) throw new Error("member access not emitted");
+});
+
+check("member access on an awaited call binds to the resolved value (was: await make().x)", () => {
+    const program = `struct P {\n    x: Int,\n}\nfn make() -> P {\n    return P { x: 7 };\n}\nfn main() -> Result<(), Error> effect(io) {\n    io::println(make().x);\n    return Ok(());\n}\n`;
+    const out = fs.readFileSync(transpileFile(program, "await-member"), "utf-8");
+    if (!out.includes("(await make())")) throw new Error("awaited calls must be parenthesized before member access");
+    const tsPath = transpileFile(program, "await-member-run");
+    const result = typeCheckGenerated(tsPath);
+    if (!result.ok) throw new Error("type errors: " + result.errors.join("; "));
+    const run = runJs(tsPath);
+    if (!run.stdout.includes("7")) throw new Error("expected 7, got: " + run.stdout);
+});
+
+check("keyword operators are lowered to && / || (was: emitted verbatim as broken TS)", () => {
+    const out = fs.readFileSync(transpileFile(`fn main() -> Result<(), Error> effect(io) {\n    io::println(true and false);\n    io::println(true or false);\n    return Ok(());\n}\n`, "andor"), "utf-8");
+    if (!out.includes("&&")) throw new Error("and must lower to &&");
+    if (!out.includes("||")) throw new Error("or must lower to ||");
+    if (/\(true and false\)/.test(out)) throw new Error("raw `and` leaked into TS output");
+});
+
+check("and/or behave correctly at runtime", () => {
+    const tsPath = transpileFile(`fn main() -> Result<(), Error> effect(io) {\n    io::println(true and false);\n    io::println(true or false);\n    return Ok(());\n}\n`, "andor-run");
+    const run = runJs(tsPath);
+    const lines = run.stdout.trim().split("\n");
+    if (lines[0] !== "false" || lines[1] !== "true") throw new Error("unexpected: " + run.stdout);
+});
+
+check("infer without effect(infer) is AI0021", () => {
+    expectAIError(() => transpileFile(`struct G {\n    a: String,\n}\nfn f() -> G {\n    let g: G = infer<G>(prompt: "x");\n    return g;\n}\n`, "infer-noeffect"), "AI0021");
+});
+
+check("effects propagate transitively through user calls", () => {
+    expectAIError(() => transpileFile(`struct G {\n    a: Bool,\n}\nfn helper() -> Result<G, AIError> effect(infer) {\n    return infer<G>(prompt: "x");\n}\nfn f() -> Bool {\n    let r: Result<G, AIError> = helper();\n    if (r.ok) { return true; }\n    return false;\n}\n`, "infer-transitive"), "AI0021");
+});
+
+check("io without effect(io) is AI0025", () => {
+    expectAIError(() => transpileFile(`fn main() -> Result<(), Error> {\n    io::println("hi");\n    return Ok(());\n}\n`, "io-noeffect"), "AI0025");
+});
+
+check("io effects propagate transitively through user calls", () => {
+    expectAIError(() => transpileFile(`fn helper() -> Result<(), Error> effect(io) {\n    io::println("hi");\n    return Ok(());\n}\nfn main() -> Result<(), Error> {\n    return helper();\n}\n`, "io-transitive"), "AI0025");
+});
+
+check("infer directly inside an if condition is detected (and legal with the effect)", () => {
+    const withEffect = `struct G {\n    a: Bool,\n}\nfn f() -> Bool effect(infer) {\n    if (infer<G>(prompt: "x").ok) { return true; }\n    return false;\n}\n`;
+    const tsPath = transpileFile(withEffect, "infer-cond-ok");
+    const result = typeCheckGenerated(tsPath);
+    if (!result.ok) throw new Error("should compile with effect(infer): " + result.errors.join("; "));
+    expectAIError(() => transpileFile(withEffect.replace(" effect(infer)", ""), "infer-cond-bad"), "AI0021");
+});
+
+check("unknown stdlib function is AI0023", () => {
+    expectAIError(() => transpileFile(`fn main() -> Result<(), Error> effect(io) {\n    io::delete_everything();\n    return Ok(());\n}\n`, "unknown-stdlib"), "AI0023");
+});
+
+check("invalid main signature is AI0027", () => {
+    expectAIError(() => transpileFile(`fn main() -> Int {\n    return 1;\n}\n`, "main-int"), "AI0027");
+    expectAIError(() => transpileFile(`fn main(x: Int) -> Result<(), Error> {\n    return Ok(());\n}\n`, "main-params"), "AI0027");
+});
+
+check("nullable fields stay required in derived schema (was: silently optional)", () => {
+    const ast = parse(`struct S {\n    a: String,\n    b: String?,\n}\n`);
+    const structs = new Map(ast.structs.map((s) => [s.name, s]));
+    const schema = deriveJsonSchema(ast.structs[0], structs) as { required: string[] };
+    if (!schema.required.includes("b")) throw new Error("nullable field must stay required");
+});
+
+check("nested struct fields resolve to real schemas (was: unrestricted object)", () => {
+    const ast = parse(`struct Inner {\n    a: String,\n}\nstruct Outer {\n    inner: Inner,\n}\n`);
+    const structs = new Map(ast.structs.map((s) => [s.name, s]));
+    const schema = deriveJsonSchema(ast.structs[1], structs) as any;
+    const inner = schema.properties.inner;
+    if (inner.type !== "object" || !inner.properties?.a || inner.additionalProperties !== false) {
+        throw new Error("nested struct schema not resolved: " + JSON.stringify(inner));
+    }
+});
+
+check("Result fields are rejected in infer schemas (AI0026)", () => {
+    expectAIError(() => transpileFile(`struct Bad {\n    r: Result<Int, AIError>,\n}\nfn f() -> Result<Bad, AIError> effect(infer) {\n    return infer<Bad>(prompt: "x");\n}\n`, "result-field"), "AI0026");
+});
+
+check("recursive infer structs are rejected (AI0026)", () => {
+    expectAIError(() => transpileFile(`struct Node {\n    next: Node,\n}\nfn f() -> Result<Node, AIError> effect(infer) {\n    return infer<Node>(prompt: "x");\n}\n`, "recursive"), "AI0026");
+});
+
+check("type checker catches undefined functions (was: silent exit 0)", () => {
+    const tsPath = transpileFile(`fn f() -> Int {\n    return foo();\n}\n`, "undef");
+    const result = typeCheckGenerated(tsPath);
+    if (result.ok) throw new Error("expected type errors for undefined foo()");
+    if (!result.errors.some((e) => e.includes("foo"))) throw new Error("error should mention foo");
+});
+
+check("manifest records infer calls, effects, and current version", () => {
+    const src = readExample("greeting.ai");
+    const ast = parse(src);
+    const m = new ManifestGenerator(ast, src, "greeting.ai").generate() as {
+        ai_version: string;
+        infer_calls: { fn: string; schema: string; schema_definition: { required: string[] } }[];
+        effects: string[];
+    };
+    if (m.ai_version !== "0.1.1") throw new Error("version not synced: " + m.ai_version);
+    if (m.infer_calls.length !== 1 || m.infer_calls[0].fn !== "greet") throw new Error("infer call not recorded");
+    if (!m.infer_calls[0].schema_definition.required.includes("confidence")) throw new Error("schema definition missing");
+    if (!m.effects.includes("infer") || !m.effects.includes("io")) throw new Error("effects not recorded");
+});
+
+check("infer runtime returns Result and never throws (was: bare declare + throw)", () => {
+    const out = fs.readFileSync(transpileFile(`struct G {\n    a: String,\n}\nfn f() -> Result<G, AIError> effect(infer) {\n    return infer<G>(prompt: "x");\n}\n`, "runtime"), "utf-8");
+    if (!out.includes("async function __ai_infer")) throw new Error("runtime implementation missing");
+    if (!out.includes("__ai_validate")) throw new Error("schema validator missing");
+    if (!out.includes("Promise<Result<T, AIError>>")) throw new Error("runtime must return Result");
+    if (out.includes("declare function __ai_infer")) throw new Error("must not be a bare declaration");
+    if (/throw \{/.test(out)) throw new Error("runtime must not throw plain objects");
+});
+
+check("greeting prompt no longer contains an unimplemented {name} placeholder", () => {
+    const src = readExample("greeting.ai");
+    if (src.includes("{name}")) throw new Error("{name} placeholder was never implemented; use string concatenation");
+});
+
+console.log(`\n${passed} passed, ${failed} failed`);
+if (failed > 0) process.exit(1);

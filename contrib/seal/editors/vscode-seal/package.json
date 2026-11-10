@@ -1,0 +1,23 @@
+{
+  "name": "seal-language",
+  "displayName": "SEAL Language",
+  "description": "SEAL 2.6 language support (syntax + diagnostics via sealc lsp)",
+  "version": "2.6.0",
+  "engines": { "vscode": "^1.80.0" },
+  "categories": ["Programming Languages"],
+  "main": "./extension.js",
+  "contributes": {
+    "languages": [{
+      "id": "seal",
+      "aliases": ["SEAL", "seal"],
+      "extensions": [".seal"],
+      "configuration": "./language-configuration.json"
+    }],
+    "grammars": [{
+      "language": "seal",
+      "scopeName": "source.seal",
+      "path": "./syntaxes/seal.tmLanguage.json"
+    }]
+  },
+  "activationEvents": ["onLanguage:seal"]
+}

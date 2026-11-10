@@ -1,0 +1,4 @@
+fn main() -> Unit {
+    print("Hello from SEAL 0.41!");
+    print(6 * 7);
+}

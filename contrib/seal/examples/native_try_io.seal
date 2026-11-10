@@ -1,0 +1,23 @@
+enum IoResult {
+    Ok(String),
+    Err(String)
+}
+
+fn main() -> Unit {
+    match try_write_string("/tmp/seal18_native.txt", "hello native\n") {
+        Ok(n) => {
+            print("wrote");
+        }
+        Err(msg) => {
+            print(msg);
+        }
+    }
+    match try_read_to_string("/tmp/seal18_native.txt") {
+        Ok(data) => {
+            print(data);
+        }
+        Err(msg) => {
+            print(msg);
+        }
+    }
+}

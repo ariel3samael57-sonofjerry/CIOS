@@ -1,0 +1,6 @@
+fn hidden() -> Int {
+    return 1;
+}
+pub fn visible() -> Int {
+    return 2;
+}

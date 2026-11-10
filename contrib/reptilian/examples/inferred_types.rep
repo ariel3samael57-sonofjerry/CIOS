@@ -1,0 +1,10 @@
+fn main() {
+    let x = 1 + 2
+    let y = 3.14 * 2.0
+    let s = "hello" + " world"
+    let ok = x > 0
+    print(x)
+    print(y)
+    print(s)
+    print(ok)
+}

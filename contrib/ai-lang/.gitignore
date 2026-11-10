@@ -1,0 +1,11 @@
+node_modules/
+dist/
+run/
+*.ts
+!src/*.ts
+!tests/*.ts
+examples/*.ts
+examples/*.build.json
+.tmp-typecheck.ts
+.tmp-tests/
+.bench/

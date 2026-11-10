@@ -1,0 +1,8 @@
+fn double(x: Int) -> Int {
+    return x * 2;
+}
+
+fn main() -> Unit {
+    let answer = double(21);
+    print(answer);
+}

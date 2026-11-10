@@ -1,0 +1,8 @@
+fn main() -> Unit {
+    let temperature = 18;
+    if temperature >= 20 {
+        print("warm");
+    } else {
+        print("cool");
+    }
+}

@@ -1,0 +1,7 @@
+use "std::os";
+
+fn main() -> Unit {
+    // write(1, "hi\n", 3) — message is a string; C lowers String to const char*
+    // For a portable demo we also print via SEAL print.
+    print("hello from SEAL 0.54");
+}

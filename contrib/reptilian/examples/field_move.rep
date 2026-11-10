@@ -1,0 +1,13 @@
+struct Pair {
+    a: Int,
+    b: Int
+}
+
+fn main() {
+    let p = Pair { a: 1, b: 2 }
+    let a = move p.a
+    print(a)
+    print(p.b)
+}
+
+main()

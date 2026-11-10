@@ -1,0 +1,15 @@
+agent Pong {
+    state = 0
+    on Ping(reply) { reply.send("pong"); state = state + 1 }
+}
+
+fn main() {
+    let p = spawn Pong()
+    let me = self()
+    for i in 0..3 {
+        p ! Ping(me)
+        print(receive())
+    }
+}
+
+main()

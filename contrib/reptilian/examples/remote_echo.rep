@@ -1,0 +1,12 @@
+agent Echo {
+    state = 0
+    on Say(s, reply) { reply.send(s) }
+}
+
+fn main() {
+    let e = spawn_on("127.0.0.1:7070", Echo())
+    e ! Say("hello over the wire", self())
+    print(receive())
+}
+
+main()

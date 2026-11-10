@@ -1,0 +1,15 @@
+# This compiles with `rept build --os` into an object file that talks
+# to the serial port at COM1. Link it into a kernel with the
+# freestanding runtime to actually run it.
+fn kernel_main() -> Int {
+    serial_print_init()
+    print("hello from reptilian")
+    hlt()
+    0
+}
+
+fn serial_print_init() -> Int {
+    # Real init writes COM1 registers; v0.9 uses rept_serial_init in the
+    # freestanding runtime, called from C before kernel_main runs.
+    0
+}

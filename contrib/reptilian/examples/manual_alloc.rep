@@ -1,0 +1,7 @@
+fn main() {
+    manual {
+        let p = alloc(64)
+        print(p)
+        free(p)
+    }
+}

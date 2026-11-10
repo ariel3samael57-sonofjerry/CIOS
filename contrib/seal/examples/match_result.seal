@@ -1,0 +1,58 @@
+enum Result {
+    Ok(Int),
+    Err(String)
+}
+
+enum Option {
+    Some(Int),
+    None
+}
+
+fn divide(a: Int, b: Int) -> Result {
+    if b == 0 {
+        return Result.Err("division by zero");
+    }
+    return Result.Ok(a / b);
+}
+
+fn main() -> Unit {
+    let r = divide(10, 2);
+    match r {
+        Ok(n) => {
+            print(n);
+        }
+        Err(msg) => {
+            print(msg);
+        }
+    }
+
+    let r2 = divide(1, 0);
+    match r2 {
+        Ok(n) => {
+            print(n);
+        }
+        Err(msg) => {
+            print(msg);
+        }
+    }
+
+    let o = Option.Some(42);
+    match o {
+        Some(x) => {
+            print(x);
+        }
+        None => {
+            print(0);
+        }
+    }
+
+    let z = Option.None;
+    match z {
+        Some(x) => {
+            print(x);
+        }
+        None => {
+            print(0);
+        }
+    }
+}

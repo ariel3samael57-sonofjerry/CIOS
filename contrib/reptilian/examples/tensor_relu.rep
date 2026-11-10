@@ -1,0 +1,5 @@
+fn main() {
+    let a = Tensor::zeros(4, 4)
+    let r = Tensor::relu(a)
+    print(r)
+}

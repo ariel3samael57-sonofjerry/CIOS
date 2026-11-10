@@ -1,0 +1,14 @@
+fn main() -> Unit {
+    let mut b = buf_new(2);
+    print(buf_cap(b));
+    buf_push(b, 10);
+    buf_push(b, 20);
+    buf_push(b, 30);   // grows past initial cap
+    print(buf_len(b));
+    print(buf_get(b, 0));
+    print(buf_get(b, 2));
+    buf_set(b, 1, 99);
+    print(buf_get(b, 1));
+    buf_free(b);
+    print(buf_len(b));
+}

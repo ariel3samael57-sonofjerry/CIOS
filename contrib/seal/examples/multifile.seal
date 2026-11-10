@@ -1,0 +1,5 @@
+use "libutil.seal";
+
+fn main() -> Unit {
+    print(util_double(21));
+}

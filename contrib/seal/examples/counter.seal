@@ -1,0 +1,9 @@
+fn main() -> Unit {
+    let mut count = 0;
+    let mut n = 1;
+    while n <= 10 {
+        count = count + n;
+        n = n + 1;
+    }
+    print(count);   // 55
+}

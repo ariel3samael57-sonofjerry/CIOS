@@ -1,0 +1,9 @@
+fn main() -> Unit {
+    mem_track(1);
+    let mut b = buf_new(4);
+    buf_push(b, 10);
+    buf_push(b, 20);
+    print(mem_stats());
+    buf_free(b);
+    print(mem_leaks());
+}

@@ -1,0 +1,8 @@
+fn main() -> Unit {
+    mem_track(1);
+    let mut b = buf_new(4);
+    assert_eq(mem_stats(), 1);
+    buf_free(b);
+    assert_eq(mem_leaks(), 0);
+    print("mem ok");
+}

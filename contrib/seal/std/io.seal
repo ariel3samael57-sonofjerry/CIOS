@@ -1,0 +1,5 @@
+// std::io — file and stream surface (stdlib-backed)
+extern fn fopen(path: String, mode: String) -> Ptr;
+extern fn fclose(f: Ptr) -> i32;
+extern fn fread(buf: *u8, size: usize, n: usize, f: Ptr) -> usize;
+extern fn fwrite(buf: *u8, size: usize, n: usize, f: Ptr) -> usize;

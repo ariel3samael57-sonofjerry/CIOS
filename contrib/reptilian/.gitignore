@@ -1,0 +1,13 @@
+/target
+**/*.rs.bk
+*.reptc
+*.o
+*.so
+*.dylib
+*.reptwire
+/rept_native_out
+/boot/EFI
+/boot/reptilian.bin
+/boot/kernel.elf
+*.iso
+*.imgtarget/

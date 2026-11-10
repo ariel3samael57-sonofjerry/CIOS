@@ -1,0 +1,15 @@
+agent Counter {
+    state = 0
+    on Inc(n)     { state = state + n }
+    on Get(reply) { reply.send(state) }
+}
+
+fn main() {
+    let c = spawn_on("127.0.0.1:7070", Counter())
+    c ! Inc(5)
+    c ! Inc(7)
+    c ! Get(self())
+    print(receive())
+}
+
+main()

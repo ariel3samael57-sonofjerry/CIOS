@@ -1,0 +1,11 @@
+fn bump(v: &mut Int) {
+    *v = *v + 1
+}
+
+fn main() {
+    let n = 0
+    bump(&mut n)
+    print(n)
+}
+
+main()

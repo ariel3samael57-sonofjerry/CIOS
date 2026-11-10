@@ -1,0 +1,12 @@
+fn consume(xs: List) -> Int {
+    let n = length(xs)
+    n
+}
+
+fn main() {
+    let xs = [1, 2, 3]
+    let n  = consume(move xs)
+    print(n)
+}
+
+main()

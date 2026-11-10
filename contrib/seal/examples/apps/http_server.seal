@@ -1,0 +1,33 @@
+enum NetResult {
+    Ok(Socket),
+    Err(String)
+}
+
+fn handle_client(client: Int) -> Unit {
+    let req = tcp_recv(client, 1024);
+    tcp_send(client, "HTTP/1.0 200 OK\r\nContent-Type: text/plain\r\n\r\nHello from SEAL 2.8\n");
+    tcp_close(client);
+}
+
+fn main() -> Unit {
+    let lr = tcp_listen(8080);
+    match lr {
+        Ok(listener) => {
+            print("listening on :8080");
+            while true {
+                let ar = tcp_accept(listener);
+                match ar {
+                    Ok(client) => {
+                        handle_client(client);
+                    }
+                    Err(msg) => {
+                        print(msg);
+                    }
+                }
+            }
+        }
+        Err(msg) => {
+            print(msg);
+        }
+    }
+}

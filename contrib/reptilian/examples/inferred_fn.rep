@@ -1,0 +1,13 @@
+# No annotations: v0.8 infers both params and return.
+fn add(a, b) {
+    a + b
+}
+
+fn double(x) {
+    x * 2
+}
+
+fn main() {
+    print(add(2, 3))
+    print(double(21))
+}

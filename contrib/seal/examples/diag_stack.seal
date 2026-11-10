@@ -1,0 +1,11 @@
+fn deep() -> Unit {
+    assert(0 == 1);
+}
+
+fn mid() -> Unit {
+    deep();
+}
+
+fn main() -> Unit {
+    mid();
+}

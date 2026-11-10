@@ -1,0 +1,42 @@
+enum IoResult {
+    Ok(String),
+    Err(String)
+}
+
+fn main() -> Unit {
+    // map_get_or: no abort on missing key
+    let mut m = map_new();
+    map_set(m, "x", 10);
+    print(map_get_or(m, "x", -1));
+    print(map_get_or(m, "missing", -1));
+
+    // try_process_spawn / wait
+    let r = try_process_spawn("true");
+    match r {
+        Ok(pid) => {
+            let w = try_process_wait(pid);
+            match w {
+                Ok(code) => {
+                    print(code);
+                }
+                Err(msg) => {
+                    print(msg);
+                }
+            }
+        }
+        Err(msg) => {
+            print(msg);
+        }
+    }
+
+    // try_read missing file is Err, not abort
+    let f = try_read_to_string("/tmp/seal18_definitely_missing");
+    match f {
+        Ok(data) => {
+            print(data);
+        }
+        Err(msg) => {
+            print("caught_io");
+        }
+    }
+}

@@ -1,0 +1,8 @@
+fn main() -> Unit {
+    let mut mu = mutex_new();
+    mutex_lock(mu);
+    mutex_unlock(mu);
+    thread_sleep_ms(1);
+    assert(1 == 1);
+    print("concurrency ok");
+}

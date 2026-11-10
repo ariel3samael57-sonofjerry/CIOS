@@ -1,0 +1,8 @@
+fn main() -> Unit {
+    let s = "Hello, SEAL";
+    print(str_slice(s, 0, 5));
+    print(str_upper(s));
+    print(str_contains(s, "SEAL"));
+    print(str_format("n={}", 7));
+    print(str_trim("  x  "));
+}

@@ -1,0 +1,14 @@
+fn main() -> Unit {
+    print(time_now() > 1700000000);
+    print(time_now_ms() > time_now());
+    print(path_exists("/tmp"));
+    print(path_exists("/tmp/seal17_no_such_file"));
+
+    let pid = process_spawn("echo seal17 > /tmp/seal17_out.txt");
+    let code = process_wait(pid);
+    print(code);
+    print(path_exists("/tmp/seal17_out.txt"));
+
+    let path = env_get("PATH");
+    print(str_len(path) > 0);
+}

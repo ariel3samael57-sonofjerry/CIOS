@@ -1,0 +1,11 @@
+fn main() -> Unit {
+    let data = [10, 20, 30, 40, 50];
+    let s = slice(data, 3);
+    print(len(s));
+    print(s[0]);
+    print(s[2]);
+
+    print(size_of(i32));
+    print(size_of(u8));
+    print(align_of(i64));
+}

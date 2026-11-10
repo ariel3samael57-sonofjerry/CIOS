@@ -1,0 +1,73 @@
+[package]
+name = "reptilian"
+version = "1.0.0"
+edition = "2021"
+license = "MIT"
+authors = ["The Reptilian Authors"]
+
+[dependencies]
+rept-lexer   = { path = "crates/rept-lexer" }
+rept-ast     = { path = "crates/rept-ast" }
+rept-parser  = { path = "crates/rept-parser" }
+rept-runtime = { path = "crates/rept-runtime" }
+rept-wire    = { path = "crates/rept-wire" }
+rept-types   = { path = "crates/rept-types" }
+rept-own     = { path = "crates/rept-own" }
+rept-manual  = { path = "crates/rept-manual" }
+rept-arena   = { path = "crates/rept-arena" }
+rept-tensor  = { path = "crates/rept-tensor" }
+rept-fmt     = { path = "crates/rept-fmt" }
+rept-native  = { path = "crates/rept-native" }
+rept-elf     = { path = "crates/rept-elf" }
+
+[workspace]
+resolver = "2"
+members = [
+    "crates/rept-lexer",
+    "crates/rept-ast",
+    "crates/rept-parser",
+    "crates/rept-runtime",
+    "crates/rept-wire",
+    "crates/rept-types",
+    "crates/rept-own",
+    "crates/rept-manual",
+    "crates/rept-arena",
+    "crates/rept-tensor",
+    "crates/rept-fmt",
+    "crates/rept-native",
+    "crates/rept-elf",
+    "crates/rept-cli",
+    "crates/rept-lsp",
+]
+
+[workspace.package]
+version = "1.0.0"
+edition = "2021"
+license = "MIT"
+authors = ["The Reptilian Authors"]
+
+[workspace.dependencies]
+rept-lexer   = { path = "crates/rept-lexer" }
+rept-ast     = { path = "crates/rept-ast" }
+rept-parser  = { path = "crates/rept-parser" }
+rept-runtime = { path = "crates/rept-runtime" }
+rept-wire    = { path = "crates/rept-wire" }
+rept-types   = { path = "crates/rept-types" }
+rept-own     = { path = "crates/rept-own" }
+rept-manual  = { path = "crates/rept-manual" }
+rept-arena   = { path = "crates/rept-arena" }
+rept-tensor  = { path = "crates/rept-tensor" }
+rept-fmt     = { path = "crates/rept-fmt" }
+rept-native  = { path = "crates/rept-native" }
+rept-elf     = { path = "crates/rept-elf" }
+thiserror    = "1"
+serde        = { version = "1", features = ["derive"] }
+serde_json   = "1"
+cranelift           = "0.107"
+cranelift-module    = "0.107"
+cranelift-jit       = "0.107"
+cranelift-native    = "0.107"
+cranelift-object    = "0.107"
+cranelift-frontend  = "0.107"
+cranelift-codegen   = "0.107"
+target-lexicon = "0.12"

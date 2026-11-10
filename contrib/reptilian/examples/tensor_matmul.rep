@@ -1,0 +1,6 @@
+fn main() {
+    let a = Tensor::zeros(2, 3)
+    let b = Tensor::zeros(3, 4)
+    let c = Tensor::matmul(a, b)
+    print(c)
+}

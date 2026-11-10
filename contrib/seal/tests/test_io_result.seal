@@ -1,0 +1,18 @@
+enum IoResult {
+    Ok(String),
+    Err(String)
+}
+
+fn main() -> Unit {
+    let w = try_write_string("/tmp/seal65_test.txt", "ok");
+    match w {
+        Ok(n) => { assert(n == 2); }
+        Err(msg) => { assert(0 == 1); }
+    }
+    let r = try_read_to_string("/tmp/seal65_does_not_exist_xyz.txt");
+    match r {
+        Ok(data) => { assert(0 == 1); }
+        Err(msg) => { assert(1 == 1); }
+    }
+    print("io result ok");
+}
