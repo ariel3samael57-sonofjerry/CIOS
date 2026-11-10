@@ -1,8 +1,8 @@
 # Conscious Intelligence Operating System (CIOS)
 
-This repository is the canonical source for the Conscious Intelligence Operating System (CIOS).
+Canonical source for the Conscious Intelligence Operating System (CIOS) — a freestanding multi-arch kernel and userland, with signed updates, agent messaging, and telemetry as the hub other projects (SEAL, Reptilian, ai-lang, admin tools) should build against.
 
-The tree on `main` (via this import) is **0.99.0**. See `VERSION` and `RELEASE.txt`. Google Drive is for release artifacts only: install images, packaged drops, and checksums. Do not treat a Drive zip as the place to edit the system. Later work — kernel, userland, boot, tools, tests, and contracts — should land in this repository.
+The imported tree is **0.99.0**. See `VERSION` and `RELEASE.txt`. Google Drive is for release artifacts only: install images, packaged drops, and checksums. Do not treat a Drive zip as the place to edit the system. Later work — kernel, userland, boot, tools, tests, and contracts — should land in this repository.
 
 ## Layout
 
