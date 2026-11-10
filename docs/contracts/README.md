@@ -5,8 +5,8 @@ Starter notes for projects that talk to the Conscious Intelligence Operating Sys
 | Topic | What 0.99.0 actually has |
 |-------|--------------------------|
 | [Userland ABI](userland-abi.md) | Syscall numbers, per-arch registers, ELF load window |
-| [Signed update format](signed-update.md) | AIUP / AIPK bytes, CRC, and the current MAC trailer |
+| [Signed update format](signed-update.md) | AIUP / AIPK bytes, payload CRC, Ed25519 trailer |
 | [Agent message format](agent-message.md) | In-kernel status string only — no on-wire message |
 | [Telemetry log format](telemetry-log.md) | Journal text file, plus in-memory rings and a weight blob |
 
-The update MAC is recorded so callers can see what the kernel checks today. Replacing it is tracked in [../SIGNING-FOLLOWUP.md](../SIGNING-FOLLOWUP.md).
+The update package is authenticated with Ed25519 over the whole header and payload. The secret key is not stored in the repository. See [../SIGNING-FOLLOWUP.md](../SIGNING-FOLLOWUP.md).

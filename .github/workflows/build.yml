@@ -20,6 +20,8 @@ jobs:
         run: |
           make x86_64 tools/mkfs.aifs tools/mkupdate
           ./tools/mkfs.aifs build/disk.img 4
+      - name: Update signature tests
+        run: ./tests/update-sig.sh
       - name: Smoke test
         run: |
           timeout 22 qemu-system-x86_64 -m 256M -cdrom build/x86_64/aios.iso \
@@ -30,7 +32,7 @@ jobs:
             2>/dev/null | tr -d '\r' | tee smoke.log | tail -50
           grep -q 'diskfs: OK' smoke.log
           grep -q 'virtio-net-pci\|virtio-net' smoke.log
-          grep -q 'AIOS 0\.' smoke.log
+          grep -q 'CIOS 0\.' smoke.log
       - name: Artifact checksums
         run: |
           sha256sum build/x86_64/aios.iso | tee SHA256SUMS
@@ -54,3 +56,5 @@ jobs:
           test -f kernel/evolve.c
           test -f tools/mkupdate.c
           grep -q AIUP kernel/include/evolve.h
+          grep -q AISG kernel/include/update_sig.h
+          ! grep -q CIOS-SECRET-KEY kernel/evolve.c

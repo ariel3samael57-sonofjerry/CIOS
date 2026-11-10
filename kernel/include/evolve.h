@@ -7,6 +7,8 @@
  *   crc32     = CRC-32 of payload only
  *   size      = payload bytes
  *   payload[] = AIPK archive or opaque blob
+ *   trailer   = AISG | alg | Ed25519 signature (update_sig.h)
+ * The signature covers the header and payload. The secret key is not in this tree.
  */
 #define AIUP_MAGIC 0x50554941u /* 'AIUP' LE */
 #define AIUP_VER_LEN 32
@@ -68,7 +70,5 @@ void evolve_boot_set_active(char slot);
 /* Phase Y secure evolve */
 void evolve_set_secure(int on);
 int  evolve_is_secure(void);
-void evolve_set_key(const uint8_t *key, int len); /* max 16 */
-uint32_t evolve_mac(const void *payload, uint32_t len);
 int  evolve_verify_signed(const void *pkg, uint32_t len);
 

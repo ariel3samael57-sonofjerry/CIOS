@@ -15,7 +15,8 @@ observe → propose → patch → build → test → release → observe
 | **`tools/evolve-send.py`** | UDP server for fetch experiments |
 | **A/B slots** | `slot_a.pkg` / `slot_b.pkg` + `slot_active` marker |
 | **Shell** | `evolve status\|apply\|commit\|rollback\|fetch` |
-| **CRC-32** | IEEE verify before stage/commit |
+| **CRC-32** | IEEE check of the whole payload; not the authenticator |
+| **Ed25519 trailer** | Signature over the header and payload. See [contracts/signed-update.md](contracts/signed-update.md) |
 | **CI** | `.github/workflows/build.yml` — build, smoke, SHA256 |
 
 ### Operator flow

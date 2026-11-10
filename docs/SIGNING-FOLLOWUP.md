@@ -1,11 +1,13 @@
-# Update signing follow-up
+# Update signatures
 
-The Conscious Intelligence Operating System (CIOS) update path in `kernel/evolve.c` does not sign packages.
+The Conscious Intelligence Operating System (CIOS) authenticates an update package with Ed25519 over the whole AIUP header and payload.
 
-What the 0.99.0 source does instead:
+`kernel/evolve.c` used to keep the 16-byte string `CIOS-SECRET-KEY!` in the image and accept a CRC-32 of that string plus only the first 2048 payload bytes. That check is gone. There is no private key in this repository.
 
-- The key is a 16-byte array compiled into `evolve.c` (`CIOS-SECRET-KEY!`). `evolve_set_key` can replace it at runtime, up to 16 bytes. Nothing loads a key from outside the kernel image.
-- `evolve_mac` computes CRC-32 (IEEE, polynomial `0xEDB88320`) over `key || payload`, and it stops after the first 2048 payload bytes.
-- On x86_64, with secure mode left at its default (on), `evolve_stage` requires a 4-byte little-endian trailer equal to that value. `tools/mkupdate.c` does not write the trailer.
+What replaced it:
 
-A later change should replace this check. Do not build new tooling that depends on the hardcoded key or the 2 KB CRC. This note does not change `evolve.c`, `mkupdate.c`, or the accept/reject behavior.
+- `tools/cios-keygen` draws 32 bytes from `getrandom` and writes a 64-byte secret key and a 32-byte public key. The default paths are `build/keys/update.key` and `build/keys/update.pub`. `build/` is gitignored. Set `CIOS_UPDATE_KEY` and `CIOS_UPDATE_PUB` to use a key pair you already have.
+- The x86_64 kernel build embeds that public key. `tools/mkupdate` signs with the matching secret key.
+- `evolve_verify_signed` checks the CRC-32 of the entire payload and an Ed25519 signature over every byte of the header and payload. A trailer that is not the 72-byte `AISG` record is rejected. Secure mode still defaults to on.
+
+Keep the secret key off the machine that only needs to verify, and do not commit it.
