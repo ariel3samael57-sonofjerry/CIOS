@@ -1,0 +1,4 @@
+CIOS 0.99.0 — Phase BC: bin/uniq + httpserv ?uniq=
+
+bin/uniq <file> — collapses consecutive duplicate lines
+bin/httpserv: ?uniq=name returns unique consecutive lines
