@@ -1,0 +1,57 @@
+#include "include/block.h"
+#include "include/arch_hal.h"
+
+struct block_dev *virtio_blk_dev(void);
+int virtio_blk_init(void);
+struct block_dev *virtio_blk_pci_dev(void);
+int virtio_blk_pci_init(void);
+
+static struct block_dev *dev;
+
+int block_init(void) {
+    dev = 0;
+    /* Prefer PCI (x86 QEMU virtio-blk-pci), then MMIO (virt machine) */
+    if (virtio_blk_pci_init() == 0) {
+        dev = virtio_blk_pci_dev();
+        if (dev) return 0;
+    }
+    if (virtio_blk_init() == 0) {
+        dev = virtio_blk_dev();
+        if (dev) return 0;
+    }
+    return -1;
+}
+
+struct block_dev *block_get(void) { return dev; }
+
+int block_read(uint64_t lba, void *buf, uint32_t nsect) {
+    if (!dev || !dev->read) return -1;
+    return dev->read(lba, buf, nsect);
+}
+
+int block_write(uint64_t lba, const void *buf, uint32_t nsect) {
+    if (!dev || !dev->write) return -1;
+    return dev->write(lba, buf, nsect);
+}
+
+void block_report(void) {
+    if (!dev || !dev->present) {
+        arch_write("block: no device\n");
+        return;
+    }
+    arch_write("block: ");
+    arch_write(dev->name);
+    arch_write(" sectors=");
+    char buf[24];
+    int i = 0;
+    uint64_t v = dev->nsectors;
+    if (!v) buf[i++] = '0';
+    else {
+        char t[24]; int n = 0;
+        while (v) { t[n++] = '0' + (v % 10); v /= 10; }
+        while (n--) buf[i++] = t[n];
+    }
+    buf[i] = 0;
+    arch_write(buf);
+    arch_write("\n");
+}

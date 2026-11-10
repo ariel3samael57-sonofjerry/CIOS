@@ -1,0 +1,180 @@
+#include "include/kernel.h"
+
+#define MAX_THREADS     32
+#define STACK_SIZE      (16 * 1024)
+#define THREAD_NAME_LEN 16
+
+enum thread_state {
+    THREAD_UNUSED = 0,
+    THREAD_READY,
+    THREAD_RUNNING,
+    THREAD_BLOCKED,
+    THREAD_DEAD
+};
+
+struct thread {
+    uint64_t rsp;                       /* saved stack pointer */
+    enum thread_state state;
+    char name[THREAD_NAME_LEN];
+    uint8_t *stack;                     /* base of stack allocation */
+    thread_fn entry;
+    void *arg;
+};
+
+static struct thread threads[MAX_THREADS];
+static int current;
+static int num_threads;
+static int sched_enabled;
+
+/* Assembly context switch: save old rsp, load new rsp, return */
+extern void context_switch(uint64_t *old_rsp, uint64_t new_rsp);
+
+/* Called when a thread's entry function returns */
+static void thread_trampoline(void) {
+    struct thread *t = &threads[current];
+    if (t->entry)
+        t->entry(t->arg);
+    thread_exit();
+}
+
+void sched_init(void) {
+    for (int i = 0; i < MAX_THREADS; i++) {
+        threads[i].state = THREAD_UNUSED;
+        threads[i].stack = 0;
+    }
+    /* Thread 0 is the bootstrap / idle thread (current stack) */
+    current = 0;
+    threads[0].state = THREAD_RUNNING;
+    threads[0].rsp   = 0;   /* not used for current */
+    for (int i = 0; i < THREAD_NAME_LEN - 1 && "idle"[i]; i++)
+        threads[0].name[i] = "idle"[i];
+    threads[0].name[4] = 0;
+    num_threads = 1;
+    sched_enabled = 0;
+}
+
+int thread_create(thread_fn fn, void *arg, const char *name) {
+    int id = -1;
+    for (int i = 1; i < MAX_THREADS; i++) {
+        if (threads[i].state == THREAD_UNUSED ||
+            threads[i].state == THREAD_DEAD) {
+            id = i;
+            break;
+        }
+    }
+    if (id < 0)
+        return -1;
+
+    uint8_t *stack = kmalloc(STACK_SIZE);
+    if (!stack)
+        return -1;
+
+    struct thread *t = &threads[id];
+    t->stack = stack;
+    t->entry = fn;
+    t->arg   = arg;
+    t->state = THREAD_READY;
+
+    for (int i = 0; i < THREAD_NAME_LEN - 1; i++) {
+        t->name[i] = name ? name[i] : 0;
+        if (!name || !name[i]) {
+            t->name[i] = 0;
+            break;
+        }
+    }
+    t->name[THREAD_NAME_LEN - 1] = 0;
+
+    /*
+     * Build an initial stack frame that context_switch can "return" into.
+     * Layout (growing down):
+     *   [ret addr = thread_trampoline]
+     *   [saved rbp = 0]
+     *   [rbx,r12,r13,r14,r15 = 0]   (callee-saved)
+     */
+    uint64_t *sp = (uint64_t *)(stack + STACK_SIZE);
+    *--sp = (uint64_t)thread_trampoline;  /* return address */
+    *--sp = 0;                            /* rbp */
+    *--sp = 0;                            /* rbx */
+    *--sp = 0;                            /* r12 */
+    *--sp = 0;                            /* r13 */
+    *--sp = 0;                            /* r14 */
+    *--sp = 0;                            /* r15 */
+    t->rsp = (uint64_t)sp;
+
+    if (id >= num_threads)
+        num_threads = id + 1;
+    return id;
+}
+
+static int pick_next(void) {
+    int start = current;
+    for (int n = 0; n < MAX_THREADS; n++) {
+        int i = (start + 1 + n) % MAX_THREADS;
+        if (threads[i].state == THREAD_READY)
+            return i;
+    }
+    return current;   /* stay on current (or idle) */
+}
+
+void thread_yield(void) {
+    if (!sched_enabled)
+        return;
+
+    int next = pick_next();
+    if (next == current)
+        return;
+
+    struct thread *old = &threads[current];
+    struct thread *nw  = &threads[next];
+
+    if (old->state == THREAD_RUNNING)
+        old->state = THREAD_READY;
+    nw->state = THREAD_RUNNING;
+
+    int prev = current;
+    current = next;
+    context_switch(&threads[prev].rsp, nw->rsp);
+}
+
+void thread_exit(void) {
+    threads[current].state = THREAD_DEAD;
+    /* Never return – switch away permanently */
+    for (;;) {
+        int next = pick_next();
+        if (next != current && threads[next].state == THREAD_READY) {
+            threads[next].state = THREAD_RUNNING;
+            int prev = current;
+            current = next;
+            context_switch(&threads[prev].rsp, threads[next].rsp);
+        }
+        __asm__ volatile ("hlt");
+    }
+}
+
+void sched_tick(void) {
+    if (sched_enabled)
+        thread_yield();
+}
+
+void sched_start(void) {
+    sched_enabled = 1;
+}
+
+void sched_report(void) {
+    console_write("Sched: threads=");
+    console_write_dec(num_threads);
+    console_write(" current=");
+    console_write(threads[current].name);
+    console_write("\n");
+    for (int i = 0; i < MAX_THREADS; i++) {
+        if (threads[i].state == THREAD_UNUSED)
+            continue;
+        console_write("  [");
+        console_write_dec(i);
+        console_write("] ");
+        console_write(threads[i].name);
+        console_write(" state=");
+        console_write_dec(threads[i].state);
+        console_write("\n");
+    }
+}

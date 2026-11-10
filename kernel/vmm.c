@@ -1,0 +1,401 @@
+#include "include/kernel.h"
+
+#define PAGE_SIZE       4096ULL
+#define PAGE_2M         (2ULL * 1024 * 1024)
+#define PTE_P           (1ULL << 0)
+#define PTE_W           (1ULL << 1)
+#define PTE_U           (1ULL << 2)
+#define PTE_COW         (1ULL << 9)  /* software: copy-on-write */
+#define PTE_PS          (1ULL << 7)
+#define PTE_NX          (1ULL << 63)
+#define PTE_ADDR_MASK   0x000FFFFFFFFFF000ULL
+#define PTE_2M_MASK     0x000FFFFFFFE00000ULL
+
+typedef uint64_t pte_t;
+
+static pte_t *pml4;
+static uint64_t hhdm_offset;
+
+static inline pte_t *phys_to_virt(uint64_t p) {
+    return (pte_t *)(p + hhdm_offset);
+}
+
+static inline uint64_t virt_to_phys(void *v) {
+    return (uint64_t)v - hhdm_offset;
+}
+
+static pte_t *alloc_table(void) {
+    uint64_t frame = pmm_alloc_frame();
+    if (!frame)
+        kernel_panic("VMM: out of frames for page table");
+    pte_t *t = phys_to_virt(frame);
+    for (int i = 0; i < 512; i++)
+        t[i] = 0;
+    return t;
+}
+
+static pte_t *get_or_create(pte_t *table, unsigned idx, int create) {
+    if (!(table[idx] & PTE_P)) {
+        if (!create)
+            return 0;
+        pte_t *next = alloc_table();
+        table[idx] = virt_to_phys(next) | PTE_P | PTE_W;
+    }
+    return phys_to_virt(table[idx] & PTE_ADDR_MASK);
+}
+
+int vmm_map_page(uint64_t virt, uint64_t phys, uint64_t flags) {
+    if ((virt | phys) & (PAGE_SIZE - 1))
+        return -1;
+
+    unsigned pml4_i = (virt >> 39) & 0x1FF;
+    unsigned pdpt_i = (virt >> 30) & 0x1FF;
+    unsigned pd_i   = (virt >> 21) & 0x1FF;
+    unsigned pt_i   = (virt >> 12) & 0x1FF;
+
+    pte_t *pdpt = get_or_create(pml4, pml4_i, 1);
+    pte_t *pd   = get_or_create(pdpt, pdpt_i, 1);
+    pte_t *pt   = get_or_create(pd,   pd_i,   1);
+
+    pt[pt_i] = (phys & PTE_ADDR_MASK) | (flags & ~PTE_ADDR_MASK) | PTE_P;
+    return 0;
+}
+
+int vmm_map_2m(uint64_t virt, uint64_t phys, uint64_t flags) {
+    if ((virt | phys) & (PAGE_2M - 1))
+        return -1;
+
+    unsigned pml4_i = (virt >> 39) & 0x1FF;
+    unsigned pdpt_i = (virt >> 30) & 0x1FF;
+    unsigned pd_i   = (virt >> 21) & 0x1FF;
+
+    pte_t *pdpt = get_or_create(pml4, pml4_i, 1);
+    pte_t *pd   = get_or_create(pdpt, pdpt_i, 1);
+
+    pd[pd_i] = (phys & PTE_2M_MASK) | (flags & ~PTE_ADDR_MASK) | PTE_P | PTE_PS;
+    return 0;
+}
+
+int vmm_unmap_page(uint64_t virt) {
+    if (virt & (PAGE_SIZE - 1))
+        return -1;
+
+    unsigned pml4_i = (virt >> 39) & 0x1FF;
+    unsigned pdpt_i = (virt >> 30) & 0x1FF;
+    unsigned pd_i   = (virt >> 21) & 0x1FF;
+    unsigned pt_i   = (virt >> 12) & 0x1FF;
+
+    pte_t *pdpt = get_or_create(pml4, pml4_i, 0);
+    if (!pdpt) return -1;
+    pte_t *pd = get_or_create(pdpt, pdpt_i, 0);
+    if (!pd) return -1;
+
+    if (pd[pd_i] & PTE_PS) {
+        pd[pd_i] = 0;
+        __asm__ volatile ("invlpg (%0)" : : "r"(virt) : "memory");
+        return 0;
+    }
+
+    pte_t *pt = get_or_create(pd, pd_i, 0);
+    if (!pt) return -1;
+    pt[pt_i] = 0;
+    __asm__ volatile ("invlpg (%0)" : : "r"(virt) : "memory");
+    return 0;
+}
+
+uint64_t vmm_get_phys(uint64_t virt) {
+    unsigned pml4_i = (virt >> 39) & 0x1FF;
+    unsigned pdpt_i = (virt >> 30) & 0x1FF;
+    unsigned pd_i   = (virt >> 21) & 0x1FF;
+    unsigned pt_i   = (virt >> 12) & 0x1FF;
+
+    pte_t *pdpt = get_or_create(pml4, pml4_i, 0);
+    if (!pdpt) return 0;
+    pte_t *pd = get_or_create(pdpt, pdpt_i, 0);
+    if (!pd) return 0;
+
+    if (pd[pd_i] & PTE_PS)
+        return (pd[pd_i] & PTE_2M_MASK) | (virt & (PAGE_2M - 1));
+
+    pte_t *pt = get_or_create(pd, pd_i, 0);
+    if (!pt || !(pt[pt_i] & PTE_P))
+        return 0;
+    return (pt[pt_i] & PTE_ADDR_MASK) | (virt & (PAGE_SIZE - 1));
+}
+
+static void map_range_2m(uint64_t start, uint64_t end, uint64_t flags) {
+    uint64_t a = start;
+    while (a < end) {
+        if ((a & (PAGE_2M - 1)) == 0 && a + PAGE_2M <= end) {
+            vmm_map_2m(a, a, flags);
+            a += PAGE_2M;
+        } else {
+            vmm_map_page(a, a, flags);
+            a += PAGE_SIZE;
+        }
+    }
+}
+
+void vmm_init(void) {
+    console_write("vmm in\n");
+    hhdm_offset = 0;
+    console_write("alloc\n"); { uint64_t f = pmm_alloc_frame(); console_write("frame="); console_write_hex(f); console_write("\n"); if (!f) kernel_panic("no frame"); pte_t *t = (pte_t *)f; console_write("zero\n"); for (int i = 0; i < 512; i++) t[i] = 0; pml4 = t; console_write("got pml4\n"); }
+
+    uint64_t top = pmm_total_count() * PAGE_SIZE;
+    if (top < 0x100000)
+        top = 0x100000;
+
+    map_range_2m(0, top, PTE_W);
+
+    extern char _kernel_start[], _kernel_end[];
+    uint64_t ks = (uint64_t)_kernel_start & ~(PAGE_SIZE - 1);
+    uint64_t ke = ((uint64_t)_kernel_end + PAGE_SIZE - 1) & ~(PAGE_SIZE - 1);
+    for (uint64_t a = ks; a < ke; a += PAGE_SIZE)
+        vmm_map_page(a, a, PTE_W);
+
+    uint64_t cr3 = virt_to_phys(pml4);
+    __asm__ volatile ("mov %0, %%cr3" : : "r"(cr3) : "memory");
+}
+
+void vmm_report(void) {
+    console_write("VMM: 4-level + 2MiB large pages (identity)\n");
+    console_write("VMM: CR3=");
+    uint64_t cr3;
+    __asm__ volatile ("mov %%cr3, %0" : "=r"(cr3));
+    console_write_hex(cr3);
+    console_write("\n");
+}
+
+uint64_t vmm_get_cr3(void) {
+    uint64_t c;
+    __asm__ volatile ("mov %%cr3, %0" : "=r"(c));
+    return c & ~0xFFFULL;
+}
+
+void vmm_set_cr3(uint64_t cr3) {
+    __asm__ volatile ("mov %0, %%cr3" :: "r"(cr3 & ~0xFFFULL) : "memory");
+}
+
+/* Create a new address space: copy kernel PML4[0] sharing (identity low mem),
+ * then rebuild user window mappings with U bit on private PD slots where possible.
+ * Practical 0.25: clone PML4 entries (share lower tables) and set U on shared
+ * user 2MiB PDEs — processes share user physical pages unless fork copies.
+ */
+uint64_t vmm_create_user_as(void) {
+    uint64_t frame = pmm_alloc_frame();
+    if (!frame)
+        return 0;
+    pte_t *np = (pte_t *)frame; /* identity map */
+    pte_t *cur = (pte_t *)vmm_get_cr3();
+    /* Prefer pml4_boot if that is active */
+    extern uint64_t pml4_boot[512];
+    if (vmm_get_cr3() == ((uint64_t)pml4_boot & ~0xFFFULL) || pml4 == 0)
+        cur = (pte_t *)pml4_boot;
+    else if (pml4)
+        cur = pml4;
+
+    for (int i = 0; i < 512; i++)
+        np[i] = cur[i];
+
+    /* Ensure user-accessible walk for low canonical space */
+    if (np[0] & PTE_P)
+        np[0] |= PTE_U;
+
+    return frame;
+}
+
+void vmm_user_window_init(uint64_t cr3) {
+    extern uint64_t pml4_boot[512];
+    extern uint64_t pdpt_boot[512];
+    extern uint64_t pd_boot[512];
+    (void)cr3;
+    /* Mark U at every level of the identity walk for the user window.
+     * 0.25: still shared tables; isolation of *pages* comes when fork copies. */
+    pml4_boot[0] |= PTE_U;
+    pdpt_boot[0] |= PTE_U;
+    for (uint64_t va = 0x02000000ULL; va < 0x02400000ULL; va += (2ULL * 1024 * 1024)) {
+        unsigned idx = (unsigned)(va >> 21) & 0x1FF;
+        pd_boot[idx] |= PTE_U | PTE_W | PTE_P;
+    }
+    vmm_set_cr3(vmm_get_cr3());
+}
+
+/* Walk/create tables under an arbitrary CR3 (identity-mapped frames). */
+static pte_t *table_at(uint64_t phys) {
+    return (pte_t *)phys; /* low identity */
+}
+
+int vmm_map_user_page(uint64_t cr3, uint64_t virt, uint64_t phys, uint64_t flags) {
+    if ((virt | phys) & (PAGE_SIZE - 1))
+        return -1;
+    pte_t *root = table_at(cr3 & ~0xFFFULL);
+    unsigned pml4_i = (virt >> 39) & 0x1FF;
+    unsigned pdpt_i = (virt >> 30) & 0x1FF;
+    unsigned pd_i   = (virt >> 21) & 0x1FF;
+    unsigned pt_i   = (virt >> 12) & 0x1FF;
+
+    if (!(root[pml4_i] & PTE_P)) {
+        uint64_t f = pmm_alloc_frame();
+        if (!f) return -1;
+        pte_t *t = table_at(f);
+        for (int i = 0; i < 512; i++) t[i] = 0;
+        root[pml4_i] = f | PTE_P | PTE_W | PTE_U;
+    } else {
+        root[pml4_i] |= PTE_U;
+    }
+    pte_t *pdpt = table_at(root[pml4_i] & PTE_ADDR_MASK);
+
+    if (!(pdpt[pdpt_i] & PTE_P)) {
+        uint64_t f = pmm_alloc_frame();
+        if (!f) return -1;
+        pte_t *t = table_at(f);
+        for (int i = 0; i < 512; i++) t[i] = 0;
+        pdpt[pdpt_i] = f | PTE_P | PTE_W | PTE_U;
+    } else {
+        pdpt[pdpt_i] |= PTE_U;
+    }
+    pte_t *pd = table_at(pdpt[pdpt_i] & PTE_ADDR_MASK);
+
+    /* If large page, split not implemented — clear and use 4K */
+    if ((pd[pd_i] & PTE_P) && (pd[pd_i] & PTE_PS)) {
+        pd[pd_i] = 0;
+    }
+    if (!(pd[pd_i] & PTE_P)) {
+        uint64_t f = pmm_alloc_frame();
+        if (!f) return -1;
+        pte_t *t = table_at(f);
+        for (int i = 0; i < 512; i++) t[i] = 0;
+        pd[pd_i] = f | PTE_P | PTE_W | PTE_U;
+    } else {
+        pd[pd_i] |= PTE_U;
+    }
+    pte_t *pt = table_at(pd[pd_i] & PTE_ADDR_MASK);
+    pt[pt_i] = (phys & PTE_ADDR_MASK) | (flags & ~PTE_ADDR_MASK) | PTE_P | PTE_U;
+    return 0;
+}
+
+/* N1: clone address space — private copies of USER_BASE..USER_LIMIT pages */
+#define CLONE_USER_BASE  0x02000000ULL
+#define CLONE_USER_LIMIT 0x02400000ULL
+
+/* Walk PTE in a given CR3; return pointer to leaf PTE or 0 */
+static pte_t *pte_walk(uint64_t cr3, uint64_t virt, int create) {
+    pte_t *root = table_at(cr3 & ~0xFFFULL);
+    unsigned pml4_i = (virt >> 39) & 0x1FF;
+    unsigned pdpt_i = (virt >> 30) & 0x1FF;
+    unsigned pd_i   = (virt >> 21) & 0x1FF;
+    unsigned pt_i   = (virt >> 12) & 0x1FF;
+
+    if (!(root[pml4_i] & PTE_P)) {
+        if (!create) return 0;
+        uint64_t f = pmm_alloc_frame();
+        if (!f) return 0;
+        pte_t *t = table_at(f);
+        for (int i = 0; i < 512; i++) t[i] = 0;
+        root[pml4_i] = f | PTE_P | PTE_W | PTE_U;
+    }
+    pte_t *pdpt = table_at(root[pml4_i] & PTE_ADDR_MASK);
+    if (!(pdpt[pdpt_i] & PTE_P)) {
+        if (!create) return 0;
+        uint64_t f = pmm_alloc_frame();
+        if (!f) return 0;
+        pte_t *t = table_at(f);
+        for (int i = 0; i < 512; i++) t[i] = 0;
+        pdpt[pdpt_i] = f | PTE_P | PTE_W | PTE_U;
+    }
+    pte_t *pd = table_at(pdpt[pdpt_i] & PTE_ADDR_MASK);
+    if ((pd[pd_i] & PTE_P) && (pd[pd_i] & PTE_PS)) {
+        /* Split not supported for COW path — treat as present phys */
+        return 0;
+    }
+    if (!(pd[pd_i] & PTE_P)) {
+        if (!create) return 0;
+        uint64_t f = pmm_alloc_frame();
+        if (!f) return 0;
+        pte_t *t = table_at(f);
+        for (int i = 0; i < 512; i++) t[i] = 0;
+        pd[pd_i] = f | PTE_P | PTE_W | PTE_U;
+    }
+    pte_t *pt = table_at(pd[pd_i] & PTE_ADDR_MASK);
+    return &pt[pt_i];
+}
+
+/* P2 COW: share user pages R/O; copy on write-fault */
+uint64_t vmm_clone_user_as(uint64_t parent_cr3) {
+    uint64_t frame = pmm_alloc_frame();
+    if (!frame) return 0;
+    pte_t *np = table_at(frame);
+    uint64_t pcr3 = parent_cr3 ? (parent_cr3 & ~0xFFFULL) : vmm_get_cr3();
+    pte_t *pp = table_at(pcr3);
+    for (int i = 0; i < 512; i++)
+        np[i] = pp[i];
+    if (np[0] & PTE_P)
+        np[0] |= PTE_U;
+
+    for (uint64_t va = CLONE_USER_BASE; va < CLONE_USER_LIMIT; va += PAGE_SIZE) {
+        uint64_t src_phys = vmm_get_phys(va);
+        if (!src_phys)
+            src_phys = va; /* identity fallback */
+
+        /* Map into child: present, user, COW, not writable */
+        if (vmm_map_user_page(frame, va, src_phys, PTE_U | PTE_COW) != 0)
+            break;
+        /* Force COW bit and clear W on child PTE */
+        pte_t *cpte = pte_walk(frame, va, 0);
+        if (cpte && (*cpte & PTE_P)) {
+            *cpte &= ~PTE_W;
+            *cpte |= PTE_COW | PTE_U | PTE_P;
+        }
+
+        /* Mark parent page COW R/O when it has a 4K PTE we can edit */
+        pte_t *ppte = pte_walk(pcr3, va, 0);
+        if (ppte && (*ppte & PTE_P)) {
+            *ppte &= ~PTE_W;
+            *ppte |= PTE_COW | PTE_U | PTE_P;
+        } else {
+            /* Parent may still be on identity 2M — map parent side 4K COW overlay */
+            if (vmm_map_user_page(pcr3, va, src_phys, PTE_U | PTE_COW) == 0) {
+                pte_t *p2 = pte_walk(pcr3, va, 0);
+                if (p2 && (*p2 & PTE_P)) {
+                    *p2 &= ~PTE_W;
+                    *p2 |= PTE_COW | PTE_U | PTE_P;
+                }
+            }
+        }
+    }
+    /* TLB shootdown local */
+    uint64_t root;
+    __asm__ volatile ("mov %%cr3, %0" : "=r"(root));
+    __asm__ volatile ("mov %0, %%cr3" :: "r"(root) : "memory");
+    return frame;
+}
+
+/* Returns 1 if fault handled (COW), 0 otherwise */
+int vmm_cow_fault(uint64_t cr2, uint64_t err) {
+    /* Need present write fault (err bit0=1 present? bit1=write) */
+    if (!(err & 0x2)) /* not a write */
+        return 0;
+    if (cr2 < CLONE_USER_BASE || cr2 >= CLONE_USER_LIMIT)
+        return 0;
+
+    uint64_t cr3 = vmm_get_cr3();
+    uint64_t va = cr2 & ~0xFFFULL;
+    pte_t *pte = pte_walk(cr3, va, 0);
+    if (!pte || !(*pte & PTE_P))
+        return 0;
+    if (!(*pte & PTE_COW) && (*pte & PTE_W))
+        return 0; /* real permission fault */
+
+    uint64_t old_phys = *pte & PTE_ADDR_MASK;
+    uint64_t nf = pmm_alloc_frame();
+    if (!nf)
+        return 0;
+    volatile uint8_t *dst = (volatile uint8_t *)nf;
+    volatile uint8_t *src = (volatile uint8_t *)old_phys;
+    for (unsigned i = 0; i < (unsigned)PAGE_SIZE; i++)
+        dst[i] = src[i];
+
+    *pte = (nf & PTE_ADDR_MASK) | PTE_P | PTE_W | PTE_U;
+    __asm__ volatile ("invlpg (%0)" :: "r"(va) : "memory");
+    return 1;
+}

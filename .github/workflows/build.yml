@@ -1,0 +1,56 @@
+name: AIOS
+
+on:
+  push:
+  pull_request:
+  schedule:
+    - cron: "41 5 * * 0"
+
+jobs:
+  x86_smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install deps
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential nasm grub-pc-bin grub-common \
+            xorriso qemu-system-x86 mtools
+      - name: Build ISO + tools
+        run: |
+          make x86_64 tools/mkfs.aifs tools/mkupdate
+          ./tools/mkfs.aifs build/disk.img 4
+      - name: Smoke test
+        run: |
+          timeout 22 qemu-system-x86_64 -m 256M -cdrom build/x86_64/aios.iso \
+            -serial stdio -display none -no-reboot \
+            -drive id=d0,file=build/disk.img,if=none,format=raw \
+            -device virtio-blk-pci,drive=d0,disable-modern=on \
+            -netdev user,id=n0 -device virtio-net-pci,netdev=n0,disable-modern=on \
+            2>/dev/null | tr -d '\r' | tee smoke.log | tail -50
+          grep -q 'diskfs: OK' smoke.log
+          grep -q 'virtio-net-pci\|virtio-net' smoke.log
+          grep -q 'AIOS 0\.' smoke.log
+      - name: Artifact checksums
+        run: |
+          sha256sum build/x86_64/aios.iso | tee SHA256SUMS
+          ./tools/mkupdate build/demo.pkg 0.22.0 RELEASE.txt
+          ls -la build/demo.pkg
+      - uses: actions/upload-artifact@v4
+        with:
+          name: aios-x86_64
+          path: |
+            build/x86_64/aios.iso
+            SHA256SUMS
+            build/demo.pkg
+
+  static:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Static checks
+        run: |
+          test -f VERSION
+          test -f kernel/evolve.c
+          test -f tools/mkupdate.c
+          grep -q AIUP kernel/include/evolve.h

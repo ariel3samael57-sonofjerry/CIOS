@@ -1,0 +1,345 @@
+# CIOS multi-arch Makefile
+VERSION := 0.99.0
+BUILD_X := build/x86_64
+BUILD_A := build/aarch64
+BUILD_R := build/riscv64
+
+.PHONY: all all-arch clean mkfs mkupdate test x86_64 aarch64 riscv64 \
+        run run-gui run-aarch64 run-riscv64 release disk
+
+all: x86_64
+all-arch: x86_64 aarch64 riscv64
+
+# ===== x86_64 =====
+CC := cc
+AS := nasm
+LD := ld
+CFLAGS := -std=gnu11 -ffreestanding -fno-stack-protector -fno-pie -mno-red-zone \
+          -m64 -Wall -Wextra -Werror -O2 -fcf-protection=none \
+          -mno-sse -mno-sse2 -mno-mmx -Ikernel/include
+LDFLAGS := -nostdlib -static -T boot/linker.ld
+
+C_SRCS := kernel/kernel.c kernel/console.c kernel/gdt.c kernel/idt.c kernel/pit.c \
+          kernel/pmm.c kernel/vmm.c kernel/heap.c kernel/sched.c kernel/syscall.c \
+          kernel/user.c kernel/except.c kernel/cc.c kernel/mb2.c kernel/slot_id.c kernel/panic.c kernel/shell.c \
+          kernel/fb.c kernel/vfs.c kernel/gui.c kernel/cpu.c arch/x86_64/hal.c \
+          kernel/pmm_portable.c kernel/proc.c kernel/shell_port.c \
+          kernel/block.c kernel/virtio_blk.c kernel/diskfs.c kernel/net.c kernel/virtio_net.c kernel/arp.c kernel/ipv4.c kernel/udp.c kernel/tcp.c kernel/socket.c kernel/netcfg.c kernel/dhcp.c kernel/elf.c kernel/fd.c kernel/user_hello_blob.c kernel/pci.c kernel/virtio_blk_pci.c kernel/virtio_net_pci.c kernel/fb_hal.c kernel/evolve.c kernel/tftp.c kernel/user_compositor_blob.c kernel/user_uterm_blob.c kernel/user_files_blob.c kernel/evolve_demo_blob.c kernel/demo_install_blob.c kernel/ps2.c kernel/damage.c kernel/observe.c kernel/policy.c kernel/agent.c kernel/journal.c kernel/service.c kernel/learn.c kernel/recover.c kernel/a11y.c kernel/shm.c kernel/eventfd.c kernel/display.c kernel/user_guihello_blob.c kernel/user_nc_blob.c kernel/user_echod_blob.c kernel/user_httpserv_blob.c kernel/user_filewatch_blob.c kernel/user_ls_blob.c kernel/user_cd_blob.c kernel/user_mkdir_blob.c kernel/user_cat_blob.c kernel/user_rm_blob.c kernel/user_touch_blob.c kernel/user_cp_blob.c kernel/user_mv_blob.c kernel/user_echo_blob.c kernel/user_grep_blob.c kernel/user_wc_blob.c kernel/user_head_blob.c kernel/user_tail_blob.c kernel/user_sort_blob.c kernel/user_uniq_blob.c kernel/user_init_blob.c
+ASM_SRCS := boot/entry.asm boot/interrupts.asm boot/switch.asm \
+            boot/user.asm boot/exceptions.asm
+C_OBJS := $(patsubst %.c,$(BUILD_X)/%.o,$(C_SRCS))
+ASM_OBJS := $(patsubst %.asm,$(BUILD_X)/%.o,$(ASM_SRCS))
+
+x86_64: $(BUILD_X)/aios.iso
+
+$(BUILD_X)/%.o: %.c
+	@mkdir -p $(dir $@)
+	$(CC) $(CFLAGS) -c $< -o $@
+
+$(BUILD_X)/%.o: %.asm
+	@mkdir -p $(dir $@)
+	$(AS) -f elf64 $< -o $@
+
+$(BUILD_X)/aios-kernel.elf: $(C_OBJS) $(ASM_OBJS) boot/linker.ld
+	@mkdir -p $(dir $@)
+	$(LD) $(LDFLAGS) -o $@ $(ASM_OBJS) $(C_OBJS)
+
+$(BUILD_X)/kernel/slot_id_a.o: kernel/slot_id.c
+	@mkdir -p $(dir $@)
+	$(CC) $(CFLAGS) -DCIOS_BUILD_SLOT=65 -c $< -o $@
+
+$(BUILD_X)/kernel/slot_id_b.o: kernel/slot_id.c
+	@mkdir -p $(dir $@)
+	$(CC) $(CFLAGS) -DCIOS_BUILD_SLOT=66 -c $< -o $@
+
+# Slot kernels = same objs but slot_id.o replaced
+$(BUILD_X)/aios-kernel-a.elf: $(C_OBJS) $(ASM_OBJS) $(BUILD_X)/kernel/slot_id_a.o boot/linker.ld
+	$(LD) -nostdlib -static -T boot/linker.ld -o $@ $(ASM_OBJS) $(filter-out $(BUILD_X)/kernel/slot_id.o,$(C_OBJS)) $(BUILD_X)/kernel/slot_id_a.o
+
+$(BUILD_X)/aios-kernel-b.elf: $(C_OBJS) $(ASM_OBJS) $(BUILD_X)/kernel/slot_id_b.o boot/linker.ld
+	$(LD) -nostdlib -static -T boot/linker.ld -o $@ $(ASM_OBJS) $(filter-out $(BUILD_X)/kernel/slot_id.o,$(C_OBJS)) $(BUILD_X)/kernel/slot_id_b.o
+
+$(BUILD_X)/aios.iso: $(BUILD_X)/aios-kernel.elf $(BUILD_X)/aios-kernel-a.elf $(BUILD_X)/aios-kernel-b.elf boot/grub.cfg
+	@mkdir -p $(BUILD_X)/iso/boot/grub
+	cp $(BUILD_X)/aios-kernel.elf $(BUILD_X)/iso/boot/aios-kernel.elf
+	cp $(BUILD_X)/aios-kernel-a.elf $(BUILD_X)/iso/boot/aios-kernel-a.elf
+	cp $(BUILD_X)/aios-kernel-b.elf $(BUILD_X)/iso/boot/aios-kernel-b.elf
+	# N4: staged boot images GRUB loads by default
+	cp $(BUILD_X)/aios-kernel-a.elf $(BUILD_X)/iso/boot/slot_a.img
+	cp $(BUILD_X)/aios-kernel-b.elf $(BUILD_X)/iso/boot/slot_b.img
+	cp boot/grub.cfg $(BUILD_X)/iso/boot/grub/grub.cfg
+	echo "CIOS $(VERSION) x86_64" > $(BUILD_X)/iso/VERSION
+	echo "A" > $(BUILD_X)/iso/boot/active_slot
+	grub-mkrescue -o $@ $(BUILD_X)/iso >/dev/null
+
+tools/mkfs.aifs: tools/mkfs.aifs.c
+	$(CC) -O2 -Wall -o $@ $<
+
+tools/mkupdate: tools/mkupdate.c
+	$(CC) -O2 -Wall -o $@ $<
+
+build/disk.img: tools/mkfs.aifs
+	@mkdir -p build
+	./tools/mkfs.aifs $@ 4
+
+run: $(BUILD_X)/aios.iso build/disk.img
+	qemu-system-x86_64 -m 256M -cdrom $< -serial stdio -display none -no-reboot \
+	  -drive id=d0,file=build/disk.img,if=none,format=raw \
+	  -device virtio-blk-pci,drive=d0,disable-modern=on \
+	  -netdev user,id=n0 -device virtio-net-pci,netdev=n0,disable-modern=on
+
+run-net: $(BUILD_X)/aios.iso build/disk.img
+	qemu-system-x86_64 -m 256M -cdrom $(BUILD_X)/aios.iso -nographic \
+	  -drive id=d0,file=build/disk.img,if=none,format=raw \
+	  -device virtio-blk-pci,drive=d0,disable-modern=on \
+	  -netdev user,id=n0 \
+	  -device virtio-net-pci,netdev=n0,disable-modern=on
+
+run-gui: $(BUILD_X)/aios.iso build/disk.img
+	qemu-system-x86_64 -m 256M -cdrom $< -serial stdio \
+	  -drive id=d0,file=build/disk.img,if=none,format=raw \
+	  -device virtio-blk-pci,drive=d0,disable-modern=on \
+	  -netdev user,id=n0 -device virtio-net-pci,netdev=n0,disable-modern=on
+
+# ===== aarch64 =====
+AARCH64_CC ?= aarch64-linux-gnu-gcc
+AARCH64_LD ?= aarch64-linux-gnu-ld
+CFLAGS_A := -ffreestanding -fno-stack-protector -fno-pie -nostdlib \
+            -Wall -Wextra -O2 -mgeneral-regs-only
+LDFLAGS_A := -nostdlib -static -T arch/aarch64/linker.ld
+
+A_OBJS := $(BUILD_A)/entry.o $(BUILD_A)/vectors.o $(BUILD_A)/user.o $(BUILD_A)/user_demo.o $(BUILD_A)/stubs.o $(BUILD_A)/hal.o \
+          $(BUILD_A)/pmm_portable.o $(BUILD_A)/proc.o $(BUILD_A)/syscall.o \
+          $(BUILD_A)/vfs.o $(BUILD_A)/fd.o $(BUILD_A)/elf.o $(BUILD_A)/hello_blob.o $(BUILD_A)/shell_port.o $(BUILD_A)/block.o \
+          $(BUILD_A)/virtio_blk.o $(BUILD_A)/diskfs.o $(BUILD_A)/net.o $(BUILD_A)/virtio_net.o $(BUILD_A)/virtio_net_pci.o $(BUILD_A)/fb_hal.o $(BUILD_A)/arp.o $(BUILD_A)/ipv4.o $(BUILD_A)/udp.o $(BUILD_A)/netcfg.o $(BUILD_A)/dhcp.o $(BUILD_A)/fb_ramfb.o $(BUILD_A)/kmain.o
+
+aarch64: $(BUILD_A)/aios-kernel.elf
+
+$(BUILD_A)/entry.o: arch/aarch64/entry.S
+	@mkdir -p $(dir $@)
+	$(AARCH64_CC) $(CFLAGS_A) -c $< -o $@
+$(BUILD_A)/vectors.o: arch/aarch64/vectors.S
+	$(AARCH64_CC) $(CFLAGS_A) -c $< -o $@
+
+$(BUILD_A)/user.o: arch/aarch64/user.S
+	$(AARCH64_CC) $(CFLAGS_A) -c $< -o $@
+
+$(BUILD_A)/user_demo.o: arch/aarch64/user_demo.c
+	@mkdir -p $(dir $@)
+	$(AARCH64_CC) $(CFLAGS_A) -Ikernel/include -c $< -o $@
+
+$(BUILD_A)/stubs.o: arch/aarch64/stubs.c
+	@mkdir -p $(dir $@)
+	$(AARCH64_CC) $(CFLAGS_A) -Ikernel/include -c $< -o $@
+	@mkdir -p $(dir $@)
+	$(AARCH64_CC) $(CFLAGS_A) -c $< -o $@
+$(BUILD_A)/hal.o: arch/aarch64/hal.c
+	@mkdir -p $(dir $@)
+	$(AARCH64_CC) $(CFLAGS_A) -c $< -o $@
+$(BUILD_A)/fb_ramfb.o $(BUILD_A)/kmain.o: arch/aarch64/kmain.c
+	@mkdir -p $(dir $@)
+	$(AARCH64_CC) $(CFLAGS_A) -c $< -o $@
+$(BUILD_A)/fb_ramfb.o: arch/aarch64/fb_ramfb.c
+	@mkdir -p $(dir $@)
+	$(AARCH64_CC) $(CFLAGS_A) -Ikernel/include -c $< -o $@
+$(BUILD_A)/pmm_portable.o: kernel/pmm_portable.c
+	@mkdir -p $(dir $@)
+	$(AARCH64_CC) $(CFLAGS_A) -Ikernel/include -c $< -o $@
+$(BUILD_A)/proc.o: kernel/proc.c
+	@mkdir -p $(dir $@)
+	$(AARCH64_CC) $(CFLAGS_A) -Ikernel/include -c $< -o $@
+$(BUILD_A)/syscall.o: kernel/syscall.c
+	@mkdir -p $(dir $@)
+	$(AARCH64_CC) $(CFLAGS_A) -Ikernel/include -c $< -o $@
+$(BUILD_A)/fd.o: kernel/fd.c
+	@mkdir -p $(dir $@)
+	$(AARCH64_CC) $(CFLAGS_A) -Ikernel/include -c $< -o $@
+$(BUILD_A)/elf.o: kernel/elf.c
+	@mkdir -p $(dir $@)
+	$(AARCH64_CC) $(CFLAGS_A) -Ikernel/include -c $< -o $@
+$(BUILD_A)/hello_blob.o: arch/aarch64/hello_blob.c
+	@mkdir -p $(dir $@)
+	$(AARCH64_CC) $(CFLAGS_A) -c $< -o $@
+$(BUILD_A)/vfs.o: kernel/vfs.c
+	@mkdir -p $(dir $@)
+	$(AARCH64_CC) $(CFLAGS_A) -Ikernel/include -c $< -o $@
+	@mkdir -p $(dir $@)
+	$(AARCH64_CC) $(CFLAGS_A) -Ikernel/include -c $< -o $@
+$(BUILD_A)/shell_port.o: kernel/shell_port.c
+	@mkdir -p $(dir $@)
+	$(AARCH64_CC) $(CFLAGS_A) -Ikernel/include -c $< -o $@
+$(BUILD_A)/block.o: kernel/block.c
+	@mkdir -p $(dir $@)
+	$(AARCH64_CC) $(CFLAGS_A) -Ikernel/include -c $< -o $@
+$(BUILD_A)/virtio_blk.o: kernel/virtio_blk.c
+	@mkdir -p $(dir $@)
+	$(AARCH64_CC) $(CFLAGS_A) -Ikernel/include -c $< -o $@
+$(BUILD_A)/diskfs.o: kernel/diskfs.c
+	@mkdir -p $(dir $@)
+	$(AARCH64_CC) $(CFLAGS_A) -Ikernel/include -c $< -o $@
+
+$(BUILD_A)/net.o: kernel/net.c
+	@mkdir -p $(dir $@)
+	$(AARCH64_CC) $(CFLAGS_A) -Ikernel/include -c $< -o $@
+$(BUILD_A)/virtio_net.o: kernel/virtio_net.c
+	@mkdir -p $(dir $@)
+	$(AARCH64_CC) $(CFLAGS_A) -Ikernel/include -c $< -o $@
+$(BUILD_A)/virtio_net_pci.o: kernel/virtio_net_pci.c
+	@mkdir -p $(dir $@)
+	$(AARCH64_CC) $(CFLAGS_A) -Ikernel/include -c $< -o $@
+$(BUILD_A)/fb_hal.o: kernel/fb_hal.c
+	@mkdir -p $(dir $@)
+	$(AARCH64_CC) $(CFLAGS_A) -Ikernel/include -c $< -o $@
+$(BUILD_A)/arp.o: kernel/arp.c
+	@mkdir -p $(dir $@)
+	$(AARCH64_CC) $(CFLAGS_A) -Ikernel/include -c $< -o $@
+$(BUILD_A)/ipv4.o: kernel/ipv4.c
+	@mkdir -p $(dir $@)
+	$(AARCH64_CC) $(CFLAGS_A) -Ikernel/include -c $< -o $@
+$(BUILD_A)/udp.o: kernel/udp.c kernel/tcp.c kernel/socket.c
+	@mkdir -p $(dir $@)
+	$(AARCH64_CC) $(CFLAGS_A) -Ikernel/include -c $< -o $@
+$(BUILD_A)/netcfg.o: kernel/netcfg.c
+	@mkdir -p $(dir $@)
+	$(AARCH64_CC) $(CFLAGS_A) -Ikernel/include -c $< -o $@
+$(BUILD_A)/dhcp.o: kernel/dhcp.c
+	@mkdir -p $(dir $@)
+	$(AARCH64_CC) $(CFLAGS_A) -Ikernel/include -c $< -o $@
+
+$(BUILD_A)/aios-kernel.elf: $(A_OBJS) arch/aarch64/linker.ld
+	$(AARCH64_LD) $(LDFLAGS_A) -o $@ $(A_OBJS)
+
+run-aarch64: $(BUILD_A)/aios-kernel.elf build/disk.img
+	qemu-system-aarch64 -machine virt -cpu cortex-a57 -m 256M \
+	  -kernel $< -nographic -serial mon:stdio \
+	  -drive id=d0,file=build/disk.img,if=none,format=raw \
+	  -device virtio-blk-device,drive=d0 \
+	  -netdev user,id=n0 -device virtio-net-device,netdev=n0
+
+# ===== riscv64 =====
+RISCV_CC ?= riscv64-linux-gnu-gcc
+RISCV_LD ?= riscv64-linux-gnu-ld
+CFLAGS_R := -ffreestanding -fno-stack-protector -fno-pie -nostdlib \
+            -Wall -Wextra -O2 -mcmodel=medany -march=rv64gc -mabi=lp64d
+LDFLAGS_R := -nostdlib -static -T arch/riscv64/linker.ld
+
+R_OBJS := $(BUILD_R)/entry.o $(BUILD_R)/trap.o $(BUILD_R)/user.o $(BUILD_R)/user_demo.o $(BUILD_R)/stubs.o $(BUILD_R)/hal.o \
+          $(BUILD_R)/pmm_portable.o $(BUILD_R)/proc.o $(BUILD_R)/syscall.o \
+          $(BUILD_R)/vfs.o $(BUILD_R)/fd.o $(BUILD_R)/shell_port.o $(BUILD_R)/block.o \
+          $(BUILD_R)/virtio_blk.o $(BUILD_R)/diskfs.o $(BUILD_R)/net.o $(BUILD_R)/virtio_net.o $(BUILD_R)/virtio_net_pci.o $(BUILD_R)/fb_hal.o $(BUILD_R)/arp.o $(BUILD_R)/ipv4.o $(BUILD_R)/udp.o $(BUILD_R)/netcfg.o $(BUILD_R)/dhcp.o $(BUILD_R)/kmain.o
+
+riscv64: $(BUILD_R)/aios-kernel.elf
+
+$(BUILD_R)/entry.o: arch/riscv64/entry.S
+	@mkdir -p $(dir $@)
+	$(RISCV_CC) $(CFLAGS_R) -c $< -o $@
+$(BUILD_R)/trap.o: arch/riscv64/trap.S
+	@mkdir -p $(dir $@)
+	$(RISCV_CC) $(CFLAGS_R) -c $< -o $@
+$(BUILD_R)/user.o: arch/riscv64/user.S
+	@mkdir -p $(dir $@)
+	$(RISCV_CC) $(CFLAGS_R) -c $< -o $@
+$(BUILD_R)/user_demo.o: arch/riscv64/user_demo.c
+	@mkdir -p $(dir $@)
+	$(RISCV_CC) $(CFLAGS_R) -Ikernel/include -c $< -o $@
+$(BUILD_R)/stubs.o: arch/riscv64/stubs.c
+	@mkdir -p $(dir $@)
+	$(RISCV_CC) $(CFLAGS_R) -c $< -o $@
+$(BUILD_R)/fd.o: kernel/fd.c
+	@mkdir -p $(dir $@)
+	$(RISCV_CC) $(CFLAGS_R) -Ikernel/include -c $< -o $@
+	@mkdir -p $(dir $@)
+	$(RISCV_CC) $(CFLAGS_R) -c $< -o $@
+$(BUILD_R)/hal.o: arch/riscv64/hal.c
+	@mkdir -p $(dir $@)
+	$(RISCV_CC) $(CFLAGS_R) -c $< -o $@
+$(BUILD_R)/kmain.o: arch/riscv64/kmain.c
+	@mkdir -p $(dir $@)
+	$(RISCV_CC) $(CFLAGS_R) -c $< -o $@
+$(BUILD_R)/pmm_portable.o: kernel/pmm_portable.c
+	@mkdir -p $(dir $@)
+	$(RISCV_CC) $(CFLAGS_R) -Ikernel/include -c $< -o $@
+$(BUILD_R)/proc.o: kernel/proc.c
+	@mkdir -p $(dir $@)
+	$(RISCV_CC) $(CFLAGS_R) -Ikernel/include -c $< -o $@
+$(BUILD_R)/syscall.o: kernel/syscall.c
+	@mkdir -p $(dir $@)
+	$(RISCV_CC) $(CFLAGS_R) -Ikernel/include -c $< -o $@
+$(BUILD_R)/vfs.o: kernel/vfs.c
+	@mkdir -p $(dir $@)
+	$(RISCV_CC) $(CFLAGS_R) -Ikernel/include -c $< -o $@
+$(BUILD_R)/shell_port.o: kernel/shell_port.c
+	@mkdir -p $(dir $@)
+	$(RISCV_CC) $(CFLAGS_R) -Ikernel/include -c $< -o $@
+$(BUILD_R)/block.o: kernel/block.c
+	@mkdir -p $(dir $@)
+	$(RISCV_CC) $(CFLAGS_R) -Ikernel/include -c $< -o $@
+$(BUILD_R)/virtio_blk.o: kernel/virtio_blk.c
+	@mkdir -p $(dir $@)
+	$(RISCV_CC) $(CFLAGS_R) -Ikernel/include -c $< -o $@
+$(BUILD_R)/diskfs.o: kernel/diskfs.c
+	@mkdir -p $(dir $@)
+	$(RISCV_CC) $(CFLAGS_R) -Ikernel/include -c $< -o $@
+
+$(BUILD_R)/net.o: kernel/net.c
+	@mkdir -p $(dir $@)
+	$(RISCV_CC) $(CFLAGS_R) -Ikernel/include -c $< -o $@
+$(BUILD_R)/virtio_net.o: kernel/virtio_net.c
+	@mkdir -p $(dir $@)
+	$(RISCV_CC) $(CFLAGS_R) -Ikernel/include -c $< -o $@
+$(BUILD_R)/virtio_net_pci.o: kernel/virtio_net_pci.c
+	@mkdir -p $(dir $@)
+	$(RISCV_CC) $(CFLAGS_R) -Ikernel/include -c $< -o $@
+$(BUILD_R)/fb_hal.o: kernel/fb_hal.c
+	@mkdir -p $(dir $@)
+	$(RISCV_CC) $(CFLAGS_R) -Ikernel/include -c $< -o $@
+$(BUILD_R)/arp.o: kernel/arp.c
+	@mkdir -p $(dir $@)
+	$(RISCV_CC) $(CFLAGS_R) -Ikernel/include -c $< -o $@
+$(BUILD_R)/ipv4.o: kernel/ipv4.c
+	@mkdir -p $(dir $@)
+	$(RISCV_CC) $(CFLAGS_R) -Ikernel/include -c $< -o $@
+$(BUILD_R)/udp.o: kernel/udp.c kernel/tcp.c kernel/socket.c
+	@mkdir -p $(dir $@)
+	$(RISCV_CC) $(CFLAGS_R) -Ikernel/include -c $< -o $@
+$(BUILD_R)/netcfg.o: kernel/netcfg.c
+	@mkdir -p $(dir $@)
+	$(RISCV_CC) $(CFLAGS_R) -Ikernel/include -c $< -o $@
+$(BUILD_R)/dhcp.o: kernel/dhcp.c
+	@mkdir -p $(dir $@)
+	$(RISCV_CC) $(CFLAGS_R) -Ikernel/include -c $< -o $@
+
+$(BUILD_R)/aios-kernel.elf: $(R_OBJS) arch/riscv64/linker.ld
+	$(RISCV_LD) $(LDFLAGS_R) -o $@ $(R_OBJS)
+
+run-riscv64: $(BUILD_R)/aios-kernel.elf build/disk.img
+	qemu-system-riscv64 -machine virt -m 256M \
+	  -kernel $< -nographic -serial mon:stdio \
+	  -drive id=d0,file=build/disk.img,if=none,format=raw \
+	  -device virtio-blk-device,drive=d0 \
+	  -netdev user,id=n0 -device virtio-net-device,netdev=n0
+
+release: x86_64 aarch64 riscv64
+	@mkdir -p build/release
+	cp $(BUILD_X)/aios.iso build/release/CIOS-$(VERSION)-x86_64.iso
+	cp $(BUILD_A)/aios-kernel.elf build/release/CIOS-$(VERSION)-aarch64.elf
+	cp $(BUILD_R)/aios-kernel.elf build/release/CIOS-$(VERSION)-riscv64.elf
+	@echo "Release artifacts in build/release/"
+
+clean:
+	rm -rf build
+
+.PHONY: test
+test: x86_64 tools/mkfs.aifs build/disk.img
+	@echo "== smoke x86_64 =="
+	@timeout 20 qemu-system-x86_64 -m 256M -cdrom build/x86_64/aios.iso \
+	  -serial stdio -display none -no-reboot \
+	  -drive id=d0,file=build/disk.img,if=none,format=raw \
+	  -device virtio-blk-pci,drive=d0,disable-modern=on \
+	  -netdev user,id=n0 -device virtio-net-pci,netdev=n0,disable-modern=on \
+	  2>/dev/null | tr -d '\r' | tee /tmp/aios-smoke-x86.txt | \
+	  grep -E 'CIOS |virtio-blk|virtio-net|diskfs|VFS|fd:|PMM|Init|shell' | head -40
+	@grep -q 'diskfs: OK' /tmp/aios-smoke-x86.txt && echo 'PASS: diskfs' || echo 'WARN: diskfs'
+	@grep -q 'virtio-net-pci' /tmp/aios-smoke-x86.txt && echo 'PASS: net-pci' || echo 'WARN: net-pci'
+	@grep -q 'virtio-blk-pci' /tmp/aios-smoke-x86.txt && echo 'PASS: blk-pci' || echo 'WARN: blk-pci'
+	@echo "make test done"
