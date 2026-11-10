@@ -11,12 +11,16 @@ all: x86_64
 all-arch: x86_64 aarch64 riscv64
 
 # ===== x86_64 =====
+# -march=x86-64 keeps the image on the baseline ISA. A compiler default of
+# x86-64-v3 emits shrx, which is #UD on QEMU's default CPU and fails x86_smoke.
 CC := cc
 AS := nasm
 LD := ld
 CFLAGS := -std=gnu11 -ffreestanding -fno-stack-protector -fno-pie -mno-red-zone \
-          -m64 -Wall -Wextra -Werror -O2 -fcf-protection=none \
-          -mno-sse -mno-sse2 -mno-mmx -Ikernel/include
+          -m64 -Wall -Wextra -Werror -O2 -march=x86-64 -mtune=generic \
+          -fcf-protection=none \
+          -mno-sse -mno-sse2 -mno-mmx -Ikernel/include -Ithird_party/monocypher \
+          -I$(BUILD_X)
 LDFLAGS := -nostdlib -static -T boot/linker.ld
 
 C_SRCS := kernel/kernel.c kernel/console.c kernel/gdt.c kernel/idt.c kernel/pit.c \
@@ -24,11 +28,15 @@ C_SRCS := kernel/kernel.c kernel/console.c kernel/gdt.c kernel/idt.c kernel/pit.
           kernel/user.c kernel/except.c kernel/cc.c kernel/mb2.c kernel/slot_id.c kernel/panic.c kernel/shell.c \
           kernel/fb.c kernel/vfs.c kernel/gui.c kernel/cpu.c arch/x86_64/hal.c \
           kernel/pmm_portable.c kernel/proc.c kernel/shell_port.c \
-          kernel/block.c kernel/virtio_blk.c kernel/diskfs.c kernel/net.c kernel/virtio_net.c kernel/arp.c kernel/ipv4.c kernel/udp.c kernel/tcp.c kernel/socket.c kernel/netcfg.c kernel/dhcp.c kernel/elf.c kernel/fd.c kernel/user_hello_blob.c kernel/pci.c kernel/virtio_blk_pci.c kernel/virtio_net_pci.c kernel/fb_hal.c kernel/evolve.c kernel/tftp.c kernel/user_compositor_blob.c kernel/user_uterm_blob.c kernel/user_files_blob.c kernel/evolve_demo_blob.c kernel/demo_install_blob.c kernel/ps2.c kernel/damage.c kernel/observe.c kernel/policy.c kernel/agent.c kernel/journal.c kernel/service.c kernel/learn.c kernel/recover.c kernel/a11y.c kernel/shm.c kernel/eventfd.c kernel/display.c kernel/user_guihello_blob.c kernel/user_nc_blob.c kernel/user_echod_blob.c kernel/user_httpserv_blob.c kernel/user_filewatch_blob.c kernel/user_ls_blob.c kernel/user_cd_blob.c kernel/user_mkdir_blob.c kernel/user_cat_blob.c kernel/user_rm_blob.c kernel/user_touch_blob.c kernel/user_cp_blob.c kernel/user_mv_blob.c kernel/user_echo_blob.c kernel/user_grep_blob.c kernel/user_wc_blob.c kernel/user_head_blob.c kernel/user_tail_blob.c kernel/user_sort_blob.c kernel/user_uniq_blob.c kernel/user_init_blob.c
+          kernel/block.c kernel/virtio_blk.c kernel/diskfs.c kernel/net.c kernel/virtio_net.c kernel/arp.c kernel/ipv4.c kernel/udp.c kernel/tcp.c kernel/socket.c kernel/netcfg.c kernel/dhcp.c kernel/elf.c kernel/fd.c kernel/user_hello_blob.c kernel/pci.c kernel/virtio_blk_pci.c kernel/virtio_net_pci.c kernel/fb_hal.c kernel/evolve.c kernel/tftp.c kernel/user_compositor_blob.c kernel/user_uterm_blob.c kernel/user_files_blob.c kernel/evolve_demo_blob.c kernel/demo_install_blob.c kernel/ps2.c kernel/damage.c kernel/observe.c kernel/policy.c kernel/agent.c kernel/journal.c kernel/service.c kernel/learn.c kernel/recover.c kernel/a11y.c kernel/shm.c kernel/eventfd.c kernel/display.c kernel/user_guihello_blob.c kernel/user_nc_blob.c kernel/user_echod_blob.c kernel/user_httpserv_blob.c kernel/user_filewatch_blob.c kernel/user_ls_blob.c kernel/user_cd_blob.c kernel/user_mkdir_blob.c kernel/user_cat_blob.c kernel/user_rm_blob.c kernel/user_touch_blob.c kernel/user_cp_blob.c kernel/user_mv_blob.c kernel/user_echo_blob.c kernel/user_grep_blob.c kernel/user_wc_blob.c kernel/user_head_blob.c kernel/user_tail_blob.c kernel/user_sort_blob.c kernel/user_uniq_blob.c kernel/user_init_blob.c kernel/update_sig.c
 ASM_SRCS := boot/entry.asm boot/interrupts.asm boot/switch.asm \
             boot/user.asm boot/exceptions.asm
 C_OBJS := $(patsubst %.c,$(BUILD_X)/%.o,$(C_SRCS))
 ASM_OBJS := $(patsubst %.asm,$(BUILD_X)/%.o,$(ASM_SRCS))
+MONO_OBJS := $(BUILD_X)/monocypher.o $(BUILD_X)/monocypher-ed25519.o
+MONO_CFLAGS := -std=gnu11 -ffreestanding -fno-stack-protector -fno-pie -mno-red-zone \
+               -m64 -O2 -march=x86-64 -mtune=generic -fcf-protection=none \
+               -mno-sse -mno-sse2 -mno-mmx -Ithird_party/monocypher
 
 x86_64: $(BUILD_X)/aios.iso
 
@@ -40,9 +48,9 @@ $(BUILD_X)/%.o: %.asm
 	@mkdir -p $(dir $@)
 	$(AS) -f elf64 $< -o $@
 
-$(BUILD_X)/aios-kernel.elf: $(C_OBJS) $(ASM_OBJS) boot/linker.ld
+$(BUILD_X)/aios-kernel.elf: $(C_OBJS) $(ASM_OBJS) $(MONO_OBJS) boot/linker.ld
 	@mkdir -p $(dir $@)
-	$(LD) $(LDFLAGS) -o $@ $(ASM_OBJS) $(C_OBJS)
+	$(LD) $(LDFLAGS) -o $@ $(ASM_OBJS) $(C_OBJS) $(MONO_OBJS)
 
 $(BUILD_X)/kernel/slot_id_a.o: kernel/slot_id.c
 	@mkdir -p $(dir $@)
@@ -53,11 +61,11 @@ $(BUILD_X)/kernel/slot_id_b.o: kernel/slot_id.c
 	$(CC) $(CFLAGS) -DCIOS_BUILD_SLOT=66 -c $< -o $@
 
 # Slot kernels = same objs but slot_id.o replaced
-$(BUILD_X)/aios-kernel-a.elf: $(C_OBJS) $(ASM_OBJS) $(BUILD_X)/kernel/slot_id_a.o boot/linker.ld
-	$(LD) -nostdlib -static -T boot/linker.ld -o $@ $(ASM_OBJS) $(filter-out $(BUILD_X)/kernel/slot_id.o,$(C_OBJS)) $(BUILD_X)/kernel/slot_id_a.o
+$(BUILD_X)/aios-kernel-a.elf: $(C_OBJS) $(ASM_OBJS) $(MONO_OBJS) $(BUILD_X)/kernel/slot_id_a.o boot/linker.ld
+	$(LD) -nostdlib -static -T boot/linker.ld -o $@ $(ASM_OBJS) $(filter-out $(BUILD_X)/kernel/slot_id.o,$(C_OBJS)) $(BUILD_X)/kernel/slot_id_a.o $(MONO_OBJS)
 
-$(BUILD_X)/aios-kernel-b.elf: $(C_OBJS) $(ASM_OBJS) $(BUILD_X)/kernel/slot_id_b.o boot/linker.ld
-	$(LD) -nostdlib -static -T boot/linker.ld -o $@ $(ASM_OBJS) $(filter-out $(BUILD_X)/kernel/slot_id.o,$(C_OBJS)) $(BUILD_X)/kernel/slot_id_b.o
+$(BUILD_X)/aios-kernel-b.elf: $(C_OBJS) $(ASM_OBJS) $(MONO_OBJS) $(BUILD_X)/kernel/slot_id_b.o boot/linker.ld
+	$(LD) -nostdlib -static -T boot/linker.ld -o $@ $(ASM_OBJS) $(filter-out $(BUILD_X)/kernel/slot_id.o,$(C_OBJS)) $(BUILD_X)/kernel/slot_id_b.o $(MONO_OBJS)
 
 $(BUILD_X)/aios.iso: $(BUILD_X)/aios-kernel.elf $(BUILD_X)/aios-kernel-a.elf $(BUILD_X)/aios-kernel-b.elf boot/grub.cfg
 	@mkdir -p $(BUILD_X)/iso/boot/grub
@@ -72,11 +80,35 @@ $(BUILD_X)/aios.iso: $(BUILD_X)/aios-kernel.elf $(BUILD_X)/aios-kernel-a.elf $(B
 	echo "A" > $(BUILD_X)/iso/boot/active_slot
 	grub-mkrescue -o $@ $(BUILD_X)/iso >/dev/null
 
+HOST_CRYPTO := third_party/monocypher/monocypher.c third_party/monocypher/monocypher-ed25519.c
+HOST_CFLAGS := -O2 -Wall -Ikernel/include -Ithird_party/monocypher
+
+tools/cios-keygen: tools/cios-keygen.c $(HOST_CRYPTO)
+	$(CC) $(HOST_CFLAGS) -o $@ tools/cios-keygen.c $(HOST_CRYPTO)
+
+$(BUILD_X)/update_pub.inc: tools/cios-keygen tools/ensure-update-key.sh tools/pub2inc.py
+	@mkdir -p $(dir $@)
+	./tools/ensure-update-key.sh
+	python3 tools/pub2inc.py "$${CIOS_UPDATE_PUB:-build/keys/update.pub}" > $@
+
+$(BUILD_X)/kernel/evolve.o: $(BUILD_X)/update_pub.inc
+
+$(BUILD_X)/monocypher.o: third_party/monocypher/monocypher.c
+	@mkdir -p $(dir $@)
+	$(CC) $(MONO_CFLAGS) -c $< -o $@
+
+$(BUILD_X)/monocypher-ed25519.o: third_party/monocypher/monocypher-ed25519.c
+	@mkdir -p $(dir $@)
+	$(CC) $(MONO_CFLAGS) -c $< -o $@
+
 tools/mkfs.aifs: tools/mkfs.aifs.c
 	$(CC) -O2 -Wall -o $@ $<
 
-tools/mkupdate: tools/mkupdate.c
-	$(CC) -O2 -Wall -o $@ $<
+tools/mkupdate: tools/mkupdate.c $(HOST_CRYPTO)
+	$(CC) $(HOST_CFLAGS) -o $@ tools/mkupdate.c $(HOST_CRYPTO)
+
+tools/verify-update: tools/verify-update.c kernel/update_sig.c $(HOST_CRYPTO)
+	$(CC) $(HOST_CFLAGS) -o $@ tools/verify-update.c kernel/update_sig.c $(HOST_CRYPTO)
 
 build/disk.img: tools/mkfs.aifs
 	@mkdir -p build

@@ -4,6 +4,9 @@
  *   mkupdate <out.pkg> <version> <payload-file>
  *   mkupdate <out.pkg> <version> -pack name=file [name=file ...]
  */
+#include "update_sig.h"
+#include "monocypher-ed25519.h"
+
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -30,8 +33,27 @@ static void *xmalloc(size_t n) {
     return p;
 }
 
+static int load_secret(const char *path, uint8_t secret[UPDATE_SECRET_LEN]) {
+    FILE *f = fopen(path, "rb");
+    if (!f) {
+        fprintf(stderr, "mkupdate: cannot open signing key %s (%s)\n",
+                path, strerror(errno));
+        return -1;
+    }
+    size_t n = fread(secret, 1, UPDATE_SECRET_LEN, f);
+    int extra = fgetc(f);
+    fclose(f);
+    if (n != UPDATE_SECRET_LEN || extra != EOF) {
+        fprintf(stderr, "mkupdate: %s must be a %d-byte Ed25519 secret key\n",
+                path, UPDATE_SECRET_LEN);
+        return -1;
+    }
+    return 0;
+}
+
 static int write_pkg(const char *out, const char *ver,
-                     const uint8_t *pay, uint32_t pay_len) {
+                     const uint8_t *pay, uint32_t pay_len,
+                     const uint8_t secret[UPDATE_SECRET_LEN]) {
     uint8_t hdr[4 + AIUP_VER_LEN + 8];
     memset(hdr, 0, sizeof(hdr));
     uint32_t magic = AIUP_MAGIC;
@@ -43,29 +65,62 @@ static int write_pkg(const char *out, const char *ver,
     memcpy(hdr + 4 + AIUP_VER_LEN, &c, 4);
     memcpy(hdr + 4 + AIUP_VER_LEN + 4, &pay_len, 4);
 
+    size_t body = sizeof(hdr) + pay_len;
+    uint8_t *msg = xmalloc(body);
+    memcpy(msg, hdr, sizeof(hdr));
+    memcpy(msg + sizeof(hdr), pay, pay_len);
+
+    struct update_trailer tr;
+    memset(&tr, 0, sizeof(tr));
+    tr.magic = AISG_MAGIC;
+    tr.alg = UPDATE_ALG_ED25519;
+    crypto_ed25519_sign(tr.sig, secret, msg, body);
+
     FILE *f = fopen(out, "wb");
-    if (!f) { perror(out); return 1; }
-    fwrite(hdr, 1, sizeof(hdr), f);
-    fwrite(pay, 1, pay_len, f);
+    if (!f) { perror(out); free(msg); return 1; }
+    if (fwrite(msg, 1, body, f) != body ||
+        fwrite(&tr, 1, sizeof(tr), f) != sizeof(tr)) {
+        fprintf(stderr, "mkupdate: short write\n");
+        fclose(f);
+        free(msg);
+        return 1;
+    }
     fclose(f);
-    printf("mkupdate: %s ver=%s payload=%u crc=0x%08x\n",
+    free(msg);
+    printf("mkupdate: %s ver=%s payload=%u crc=0x%08x ed25519\n",
            out, ver, pay_len, c);
     return 0;
 }
 
 int main(int argc, char **argv) {
-    if (argc < 4) {
+    const char *key_path = getenv("CIOS_UPDATE_KEY");
+    if (!key_path || !key_path[0])
+        key_path = "build/keys/update.key";
+    int arg0 = 1;
+    if (argc >= 3 && strcmp(argv[1], "--key") == 0) {
+        key_path = argv[2];
+        arg0 = 3;
+    }
+    if (argc - arg0 < 3) {
         fprintf(stderr,
                 "Usage:\n"
-                "  %s <out.pkg> <version> <payload-file>\n"
-                "  %s <out.pkg> <version> -pack name=file ...\n",
-                argv[0], argv[0]);
+                "  %s [--key private.key] <out.pkg> <version> <payload-file>\n"
+                "  %s [--key private.key] <out.pkg> <version> -pack name=file ...\n"
+                "The private key is a %d-byte Ed25519 secret (see tools/cios-keygen).\n"
+                "CIOS_UPDATE_KEY selects it when --key is omitted.\n",
+                argv[0], argv[0], UPDATE_SECRET_LEN);
         return 1;
     }
-    const char *out = argv[1];
-    const char *ver = argv[2];
+    uint8_t secret[UPDATE_SECRET_LEN];
+    if (load_secret(key_path, secret) != 0)
+        return 1;
 
-    if (strcmp(argv[3], "-pack") == 0) {
+    const char *out = argv[arg0];
+    const char *ver = argv[arg0 + 1];
+    char **rest = argv + arg0 + 2;
+    int nrest = argc - arg0 - 2;
+
+    if (nrest >= 1 && strcmp(rest[0], "-pack") == 0) {
         /* Build AIPK in memory (max ~64k) */
         size_t cap = 65536;
         uint8_t *buf = xmalloc(cap);
@@ -73,8 +128,8 @@ int main(int argc, char **argv) {
         memcpy(buf, &magic, 4);
         uint32_t count = 0;
         size_t off = 8; /* leave room for count */
-        for (int i = 4; i < argc; i++) {
-            char *spec = argv[i];
+        for (int i = 1; i < nrest; i++) {
+            char *spec = rest[i];
             char *eq = strchr(spec, '=');
             if (!eq) continue;
             *eq = 0;
@@ -112,14 +167,21 @@ int main(int argc, char **argv) {
             printf("  + %s (%zu)\n", name, rd);
         }
         memcpy(buf + 4, &count, 4);
-        int rc = write_pkg(out, ver, buf, (uint32_t)off);
+        int rc = write_pkg(out, ver, buf, (uint32_t)off, secret);
         free(buf);
+        memset(secret, 0, sizeof(secret));
         return rc;
     }
 
+    if (nrest < 1) {
+        fprintf(stderr, "mkupdate: missing payload file\n");
+        memset(secret, 0, sizeof(secret));
+        return 1;
+    }
+
     /* single file payload */
-    FILE *f = fopen(argv[3], "rb");
-    if (!f) { perror(argv[3]); return 1; }
+    FILE *f = fopen(rest[0], "rb");
+    if (!f) { perror(rest[0]); memset(secret, 0, sizeof(secret)); return 1; }
     fseek(f, 0, SEEK_END);
     long sz = ftell(f);
     fseek(f, 0, SEEK_SET);
@@ -127,7 +189,8 @@ int main(int argc, char **argv) {
     uint8_t *pay = xmalloc((size_t)sz);
     size_t rd = fread(pay, 1, (size_t)sz, f);
     fclose(f);
-    int rc = write_pkg(out, ver, pay, (uint32_t)rd);
+    int rc = write_pkg(out, ver, pay, (uint32_t)rd, secret);
     free(pay);
+    memset(secret, 0, sizeof(secret));
     return rc;
 }

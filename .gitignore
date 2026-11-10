@@ -1,4 +1,6 @@
 # Host tools are built from tools/*.c. Do not commit the binaries.
 tools/mkupdate
 tools/mkfs.aifs
+tools/cios-keygen
+tools/verify-update
 build/

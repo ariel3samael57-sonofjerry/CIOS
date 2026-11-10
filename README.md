@@ -37,14 +37,14 @@ Other targets already in the Makefile: `make aarch64`, `make riscv64`, `make tes
 
 ## Contracts for other projects
 
-Other projects should build against the starter notes in [`docs/contracts/`](docs/contracts/README.md). They record what 0.99.0 actually does. Gaps are marked as unknown. They are not a new protocol.
+Other projects should build against the starter notes in [`docs/contracts/`](docs/contracts/README.md). They record the userland ABI, the Ed25519 update package, the in-kernel agent status, and telemetry. Gaps are marked as unknown.
 
 - [Userland ABI](docs/contracts/userland-abi.md)
 - [Signed update format](docs/contracts/signed-update.md)
 - [Agent message format](docs/contracts/agent-message.md)
 - [Telemetry log format](docs/contracts/telemetry-log.md)
 
-A later change should replace the current update check. It is a hardcoded key and a CRC-32 over only the first 2 KB of a package, not a signature. See [docs/SIGNING-FOLLOWUP.md](docs/SIGNING-FOLLOWUP.md). This import does not change that behavior.
+Update packages are signed with Ed25519 over the whole package. The secret key stays outside this repository. See [docs/SIGNING-FOLLOWUP.md](docs/SIGNING-FOLLOWUP.md).
 
 Older design notes (`docs/ARCHITECTURE.md`, `docs/ROADMAP.md`, and the rest) came with the 0.99.0 tree. Some of them still describe earlier phase numbers. `VERSION` is the release identity for this import.
 

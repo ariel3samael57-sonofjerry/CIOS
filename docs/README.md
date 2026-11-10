@@ -13,7 +13,7 @@ Shared surfaces other projects can build against. Each one is taken from the imp
 | Agent message format | [contracts/agent-message.md](contracts/agent-message.md) |
 | Telemetry log format | [contracts/telemetry-log.md](contracts/telemetry-log.md) |
 
-[SIGNING-FOLLOWUP.md](SIGNING-FOLLOWUP.md) records the update-check debt. Do not treat the current check as a signature scheme to extend.
+[SIGNING-FOLLOWUP.md](SIGNING-FOLLOWUP.md) describes the Ed25519 update signature. The secret key is not part of this tree.
 
 ## Notes shipped in the 0.99.0 tree
 

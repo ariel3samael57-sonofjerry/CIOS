@@ -69,14 +69,15 @@ start:
     mov eax, pml4_boot
     mov cr3, eax
     mov eax, cr4
-    or eax, 1 << 5
+    or eax, (1 << 5) | (1 << 9) | (1 << 10)   ; PAE | OSFXSR | OSXMMEXCPT
     mov cr4, eax
     mov ecx, 0xC0000080
     rdmsr
     or eax, 1 << 8
     wrmsr
     mov eax, cr0
-    or eax, 1 << 31
+    and eax, ~(1 << 2)          ; clear EM so SSE/mfence are not #UD
+    or eax, (1 << 1) | (1 << 31) ; MP | PG
     mov cr0, eax
 
     lgdt [gdt64_ptr]

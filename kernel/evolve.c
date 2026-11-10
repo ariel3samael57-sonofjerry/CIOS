@@ -1,4 +1,5 @@
 #include "include/evolve.h"
+#include "include/update_sig.h"
 #include "include/observe.h"
 #include "include/vfs.h"
 #include "include/diskfs.h"
@@ -43,11 +44,6 @@ static int initialized;
 static char boot_active = 'A';
 static char boot_pending = 0;
 static int secure_mode = 1;
-static uint8_t evolve_key[16] = {
-    'C','I','O','S','-','S','E','C',
-    'R','E','T','-','K','E','Y','!'
-};
-static int key_len = 16;
 
 /* CRC-32/IEEE */
 uint32_t evolve_crc32(const void *data, uint32_t len) {
@@ -63,22 +59,6 @@ uint32_t evolve_crc32(const void *data, uint32_t len) {
 
 void evolve_set_secure(int on) { secure_mode = on ? 1 : 0; }
 int evolve_is_secure(void) { return secure_mode; }
-void evolve_set_key(const uint8_t *key, int len) {
-    if (!key || len <= 0) return;
-    if (len > 16) len = 16;
-    for (int i = 0; i < len; i++) evolve_key[i] = key[i];
-    key_len = len;
-}
-uint32_t evolve_mac(const void *payload, uint32_t len) {
-    /* keyed CRC: crc32(key || payload) */
-    uint8_t tmp[16 + 2048];
-    uint32_t n = len;
-    if (n > 2048) n = 2048;
-    for (int i = 0; i < key_len; i++) tmp[i] = evolve_key[i];
-    const uint8_t *p = (const uint8_t *)payload;
-    for (uint32_t i = 0; i < n; i++) tmp[key_len + i] = p[i];
-    return evolve_crc32(tmp, (uint32_t)key_len + n);
-}
 
 int evolve_verify(const void *pkg, uint32_t len) {
     if (!pkg || len < sizeof(struct aiup_header))
@@ -98,16 +78,11 @@ int evolve_verify(const void *pkg, uint32_t len) {
 }
 
 int evolve_verify_signed(const void *pkg, uint32_t len) {
-    if (evolve_verify(pkg, len) < 0) return -1;
-    const struct aiup_header *h = (const struct aiup_header *)pkg;
-    const uint8_t *payload = (const uint8_t *)pkg + sizeof(struct aiup_header);
-    uint32_t need = (uint32_t)sizeof(struct aiup_header) + h->size + 4;
-    if (len < need) return -1; /* missing MAC trailer */
-    uint32_t mac = evolve_mac(payload, h->size);
-    const uint8_t *tr = payload + h->size;
-    uint32_t got = ((uint32_t)tr[0]) | ((uint32_t)tr[1] << 8) |
-                   ((uint32_t)tr[2] << 16) | ((uint32_t)tr[3] << 24);
-    if (mac != got) return -1;
+    static const uint8_t update_pub[UPDATE_PUB_LEN] = {
+#include "update_pub.inc"
+    };
+    if (update_sig_verify(pkg, len, update_pub) != 0)
+        return -1;
     return 0;
 }
 
@@ -220,14 +195,13 @@ int evolve_stage(const void *pkg, uint32_t len) {
         EW("evolve: CAP_EVOLVE required\n");
         return -1;
     }
+#endif
     if (secure_mode) {
         if (evolve_verify_signed(pkg, len) < 0) {
             EW("evolve: signed verify failed\n");
             return -1;
         }
-    } else
-#endif
-    if (evolve_verify(pkg, len) < 0) {
+    } else if (evolve_verify(pkg, len) < 0) {
         EW("evolve: verify failed\n");
         return -1;
     }
