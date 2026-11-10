@@ -1,0 +1,11 @@
+fn main() -> Unit {
+    let xs = [10, 20, 30, 40];
+    print(xs[0]);
+    print(xs[2]);
+
+    let mut ys = [1, 2, 3];
+    ys[1] = 99;
+    print(ys[0]);
+    print(ys[1]);
+    print(ys[2]);
+}

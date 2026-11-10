@@ -1,0 +1,8 @@
+fn main() -> Unit {
+    let j = "{\"name\":\"seal\",\"ver\":3}";
+    print(json_get(j, "name"));
+    print(json_has(j, "ver"));
+    print(json_has(j, "missing"));
+    print(regex_find("SEAL", "hello SEAL world"));
+    print(hash_fnv("seal"));
+}

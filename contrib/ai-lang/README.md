@@ -1,0 +1,98 @@
+# ai (v0.1.1)
+
+A statically-typed, C-syntax programming language where LLM inference is a checked primitive (`infer<T>`), side effects are declared and enforced, and every program ships an auditable build manifest.
+
+**Status:** v0.1.1 — parser + TypeScript transpiler + type checker. All examples compile, pass type checking, and run; 38 conformance tests pass.
+
+## Naming Convention
+
+| Layer | Name |
+|---|---|
+| Language | ai |
+| Source extension | `.ai` (primary), `.ail` (editor alias) |
+| Compiler binary | `aic` |
+| Module namespace | `ai::` |
+| MIME type | `text/x-ai-source` |
+
+## Quick Start
+
+```bash
+npm install
+npm run build
+npm test                                        # 38 conformance tests
+node dist/src/index.js examples/hello.ai        # transpile + type-check all three examples
+node dist/src/index.js examples/greeting.ai
+node dist/src/index.js examples/error_demo.ai
+npx tsc --strict --module commonjs --outDir run examples/hello.ts && node run/hello.js
+```
+
+Note: generated files are checked with strict TypeScript settings (that is `aic`'s contract). When compiling them yourself, pass `--strict`.
+
+`aic` transpiles `.ai` to `.ts`, writes a build manifest, and then **type-checks the generated TypeScript with the TypeScript compiler API**. If the generated program does not type-check, `aic` exits 1 with a structured `AI0030` error listing the problems.
+
+## Design Principles
+
+- No implicit casts.
+- No assignment inside expressions; assignment is a statement, and only `var` variables and struct fields may be assigned.
+- Keyword operators `and`, `or`, `not` (lowered to `&&`/`||`/`!` in the TS backend).
+- Immutable by default (`let` → `const`, enforced by the type checker); mutable via `var`.
+- Non-nullable by default; `String?` for nullable.
+- `Result<T, E>` over exceptions — including inside the `infer` runtime, which never throws.
+- Explicit effects, **enforced**: `effect(infer)` and `effect(io)` are required (directly or transitively, including in `if`/`while` conditions) or the compile fails (`AI0021`/`AI0025`).
+- Entry point contract: `fn main() -> Result<(), Error>` (or `Result<(), AIError>`) — anything else is `AI0027`.
+- `infer<T>` is a checked primitive: JSON Schema derived from struct `T` (nested structs resolved; `Result` fields and recursive structs rejected with `AI0026`), the **runtime validates** the model's response (one retry), and failures are returned as `Err` with typed codes.
+- Struct literals: `Point { x: 1, y: 2 }` — unknown fields are `AI0024`.
+- Structured, machine-readable error codes.
+- Unit type `()`; qualified stdlib calls `io::println(...)` / `std::io::print(...)`.
+
+## v0.1.1 Scope
+
+- Lexer with keyword operators and symbol-banning rules
+- Recursive-descent parser (unit type, assignment statements, struct literals, member access, qualified calls)
+- Structured errors `AI0001`–`AI0099` (see SPEC.md)
+- TypeScript transpiler backend with real type checking (via `tsc` API, strict)
+- Transitive effect checking (`infer`, `io`)
+- Build manifest generator
+- JSON Schema derivation for `infer<T>` structs (nested structs resolved; nullable fields stay **required**)
+- `infer<T>` runtime: provider call, schema validation, bounded retry, typed `Result` failure contract
+- 38-test conformance suite (`npm test`); examples double as tests; negative cases live in `tests/fixtures/`
+
+## Benchmark: authoring in ai vs TypeScript
+
+`benchmark/` contains a harness that tests the language's core claim — that
+`ai` is as easy for a code-generating model to author as TypeScript. It runs
+six tasks against a model in both languages, scoring **hidden behavioral
+tests** (never compilation alone), with a bounded repair loop that feeds
+structured errors and failing cases back to the model.
+
+```bash
+# no API key needed — canned end-to-end self-test
+npm run bench:selftest
+
+# live run against an OpenAI-compatible provider
+BENCH_API_KEY=... npm run bench
+```
+
+See [benchmark/README.md](benchmark/README.md) for metrics, CLI flags, and
+the design rationale (including why tasks avoid `infer<T>`).
+
+## v0.1 Non-Scope / Known Limitations
+
+- Native codegen / LLVM
+- Package manager
+- Full standard library (v0.1 ships `io::println`, `io::print`)
+- Match / pattern-matching statements (Result unwrapping is via `if (r.ok)` narrowing)
+- `for`/`in` are reserved but unimplemented
+- `Int` and `Float` both map to TypeScript `number`, so integer-only arithmetic is **not** enforced by the v0.1 type checker
+- `Error` and `AIError` are runtime-shim types, not language-declared structs
+- Cross-module checking: `aic` checks each file standalone; there is no project-wide build yet
+
+## infer<T> runtime contract
+
+`infer<T>(prompt: "...")` returns a `Result` — it never throws. It calls the configured provider (env: `AI_API_KEY`, `AI_URL`, `AI_MODEL`), validates the JSON response against the schema derived from `T`, and retries schema failures once. All failures are `Err` values:
+
+```json
+{ "ok": false, "error": { "code": "AI0101", "message": "Schema validation failed after 2 attempts", "detail": ["$.confidence: missing required field"] } }
+```
+
+Codes: `AI0100` (no provider configured), `AI0101` (schema validation failed), `AI0102` (provider request failed).

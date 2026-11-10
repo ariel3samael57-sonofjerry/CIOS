@@ -1,0 +1,33 @@
+struct Point {
+    x: Int
+    y: Int
+}
+
+fn dist(p: Point) -> Int {
+    return p.x * p.x + p.y * p.y;
+}
+
+fn double(x: Int) -> Int {
+    return x * 2;
+}
+
+fn main() -> Unit {
+    // D — builtins
+    print(abs(0 - 7));
+    print(min(3, 9));
+    print(max(3, 9));
+
+    // A — method call (receiver becomes first argument)
+    let p = Point { x: 3, y: 4 };
+    print(p.dist());
+
+    // C — function value
+    let f = double;
+    print(f(21));
+
+    // B — nested function
+    fn triple(x: Int) -> Int {
+        return x * 3;
+    }
+    print(triple(5));
+}

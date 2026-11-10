@@ -1,0 +1,6 @@
+fn main() -> Unit {
+    let mut b = buf_new(2);
+    buf_push(b, 1);
+    // intentional leak — no buf_free
+    print(mem_stats());
+}

@@ -1,0 +1,6 @@
+// Minimal mem helpers (used via `use "std/mem.seal";` or path relative to project)
+
+fn mem_zero_len(n: Int) -> Int {
+    // placeholder: real zeroing is memcpy/memset via extern in host builds
+    return n;
+}

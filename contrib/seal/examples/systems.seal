@@ -1,0 +1,24 @@
+// SEAL 0.45 systems foundations: bitwise ops, fixed int family, pointers
+
+fn main() -> Unit {
+    let a = 1;
+    let b = 2;
+
+    // Bitwise
+    print(a | b);          // 3
+    print(a & b);          // 0
+    print(a << 3);         // 8
+    print(15 >> 2);        // 3
+    print(~0);             // -1
+
+    // Flags / masks
+    let mut x = 0;
+    x = x | (1 << 5);
+    print(x);              // 32
+    print(x & (1 << 5));   // 32
+
+    // Pointers
+    let mut v = 42;
+    let p = &v;
+    print(*p);             // 42
+}

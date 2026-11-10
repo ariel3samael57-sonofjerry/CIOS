@@ -1,0 +1,7 @@
+fn main() -> Unit {
+    let mut m = map_new();
+    map_set(m, "x", 10);
+    assert_eq(map_get(m, "x"), 10);
+    assert(map_has(m, "x"));
+    print("collections ok");
+}

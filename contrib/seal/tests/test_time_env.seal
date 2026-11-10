@@ -1,0 +1,6 @@
+fn main() -> Unit {
+    assert(time_now() > 1700000000);
+    assert(time_now_ms() > time_now());
+    assert_eq(env_get("__SEAL_NO_SUCH_VAR__"), "");
+    print("time env ok");
+}

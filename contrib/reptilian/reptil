@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+set -euo pipefail
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+BIN="$ROOT/target/release/rept"
+if [[ ! -x "$BIN" ]]; then
+  echo "Reptilian CLI is not built yet. Run: ./setup.sh" >&2
+  exit 127
+fi
+exec "$BIN" "$@"

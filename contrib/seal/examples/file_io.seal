@@ -1,0 +1,13 @@
+fn main() -> Unit {
+    let path = "/tmp/seal56_demo.txt";
+    let mut f = file_open(path, "w");
+    file_write(f, "line one\nline two\n");
+    file_close(f);
+
+    print(file_exists(path));
+
+    f = file_open(path, "r");
+    let data = file_read(f, 100);
+    file_close(f);
+    print(data);
+}

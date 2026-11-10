@@ -1,0 +1,17 @@
+[package]
+name = "rept-runtime"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+
+[dependencies]
+rept-ast     = { workspace = true }
+rept-lexer   = { workspace = true }
+rept-parser  = { workspace = true }
+rept-wire    = { workspace = true }
+rept-manual  = { workspace = true }
+rept-arena   = { workspace = true }
+rept-tensor  = { workspace = true }
+thiserror    = { workspace = true }
+serde_json   = { workspace = true }

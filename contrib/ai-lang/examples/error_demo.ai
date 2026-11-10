@@ -1,0 +1,16 @@
+// error_demo.ai — corrected form.
+//
+// The original v0.1 file used `x && y`, which the compiler rejects with
+// AI0013 (symbolic logical operators are forbidden in ai). That original
+// is preserved in tests/fixtures/error_demo_invalid.ai as a negative test.
+//
+// The fix: use the keyword operator `and`.
+
+fn both(x: Bool, y: Bool) -> Bool {
+    return x and y;
+}
+
+fn main() -> Result<(), Error> effect(io) {
+    io::println(both(true, false));
+    return Ok(());
+}

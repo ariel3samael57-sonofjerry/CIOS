@@ -1,0 +1,19 @@
+{
+  "name": "ai-lang",
+  "version": "0.1.1",
+  "description": "ai programming language prototype \u2014 parser + TypeScript transpiler",
+  "main": "dist/src/index.js",
+  "bin": {
+    "aic": "./dist/src/index.js"
+  },
+  "scripts": {
+    "build": "tsc",
+    "test": "node dist/tests/smoke.test.js",
+    "bench": "node dist/benchmark/run.js",
+    "bench:selftest": "node dist/benchmark/selftest.js"
+  },
+  "devDependencies": {
+    "typescript": "^5.4.0",
+    "@types/node": "^20.0.0"
+  }
+}

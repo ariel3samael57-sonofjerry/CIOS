@@ -1,0 +1,136 @@
+(* =====================================================================
+   Reptilian v0.8 Grammar
+   =====================================================================
+   Notation:  { x }       zero or more
+              [ x ]       optional
+              ( a | b )   alternative
+              "kw"        literal keyword / punctuation
+   ===================================================================== *)
+
+
+program     = { statement } ;
+
+statement   = letStmt | fnDecl | agentDecl | structDecl
+            | ifStmt | whileStmt | forStmt | returnStmt | exprStmt ;
+
+exprStmt    = expr ;
+
+
+(* ---------- declarations ---------- *)
+
+letStmt     = "let" IDENT [ ":" type ] "=" expr ;
+
+fnDecl      = "fn" IDENT [ "::" IDENT ]
+              [ "<" genericParams ">" ]
+              "(" [ params ] ")"
+              [ "->" type ]
+              block ;
+
+genericParams = IDENT { "," IDENT } ;
+
+params      = param { "," param } ;
+param       = IDENT [ ":" type ] ;
+
+agentDecl   = "agent" IDENT "{" { agentMember } "}" ;
+agentMember = "state" "=" expr
+            | "on" IDENT "(" [ params ] ")" block ;
+
+structDecl  = "struct" IDENT [ "<" genericParams ">" ]
+              "{" [ structField { "," structField } ] "}" ;
+structField = IDENT ":" type ;
+
+
+(* ---------- control flow ---------- *)
+
+ifStmt      = "if" expr block [ "else" ( ifStmt | block ) ] ;
+whileStmt   = "while" expr block ;
+forStmt     = "for" IDENT "in" expr block ;
+returnStmt  = "return" [ expr ] ;
+block       = "{" { statement } "}" ;
+
+
+(* ---------- types ---------- *)
+
+type        = "Int" | "Float" | "Str" | "Bool" | "Nil" | "Any"
+            | "List" [ "<" type ">" ]
+            | "Map"  [ "<" type "," type ">" ]
+            | UPPER_IDENT [ "<" type { "," type } ">" ]
+            | LOWER_IDENT
+            | "&" [ "mut" ] type
+            | "shared" "(" type ")"
+            | "fn" "(" [ type { "," type } ] ")" "->" type ;
+
+
+(* ---------- expressions ---------- *)
+
+expr        = assign ;
+assign      = logicOr [ "=" assign ] ;
+logicOr     = logicAnd { "or" logicAnd } ;
+logicAnd    = equality { "and" equality } ;
+equality    = comparison { ( "==" | "!=" ) comparison } ;
+comparison  = term { ( "<" | "<=" | ">" | ">=" ) term } ;
+term        = factor { ( "+" | "-" ) factor } ;
+factor      = unary { ( "*" | "/" ) unary } ;
+unary       = "not" unary | "-" unary | "*" unary | send ;
+send        = postfix { "!" postfix } ;
+postfix     = primary { callOrField } ;
+callOrField = "(" [ args ] ")"
+            | "." IDENT [ "(" [ args ] ")" ]
+            | "[" expr "]"
+            | ".."  primary
+            | "..=" primary ;
+args        = expr { "," expr } ;
+
+
+(* ---------- primary ---------- *)
+
+primary     = INT | FLOAT | STRING
+            | "true" | "false" | "nil" | "self" | "receive"
+            | "spawn" IDENT "(" ")"
+            | "spawn_on" "(" expr "," IDENT "(" ")" ")"
+            | "&" [ "mut" ] unary
+            | "move" unary
+            | "shared" "(" expr ")"
+            | "manual" "{" { statement } "}"
+            | "fn" [ "<" genericParams ">" ]
+                   "(" [ params ] ")" [ "->" type ] block
+            | "(" expr ")"
+            | listLit | mapLit | structLit
+            | IDENT ;
+
+listLit     = "[" [ expr { "," expr } ] "]" ;
+mapLit      = "{" [ mapEntry { "," mapEntry } ] "}" ;
+mapEntry    = expr ":" expr ;
+structLit   = UPPER_IDENT [ "<" type { "," type } ">" ]
+              "{" [ structInit { "," structInit } ] "}" ;
+structInit  = IDENT ":" expr ;
+
+
+(* ---------- lexical ---------- *)
+
+IDENT       = ( "a".."z" | "A".."Z" | "_" )
+              { "a".."z" | "A".."Z" | "0".."9" | "_" } ;
+UPPER_IDENT = ( "A".."Z" ) { "a".."z" | "A".."Z" | "0".."9" | "_" } ;
+LOWER_IDENT = ( "a".."z" | "_" ) { "a".."z" | "A".."Z" | "0".."9" | "_" } ;
+INT         = "0".."9" { "0".."9" } ;
+FLOAT       = "0".."9" { "0".."9" } "." "0".."9" { "0".."9" } ;
+STRING      = '"' { stringChar } '"' ;
+stringChar  = any-except-quote-and-backslash
+            | "\\" ( "n" | "t" | '"' | "\\" ) ;
+COMMENT     = "#" { any-except-newline } ;
+
+
+(* ---------- precedence (high to low) ----------
+     postfix      ()  []  .  ..  ..=
+     unary        not  -  *  &  &mut  move
+     send         !
+     factor       *  /
+     term         +  -
+     comparison   <  <=  >  >=
+     equality     ==  !=
+     logicAnd     and
+     logicOr      or
+     assign       =
+
+   = right associative; ! is left associative; everything else left.
+   -------------------------------------------------- *)

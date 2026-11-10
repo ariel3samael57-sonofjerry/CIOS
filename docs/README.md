@@ -15,6 +15,8 @@ Shared surfaces other projects can build against. Each one is taken from the imp
 
 [SIGNING-FOLLOWUP.md](SIGNING-FOLLOWUP.md) describes the Ed25519 update signature. The secret key is not part of this tree.
 
+SEAL, Reptilian, and ai-lang snapshots that should target these contracts are listed in [`../contrib/README.md`](../contrib/README.md).
+
 ## Notes shipped in the 0.99.0 tree
 
 These files were already in the imported source. Several still use an older version or phase number than `VERSION` (`0.99.0`).

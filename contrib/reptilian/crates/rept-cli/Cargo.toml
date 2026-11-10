@@ -1,0 +1,25 @@
+[package]
+name = "rept-cli"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+
+[[bin]]
+name = "rept"
+path = "src/main.rs"
+
+[dependencies]
+rept-lexer   = { workspace = true }
+rept-parser  = { workspace = true }
+rept-runtime = { workspace = true }
+rept-wire    = { workspace = true }
+rept-types   = { workspace = true }
+rept-own     = { workspace = true }
+rept-manual  = { workspace = true }
+rept-arena   = { workspace = true }
+rept-tensor  = { workspace = true }
+rept-fmt     = { workspace = true }
+rept-native  = { workspace = true }
+rept-elf     = { workspace = true }
+rept-ast     = { workspace = true }

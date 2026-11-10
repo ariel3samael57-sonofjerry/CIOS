@@ -1,0 +1,6 @@
+name = "pkgapp"
+version = "1.0.0"
+entry = "src/main.seal"
+sources = []
+deps = ["../pkg_lib"]
+output = "target/pkgapp"

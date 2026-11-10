@@ -1,0 +1,15 @@
+fn a() -> Unit {
+    print(1);
+}
+
+fn b() -> Unit {
+    print(2);
+}
+
+fn main() -> Unit {
+    let t1 = thread_spawn(a);
+    let t2 = thread_spawn(b);
+    thread_join(t1);
+    thread_join(t2);
+    print(3);
+}

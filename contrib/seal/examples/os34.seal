@@ -1,0 +1,6 @@
+fn main() -> Unit {
+    dir_create("/tmp/seal34");
+    print(path_exists("/tmp/seal34"));
+    env_set("SEAL34", "yes");
+    print(env_get("SEAL34"));
+}

@@ -1,0 +1,3 @@
+fn main() -> Unit {
+    print(double(21));
+}

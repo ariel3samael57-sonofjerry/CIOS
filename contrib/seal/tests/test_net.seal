@@ -1,0 +1,19 @@
+enum NetResult {
+    Ok(Socket),
+    Err(String)
+}
+
+fn main() -> Unit {
+    // connection refused should be Err, not abort
+    let r = tcp_connect("127.0.0.1", 1);
+    match r {
+        Ok(s) => {
+            tcp_close(s);
+            assert(0 == 1);
+        }
+        Err(msg) => {
+            assert(1 == 1);
+        }
+    }
+    print("net ok");
+}

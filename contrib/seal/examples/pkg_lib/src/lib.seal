@@ -1,0 +1,11 @@
+fn secret() -> Int {
+    return 99;
+}
+
+pub fn double(x: Int) -> Int {
+    return x * 2;
+}
+
+pub fn answer() -> Int {
+    return double(21);
+}

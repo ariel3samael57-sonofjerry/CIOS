@@ -1,0 +1,7 @@
+import std::io;
+
+fn main() -> Result<(), Error> effect(io) {
+    let msg: String = "hello from ai v0.1";
+    io::println(msg);
+    return Ok(());
+}

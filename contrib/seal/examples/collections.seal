@@ -1,0 +1,33 @@
+fn main() -> Unit {
+    // Map
+    let mut m = map_new();
+    map_set(m, "a", 1);
+    map_set(m, "b", 2);
+    print(map_len(m));
+    print(map_get(m, "a"));
+    print(map_has(m, "c"));
+    for k in m {
+        print(k);
+    }
+
+    // Set
+    let mut s = set_new();
+    set_add(s, 10);
+    set_add(s, 20);
+    set_add(s, 10);
+    print(set_len(s));
+    print(set_has(s, 20));
+    for x in s {
+        print(x);
+    }
+
+    // Vector (growable)
+    let mut v = vec_new(2);
+    vec_push(v, 7);
+    vec_push(v, 8);
+    vec_push(v, 9);
+    print(vec_len(v));
+    for x in v {
+        print(x);
+    }
+}

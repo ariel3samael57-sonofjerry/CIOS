@@ -1,0 +1,15 @@
+struct Point {
+    x: Int
+    y: Int
+}
+
+fn main() -> Unit {
+    let p = Point { x: 3, y: 4 };
+    print(p.x);
+    print(p.y);
+
+    let mut q = Point { x: 10, y: 20 };
+    q.x = 99;
+    print(q.x);
+    print(q.y);
+}

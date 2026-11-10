@@ -1,0 +1,33 @@
+{
+  "ai_version": "0.1.1",
+  "source": "examples/greeting.ai",
+  "source_hash": "sha256:3d59bebcb38288a076b7f72062c4f6df4b9e8744c1ab33ad9191b9bb3c593552",
+  "infer_calls": [
+    {
+      "fn": "greet",
+      "schema": "Greeting",
+      "schema_definition": {
+        "type": "object",
+        "properties": {
+          "message": {
+            "type": "string"
+          },
+          "confidence": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "message",
+          "confidence"
+        ],
+        "additionalProperties": false
+      },
+      "prompt_template": "<dynamic>"
+    }
+  ],
+  "effects": [
+    "infer",
+    "io"
+  ],
+  "unsafe_blocks": 0
+}

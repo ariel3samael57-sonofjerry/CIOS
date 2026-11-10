@@ -1,0 +1,9 @@
+fn main() -> Unit {
+    assert_eq(str_slice("abcdef", 1, 4), "bcd");
+    assert_eq(str_join(str_split("a-b-c", "-"), "+"), "a+b+c");
+    assert(str_contains("hello", "ell"));
+    assert_eq(str_format("n={}", 7), "n=7");
+    assert_eq(str_byte("A", 0), 65);
+    assert_eq(str_trim("  x  "), "x");
+    print("strings ok");
+}

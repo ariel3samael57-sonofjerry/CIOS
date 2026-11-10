@@ -1,0 +1,22 @@
+[package]
+name = "rept-native"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+
+[build-dependencies]
+cc = "1"
+
+[dependencies]
+rept-ast     = { workspace = true }
+rept-manual  = { workspace = true }
+rept-arena   = { workspace = true }
+cranelift            = { workspace = true }
+cranelift-module     = { workspace = true }
+cranelift-jit        = { workspace = true }
+cranelift-native     = { workspace = true }
+cranelift-object     = { workspace = true }
+cranelift-frontend   = { workspace = true }
+cranelift-codegen    = { workspace = true }
+target-lexicon       = { workspace = true }

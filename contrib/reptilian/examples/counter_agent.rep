@@ -1,0 +1,14 @@
+agent Counter {
+    state = 0
+
+    on Inc(n)     { state = state + n }
+    on Get(reply) { reply.send(state) }
+}
+
+let c = spawn Counter()
+c ! Inc(5)
+c ! Inc(7)
+
+let me = self()
+c ! Get(me)
+print(receive())

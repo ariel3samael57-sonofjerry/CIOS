@@ -46,6 +46,8 @@ Other projects should build against the starter notes in [`docs/contracts/`](doc
 
 Update packages are signed with Ed25519 over the whole package. The secret key stays outside this repository. See [docs/SIGNING-FOLLOWUP.md](docs/SIGNING-FOLLOWUP.md).
 
+SEAL, Reptilian, and ai-lang snapshots live under [`contrib/`](contrib/README.md). They stay outside the kernel build and should target the contracts above.
+
 Older design notes (`docs/ARCHITECTURE.md`, `docs/ROADMAP.md`, and the rest) came with the 0.99.0 tree. Some of them still describe earlier phase numbers. `VERSION` is the release identity for this import.
 
 ## License

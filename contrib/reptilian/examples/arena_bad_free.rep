@@ -1,0 +1,7 @@
+# Intentionally wrong: free on an arena pointer is a checker error.
+fn main() {
+    arena {
+        let p = arena.alloc(64)
+        free(p)
+    }
+}

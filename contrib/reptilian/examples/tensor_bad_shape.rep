@@ -1,0 +1,7 @@
+# Intentionally wrong: inner dims 3 and 2 don't match.
+fn main() {
+    let a = Tensor::zeros(2, 3)
+    let b = Tensor::zeros(2, 4)
+    let c = Tensor::matmul(a, b)
+    print(c)
+}

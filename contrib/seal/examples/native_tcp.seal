@@ -1,0 +1,57 @@
+enum NetResult {
+    Ok(Socket),
+    Err(String)
+}
+
+fn serve_once() -> Unit {
+    let lr = tcp_listen(18766);
+    match lr {
+        Ok(listener) => {
+            let ar = tcp_accept(listener);
+            match ar {
+                Ok(client) => {
+                    let msg = tcp_recv(client, 64);
+                    tcp_send(client, str_format("echo:{}", msg));
+                    tcp_close(client);
+                    tcp_close(listener);
+                }
+                Err(msg) => {
+                    print(msg);
+                }
+            }
+        }
+        Err(msg) => {
+            print(msg);
+        }
+    }
+}
+
+fn main() -> Unit {
+    // refused connection is Err, not crash
+    let bad = tcp_connect("127.0.0.1", 1);
+    match bad {
+        Ok(s) => {
+            tcp_close(s);
+            print("unexpected");
+        }
+        Err(msg) => {
+            print("refused_ok");
+        }
+    }
+
+    let server = thread_spawn(serve_once);
+    thread_sleep_ms(150);
+    let cr = tcp_connect("127.0.0.1", 18766);
+    match cr {
+        Ok(sock) => {
+            tcp_send(sock, "ping");
+            let reply = tcp_recv(sock, 64);
+            print(reply);
+            tcp_close(sock);
+        }
+        Err(msg) => {
+            print(msg);
+        }
+    }
+    thread_join(server);
+}

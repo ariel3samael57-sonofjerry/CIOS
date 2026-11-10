@@ -1,0 +1,12 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>Tutorial 3 — Network</title></head>
+<body>
+<h1>Tutorial 3: TCP & HTTP</h1>
+<pre>let r = tcp_connect("127.0.0.1", 8080);
+match r {
+    Ok(sock) => { tcp_send(sock, "GET / HTTP/1.0\r\n\r\n"); print(tcp_recv(sock, 256)); }
+    Err(msg) => { print(msg); }
+}</pre>
+<p>See <code>examples/apps/http_server.seal</code> and <code>examples/native_tcp.seal</code>.</p>
+<p><a href="../index.html">Back</a></p>
+</body></html>

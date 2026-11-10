@@ -1,0 +1,14 @@
+# A slightly more interesting kernel: compute something and print it.
+# Still no interrupts, no paging — just arithmetic and serial output.
+
+fn fib(n: Int) -> Int {
+    if n < 2 { n } else { fib(n - 1) + fib(n - 2) }
+}
+
+fn kernel_main(mmap: MemoryMap) -> Int {
+    print("boot ok")
+    print(mmap.total_bytes)
+    print(fib(10))
+    hlt()
+    0
+}

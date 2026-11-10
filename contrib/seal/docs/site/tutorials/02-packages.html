@@ -1,0 +1,12 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>Tutorial 2 — Packages</title></head>
+<body>
+<h1>Tutorial 2: Packages & deps</h1>
+<pre>sealc pkg init -C myapp --name myapp
+# edit Seal.toml
+deps = ["../mylib"]
+sealc pkg lock
+sealc project build -C myapp</pre>
+<p>Non-<code>pub</code> functions are private to their file.</p>
+<p><a href="../index.html">Back</a></p>
+</body></html>

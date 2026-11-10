@@ -1,0 +1,64 @@
+(* ai v0.1.1 EBNF *)
+
+program        = { import_stmt | struct_def | fn_def } ;
+import_stmt    = "import" , ident , { "::" , ident } , ";" ;
+struct_def     = "struct" , ident , "{" , { field_def } , "}" ;
+field_def      = ident , ":" , type_expr , "," ;
+
+fn_def         = "fn" , ident , "(" , [ param_list ] , ")" ,
+                 "->" , type_expr ,
+                 [ "effect" , "(" , effect_name , { "," , effect_name } , ")" ] ,
+                 block ;
+
+param_list     = param , { "," , param } ;
+param          = ident , ":" , type_expr ;
+effect_name    = ident | "infer" ;   (* reserved words are legal effect names *)
+
+type_expr      = "(" , ")"                            (* unit type *)
+               | ident , [ "<" , type_expr , { "," , type_expr } , ">" ] , [ "?" ] ;
+
+block          = "{" , { stmt } , "}" ;
+stmt           = let_stmt | var_stmt | assign_stmt | return_stmt
+               | expr_stmt | if_stmt | while_stmt ;
+
+let_stmt       = "let" , ident , ":" , type_expr , "=" , expr , ";" ;
+var_stmt       = "var" , ident , ":" , type_expr , "=" , expr , ";" ;
+assign_stmt    = lvalue , "=" , expr , ";" ;
+lvalue         = ident | postfix_expr , "." , ident ;
+return_stmt    = "return" , expr , ";" ;
+expr_stmt      = expr , ";" ;
+
+if_stmt        = "if" , "(" , expr , ")" , block , [ "else" , block ] ;
+while_stmt     = "while" , "(" , expr , ")" , block ;
+
+expr           = or_expr ;
+or_expr        = and_expr , { "or" , and_expr } ;
+and_expr       = not_expr , { "and" , not_expr } ;
+not_expr       = [ "not" ] , compare_expr ;
+compare_expr   = add_expr , [ ( "==" | "!=" ) , add_expr ] ;
+add_expr       = mul_expr , { ( "+" | "-" ) , mul_expr } ;
+mul_expr       = unary_expr , { ( "*" | "/" ) , unary_expr } ;
+unary_expr     = [ "-" ] , primary ;
+postfix_expr   = primary , { "." , ident } ;
+
+primary        = number | string | "true" | "false" | "null"
+               | "(" , ")"                                   (* unit value *)
+               | "Ok" , "(" , expr , ")"
+               | "Err" , "(" , expr , ")"
+               | "Some" , "(" , expr , ")"
+               | "None"
+               | "infer" , "<" , ident , ">" , "(" , [ arg_list ] , ")"
+               | qualified_call
+               | ident , [ "(" , [ arg_list ] , ")" ]
+               | ident , "{" , [ struct_field_init , { "," , struct_field_init } , [ "," ] ] , "}"   (* struct literal *)
+               | "(" , expr , ")" ;
+
+qualified_call = ident , "::" , ident , { "::" , ident } , "(" , [ arg_list ] , ")" ;
+struct_field_init = ident , ":" , expr ;
+
+arg_list       = arg , { "," , arg } ;
+arg            = [ ident , ":" ] , expr ;
+
+ident          = letter , { letter | digit | "_" } ;
+number         = digit , { digit } , [ "." , digit , { digit } ] ;
+string         = '"' , { any_char - '"' } , '"' ;

@@ -1,0 +1,25 @@
+fn main() -> Unit {
+    let n = args_count();
+    if n == 0 {
+        print("usage: cli_tool <command>");
+        return;
+    }
+    let cmd = args_get(0);
+    if cmd == "hello" {
+        print("hello from SEAL CLI");
+    } else {
+        if cmd == "time" {
+            print(time_now());
+        } else {
+            if cmd == "env" {
+                if n < 2 {
+                    print("usage: cli_tool env <KEY>");
+                    return;
+                }
+                print(env_get(args_get(1)));
+            } else {
+                print(str_format("unknown command: {}", cmd));
+            }
+        }
+    }
+}

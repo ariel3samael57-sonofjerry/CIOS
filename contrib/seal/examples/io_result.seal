@@ -1,0 +1,36 @@
+enum IoResult {
+    Ok(String),
+    Err(String)
+}
+
+fn main() -> Unit {
+    let w = try_write_string("/tmp/seal65.txt", "hello result io\n");
+    match w {
+        Ok(n) => {
+            print(n);
+        }
+        Err(msg) => {
+            print(msg);
+        }
+    }
+
+    let r = try_read_to_string("/tmp/seal65.txt");
+    match r {
+        Ok(data) => {
+            print(data);
+        }
+        Err(msg) => {
+            print(msg);
+        }
+    }
+
+    let missing = try_read_to_string("/tmp/seal65_does_not_exist.txt");
+    match missing {
+        Ok(data) => {
+            print(data);
+        }
+        Err(msg) => {
+            print("caught error");
+        }
+    }
+}

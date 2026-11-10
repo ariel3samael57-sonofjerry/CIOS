@@ -1,0 +1,9 @@
+# Arenas free in bulk, so "leaks" inside the block are OK.
+fn main() {
+    arena {
+        let a = arena.alloc(64)
+        let b = arena.alloc(128)
+        print(a)
+        print(b)
+    }
+}

@@ -1,0 +1,18 @@
+// package form: use "std::fs" may resolve here
+pub fn read_to_string(path: String) -> String {
+    let f = file_open(path, "r");
+    let data = file_read(f, 1048576);
+    file_close(f);
+    return data;
+}
+
+pub fn write_string(path: String, data: String) -> Int {
+    let f = file_open(path, "w");
+    let n = file_write(f, data);
+    file_close(f);
+    return n;
+}
+
+pub fn exists(path: String) -> Bool {
+    return file_exists(path);
+}

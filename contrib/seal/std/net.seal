@@ -1,0 +1,2 @@
+// std::net — TCP surface (interpreter-backed sockets)
+// Builtins: tcp_connect, tcp_listen, tcp_accept, tcp_send, tcp_recv, tcp_close

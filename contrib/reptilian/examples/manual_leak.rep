@@ -1,0 +1,6 @@
+# Intentionally leaks — `rept check` should flag the leak.
+fn main() {
+    manual {
+        let p = alloc(64)
+    }
+}

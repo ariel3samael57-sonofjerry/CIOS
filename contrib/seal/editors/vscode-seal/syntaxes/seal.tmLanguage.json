@@ -1,0 +1,17 @@
+{
+  "scopeName": "source.seal",
+  "fileTypes": ["seal"],
+  "patterns": [
+    { "include": "#comments" },
+    { "include": "#keywords" },
+    { "include": "#strings" }
+  ],
+  "repository": {
+    "comments": { "match": "//.*", "name": "comment.line.double-slash.seal" },
+    "keywords": {
+      "match": "\\b(fn|let|mut|return|if|else|while|for|in|struct|enum|match|pub|use|extern|export|unsafe|true|false)\\b",
+      "name": "keyword.control.seal"
+    },
+    "strings": { "match": "\"(?:\\\\.|[^\"])*\"", "name": "string.quoted.double.seal" }
+  }
+}

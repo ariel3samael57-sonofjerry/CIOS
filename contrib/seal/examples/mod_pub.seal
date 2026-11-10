@@ -1,0 +1,14 @@
+mod math {
+    fn secret_double(x: Int) -> Int {
+        return x * 2;
+    }
+    pub fn square(x: Int) -> Int {
+        return x * x;
+    }
+}
+
+fn main() -> Unit {
+    print(math_square(6));
+    // secret_double is private — use mangled only if needed: math_secret_double
+    print(math_secret_double(3));
+}

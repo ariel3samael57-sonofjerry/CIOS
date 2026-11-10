@@ -1,0 +1,19 @@
+// Shared counter protected by mutex — interpreter + native
+
+fn worker() -> Unit {
+    // each worker increments under lock is shown from main with multiple threads
+}
+
+fn main() -> Unit {
+    let mut mu = mutex_new();
+    let mut counter = 0;
+
+    // sequential critical section demo
+    mutex_lock(mu);
+    counter = counter + 1;
+    mutex_unlock(mu);
+    print(counter);
+
+    thread_sleep_ms(5);
+    print(1);
+}

@@ -1,0 +1,15 @@
+enum NetResult {
+    Ok(String),
+    Err(String)
+}
+
+fn main() -> Unit {
+    match http_get("http://example.com/") {
+        Ok(body) => {
+            print(str_slice(body, 0, 40));
+        }
+        Err(msg) => {
+            print(msg);
+        }
+    }
+}

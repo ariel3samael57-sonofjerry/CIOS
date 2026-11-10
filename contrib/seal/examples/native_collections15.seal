@@ -1,0 +1,27 @@
+fn main() -> Unit {
+    // int values
+    let mut m = map_new();
+    map_set(m, "a", 1);
+    map_set(m, "b", 2);
+    print(map_get(m, "a"));
+    print(map_len(m));
+
+    // string values
+    map_set(m, "name", "seal");
+    print(map_get_str(m, "name"));
+
+    // vector == growable buffer layout
+    let mut v = vec_new(2);
+    vec_push(v, 10);
+    vec_push(v, 20);
+    vec_push(v, 30);
+    print(vec_len(v));
+    print(vec_get(v, 1));
+
+    // int set
+    let mut s = set_new();
+    set_add(s, 5);
+    set_add(s, 5);
+    print(set_len(s));
+    print(set_has(s, 5));
+}

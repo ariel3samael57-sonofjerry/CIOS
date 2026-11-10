@@ -1,0 +1,4 @@
+fn main() -> Unit {
+    assert(1 == 1);
+    print("project suite placeholder ok");
+}

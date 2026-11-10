@@ -1,0 +1,6 @@
+// OS / syscall-facing externs
+extern fn write(fd: i32, buf: *u8, n: usize) -> isize;
+extern fn exit(code: i32) -> Unit;
+
+// 1.7 surface (builtins):
+// time_now, time_now_ms, env_get, path_exists, process_spawn, process_wait

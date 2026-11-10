@@ -1,0 +1,22 @@
+enum NetResult {
+    Ok(String),
+    Err(String)
+}
+
+fn main() -> Unit {
+    print(time_now());
+    print(time_now_ms());
+    let path = env_get("PATH");
+    print(str_slice(path, 0, 20));
+
+    // http_get may fail offline — treat as Result
+    let r = http_get("http://example.com");
+    match r {
+        Ok(body) => {
+            print(str_contains(body, "Example Domain"));
+        }
+        Err(msg) => {
+            print("http skipped");
+        }
+    }
+}

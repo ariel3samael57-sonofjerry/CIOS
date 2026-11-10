@@ -1,0 +1,32 @@
+fn main() -> Unit {
+    print("range:");
+    for i in 0..5 {
+        print(i);
+    }
+
+    print("array:");
+    let xs = [10, 20, 30];
+    for x in xs {
+        print(x);
+    }
+
+    print("len:");
+    print(len(xs));
+
+    print("break/continue:");
+    let mut n = 0;
+    while n < 10 {
+        n = n + 1;
+        if n == 3 {
+            continue;
+        }
+        if n == 7 {
+            break;
+        }
+        print(n);
+    }
+
+    print("strings:");
+    let s = "hello" + " " + "world";
+    print(s);
+}

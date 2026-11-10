@@ -1,0 +1,6 @@
+fn main() {
+    arena {
+        let p = arena.alloc(256)
+        print(p)
+    }
+}

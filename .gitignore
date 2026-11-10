@@ -4,3 +4,7 @@ tools/mkfs.aifs
 tools/cios-keygen
 tools/verify-update
 build/
+
+# Imported-project bytecode. Source under contrib/ stays tracked.
+__pycache__/
+*.pyc

@@ -1,0 +1,31 @@
+enum Status {
+    Ok,
+    Err
+}
+
+mod math {
+    fn square(x: Int) -> Int {
+        return x * x;
+    }
+}
+
+fn main() -> Unit {
+    // Enums
+    let s = Status.Ok;
+    print(s);
+    if s == Status.Ok {
+        print("is ok");
+    }
+    if s != Status.Err {
+        print("not err");
+    }
+
+    // Tuples
+    let t = (10, 20, 30);
+    print(t.0);
+    print(t.1);
+    print(t.2);
+
+    // Modules
+    print(math::square(6));
+}

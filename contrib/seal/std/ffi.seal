@@ -1,0 +1,7 @@
+// libc FFI — typed pointers for real linking
+extern fn memcpy(dst: *u8, src: *u8, n: usize) -> *u8;
+extern fn memset(dst: *u8, val: i32, n: usize) -> *u8;
+extern fn malloc(n: usize) -> *u8;
+extern fn free(p: *u8) -> Unit;
+extern fn puts(s: String) -> i32;
+extern fn strlen(s: String) -> usize;

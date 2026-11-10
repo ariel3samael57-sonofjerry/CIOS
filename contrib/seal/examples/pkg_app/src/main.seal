@@ -1,0 +1,4 @@
+fn main() -> Unit {
+    print(answer());
+    print(double(3));
+}
