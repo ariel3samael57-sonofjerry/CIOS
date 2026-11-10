@@ -58,3 +58,4 @@ jobs:
           grep -q AIUP kernel/include/evolve.h
           grep -q AISG kernel/include/update_sig.h
           ! grep -q CIOS-SECRET-KEY kernel/evolve.c
+          python3 contrib/seal/tests/test_cios_journal.py
