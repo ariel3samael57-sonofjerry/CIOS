@@ -59,5 +59,6 @@ jobs:
           grep -q AISG kernel/include/update_sig.h
           ! grep -q CIOS-SECRET-KEY kernel/evolve.c
           python3 contrib/seal/tests/test_cios_journal.py
+          python3 contrib/seal/tests/test_sealc_regression.py
           python3 contrib/reptilian/tests/test_cios_journal.py
           python3 contrib/ai-lang/tests/test_cios_journal.py
