@@ -3682,7 +3682,7 @@ def main(argv=None):
             return 0
         if args.command == "lsp":
             # Improved LSP 2.6: basic initialize + publishDiagnostics for a file if given
-            import json, sys, os
+            import json, os
             print("SEAL LSP 2.6 ready (stdio).", file=sys.stderr)
             # Simple loop for a few messages
             for _ in range(5):
