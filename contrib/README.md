@@ -24,6 +24,7 @@ What each snapshot already does, and the first journal hook, are in [`CONTRACTS.
 | `contrib/seal/` | SEAL 3.5.0 compiler, standard library, examples, and docs. Run `python3 sealc.py`. |
 | `contrib/reptilian/` | Reptilian v1.0 ("First Breath") Cargo workspace, examples, and docs. |
 | `contrib/ai-lang/` | ai language v0.1.1: parser, TypeScript transpiler, tests, and benchmark. |
+| `contrib/admin-scripts/` | EC2 helpers (`ec2/`) and `linux/lnx_sys_mait.py`. Not part of the kernel build. |
 
 Compiler bytecode (`__pycache__`) and ai-lang scratch output (`.tmp-tests/`) were left out. They are build debris, not project source. Each project's own files are otherwise unchanged. ai-lang's `.gitignore` also skips `benchmark/*.ts` and the example `.ts` / `.build.json` outputs; those files came with the snapshot, so this import keeps them.
 
@@ -32,5 +33,3 @@ Compiler bytecode (`__pycache__`) and ai-lang scratch output (`.tmp-tests/`) wer
 Ember Quest, PlayEarn, and Kraken/trading bots stay in their own repositories.
 
 Recon is not imported here. It may later merge into SEAL or be archived.
-
-Admin scripts were not in the snapshot. When a source drop exists, add it under `contrib/admin-scripts`. This sentence is only a placeholder; no admin-script code is included.
