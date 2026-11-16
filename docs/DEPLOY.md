@@ -47,7 +47,7 @@ On the ESP:
 
 `boot/limine.conf` boots that ELF with `protocol: multiboot2` and `cios.gui=0`, so the kernel stays on the serial console instead of the framebuffer desktop. `timeout: 0` skips the menu. Limine and the kernel both use COM1.
 
-The ELF is linked at 32 MiB (`boot/linker.ld`). The image's BSS makes the load about 9.5 MiB long, and a QEMU/OVMF map has an ACPI NVS hole at 8 MiB. Limine will not place a multiboot2 kernel across that hole. 32 MiB is inside the large conventional region on a 256 MiB guest, and GRUB loads the same ELF.
+The ELF is linked at 64 MiB (`boot/linker.ld`). The image's BSS makes the load about 9.5 MiB long, and a QEMU/OVMF map has an ACPI NVS hole at 8 MiB. Limine will not place a multiboot2 kernel across that hole. 32 MiB is `USER_BASE`, the window `exec` copies user programs into, so the kernel sits above that window. GRUB loads the same ELF.
 
 A second `make image` on the same machine produces the same bytes. The script forces `SOURCE_DATE_EPOCH=1700000000` (2023-11-14 22:13:20 UTC), fixed GPT ids, and a fixed FAT serial. `tools/fat-epoch.py` rewrites FAT directory timestamps to that epoch because mtools otherwise stores the clock. The kernel ELF itself still depends on the host compiler; two different gcc versions will not match.
 
