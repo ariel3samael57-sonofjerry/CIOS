@@ -70,3 +70,33 @@ jobs:
           python3 contrib/seal/tests/test_sealc_regression.py
           python3 contrib/reptilian/tests/test_cios_journal.py
           python3 contrib/ai-lang/tests/test_cios_journal.py
+
+  uefi_image:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install deps
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential nasm mtools xorriso \
+            qemu-system-x86 ovmf curl fdisk
+      - name: Build UEFI disk and hybrid ISO
+        run: make image
+      - name: Rebuild matches
+        run: |
+          cp build/x86_64/cios.img /tmp/cios.img.1
+          cp build/x86_64/cios.iso /tmp/cios.iso.1
+          make image
+          cmp /tmp/cios.img.1 build/x86_64/cios.img
+          cmp /tmp/cios.iso.1 build/x86_64/cios.iso
+      - name: Boot raw image in QEMU with OVMF
+        run: ./tools/boot-uefi.sh --check build/x86_64/cios.img
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: cios-uefi-x86_64
+          if-no-files-found: warn
+          path: |
+            build/x86_64/cios.img
+            build/x86_64/cios.iso
+            build/x86_64/uefi-serial.log

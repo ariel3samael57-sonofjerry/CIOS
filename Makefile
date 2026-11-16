@@ -5,7 +5,7 @@ BUILD_A := build/aarch64
 BUILD_R := build/riscv64
 
 .PHONY: all all-arch clean mkfs mkupdate test x86_64 aarch64 riscv64 \
-        run run-gui run-aarch64 run-riscv64 release disk
+        run run-gui run-aarch64 run-riscv64 release disk image
 
 all: x86_64
 all-arch: x86_64 aarch64 riscv64
@@ -132,6 +132,10 @@ run-gui: $(BUILD_X)/aios.iso build/disk.img
 	  -drive id=d0,file=build/disk.img,if=none,format=raw \
 	  -device virtio-blk-pci,drive=d0,disable-modern=on \
 	  -netdev user,id=n0 -device virtio-net-pci,netdev=n0,disable-modern=on
+
+# UEFI GPT disk + hybrid ISO. See docs/DEPLOY.md.
+image: $(BUILD_X)/aios-kernel.elf
+	./tools/mkimage
 
 # ===== aarch64 =====
 AARCH64_CC ?= aarch64-linux-gnu-gcc
