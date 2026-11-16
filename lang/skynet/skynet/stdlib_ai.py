@@ -83,7 +83,7 @@ def make_ai_module() -> Module:
                 raise SkynetError(f"gen() token limit must be int, got {type_name(args[1])}")
             if args[1] <= 0:
                 return Result(False, "token limit must be positive")
-            n_predict = min(args[1], 1024)
+            n_predict = min(args[1], 4096)
         if prompt == "":
             return Result(False, "empty prompt")
         if len(prompt) > MAX_PROMPT_CHARS:
