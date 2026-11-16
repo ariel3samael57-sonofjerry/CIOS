@@ -8,6 +8,23 @@ static int levels[JRN_MAX];
 static int head, total;
 static int dirty;
 
+/* Same three-letter tags journal_flush writes into var/log/cios.log. */
+static const char *journal_tag(int level) {
+    if (level == JRN_WARN) return "WRN";
+    if (level == JRN_ERR) return "ERR";
+    if (level == JRN_DBG) return "DBG";
+    return "INF";
+}
+
+/* Serial mirror of one stored line: "TAG message\n". */
+static void journal_echo(int level, const char *line) {
+    console_write(journal_tag(level));
+    console_write(" ");
+    if (line)
+        console_write(line);
+    console_write("\n");
+}
+
 void journal_init(void) {
     head = 0;
     total = 0;
@@ -20,16 +37,18 @@ void journal_init(void) {
 
 void journal_log(int level, const char *msg) {
     if (!msg) return;
+    int slot = head;
     int i = 0;
     while (msg[i] && i < JRN_LINE - 1) {
-        lines[head][i] = msg[i];
+        lines[slot][i] = msg[i];
         i++;
     }
-    lines[head][i] = 0;
-    levels[head] = level;
-    head = (head + 1) % JRN_MAX;
+    lines[slot][i] = 0;
+    levels[slot] = level;
+    head = (slot + 1) % JRN_MAX;
     if (total < JRN_MAX) total++;
     dirty = 1;
+    journal_echo(level, lines[slot]);
 }
 
 int journal_count(void) { return total; }
@@ -76,10 +95,7 @@ int journal_flush(void) {
     for (int idx = n - 1; idx >= 0; idx--) {
         char line[JRN_LINE];
         int lv = journal_get(idx, line, JRN_LINE);
-        const char *tag = "INF";
-        if (lv == JRN_WARN) tag = "WRN";
-        else if (lv == JRN_ERR) tag = "ERR";
-        else if (lv == JRN_DBG) tag = "DBG";
+        const char *tag = journal_tag(lv);
         /* TAG msg\n */
         for (int i = 0; tag[i] && o < (int)sizeof(blob) - 2; i++)
             blob[o++] = tag[i];

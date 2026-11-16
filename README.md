@@ -35,6 +35,8 @@ make run-gui
 
 Other targets already in the Makefile: `make aarch64`, `make riscv64`, `make test`, `make release`.
 
+`make image` writes a UEFI GPT disk and a hybrid ISO. See [docs/DEPLOY.md](docs/DEPLOY.md).
+
 ## Contracts for other projects
 
 Other projects should build against the starter notes in [`docs/contracts/`](docs/contracts/README.md). They record the userland ABI, the Ed25519 update package, the in-kernel agent status, and telemetry. Gaps are marked as unknown.
