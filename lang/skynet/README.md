@@ -1,0 +1,77 @@
+# Skynet
+
+Skynet is CIOS's small systems language. v0.1 is a tree-walking reference
+interpreter: readable source, immutable bindings unless marked `mut`, no
+implicit nulls, and expected failures as `Ok` / `Err` values. The language is
+specified in [SPEC.md](SPEC.md). The interpreter is pure Python 3 and uses
+only the standard library.
+
+```text
+lang/skynet/
+  SPEC.md          language specification
+  skynet/          lexer, parser, evaluator, REPL, and CLI
+  examples/        hello, fizzbuzz, closures, errors
+  tests/           pytest suite
+```
+
+## Run a program
+
+From this directory:
+
+```bash
+python3 -m skynet examples/hello.sky
+python3 -m skynet examples/fizzbuzz.sky
+python3 -m skynet                 # REPL
+python3 -m skynet --help
+```
+
+From the repository root:
+
+```bash
+PYTHONPATH=lang/skynet python3 -m skynet lang/skynet/examples/hello.sky
+```
+
+Exit `0` means the program ran. Exit `1` is a language fault, printed as
+`error: <message> at <file>:<line>:<column>`. Exit `2` means the command line
+was wrong or the file was missing.
+
+```sky
+print("hello, world");
+
+fn divide(a, b) {
+    if b == 0 {
+        return Err("division by zero");
+    }
+    return Ok(a / b);
+}
+```
+
+`examples/hello.sky`, `examples/fizzbuzz.sky`, `examples/closures.sky`, and
+`examples/errors.sky` are the short tours of output, loops, closures, and
+`Result`.
+
+## Tests
+
+pytest is only the test runner. The interpreter does not import it.
+
+```bash
+python3 -m pip install pytest
+cd lang/skynet && python3 -m pytest -q
+```
+
+The suite covers the lexer, the parser, the evaluator, and a CLI run of every
+file in `examples/`. CI runs the same command in the `static` job.
+
+## Roadmap
+
+1. **Bytecode VM.** Compile the AST to a small stack bytecode and interpret
+   that, still in process, so the operational semantics are pinned down before
+   any native backend.
+2. **C codegen for the CIOS kernel.** Lower that program to C that can build
+   freestanding: explicit `Result`, no implicit null, and integer overflow as
+   a fault. The generated code targets the kernel, not a hosted libc program.
+3. **Self-hosting.** Rewrite the compiler in Skynet and build it with the C
+   backend, so it can run as a CIOS userland tool.
+
+v0.1 stays dynamically checked. The type rules in the spec are the contract
+those later stages will enforce up front.

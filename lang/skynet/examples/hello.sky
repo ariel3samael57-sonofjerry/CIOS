@@ -1,0 +1,2 @@
+// Every binding is initialized. print writes one line to standard output.
+print("hello, world");

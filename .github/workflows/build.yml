@@ -70,3 +70,7 @@ jobs:
           python3 contrib/seal/tests/test_sealc_regression.py
           python3 contrib/reptilian/tests/test_cios_journal.py
           python3 contrib/ai-lang/tests/test_cios_journal.py
+      - name: Skynet language tests
+        run: |
+          python3 -m pip install pytest
+          cd lang/skynet && python3 -m pytest -q

@@ -1,0 +1,28 @@
+// Expected failures are values: Ok(value) or Err(message).
+// `?` returns an Err from the current function and unwraps an Ok.
+
+fn divide(a, b) {
+    if b == 0 {
+        return Err("division by zero");
+    }
+    return Ok(a / b);
+}
+
+fn show(a, b) {
+    let q = divide(a, b)?;
+    print(q);
+    return Ok(q);
+}
+
+let good = show(10, 2);
+
+let bad = divide(1, 0);
+if is_err(bad) {
+    print(unwrap_err(bad));
+}
+
+let also = divide(9, 3);
+if is_ok(also) {
+    print("ok");
+    print(unwrap(also));
+}
