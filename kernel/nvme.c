@@ -82,8 +82,11 @@ static uint16_t next_cid;
 static uint32_t nsid;
 static uint32_t lba_bytes;
 static struct block_dev nvme_blk;
-static uint64_t pd_mmio[512] __attribute__((aligned(4096)));
-static int pd_mmio_used;
+/* One extra PDPT and one extra PD cover a single BAR anywhere in the low 256 TiB. */
+static uint64_t extra_pdpt[512] __attribute__((aligned(4096)));
+static uint64_t extra_pd[512] __attribute__((aligned(4096)));
+static int extra_pdpt_used;
+static int extra_pd_used;
 
 static void nwrite(const char *s) { console_write(s); }
 
@@ -116,8 +119,10 @@ static void fence(void) {
 
 /*
  * Identity-map the 2 MiB page that holds the controller registers.
- * OVMF places a 64-bit BAR above 4 GiB (often 32 GiB). The boot PDPT
- * only fills the first GiB, so install a page directory for that slot.
+ * OVMF's 64-bit BAR is above 4 GiB. This machine put it at 32 GiB;
+ * GitHub's OVMF put it at 768 GiB, which needs its own PML4 slot.
+ * The tables live in the identity-mapped kernel image, so their
+ * virtual addresses are the physical addresses the walker uses.
  */
 static int map_mmio(uint64_t phys) {
     if (!phys) return -1;
@@ -125,21 +130,29 @@ static int map_mmio(uint64_t phys) {
     uint64_t pml4i = (page >> 39) & 0x1FFULL;
     uint64_t pdpti = (page >> 30) & 0x1FFULL;
     uint64_t pdi = (page >> 21) & 0x1FFULL;
-    /* pml4[0] covers the low 512 GiB, which is where this BAR lives. */
-    if (pml4i != 0) return -1;
+    /* Upper-half addresses are not identity-mapped by the boot tables. */
+    if (pml4i >= 256) return -1;
 
-    if (!(pml4_boot[0] & PTE_P))
-        pml4_boot[0] = ((uint64_t)pdpt_boot) | PTE_P | PTE_W;
+    uint64_t *pdpt;
+    if (!(pml4_boot[pml4i] & PTE_P)) {
+        if (extra_pdpt_used) return -1;
+        for (int i = 0; i < 512; i++) extra_pdpt[i] = 0;
+        pml4_boot[pml4i] = ((uint64_t)extra_pdpt) | PTE_P | PTE_W;
+        extra_pdpt_used = 1;
+        pdpt = extra_pdpt;
+    } else {
+        pdpt = (uint64_t *)(uintptr_t)(pml4_boot[pml4i] & ~0xFFFULL);
+    }
 
     uint64_t *pd;
-    if (!(pdpt_boot[pdpti] & PTE_P)) {
-        if (pd_mmio_used) return -1;
-        for (int i = 0; i < 512; i++) pd_mmio[i] = 0;
-        pdpt_boot[pdpti] = ((uint64_t)pd_mmio) | PTE_P | PTE_W;
-        pd_mmio_used = 1;
-        pd = pd_mmio;
+    if (!(pdpt[pdpti] & PTE_P)) {
+        if (extra_pd_used) return -1;
+        for (int i = 0; i < 512; i++) extra_pd[i] = 0;
+        pdpt[pdpti] = ((uint64_t)extra_pd) | PTE_P | PTE_W;
+        extra_pd_used = 1;
+        pd = extra_pd;
     } else {
-        pd = (uint64_t *)(uintptr_t)(pdpt_boot[pdpti] & ~0xFFFULL);
+        pd = (uint64_t *)(uintptr_t)(pdpt[pdpti] & ~0xFFFULL);
     }
     /* Uncached: a cached read of CSTS would spin on a stale ready bit. */
     pd[pdi] = page | PTE_P | PTE_W | PTE_PS | PTE_PCD | PTE_PWT;
