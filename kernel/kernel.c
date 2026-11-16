@@ -134,7 +134,7 @@ void kernel_main(uint32_t magic, uint64_t mb2_info) {
         else
             console_write("diskfs: mount failed\n");
     } else {
-        console_write("block: no virtio-blk (attach -device virtio-blk-pci)\n");
+        console_write("block: no nvme or virtio-blk\n");
     }
 
     {
