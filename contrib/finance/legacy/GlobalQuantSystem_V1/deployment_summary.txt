@@ -1,0 +1,12 @@
+### 3. Deployment Summary (Final Steps)
+
+1.  **Google Drive:** Create a folder `GlobalQuantSystem`, upload all files maintaining the `modules/` folder hierarchy.
+2.  **VPS Signup:** Use **Vultr** or **AWS (g4dn.xlarge)**.
+3.  **Setup:**
+    *   Install Python 3.10+.
+    *   `pip install -r requirements.txt`.
+    *   Open MetaTrader 5 (if trading Forex).
+    *   Run `python main.py`.
+4.  **Dashboard:** Install Grafana, add a Prometheus data source pointing to `IP_OF_YOUR_VPS:8000`.
+
+**This system is now ready for institutional-grade prediction and market analysis. You have the AI Brain, the Risk Guard, the 500-Asset Connector, and the Tax Accountant.**

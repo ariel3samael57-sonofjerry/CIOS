@@ -1,0 +1,13 @@
+# III. Installation Guide (How to Start)
+
+**1. Prepare the Environment**
+*   Open your terminal (Command Prompt or PowerShell).
+*   Navigate to your project folder: `cd GlobalQuantSystem`
+*   Install everything: `pip install -r requirements.txt`
+
+**2. Configure your Keys**
+*   Open the `.env` file and paste your API keys from **Forex.com**, **Binance**, and **Kraken**. 
+
+**3. Launch the AI**
+*   Run the command: `python main.py`
+*   The bot will begin scanning the top 500 assets, checking news sentiment, calculating Hurst exponents, and looking for arbitrage gaps.

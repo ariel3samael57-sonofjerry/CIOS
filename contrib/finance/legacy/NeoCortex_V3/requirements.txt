@@ -1,0 +1,9 @@
+ccxt
+MetaTrader5
+pandas
+numpy
+torch
+transformers
+python-dotenv
+scikit-learn
+pandas_ta

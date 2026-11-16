@@ -1,0 +1,47 @@
+# Reconstructed Alpha 9-68 Configuration
+# Copy to config.yaml and adjust.
+
+mode: paper          # paper | live
+live_trading: false  # must be true AND preflight must pass
+
+pairs:
+  - XBT/USD
+  - ETH/USD
+
+timeframes:
+  - 1m
+  - 5m
+  - 10m
+  - 15m
+
+# Risk limits (hard)
+risk:
+  max_position_pct: 0.08
+  max_daily_loss_pct: 0.03
+  max_drawdown_pct: 0.08
+  max_open_positions: 4
+  min_edge_bps: 8.0
+  cooldown_seconds: 300
+
+# Ensemble
+ensemble:
+  min_confidence: 0.45
+  max_candidates_per_cycle: 5
+  allow_experimental_in_live: false   # hard safety
+
+# Kraken
+kraken:
+  api_key_env: KRAKEN_API_KEY
+  api_secret_env: KRAKEN_API_SECRET
+  nonce_path: data/nonce.txt
+  timeout_sec: 15
+
+# Storage
+storage:
+  db_path: data/alpha968.db
+  journal_path: data/journal
+
+# Logging
+logging:
+  level: INFO
+  json: true

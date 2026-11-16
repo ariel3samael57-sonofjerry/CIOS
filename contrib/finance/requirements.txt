@@ -1,0 +1,6 @@
+# Core: enough for paper mode, the CLI and the test suite (no network needed).
+numpy>=1.24
+pandas>=2.0
+pyyaml>=6.0
+python-dotenv>=1.0
+pytest>=7.4

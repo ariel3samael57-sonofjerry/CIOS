@@ -1,0 +1,4 @@
+### IV. Final Checklist for Success
+1.  **Demo Mode first:** Ensure your API keys are "Testnet" or "Demo" keys for the first 14 days. 
+2.  **The VPS:** If you intend to trade 500 assets with Sentiment AI (Transformers), you need a VPS with a **GPU** (like AWS or Google Cloud) because the news analysis is heavy on the processor.
+3.  **Grafana:** Point your Grafana dashboard to the `data/bot_log.csv` and `data/tax_report.csv` files to see your profits in real-time.
