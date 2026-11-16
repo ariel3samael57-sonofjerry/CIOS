@@ -1,6 +1,6 @@
 # Skynet
 
-Skynet is CIOS's small systems language. v0.1 is a tree-walking reference
+Skynet is CIOS's small systems language. v0.1.1 is a tree-walking reference
 interpreter: readable source, immutable bindings unless marked `mut`, no
 implicit nulls, and expected failures as `Ok` / `Err` values. The language is
 specified in [SPEC.md](SPEC.md). The interpreter is pure Python 3 and uses
@@ -9,9 +9,13 @@ only the standard library.
 ```text
 lang/skynet/
   SPEC.md          language specification
-  skynet/          lexer, parser, evaluator, REPL, and CLI
+  STDLIB_FS.md     sandboxed fs stdlib (v0.1.1)
+  STDLIB_AI.md     optional local-llm ai stdlib (v0.1.1)
+  VERSION          0.1.1
+  skynet/          lexer, parser, evaluator, REPL, CLI, fs and ai stdlib
   examples/        hello, fizzbuzz, closures, errors
-  tests/           pytest suite
+  tests/           pytest suite, including fs and ai
+  jobs/            optional server jobs written in Skynet
 ```
 
 ## Run a program
@@ -59,8 +63,9 @@ python3 -m pip install pytest
 cd lang/skynet && python3 -m pytest -q
 ```
 
-The suite covers the lexer, the parser, the evaluator, and a CLI run of every
-file in `examples/`. CI runs the same command in the `static` job.
+The suite covers the lexer, the parser, the evaluator, the `fs` and `ai`
+stdlibs, and a CLI run of every file in `examples/`. CI runs the same command
+in the `static` job.
 
 ## Roadmap
 
@@ -73,5 +78,18 @@ file in `examples/`. CI runs the same command in the `static` job.
 3. **Self-hosting.** Rewrite the compiler in Skynet and build it with the C
    backend, so it can run as a CIOS userland tool.
 
-v0.1 stays dynamically checked. The type rules in the spec are the contract
+v0.1.1 stays dynamically checked. The type rules in the spec are the contract
 those later stages will enforce up front.
+
+## fs stdlib (v0.1.1)
+
+`import "fs"` loads a sandboxed filesystem module. Writes are allowed only
+under `SKYNET_FS_WRITE_ROOT` (the EC2 launcher sets this to `~/cios/out`).
+Credential-like paths are refused. See [STDLIB_FS.md](STDLIB_FS.md).
+
+## ai stdlib (v0.1.1)
+
+`import "ai"` calls an optional local LLM helper (`ai.gen`). On the
+CIOS EC2 workspace this shells out to `~/cios/bin/llm` for a single prompt
+and exits. The child environment is stripped of cloud and exchange tokens.
+See [STDLIB_AI.md](STDLIB_AI.md).

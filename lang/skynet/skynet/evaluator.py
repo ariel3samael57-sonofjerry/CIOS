@@ -81,6 +81,28 @@ class World:
         self.modules: dict[str, Module] = {}
         self.loading: set[str] = set()
 
+    def load_stdlib_fs(self) -> Module:
+        key = "<stdlib:fs>"
+        cached = self.modules.get(key)
+        if cached is not None:
+            return cached
+        from skynet.stdlib_fs import make_fs_module
+
+        module = make_fs_module()
+        self.modules[key] = module
+        return module
+
+    def load_stdlib_ai(self) -> Module:
+        key = "<stdlib:ai>"
+        cached = self.modules.get(key)
+        if cached is not None:
+            return cached
+        from skynet.stdlib_ai import make_ai_module
+
+        module = make_ai_module()
+        self.modules[key] = module
+        return module
+
     def load(self, path: Path) -> Module:
         key = str(path)
         cached = self.modules.get(key)
@@ -311,6 +333,22 @@ class Interpreter:
                 stmt,
                 f"import name '{alias}' is not an identifier; use import ... as name",
             )
+        if stmt.path == "fs":
+            try:
+                module = self.world.load_stdlib_fs()
+            except SkynetError as err:
+                err.attach(stmt.line, stmt.column, self.filename)
+                raise
+            self.env.define(alias, module, False, stmt.line, stmt.column, self.filename)
+            return
+        if stmt.path == "ai":
+            try:
+                module = self.world.load_stdlib_ai()
+            except SkynetError as err:
+                err.attach(stmt.line, stmt.column, self.filename)
+                raise
+            self.env.define(alias, module, False, stmt.line, stmt.column, self.filename)
+            return
         base = Path.cwd() if self.source_path is None else self.source_path.parent
         raw = Path(stmt.path)
         path = raw if raw.is_absolute() else base / raw
