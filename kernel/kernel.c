@@ -19,6 +19,8 @@ static void cpu_halt(void) {
 
 void kernel_main(uint32_t magic, uint64_t mb2_info) {
     console_clear();
+    /* Before the first journal_log, so "multiboot2 ok" stays in the ring. */
+    journal_init();
     console_write("CIOS ");
     console_write(CIOS_VERSION);
     console_write("\n");
@@ -67,7 +69,6 @@ void kernel_main(uint32_t magic, uint64_t mb2_info) {
     observe_init();
     policy_init();
     agent_init();
-    journal_init();
     service_init();
     service_boot_defaults();
     service_load_units();
