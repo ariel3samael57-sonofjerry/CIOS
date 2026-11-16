@@ -26,10 +26,39 @@ uint64_t virtio_net_pci_rx_count(void);
 uint32_t virtio_net_pci_last_rx_len(void);
 const uint8_t *virtio_net_pci_last_rx(void);
 
+#if defined(__x86_64__) || defined(__amd64__)
+int ena_init(void);
+int ena_ready(void);
+void ena_mac(uint8_t out[6]);
+int ena_send(const void *frame, uint32_t len);
+int ena_poll(void *out, uint32_t max);
+int ena_drain(int n);
+uint64_t ena_tx_count(void);
+uint64_t ena_rx_count(void);
+#else
+static int ena_init(void) { return -1; }
+static int ena_ready(void) { return 0; }
+static void ena_mac(uint8_t out[6]) { (void)out; }
+static int ena_send(const void *frame, uint32_t len) { (void)frame; (void)len; return -1; }
+static int ena_poll(void *out, uint32_t max) { (void)out; (void)max; return 0; }
+static int ena_drain(int n) { (void)n; return 0; }
+static uint64_t ena_tx_count(void) { return 0; }
+static uint64_t ena_rx_count(void) { return 0; }
+#endif
+
+static int use_ena;
 static int use_pci;
 
 int net_init(void) {
+    use_ena = 0;
     use_pci = 0;
+#if defined(__x86_64__) || defined(__amd64__)
+    /* Nitro has ENA and no virtio-net. QEMU has virtio-net and no ENA. */
+    if (ena_init() == 0) {
+        use_ena = 1;
+        return 0;
+    }
+#endif
     if (virtio_net_pci_init() == 0) {
         use_pci = 1;
         return 0;
@@ -38,11 +67,13 @@ int net_init(void) {
 }
 
 int net_present(void) {
+    if (use_ena) return ena_ready();
     return use_pci ? virtio_net_pci_ready() : virtio_net_ready();
 }
 
 void net_mac(uint8_t out[6]) {
-    if (use_pci) virtio_net_pci_mac(out);
+    if (use_ena) ena_mac(out);
+    else if (use_pci) virtio_net_pci_mac(out);
     else virtio_net_mac(out);
 }
 
@@ -70,27 +101,31 @@ void net_report(void) {
     }
     uint8_t m[6];
     net_mac(m);
-    arch_write(use_pci ? "net: virtio-net-pci mac=" : "net: virtio-net mac=");
+    if (use_ena) arch_write("net: ena mac=");
+    else arch_write(use_pci ? "net: virtio-net-pci mac=" : "net: virtio-net mac=");
     for (int i = 0; i < 6; i++) {
         hex2(m[i]);
         if (i < 5) arch_write(":");
     }
     arch_write(" tx=");
-    dec(use_pci ? virtio_net_pci_tx_count() : virtio_net_tx_count());
+    dec(use_ena ? ena_tx_count() : use_pci ? virtio_net_pci_tx_count() : virtio_net_tx_count());
     arch_write(" rx=");
-    dec(use_pci ? virtio_net_pci_rx_count() : virtio_net_rx_count());
+    dec(use_ena ? ena_rx_count() : use_pci ? virtio_net_pci_rx_count() : virtio_net_rx_count());
     arch_write("\n");
 }
 
 int net_send(const void *frame, uint32_t len) {
+    if (use_ena) return ena_send(frame, len);
     return use_pci ? virtio_net_pci_send(frame, len) : virtio_net_send(frame, len);
 }
 
 int net_recv(void *buf, uint32_t max) {
+    if (use_ena) return ena_poll(buf, max);
     return use_pci ? virtio_net_pci_poll(buf, max) : virtio_net_poll(buf, max);
 }
 
 int net_drain(int n) {
+    if (use_ena) return ena_drain(n);
     return use_pci ? virtio_net_pci_drain(n) : virtio_net_drain(n);
 }
 
