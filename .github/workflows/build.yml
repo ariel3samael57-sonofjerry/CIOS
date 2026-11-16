@@ -74,6 +74,8 @@ jobs:
         run: |
           python3 -m pip install pytest
           cd lang/skynet && python3 -m pytest -q
+      - name: ENA descriptor tests
+        run: ./tests/ena-desc.sh
 
   uefi_image:
     runs-on: ubuntu-latest
