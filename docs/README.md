@@ -15,6 +15,8 @@ Shared surfaces other projects can build against. Each one is taken from the imp
 
 [SIGNING-FOLLOWUP.md](SIGNING-FOLLOWUP.md) describes the Ed25519 update signature. The secret key is not part of this tree.
 
+[DEPLOY.md](DEPLOY.md) is how to build the x86_64 UEFI disk image, boot it under QEMU, and write it to USB. EC2 import is still a note, not a finished path.
+
 SEAL, Reptilian, and ai-lang snapshots that should target these contracts are listed in [`../contrib/README.md`](../contrib/README.md).
 
 ## Notes shipped in the 0.99.0 tree
