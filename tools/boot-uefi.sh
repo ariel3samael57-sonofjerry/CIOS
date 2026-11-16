@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Boot the raw GPT image under QEMU + OVMF. Serial is COM1 on stdio.
-#   tools/boot-uefi.sh                  interactive serial console
-#   tools/boot-uefi.sh --check [image]  exit 0 when the banner and journal line appear
+#   tools/boot-uefi.sh                         interactive serial console
+#   tools/boot-uefi.sh --check [image]         banner and journal line
+#   tools/boot-uefi.sh --check --nvme disk.img also require NVMe diskfs
 set -euo pipefail
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
@@ -9,13 +10,15 @@ cd "$ROOT"
 
 CHECK=0
 IMG="$ROOT/build/x86_64/cios.img"
+NVME=""
 TIMEOUT=180
 while [[ $# -gt 0 ]]; do
     case "$1" in
         --check) CHECK=1; shift ;;
         --timeout) TIMEOUT="$2"; shift 2 ;;
+        --nvme) NVME="$2"; shift 2 ;;
         --help|-h)
-            echo "usage: tools/boot-uefi.sh [--check] [--timeout SEC] [image]"
+            echo "usage: tools/boot-uefi.sh [--check] [--nvme DISK] [--timeout SEC] [image]"
             exit 0
             ;;
         *) IMG="$1"; shift ;;
@@ -24,6 +27,10 @@ done
 
 if [[ ! -f "$IMG" ]]; then
     echo "boot-uefi: missing $IMG (run: make image)" >&2
+    exit 1
+fi
+if [[ -n "$NVME" && ! -f "$NVME" ]]; then
+    echo "boot-uefi: missing NVMe disk $NVME" >&2
     exit 1
 fi
 if ! command -v qemu-system-x86_64 >/dev/null 2>&1; then
@@ -88,15 +95,29 @@ QEMU=(
     -device ide-hd,drive=disk,bootindex=1
 )
 
+# The boot image stays on IDE. This second disk is the guest's root volume.
+if [[ -n "$NVME" ]]; then
+    QEMU+=(
+        -drive "if=none,id=nvm0,format=raw,file=${NVME}"
+        -device "nvme,drive=nvm0,serial=cios,logical_block_size=512,physical_block_size=512"
+    )
+fi
+
 if [[ "$CHECK" -eq 1 ]]; then
     LOG="$ROOT/build/x86_64/uefi-serial.log"
+    NEEDS=(
+        --need "CIOS 0.99.0"
+        --need "====================="
+        --need "INF multiboot2 ok"
+    )
+    if [[ -n "$NVME" ]]; then
+        NEEDS+=(--need "nvme: io ok" --need "diskfs: OK")
+    fi
+    NEEDS+=(--need "Init complete.")
     exec python3 "$ROOT/tools/uefi-expect.py" \
         --timeout "$TIMEOUT" \
         --log "$LOG" \
-        --need "CIOS 0.99.0" \
-        --need "=====================" \
-        --need "INF multiboot2 ok" \
-        --need "Init complete." \
+        "${NEEDS[@]}" \
         -- "${QEMU[@]}" -serial stdio
 fi
 
