@@ -95,6 +95,8 @@ jobs:
           cmp /tmp/cios.iso.1 build/x86_64/cios.iso
       - name: Boot raw image in QEMU with OVMF
         run: ./tools/boot-uefi.sh --check build/x86_64/cios.img
+      - name: Mount AIFS from an NVMe disk
+        run: ./tests/nvme-disk.sh
       - uses: actions/upload-artifact@v4
         if: always()
         with:

@@ -47,7 +47,7 @@ On the ESP:
 
 `boot/limine.conf` boots that ELF with `protocol: multiboot2` and `cios.gui=0`, so the kernel stays on the serial console instead of the framebuffer desktop. `timeout: 0` skips the menu. Limine and the kernel both use COM1.
 
-The ELF is linked at 32 MiB (`boot/linker.ld`). The image's BSS makes the load about 9.5 MiB long, and a QEMU/OVMF map has an ACPI NVS hole at 8 MiB. Limine will not place a multiboot2 kernel across that hole. 32 MiB is inside the large conventional region on a 256 MiB guest, and GRUB loads the same ELF.
+The ELF is linked at 64 MiB (`boot/linker.ld`). The image's BSS makes the load about 9.5 MiB long, and a QEMU/OVMF map has an ACPI NVS hole at 8 MiB. Limine will not place a multiboot2 kernel across that hole. 32 MiB is `USER_BASE`, the window `exec` copies user programs into, so the kernel sits above that window. GRUB loads the same ELF.
 
 A second `make image` on the same machine produces the same bytes. The script forces `SOURCE_DATE_EPOCH=1700000000` (2023-11-14 22:13:20 UTC), fixed GPT ids, and a fixed FAT serial. `tools/fat-epoch.py` rewrites FAT directory timestamps to that epoch because mtools otherwise stores the clock. The kernel ELF itself still depends on the host compiler; two different gcc versions will not match.
 
@@ -120,8 +120,8 @@ When the import task reports `completed`, register an HVM AMI with `--boot-mode 
 
 Still required before a Nitro instance is useful:
 
-- **NVMe.** Nitro presents the root volume as NVMe. The Amazon UEFI firmware can read the ESP and Limine can load the kernel into RAM without a guest NVMe driver, so the banner may show up before any disk driver exists. After `ExitBootServices` the kernel only knows virtio-blk. It will not see the root disk until it has an NVMe driver.
-- **ENA.** Nitro networking is ENA, not virtio-net. The current virtio-net driver will report that no NIC is present. There is no ENA driver in this tree.
+- **NVMe root volume.** `kernel/nvme.c` is a polled PCIe NVMe driver (admin queue, one I/O queue, 512-byte logical blocks) wired in front of virtio-blk. `tests/nvme-disk.sh` boots `cios.img` under OVMF with `-device nvme` and checks that diskfs mounts that disk. A Nitro import has not been run, so the driver is verified on QEMU's NVMe device, not on Amazon's controller.
+- **ENA.** Nitro networking is ENA, not virtio-net. The current virtio-net driver will report that no NIC is present. There is no ENA driver in this tree. That is a later change.
 - **Import and boot have not been run.** `import-snapshot` can still reject the image (size, GPT layout, or bucket permissions). The register-image boot mode must be `uefi`; a legacy-BIOS AMI will not use the ESP.
 - **Secure Boot is off.** `BOOTX64.EFI` is the unsigned Limine binary. Do not enroll Secure Boot on the AMI.
 - **No cloud-init, NVMe EBS names, or instance metadata.** The serial banner is the only thing this image is set up to show on first boot.

@@ -6,11 +6,23 @@ int virtio_blk_init(void);
 struct block_dev *virtio_blk_pci_dev(void);
 int virtio_blk_pci_init(void);
 
+#if defined(__x86_64__) || defined(__amd64__)
+int nvme_init(void);
+struct block_dev *nvme_block_dev(void);
+#else
+static int nvme_init(void) { return -1; }
+static struct block_dev *nvme_block_dev(void) { return 0; }
+#endif
+
 static struct block_dev *dev;
 
 int block_init(void) {
     dev = 0;
-    /* Prefer PCI (x86 QEMU virtio-blk-pci), then MMIO (virt machine) */
+    /* NVMe is the Nitro root disk. virtio-blk remains the QEMU default. */
+    if (nvme_init() == 0) {
+        dev = nvme_block_dev();
+        if (dev) return 0;
+    }
     if (virtio_blk_pci_init() == 0) {
         dev = virtio_blk_pci_dev();
         if (dev) return 0;
