@@ -1,6 +1,7 @@
 /*
  * Portable physical frame allocator (M1).
  * Uses only arch_hal.h — no arch-private headers.
+ * Supports injected memory maps for unit testing.
  */
 #include "include/arch_hal.h"
 #include <stdint.h>
@@ -14,14 +15,30 @@ static uint64_t total_frames;
 static uint64_t free_frames;
 static uint64_t base_phys; /* first tracked physical address */
 static int ready;
+static struct arch_mem_region *injected_regions;
+static int injected_count;
 
 static void bset(uint64_t i) { bitmap[i >> 6] |= (1ULL << (i & 63)); }
 static void bclr(uint64_t i) { bitmap[i >> 6] &= ~(1ULL << (i & 63)); }
 static int  btst(uint64_t i) { return (bitmap[i >> 6] >> (i & 63)) & 1; }
 
+void pmm_portable_set_regions(struct arch_mem_region *regions, int count) {
+    injected_regions = regions;
+    injected_count = count;
+}
+
 void pmm_portable_init(void) {
-    struct arch_mem_region regs[8];
-    int n = arch_mem_regions(regs, 8);
+    struct arch_mem_region *regs;
+    int n;
+
+    if (injected_regions) {
+        regs = injected_regions;
+        n = injected_count;
+    } else {
+        static struct arch_mem_region local_regs[8];
+        regs = local_regs;
+        n = arch_mem_regions(regs, 8);
+    }
     uint64_t i;
 
     ready = 0;
