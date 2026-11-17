@@ -191,15 +191,15 @@ static uint32_t bootp_build_request(uint8_t *b, uint32_t max, uint32_t xid,
 }
 
 /* Parse BOOTP payload; fill offered fields. Returns message type or 0. */
-static int dhcp_parse(const uint8_t *b, uint32_t len,
-                      uint32_t *yiaddr, uint32_t *server_id,
-                      uint32_t *mask, uint32_t *gw, uint32_t *dns,
-                      uint32_t *lease) {
+int dhcp_parse_pkt(const uint8_t *b, uint32_t len, uint32_t expected_xid,
+                   uint32_t *yiaddr, uint32_t *server_id,
+                   uint32_t *mask, uint32_t *gw, uint32_t *dns,
+                   uint32_t *lease) {
     if (len < DHCP_MIN) return 0;
     if (b[0] != 2) return 0; /* BOOTREPLY */
     uint32_t xid = ((uint32_t)b[4] << 24) | ((uint32_t)b[5] << 16) |
                    ((uint32_t)b[6] << 8) | b[7];
-    if (xid != dhcp_xid) return 0;
+    if (expected_xid && xid != expected_xid) return 0;
 
     *yiaddr = ((uint32_t)b[16] << 24) | ((uint32_t)b[17] << 16) |
               ((uint32_t)b[18] << 8) | b[19];
@@ -279,8 +279,8 @@ static int dhcp_wait_reply(uint32_t *yiaddr, uint32_t *server_id,
             continue;
         (void)src_ip;
         (void)src_port;
-        int mt = dhcp_parse(payload, (uint32_t)n, yiaddr, server_id,
-                            mask, gw, dns, lease);
+        int mt = dhcp_parse_pkt(payload, (uint32_t)n, dhcp_xid, yiaddr,
+                                server_id, mask, gw, dns, lease);
         if (mt)
             return mt;
     }
