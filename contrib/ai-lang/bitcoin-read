@@ -13,6 +13,7 @@
  * - Faucet funding is manual (ask Ariel)
  */
 
+#include <stdio.h>
 #include <stdint.h>
 #include <stddef.h>
 #include <string.h>
@@ -150,6 +151,22 @@ int bitcoin_api_set_mock(bitcoin_api_client_t *client, const char *response, siz
     return 0;
 }
 
+/*
+ * Get block by hash
+ * @param client: Pointer to client structure
+ * @param hash: Block hash
+ * @param block: Output block structure
+ * @return: 0 on success, -1 on failure
+ */
+int bitcoin_api_get_block_by_hash(bitcoin_api_client_t *client, const char *hash, bitcoin_block_t *block);
+
+/*
+ * Get mempool statistics
+ * @param client: Pointer to client structure
+ * @return: 0 on success, -1 on failure
+ */
+int bitcoin_api_get_mempool_stats(bitcoin_api_client_t *client);
+
 int bitcoin_api_get_block_by_height(bitcoin_api_client_t *client, uint32_t height, bitcoin_block_t *block) {
     if (!client || !block || height > MAX_BLOCK_HEIGHT) return -1;
     
@@ -163,6 +180,26 @@ int bitcoin_api_get_block_by_height(bitcoin_api_client_t *client, uint32_t heigh
         block->size = 100000;
         block->weight = 400000;
         block->merkle_root = 0x12345678;
+        return 0;
+    }
+    
+    /* Real API call would go here - not implemented in this stub */
+    return -1;
+}
+
+int bitcoin_api_get_block_by_hash(bitcoin_api_client_t *client, const char *hash, bitcoin_block_t *block) {
+    if (!client || !hash || !block) return -1;
+    
+    /* In mock mode, return mock data */
+    if (client->mock_mode) {
+        memset(block, 0, sizeof(*block));
+        block->height = 800001;
+        strcpy(block->hash, hash);
+        block->timestamp = 1234567891;
+        block->tx_count = 120;
+        block->size = 120000;
+        block->weight = 480000;
+        block->merkle_root = 0x23456789;
         return 0;
     }
     
@@ -208,6 +245,20 @@ int bitcoin_api_get_latest_block(bitcoin_api_client_t *client, bitcoin_block_t *
     }
     
     /* Real API call would go here - not implemented in this stub */
+    return -1;
+}
+
+int bitcoin_api_get_mempool_stats(bitcoin_api_client_t *client) {
+    if (!client) return -1;
+    
+    /* In mock mode, print mock stats */
+    if (client->mock_mode) {
+        printf("Mempool Stats (Mock):\n");
+        printf("  Count: 1000\n");
+        printf("  Total Size: 1000000\n");
+        return 0;
+    }
+    
     return -1;
 }
 
