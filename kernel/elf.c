@@ -65,6 +65,40 @@ static void mem_copy(uint8_t *d, const uint8_t *s, uint64_t n) {
     for (uint64_t i = 0; i < n; i++) d[i] = s[i];
 }
 
+int elf_validate_header(const uint8_t *image, uint32_t size) {
+    if (!image || size < sizeof(struct elf64_ehdr)) {
+        EWRITE("elf: too small\n");
+        return -1;
+    }
+
+    const struct elf64_ehdr *eh = (const struct elf64_ehdr *)image;
+    if (eh->e_ident[0] != ELFMAG0 || eh->e_ident[1] != ELFMAG1 ||
+        eh->e_ident[2] != ELFMAG2 || eh->e_ident[3] != ELFMAG3) {
+        EWRITE("elf: bad magic\n");
+        return -1;
+    }
+    if (eh->e_ident[4] != ELFCLASS64 || eh->e_ident[5] != ELFDATA2LSB) {
+        EWRITE("elf: not ELF64 LE\n");
+        return -1;
+    }
+    if (eh->e_type != ET_EXEC && eh->e_type != ET_DYN) {
+        EWRITE("elf: not EXEC/DYN\n");
+        return -1;
+    }
+#if defined(__x86_64__) || defined(__amd64__)
+    if (eh->e_machine != EM_X86_64) {
+        EWRITE("elf: not x86_64\n");
+        return -1;
+    }
+#elif defined(__aarch64__)
+    if (eh->e_machine != EM_AARCH64) {
+        EWRITE("elf: not aarch64\n");
+        return -1;
+    }
+#endif
+    return 0;
+}
+
 uint64_t elf_load(const uint8_t *image, uint32_t size, uint64_t *stack_top) {
     if (!image || size < sizeof(struct elf64_ehdr)) {
         EWRITE("elf: too small\n");
