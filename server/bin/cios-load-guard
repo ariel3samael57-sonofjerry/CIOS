@@ -1,0 +1,189 @@
+#!/usr/bin/env python3
+"""CIOS load guard for the t3.micro.
+
+Exit 0 and print "ok: ..." when it is safe to start a cycle or planner run.
+Exit 1 and print "skip: ..." when any of these is true:
+  - 1-minute load average > 1.5
+  - available memory < 200 MB
+  - swap use > 600 MB
+  - disk use on / > 70%
+  - evolve or lang-sync is running and RAM is tight (< 400 MB available)
+Never prints secrets. CPU credit balance is logged when it is visible;
+a run is skipped if the balance is visible and below 5.
+"""
+from __future__ import annotations
+
+import os
+import re
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+LOAD_MAX = 1.5
+MEM_MIN_MB = 200
+RAM_TIGHT_MB = 400
+SWAP_MAX_MB = 600
+DISK_MAX_PCT = 70
+CREDIT_MIN = 5.0
+
+
+def _meminfo() -> dict:
+    out = {}
+    for ln in Path("/proc/meminfo").read_text().splitlines():
+        k, v = ln.split(":", 1)
+        out[k] = int(v.strip().split()[0])  # kB
+    return out
+
+
+def mem_available_mb() -> float:
+    m = _meminfo()
+    kb = m.get("MemAvailable") or m.get("MemFree") or 0
+    return kb / 1024.0
+
+
+def swap_used_mb() -> float:
+    m = _meminfo()
+    return max(0.0, (m.get("SwapTotal", 0) - m.get("SwapFree", 0)) / 1024.0)
+
+
+def disk_used_pct(path: str = "/") -> float:
+    u = shutil.disk_usage(path)
+    if u.total <= 0:
+        return 0.0
+    return (u.used / u.total) * 100.0
+
+
+def load1() -> float:
+    return os.getloadavg()[0]
+
+
+def _pgrep(pattern: str) -> bool:
+    r = subprocess.run(["pgrep", "-f", pattern], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+    return r.returncode == 0
+
+
+def evolve_running() -> bool:
+    # paper bot itself is long-lived; only the evolve runner counts
+    for pat in (
+        r"cios/bin/evolve-cron",
+        r"krakenbot\.evolve",
+        r"python3? .*/evolve/runner",
+        r"python3? -m krakenbot.evolve",
+    ):
+        if _pgrep(pat):
+            return True
+    return False
+
+
+def langsync_running() -> bool:
+    return _pgrep(r"cios/bin/lang-sync.sh")
+
+
+def cpu_credit_balance() -> float | None:
+    """Best-effort read of t3 CPUCreditBalance. None if not visible."""
+    try:
+        tok_r = subprocess.run(
+            ["curl", "-sS", "-m", "2", "-X", "PUT",
+             "http://169.254.169.254/latest/api/token",
+             "-H", "X-aws-ec2-metadata-token-ttl-seconds: 60"],
+            capture_output=True, text=True,
+        )
+        token = (tok_r.stdout or "").strip()
+        if tok_r.returncode != 0 or not token or len(token) > 200:
+            return None
+        def imds(path: str) -> str:
+            r = subprocess.run(
+                ["curl", "-sS", "-m", "2",
+                 "-H", f"X-aws-ec2-metadata-token: {token}",
+                 f"http://169.254.169.254/latest/meta-data/{path}"],
+                capture_output=True, text=True,
+            )
+            return (r.stdout or "").strip() if r.returncode == 0 else ""
+        iid = imds("instance-id")
+        # placement/region may be az like us-east-2c
+        az = imds("placement/availability-zone")
+        region = az[:-1] if az and az[-1].isalpha() else imds("placement/region")
+        if not iid or not region or not re.match(r"^i-[0-9a-f]+$", iid):
+            return None
+        if not shutil.which("aws"):
+            return None
+        # Do not log credentials. Use instance role or default chain if present.
+        r = subprocess.run(
+            ["aws", "cloudwatch", "get-metric-statistics",
+             "--region", region,
+             "--namespace", "AWS/EC2",
+             "--metric-name", "CPUCreditBalance",
+             "--dimensions", f"Name=InstanceId,Value={iid}",
+             "--start-time", "now-15m",
+             "--end-time", "now",
+             "--period", "300",
+             "--statistics", "Average",
+             "--output", "json"],
+            capture_output=True, text=True, timeout=8,
+            env={k: v for k, v in os.environ.items() if k in
+                 ("PATH", "HOME", "USER", "AWS_DEFAULT_REGION", "AWS_REGION",
+                  "AWS_ROLE_ARN", "AWS_WEB_IDENTITY_TOKEN_FILE", "AWS_CONTAINER_CREDENTIALS_RELATIVE_URI")
+                 or k.startswith("AWS_")},
+        )
+        if r.returncode != 0:
+            return None
+        import json
+        data = json.loads(r.stdout or "{}")
+        pts = data.get("Datapoints") or []
+        if not pts:
+            return None
+        pts.sort(key=lambda p: p.get("Timestamp") or "")
+        val = pts[-1].get("Average")
+        return float(val) if val is not None else None
+    except Exception:
+        return None
+
+
+def evaluate() -> tuple[bool, str]:
+    reasons = []
+    ld = load1()
+    mem = mem_available_mb()
+    swap = swap_used_mb()
+    disk = disk_used_pct("/")
+    ev = evolve_running()
+    ls = langsync_running()
+    credits = cpu_credit_balance()
+
+    if ld > LOAD_MAX:
+        reasons.append(f"load {ld:.2f} > {LOAD_MAX}")
+    if mem < MEM_MIN_MB:
+        reasons.append(f"mem available {mem:.1f} MB < {MEM_MIN_MB} MB")
+    if swap > SWAP_MAX_MB:
+        reasons.append(f"swap used {swap:.1f} MB > {SWAP_MAX_MB} MB")
+    if disk > DISK_MAX_PCT:
+        reasons.append(f"disk {disk:.1f}% > {DISK_MAX_PCT}%")
+    if (ev or ls) and mem < RAM_TIGHT_MB:
+        who = " and ".join([n for n, on in (("evolve", ev), ("lang-sync", ls)) if on])
+        reasons.append(f"{who} running and RAM tight ({mem:.1f} MB < {RAM_TIGHT_MB} MB)")
+    if credits is not None and credits < CREDIT_MIN:
+        reasons.append(f"CPU credit balance {credits:.1f} < {CREDIT_MIN}")
+
+    parts = [f"load={ld:.2f}", f"mem={mem:.0f}MB", f"swap={swap:.0f}MB", f"disk={disk:.0f}%"]
+    if ev:
+        parts.append("evolve=yes")
+    if ls:
+        parts.append("lang-sync=yes")
+    if credits is None:
+        parts.append("cpu-credits=not-visible")
+    else:
+        parts.append(f"cpu-credits={credits:.1f}")
+    status = " ".join(parts)
+    if reasons:
+        return False, "skip: " + "; ".join(reasons) + " [" + status + "]"
+    return True, "ok: " + status
+
+
+def main() -> int:
+    ok, msg = evaluate()
+    print(msg, flush=True)
+    return 0 if ok else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

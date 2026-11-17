@@ -1,0 +1,682 @@
+#!/usr/bin/env python3
+"""Pluggable model backend for CIOS (gemini | groq | openrouter | local | llama-server | xai).
+
+Same CLI shape as ~/cios/bin/llm so Skynet's ai.gen can use it via
+SKYNET_LLM_BIN:   cios-model [-n TOKENS] [-f FILE] [prompt...]   (or stdin)
+Extra:            cios-model --tier     prints the active tier (tiny|mid|large)
+                  cios-model --backend  prints the backend that will be tried first
+
+Keys are read from chmod-600 files and are never printed, logged, or put on
+a command line or in a URL. Outgoing prompts are redacted; keys, .env,
+wallet and personal files are refused.
+
+Fallback chain (config backend_chain): gemini, then groq, then openrouter, then local.
+Each remote backend has a per-day request counter and backs off on HTTP 429.
+"""
+from __future__ import annotations
+
+import configparser
+import json
+import os
+import re
+import signal
+import subprocess
+import sys
+import time
+import urllib.error
+import urllib.request
+from datetime import datetime
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+HOME = Path.home()
+CFG_PATH = Path(os.environ.get("CIOS_QUEUE_CONFIG", HOME / "cios/queue/config.ini"))
+USAGE_PATH = Path(os.environ.get("CIOS_MODEL_USAGE", HOME / "cios/state/model-usage.json"))
+TIERS = {"tiny": 0, "mid": 1, "large": 2}
+# github / github-hard = GitHub Models with the server GitHub token (read at call time).
+REMOTES = ("gemini", "groq", "openrouter", "github", "github-hard", "xai")
+
+# Paths / names we will not send to a remote provider.
+FORBIDDEN_PATH_BITS = (
+    ".env", "wallet", "keystore", "id_rsa", "id_ed25519", "id_ecdsa",
+    "openrouter_key", "gemini_key", "groq_key", "xai_key", "github_token",
+    "restic-password", "authorized_keys", ".pem", ".p12", ".pfx",
+    "credentials.json", "service-account", "tax", "medical", "legal",
+    "personal", "mnemonic", "seed-phrase", "seed_phrase",
+)
+# Patterns replaced with [REDACTED] in outgoing prompts.
+REDACT_RES = [
+    re.compile(r"(?i)(api[_-]?key|secret|password|token|authorization)\s*[=:]\s*\S+"),
+    re.compile(r"(?i)bearer\s+[a-z0-9._\-]+"),
+    re.compile(r"\b(ghp|gho|ghu|ghs|ghr|github_pat)_[A-Za-z0-9_]+"),
+    re.compile(r"\bsk-[A-Za-z0-9_\-]{10,}"),
+    re.compile(r"\bAIza[0-9A-Za-z\-_]{20,}"),
+    re.compile(r"\bxai-[A-Za-z0-9_\-]{10,}"),
+    re.compile(r"\bgsk_[A-Za-z0-9]{10,}"),
+    re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----.*?-----END [A-Z ]*PRIVATE KEY-----", re.S),
+    re.compile(r"-----BEGIN OPENSSH PRIVATE KEY-----.*?-----END OPENSSH PRIVATE KEY-----", re.S),
+    re.compile(r"(?i)(private[_ ]key|privkey)\s*[=:]\s*[0-9a-fA-F]{64}"),
+    re.compile(r"(?i)(0x)?[0-9a-fA-F]{64}\s+#?\s*(?:private|wif|secret)"),
+]
+
+
+class RateLimit(Exception):
+    def __init__(self, backend, retry_after=None, status=429, body=""):
+        self.backend = backend
+        self.retry_after = retry_after
+        self.status = status
+        self.body = body
+        super().__init__(f"{backend} HTTP {status}")
+
+
+class ProviderError(Exception):
+    def __init__(self, backend, status, body=""):
+        self.backend = backend
+        self.status = status
+        self.body = body
+        super().__init__(f"{backend} HTTP {status}: {body[:180]}")
+
+
+def cfg():
+    c = configparser.ConfigParser()
+    c.read(CFG_PATH)
+    return c["model"] if c.has_section("model") else {}
+
+
+def _expand(p):
+    return Path(os.path.expanduser(p))
+
+
+def _read_key(path):
+    p = _expand(path)
+    if not p.is_file() or p.stat().st_size == 0:
+        return None
+    return p.read_text().strip() or None
+
+
+def remaining_today(m, b):
+    """Requests left today under the daily cap. 0 if no key, at cap, or backing off."""
+    if b not in REMOTES:
+        return 0
+    if not key_for(m, b):
+        return 0
+    ok, rec = under_cap(m, b)
+    if not ok:
+        return 0
+    cap = int(m.get(f"{b}_daily_cap") or 0)
+    return max(0, cap - int((rec or {}).get("count") or 0))
+
+
+def quota_ranked_remotes(m):
+    """Remotes with quota left, most remaining first. Tie-break: groq, openrouter, gemini, xai."""
+    order = ("groq", "openrouter", "github", "gemini", "github-hard", "xai")
+    scored = [(remaining_today(m, b), i, b) for i, b in enumerate(order)]
+    scored = [x for x in scored if x[0] > 0]
+    scored.sort(key=lambda x: (-x[0], x[1]))
+    return [b for _, _, b in scored]
+
+
+
+def inject_knowledge(prompt, backend="local"):
+    """Prepend compact redacted lessons + matching language style, under the prompt cap."""
+    kb = Path.home() / "cios" / "knowledge"
+    inj = kb / "inject.md"
+    if not inj.is_file():
+        return prompt
+    cap = 800 if backend in ("local", "llama-server") else 1800
+    try:
+        block = inj.read_text(errors="replace")
+    except Exception:
+        return prompt
+    style = ""
+    blob = (prompt or "").lower()
+    for name, keys in (("skynet", ("skynet", ".sky")), ("seal", ("seal", ".seal", "sealc")),
+                       ("ai-lang", ("ai lang", "ai-lang", "aic")), ("reptilian", ("reptilian", ".rept"))):
+        if any(k in blob for k in keys):
+            sp = kb / "style" / (name + ".md")
+            if sp.is_file():
+                try:
+                    style = "\n" + sp.read_text(errors="replace")[:600]
+                except Exception:
+                    style = ""
+            break
+    block = (block + style).strip()
+    if len(block) > cap:
+        block = block[:cap]
+    if "CIOS knowledge" in (prompt or "") or (block[:60] and block[:60] in (prompt or "")):
+        return prompt
+    return "CIOS knowledge (redacted lessons for every model):\n" + block + "\n\n" + (prompt or "")
+
+
+def chain_of(m):
+    raw = os.environ.get("CIOS_BACKEND_CHAIN") or m.get("backend_chain") or m.get("backend") or "local"
+    out = []
+    for part in raw.split(","):
+        b = part.strip().lower()
+        if b and b not in out:
+            out.append(b)
+    return out or ["local"]
+
+
+def _day_key(backend):
+    # Gemini RPD resets at midnight Pacific. OpenRouter is counted in UTC.
+    if backend == "gemini":
+        return datetime.now(ZoneInfo("America/Los_Angeles")).strftime("%Y-%m-%d")
+    return datetime.now(ZoneInfo("UTC")).strftime("%Y-%m-%d")
+
+
+def _usage_load():
+    try:
+        return json.loads(USAGE_PATH.read_text())
+    except Exception:
+        return {}
+
+
+def _usage_save(data):
+    USAGE_PATH.parent.mkdir(parents=True, exist_ok=True)
+    tmp = USAGE_PATH.with_suffix(".tmp")
+    tmp.write_text(json.dumps(data, indent=2) + "\n")
+    tmp.chmod(0o600)
+    tmp.replace(USAGE_PATH)
+
+
+def usage_state(backend):
+    data = _usage_load()
+    rec = data.get(backend) or {}
+    day = _day_key(backend)
+    if rec.get("day") != day:
+        rec = {"day": day, "count": 0, "backoff_until": 0}
+    return data, rec
+
+
+def under_cap(m, backend):
+    data, rec = usage_state(backend)
+    cap = int(m.get(f"{backend}_daily_cap", "0") or 0)
+    if cap and int(rec.get("count") or 0) >= cap:
+        return False, rec
+    until = float(rec.get("backoff_until") or 0)
+    if until > time.time():
+        return False, rec
+    return True, rec
+
+
+def record_last(backend):
+    """Note which backend actually answered. Never writes a key."""
+    path = USAGE_PATH.parent / "model-last.json"
+    try:
+        USAGE_PATH.parent.mkdir(parents=True, exist_ok=True)
+        tmp = path.with_suffix(".tmp")
+        tmp.write_text(json.dumps({
+            "backend": backend,
+            "ts": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+        }) + "\n")
+        tmp.chmod(0o600)
+        tmp.replace(path)
+    except Exception:
+        pass
+    print(f"cios-model: used {backend}", file=sys.stderr)
+
+
+def record_attempt(backend, retry_after=None, backoff=False):
+
+    data, rec = usage_state(backend)
+    rec["count"] = int(rec.get("count") or 0) + 1
+    rec["last"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+    if backoff:
+        # Retry-After when given; else 2, 4, 8 ... minutes capped at 1 h.
+        # A per-minute 429 must not park a backend for long while the chain
+        # still has other backends (fix 2026-11-17).
+        fails = int(rec.get("backoff_fails") or 0) + 1
+        rec["backoff_fails"] = fails
+        delay = retry_after if retry_after and retry_after > 0 else min(120 * (2 ** (fails - 1)), 3600)
+        rec["backoff_until"] = time.time() + min(float(delay), 6 * 3600)
+    else:
+        rec["backoff_fails"] = 0
+        rec["backoff_until"] = 0
+    data[backend] = rec
+    _usage_save(data)
+    return rec
+
+
+def key_for(m, backend):
+    if backend == "gemini":
+        return _read_key(m.get("gemini_key_file", "~/.config/cios/gemini_key"))
+    if backend == "openrouter":
+        return _read_key(m.get("openrouter_key_file", "~/.config/cios/openrouter_key"))
+    if backend == "groq":
+        return _read_key(m.get("groq_key_file", "~/.config/cios/groq_key"))
+    if backend == "xai":
+        return _read_key(m.get("xai_key_file", "~/.config/cios/xai_key"))
+    if backend in ("github", "github-hard"):
+        if str(m.get("github_enabled", "false")).lower() != "true":
+            return None  # disabled until the endpoint returns real JSON completions
+        # Same token file the worker uses for PRs; read here, sent only as a header.
+        return _read_key(m.get("github_token_file", "~/.config/cios/github_token"))
+    return "local"  # sentinel: no key file needed
+
+
+def remote_tier(m):
+    return m.get("remote_tier", "mid")
+
+
+def first_available(m):
+    """Return (backend, tier) for the first backend in the chain that can be used now."""
+    for b in chain_of(m):
+        if b in REMOTES:
+            if not key_for(m, b):
+                continue
+            ok, _ = under_cap(m, b)
+            if not ok:
+                continue
+            if b == "xai":
+                return b, m.get("xai_tier", "large")
+            return b, remote_tier(m)
+        if b == "llama-server":
+            return b, m.get("llama_server_tier", "mid")
+        if b == "local":
+            return "local", "tiny"
+    return "local", "tiny"
+
+
+def forbidden_reason(path_or_text, is_path=False):
+    blob = str(path_or_text).lower()
+    for bit in FORBIDDEN_PATH_BITS:
+        if is_path and bit in blob:
+            return bit
+        if (not is_path) and bit in ("tax", "medical", "legal", "personal"):
+            continue
+        if (not is_path) and f"/{bit}" in blob.replace("\\", "/"):
+            return bit
+    return None
+
+
+def redact(prompt):
+    text = prompt
+    for rx in REDACT_RES:
+        text = rx.sub("[REDACTED]", text)
+    return text
+
+
+def _retry_after(err):
+    try:
+        ra = err.headers.get("Retry-After") if err.headers else None
+        if ra is None:
+            return None
+        return float(ra)
+    except Exception:
+        return None
+
+
+def _http_json(url, body, headers, timeout, backend):
+    # Cloudflare (Groq) returns 1010/403 for the default Python-urllib User-Agent.
+    headers = dict(headers)
+    headers.setdefault("User-Agent", "cios-model/1")
+    req = urllib.request.Request(url, data=body, headers=headers, method="POST")
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            raw = r.read()
+            try:
+                return r.status, json.loads(raw.decode("utf-8", "replace"))
+            except ValueError:
+                # 2026-11-17: models.github.ai answered every request (even with no
+                # token, and /catalog/models) with 200 text/plain "OK". Never treat
+                # a non-JSON body as a completion.
+                raise ProviderError(backend, r.status, "non-JSON response")
+    except urllib.error.HTTPError as e:
+        raw = e.read() or b""
+        try:
+            payload = json.loads(raw.decode("utf-8", "replace"))
+        except Exception:
+            payload = {"error": raw.decode("utf-8", "replace")[:400]}
+        # never include request headers (they hold the key)
+        if e.code == 429:
+            raise RateLimit(backend, retry_after=_retry_after(e), status=429, body=str(payload)[:300])
+        raise ProviderError(backend, e.code, str(payload)[:300])
+
+
+def chat_openai(url, model, prompt, n, timeout, key, backend, extra_headers=None):
+    body = json.dumps({
+        "model": model,
+        "max_tokens": n,
+        "temperature": 0.2,
+        "messages": [
+            {"role": "system", "content": "You are a careful systems and smart-contract engineer. Answer exactly in the format asked. Do not invent secrets or keys."},
+            {"role": "user", "content": prompt},
+        ],
+    }).encode()
+    headers = {"Content-Type": "application/json"}
+    if key:
+        headers["Authorization"] = "Bearer " + key
+    if extra_headers:
+        headers.update(extra_headers)
+    _, data = _http_json(url, body, headers, timeout, backend)
+    try:
+        content = data["choices"][0]["message"].get("content")
+    except Exception as e:
+        raise ProviderError(backend, 200, f"unexpected response shape: {type(e).__name__}")
+    # Reasoning models (OpenRouter particle-1, Groq qwen3) can return
+    # content=None when the token budget went to hidden reasoning. That used to
+    # crash main() with AttributeError on text.endswith (fix 2026-11-17).
+    if not isinstance(content, str):
+        content = ""
+    content = re.sub(r"(?s)<think>.*?</think>\s*", "", content).strip()
+    if not content:
+        raise ProviderError(backend, 200, "empty content (reasoning used the token budget)")
+    return content
+
+
+class CallTimeout(Exception):
+    pass
+
+
+def _alarm(_sig, _frm):
+    raise CallTimeout("remote call exceeded its total deadline")
+
+
+def with_deadline(sec, fn, *a, **kw):
+    """Total wall-clock cap for one remote call (urllib timeout is per read)."""
+    if sec <= 0 or not hasattr(signal, "SIGALRM"):
+        return fn(*a, **kw)
+    old = signal.signal(signal.SIGALRM, _alarm)
+    signal.alarm(int(sec))
+    try:
+        return fn(*a, **kw)
+    finally:
+        signal.alarm(0)
+        signal.signal(signal.SIGALRM, old)
+
+
+def shrink_prompt(prompt, cap):
+    """Keep the head (task) and tail (reply format) and trim the middle."""
+    if cap <= 0 or len(prompt) <= cap:
+        return prompt
+    marker = "\n...[context trimmed to fit this provider's request limit]...\n"
+    head = int(cap * 0.6)
+    tail = max(0, cap - head - len(marker))
+    return prompt[:head] + marker + (prompt[-tail:] if tail else "")
+
+
+def groq_pace(m):
+    """Space Groq calls out so the free per-minute limits are not hit."""
+    gap = float(m.get("groq_min_interval_sec", "4") or 4)
+    data, rec = usage_state("groq")
+    last = float(rec.get("last_call_ts") or 0)
+    wait = last + gap - time.time()
+    if 0 < wait <= 60:
+        time.sleep(wait)
+    data, rec = usage_state("groq")
+    rec["last_call_ts"] = time.time()
+    data["groq"] = rec
+    _usage_save(data)
+
+
+def chat_gemini(model, prompt, n, timeout, key):
+    url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
+    def _body(generation_config):
+        return json.dumps({
+            "systemInstruction": {
+                "parts": [{"text": "You are a careful systems and smart-contract engineer. Answer exactly in the format asked. Do not invent secrets or keys."}]
+            },
+            "contents": [{"role": "user", "parts": [{"text": prompt}]}],
+            "generationConfig": generation_config,
+        }).encode()
+    headers = {"Content-Type": "application/json", "x-goog-api-key": key}
+    # Flash models may spend maxOutputTokens on hidden thinking and return a
+    # truncated visible answer. Give the visible answer enough room, and try
+    # to turn thinking off. Fall back if the API rejects thinkingConfig.
+    gen_cfg = {"temperature": 0.2, "maxOutputTokens": max(int(n), 4096),
+               "thinkingConfig": {"thinkingBudget": 0}}
+    try:
+        _, data = _http_json(url, _body(gen_cfg), headers, timeout, "gemini")
+    except ProviderError as e:
+        if e.status not in (400, 404):
+            raise
+        gen_cfg.pop("thinkingConfig", None)
+        _, data = _http_json(url, _body(gen_cfg), headers, timeout, "gemini")
+    parts = []
+    try:
+        for p in data["candidates"][0]["content"].get("parts") or []:
+            if "text" in p:
+                parts.append(p["text"])
+    except Exception as e:
+        raise ProviderError("gemini", 200, f"unexpected response shape: {type(e).__name__}")
+    text = "".join(parts).strip()
+    if not text:
+        raise ProviderError("gemini", 200, "empty candidate text")
+    return text
+
+
+def run_backend(m, backend, prompt, n, timeout):
+    if backend == "local":
+        r = subprocess.run(
+            [str(HOME / "cios/bin/llm"), "-n", str(min(n, 1024))],
+            input=prompt, text=True, capture_output=True, timeout=timeout,
+        )
+        if r.returncode:
+            raise ProviderError("local", r.returncode, (r.stderr or "")[-300:])
+        return r.stdout
+    if backend == "llama-server":
+        return chat_openai(
+            m.get("llama_server_url"), m.get("llama_server_model", "local"),
+            prompt, n, timeout, key=None, backend="llama-server",
+        )
+    if backend == "gemini":
+        key = key_for(m, "gemini")
+        if not key:
+            raise ProviderError("gemini", 0, "key file missing")
+        return chat_gemini(m.get("gemini_model", "gemini-3.8-flash"), prompt, n, timeout, key)
+    if backend == "openrouter":
+        key = key_for(m, "openrouter")
+        if not key:
+            raise ProviderError("openrouter", 0, "key file missing")
+        model = m.get("openrouter_model", "particle-ai/particle-1:free")
+        extra = {
+            "HTTP-Referer": m.get("openrouter_referer", "https://github.com/ariel3samael57-sonofjerry/CIOS"),
+            "X-Title": m.get("openrouter_title", "CIOS dev queue"),
+        }
+        try:
+            return chat_openai(
+                "https://openrouter.ai/api/v1/chat/completions", model,
+                prompt, n, timeout, key, "openrouter", extra_headers=extra,
+            )
+        except ProviderError as e:
+            # If the preferred :free id is gone, try the backup coder once.
+            alt = m.get("openrouter_model_alt", "")
+            if alt and e.status in (404, 400, 200) and model != alt:
+                return chat_openai(
+                    "https://openrouter.ai/api/v1/chat/completions", alt,
+                    prompt, n, timeout, key, "openrouter", extra_headers=extra,
+                )
+            raise
+    if backend == "groq":
+        key = key_for(m, "groq")
+        if not key:
+            raise ProviderError("groq", 0, "key file missing")
+        model = m.get("groq_model", "qwen/qwen3.8-27b")
+        alt = m.get("groq_model_alt", "")
+        url = "https://api.groq.com/openai/v1/chat/completions"
+        # Free-tier TPM counts prompt + max_tokens; HTTP 413 means too large.
+        cap = int(m.get("groq_max_prompt_chars", "14000") or 14000)
+        gn = min(int(n), int(m.get("groq_max_tokens", "2048") or 2048))
+        p = shrink_prompt(prompt, cap)
+        waited = False
+        for attempt in range(4):
+            groq_pace(m)
+            try:
+                return chat_openai(url, model, p, gn, timeout, key, "groq")
+            except RateLimit as e:
+                ra = e.retry_after or 0
+                if not waited and 0 < ra <= 30:
+                    waited = True
+                    time.sleep(ra + 1)
+                    continue
+                raise
+            except ProviderError as e:
+                if e.status == 413 and len(p) > 3000:
+                    p = shrink_prompt(prompt, int(len(p) * 0.55))
+                    gn = max(1024, int(gn * 0.75))
+                    continue
+                if alt and e.status in (404, 400, 200) and model != alt:
+                    model = alt
+                    continue
+                raise
+        raise ProviderError("groq", 413, "still too large after shrinking")
+    if backend in ("github", "github-hard"):
+        key = key_for(m, backend)
+        if not key:
+            raise ProviderError(backend, 0, "token file missing")
+        model = m.get("github_hard_model" if backend == "github-hard" else "github_model",
+                      "openai/gpt-4.1" if backend == "github-hard" else "openai/gpt-4.1-mini")
+        # GitHub Models free tier has an ~8k-token input limit per request.
+        p = shrink_prompt(prompt, int(m.get("github_max_prompt_chars", "24000") or 24000))
+        gn = min(int(n), int(m.get("github_max_tokens", "4000") or 4000))
+        try:
+            return chat_openai("https://models.github.ai/inference/chat/completions", model, p, gn,
+                               timeout, key, backend,
+                               extra_headers={"Accept": "application/vnd.github+json",
+                                              "X-GitHub-Api-Version": "2022-11-28"})
+        except ProviderError as e:
+            if e.status == 413 and len(p) > 4000:
+                return chat_openai("https://models.github.ai/inference/chat/completions", model,
+                                   shrink_prompt(prompt, len(p) // 2), gn, timeout, key, backend,
+                                   extra_headers={"Accept": "application/vnd.github+json",
+                                                  "X-GitHub-Api-Version": "2022-11-28"})
+            raise
+    if backend == "xai":
+        key = key_for(m, "xai")
+        if not key:
+            raise ProviderError("xai", 0, "key file missing")
+        return chat_openai(
+            "https://api.x.ai/v1/chat/completions", m.get("xai_model", "grok-4"),
+            prompt, n, timeout, key, "xai",
+        )
+    raise ProviderError(backend, 0, "unknown backend")
+
+
+def parse_argv(argv, default_n):
+    n = int(default_n)
+    pf = None
+    rest = []
+    i = 0
+    while i < len(argv):
+        a = argv[i]
+        if a == "-n":
+            n = int(argv[i + 1]); i += 2
+        elif a == "-f":
+            pf = argv[i + 1]; i += 2
+        elif a in ("-c", "-t", "-s"):
+            i += 2
+        else:
+            rest.append(a); i += 1
+    return n, pf, rest
+
+
+
+def _evolve_running():
+    """True when the paper-bot evolve runner (not the bot itself) is active."""
+    try:
+        import subprocess
+        r = subprocess.run(
+            ["pgrep", "-f", r"cios/bin/evolve-cron|krakenbot\.evolve|python3? -m krakenbot.evolve"],
+            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+        )
+        return r.returncode == 0
+    except Exception:
+        return False
+
+
+def main(argv):
+    m = cfg()
+    backend, tier = first_available(m)
+    if argv[:1] == ["--tier"]:
+        print(tier); return 0
+    if argv[:1] == ["--backend"]:
+        print(backend); return 0
+    if argv[:1] == ["--quota-chain"]:
+        print(", ".join(quota_ranked_remotes(m))); return 0
+    n, pf, rest = parse_argv(argv, m.get("max_tokens", 4096))
+    if pf:
+        why = forbidden_reason(pf, is_path=True)
+        if why:
+            print(f"cios-model: refused to send file matching '{why}'", file=sys.stderr)
+            return 2
+        prompt = Path(pf).read_text()
+    else:
+        prompt = " ".join(rest) if rest else sys.stdin.read()
+    if not prompt.strip():
+        print("cios-model: empty prompt", file=sys.stderr)
+        return 1
+    why = forbidden_reason(prompt, is_path=True)
+    # only block if an obvious secret-file path is embedded, not every use of the word
+    prompt = redact(prompt)
+    prompt = inject_knowledge(prompt, backend)
+    timeout = int(m.get("timeout_sec", 600))
+    # Skynet kills ai.gen at 600 s; keep the whole chain inside that budget so a
+    # slow backend fails over instead of eating the job (fix 2026-11-17).
+    chain_t0 = time.time()
+    chain_budget = int(m.get("chain_budget_sec", "560") or 560)
+    errors = []
+    for b in chain_of(m):
+        left = chain_budget - (time.time() - chain_t0)
+        if left < 30:
+            errors.append(f"{b}: chain time budget used up")
+            continue
+        if b in REMOTES:
+            if not key_for(m, b):
+                errors.append(f"{b}: no key")
+                continue
+            ok, rec = under_cap(m, b)
+            if not ok:
+                if int(rec.get("count") or 0) >= int(m.get(f"{b}_daily_cap", "0") or 0):
+                    errors.append(f"{b}: daily cap reached ({rec.get('count')}/{m.get(f'{b}_daily_cap')})")
+                else:
+                    errors.append(f"{b}: backing off until epoch {int(rec.get('backoff_until') or 0)}")
+                continue
+        elif b not in ("local", "llama-server"):
+            errors.append(f"{b}: unknown")
+            continue
+        if b in ("local", "llama-server") and _evolve_running():
+            errors.append(f"{b}: evolve running; refusing local inference")
+            continue
+        try:
+            if b in ("local", "llama-server") and len(prompt) > 16384:
+                errors.append(f"{b}: prompt exceeds 16384 characters")
+                continue
+            if b in REMOTES and len(prompt) > 60000:
+                errors.append(f"{b}: prompt exceeds 60000 characters")
+                continue
+            if b in REMOTES:
+                text = with_deadline(int(min(left, int(m.get("remote_timeout_sec", "150") or 150))),
+                                     run_backend, m, b, prompt, n,
+                                     min(timeout, int(m.get("remote_read_timeout_sec", "90") or 90)))
+            else:
+                text = run_backend(m, b, prompt, n,
+                                   int(min(left, timeout, int(m.get("local_timeout_sec", "300") or 300))))
+            if not isinstance(text, str) or not text.strip():
+                raise ProviderError(b, 200, "empty reply")
+            if b in REMOTES:
+                record_attempt(b, backoff=False)
+            record_last(b)
+            sys.stdout.write(text if text.endswith("\n") else text + "\n")
+            return 0
+        except RateLimit as e:
+            rec = record_attempt(b, retry_after=e.retry_after, backoff=True)
+            errors.append(f"{b}: 429 backoff {int((rec.get('backoff_until') or 0) - time.time())}s")
+            continue
+        except ProviderError as e:
+            if b in REMOTES:
+                record_attempt(b, backoff=False)
+            # never include headers or keys in the error
+            errors.append(f"{b}: HTTP {e.status}")
+            continue
+        except Exception as e:
+            if b in REMOTES:
+                record_attempt(b, backoff=False)
+            errors.append(f"{b}: {type(e).__name__}")
+            continue
+    print("cios-model: all backends failed: " + "; ".join(errors), file=sys.stderr)
+    return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

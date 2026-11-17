@@ -1,0 +1,178 @@
+#!/usr/bin/env python3
+"""Make sure every project repo on this server is pushed and up to date.
+
+Fast-forward pulls when the server is behind. Pushes when the server is
+ahead (no force). Never prints tokens. Skips the worker shared work tree.
+"""
+from __future__ import annotations
+import os, re, subprocess, sys, time
+from pathlib import Path
+
+os.environ.setdefault("TZ", "America/New_York")
+if hasattr(time, "tzset"):
+    time.tzset()
+
+HOME = Path.home()
+CIOS = HOME / "cios"
+LOG = CIOS / "out" / "admin" / "repo-sync.log"
+# worker work trees are never touched here
+SKIP = {
+    CIOS / "queue" / "work" / "CIOS",
+    CIOS / "queue" / "work" / "CIOS-planner",
+}
+# known project checkouts
+REPOS = [
+    ("CIOS", CIOS / "repo", "main"),
+    ("ember-quest", CIOS / "projects" / "ember-quest" / "repo", "main"),
+]
+
+TOKEN_IN_URL = re.compile(r"(x-access-token:)[^@]+@", re.I)
+
+
+def log(msg: str) -> None:
+    LOG.parent.mkdir(parents=True, exist_ok=True)
+    # never write tokens if a URL slips in
+    msg = TOKEN_IN_URL.sub(r"\1[REDACTED]@", msg)
+    msg = re.sub(r"(ghp_|github_pat_|gho_|ghu_|ghs_|ghr_)[A-Za-z0-9_]+", r"\1[REDACTED]", msg)
+    line = time.strftime("%Y-%m-%d %H:%M:%S %Z") + " " + msg
+    print(line, flush=True)
+    with LOG.open("a") as f:
+        f.write(line + "\n")
+
+
+def token_file() -> Path:
+    # path only; never print contents
+    try:
+        import configparser
+        cfg = configparser.ConfigParser()
+        cfg.read(CIOS / "queue" / "config.ini")
+        raw = (cfg.get("github", "token_file", fallback="") or "").strip()
+        if raw:
+            return Path(os.path.expanduser(raw))
+    except Exception:
+        pass
+    return Path.home() / ".config" / "cios" / "github_token"
+
+
+def git(repo: Path, *args, extra_env=None, timeout=120):
+    env = dict(os.environ)
+    env["GIT_TERMINAL_PROMPT"] = "0"
+    if extra_env:
+        env.update(extra_env)
+    return subprocess.run(["git", "-C", str(repo), *args],
+                          capture_output=True, text=True, timeout=timeout, env=env)
+
+
+def auth_env(repo: Path):
+    """Return env that can fetch/push without embedding the token in the remote URL."""
+    tf = token_file()
+    if not tf.is_file():
+        return {}
+    ask = Path("/tmp/cios-git-askpass")
+    if not ask.exists() or ask.stat().st_mtime < tf.stat().st_mtime:
+        ask.write_text("#!/bin/sh\ncat \"$CIOS_GIT_TOKEN_FILE\"\n")
+        ask.chmod(0o700)
+    return {
+        "GIT_ASKPASS": str(ask),
+        "GIT_TERMINAL_PROMPT": "0",
+        "CIOS_GIT_TOKEN_FILE": str(tf),
+        "GIT_CONFIG_COUNT": "1",
+        "GIT_CONFIG_KEY_0": "credential.https://github.com.username",
+        "GIT_CONFIG_VALUE_0": "x-access-token",
+    }
+
+
+def sanitize_remote(repo: Path) -> None:
+    """Strip any embedded token from origin without printing it."""
+    r = git(repo, "remote", "get-url", "origin")
+    url = (r.stdout or "").strip()
+    if not url:
+        return
+    clean = re.sub(r"https://[^@/]+@github.com/", "https://github.com/", url)
+    if clean != url:
+        git(repo, "remote", "set-url", "origin", clean)
+        log(f"{repo.name}: removed embedded credential from origin URL")
+
+
+def worker_running() -> bool:
+    r = subprocess.run(["pgrep", "-af", "python3 /home/ec2-user/cios/queue/worker.py"],
+                       capture_output=True, text=True)
+    return any("worker.py" in ln and "bash -c" not in ln and "pgrep" not in ln
+               for ln in (r.stdout or "").splitlines())
+
+
+def sync_one(name: str, repo: Path, default_branch: str) -> str:
+    if not (repo / ".git").exists() and not (repo / ".git").is_file():
+        return f"{name}: not a git repo"
+    if repo.resolve() in {p.resolve() for p in SKIP if p.exists()}:
+        return f"{name}: skipped work tree"
+    sanitize_remote(repo)
+    env = auth_env(repo)
+    r = git(repo, "fetch", "--prune", "origin", extra_env=env, timeout=180)
+    if r.returncode != 0:
+        err = TOKEN_IN_URL.sub(r"\1[REDACTED]@", (r.stderr or r.stdout or "")[-200:])
+        return f"{name}: fetch failed: {err.replace(chr(10),' ')}"
+    # current branch
+    br = git(repo, "rev-parse", "--abbrev-ref", "HEAD").stdout.strip() or default_branch
+    # ahead/behind vs origin/default_branch and vs origin/current
+    def counts(ref):
+        c = git(repo, "rev-list", "--left-right", "--count", f"{ref}...HEAD")
+        if c.returncode != 0 or not (c.stdout or "").strip():
+            return None, None
+        left, right = (c.stdout.strip().split() + ["0", "0"])[:2]
+        return int(left), int(right)
+    behind, ahead = counts(f"origin/{default_branch}")
+    # If we're on a topic branch that was squash-merged, prefer updating main.
+    notes = []
+    st = git(repo, "status", "--porcelain").stdout.strip()
+    dirty = bool(st)
+    if behind and behind > 0 and not dirty:
+        # fast-forward default branch if we're on it; otherwise ff a local copy of main
+        if br == default_branch:
+            p = git(repo, "merge", "--ff-only", f"origin/{default_branch}", extra_env=env)
+            if p.returncode == 0:
+                notes.append(f"ff-only pulled {behind} commit(s) on {default_branch}")
+                behind, ahead = counts(f"origin/{default_branch}")
+            else:
+                notes.append("ff-only pull failed: " + (p.stderr or "")[:160].replace("\n", " "))
+        else:
+            # update local main without checking it out if possible
+            p = git(repo, "fetch", "origin", f"{default_branch}:{default_branch}", extra_env=env)
+            if p.returncode == 0:
+                notes.append(f"updated local {default_branch} (ff) while on {br}")
+            else:
+                notes.append(f"could not ff local {default_branch} from {br}")
+    elif behind and behind > 0 and dirty:
+        notes.append(f"behind {behind} but working tree dirty; not pulled")
+    if ahead and ahead > 0 and br == default_branch and not dirty:
+        p = git(repo, "push", "origin", default_branch, extra_env=env, timeout=180)
+        if p.returncode == 0:
+            notes.append(f"pushed {ahead} commit(s) to origin/{default_branch}")
+        else:
+            notes.append("push failed: " + TOKEN_IN_URL.sub(r"\1[REDACTED]@", (p.stderr or "")[-160].replace("\n", " ")))
+    elif ahead and ahead > 0 and br != default_branch:
+        notes.append(f"on {br}, {ahead} commit(s) not in origin/{default_branch} (not auto-pushed)")
+    b2, a2 = counts(f"origin/{default_branch}")
+    state = f"origin/{default_branch} behind={b2} ahead={a2} branch={br}"
+    if notes:
+        state += "; " + "; ".join(notes)
+    return f"{name}: {state}"
+
+
+def main() -> int:
+    if worker_running():
+        # still allowed to sync ~/cios/repo and ember-quest; just don't touch work trees
+        log("worker running; skipping work trees only")
+    lines = []
+    for name, repo, branch in REPOS:
+        try:
+            lines.append(sync_one(name, repo, branch))
+        except Exception as e:
+            lines.append(f"{name}: error {type(e).__name__}")
+    for ln in lines:
+        log(ln)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

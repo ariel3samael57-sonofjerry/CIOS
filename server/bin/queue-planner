@@ -1,0 +1,866 @@
+#!/usr/bin/env python3
+"""CIOS queue planner: measure throughput, expand the language roadmap via
+Skynet, and refill the queue when pending work would run out within 3 days.
+
+Usage:
+  queue-planner            # live (cron)
+  queue-planner --dry-run  # measure, expand a preview, enqueue nothing, no PR
+
+Rules: paper/testnet only. Never creates ask-Ariel, mainnet, or wallet jobs.
+Never prints keys. Flock is taken in this process.
+"""
+from __future__ import annotations
+
+import argparse
+import configparser
+import json
+import os
+import re
+import shutil
+import sqlite3
+import subprocess
+import sys
+import time
+from datetime import datetime, timedelta
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+ET = ZoneInfo("America/New_York")
+HOME = Path.home()
+CIOS = HOME / "cios"
+BIN = CIOS / "bin"
+Q = Path(os.environ.get("CIOS_QUEUE_ROOT", str(CIOS / "queue")))
+OUT = CIOS / "out"
+LOG = Path(os.environ.get("CIOS_PLANNER_LOG", str(OUT / "cios-queue" / "planner.log")))
+LAST_MD = Path(os.environ.get("CIOS_PLANNER_LAST_MD", str(OUT / "cios-queue" / "planner-last.md")))
+PROPOSAL_DIR = OUT / "roadmap_proposals"
+ROADMAP = OUT / "language_roadmap.md"
+OS_ROADMAP = OUT / "cios_os_roadmap.md"
+RESEARCH_DIR = OUT / "research"
+USAGE = CIOS / "state" / "model-usage.json"
+USAGE_HIST = CIOS / "state" / "model-usage-history.jsonl"
+RUNS = Q / "planner-runs"
+LOCK = Q / "planner.lock"
+SKYNET = BIN / "skynet"
+JOB_SKY = CIOS / "skynet" / "jobs" / "roadmap_expand.sky"
+MODEL = BIN / "cios-model"
+CFG_PATH = Q / "config.ini"
+MAX_NEW_PER_DAY = 50
+KRAKEN_SHARE = 0.50
+KRAKEN_MORDER = 0
+FORBIDDEN_RE = re.compile(
+    r"\b(mainnet|wallet|wallets|keystore|mnemonic|seed.?phrase|private.?key|"
+    r"start-live|live.?trading|live.?order|ask-ariel|ask ariel|"
+    r"real funds|real money|LIVE_TRADING|credential|\.env\b)\b",
+    re.I,
+)
+SAFE_HINT_RE = re.compile(r"\b(paper|testnet|sepolia|design.?only|research.?only)\b", re.I)
+
+
+def now_et() -> datetime:
+    return datetime.now(ET)
+
+
+def iso_week(dt: datetime | None = None) -> str:
+    d = dt or now_et()
+    y, w, _ = d.isocalendar()
+    return f"{y}-W{w:02d}"
+
+
+def _stdout_is_log() -> bool:
+    """True when cron already redirects stdout into planner.log."""
+    try:
+        a, b = os.fstat(sys.stdout.fileno()), os.stat(LOG)
+        return (a.st_dev, a.st_ino) == (b.st_dev, b.st_ino)
+    except Exception:
+        return False
+
+
+def log(msg: str) -> None:
+    # Each line used to appear twice: written here AND via cron's >> redirect
+    # of stdout to the same file (fix 2026-11-17).
+    line = now_et().strftime("%Y-%m-%d %H:%M:%S %Z ") + msg
+    LOG.parent.mkdir(parents=True, exist_ok=True)
+    if not _stdout_is_log():
+        with LOG.open("a") as f:
+            f.write(line + "\n")
+    print(line, flush=True)
+
+
+def sh(cmd, timeout=1800, env=None, cwd=None):
+    return subprocess.run(cmd, text=True, capture_output=True, timeout=timeout, env=env, cwd=cwd)
+
+
+def db():
+    sys.path.insert(0, str(Q))
+    import cq
+    return cq, cq.db()
+
+
+def cfg():
+    c = configparser.ConfigParser()
+    c.read(CFG_PATH)
+    return c
+
+
+def take_lock() -> bool:
+    LOCK.parent.mkdir(parents=True, exist_ok=True)
+    fd = os.open(str(LOCK), os.O_CREAT | os.O_RDWR, 0o644)
+    os.set_inheritable(fd, True)
+    # keep fd open for process lifetime
+    import fcntl
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        os.close(fd)
+        return False
+    # leak fd on purpose so the lock is held until exit
+    os.environ["_PLANNER_LOCK_FD"] = str(fd)
+    return True
+
+
+def forbidden(text: str) -> bool:
+    return bool(FORBIDDEN_RE.search(text or ""))
+
+
+def norm_title(s: str) -> str:
+    s = re.sub(r"\s+", " ", (s or "").strip().lower())
+    s = re.sub(r"^\[.*?\]\s*", "", s)
+    return s
+
+
+# ---------- metrics ----------
+
+def _day_key_usage(backend: str, rec: dict) -> str:
+    return rec.get("day") or "?"
+
+
+def snapshot_usage() -> dict:
+    data = {}
+    try:
+        data = json.loads(USAGE.read_text())
+    except Exception:
+        data = {}
+    # never persist anything that looks like a key
+    blob = json.dumps(data)
+    if re.search(r"gsk_|sk-[A-Za-z0-9]|AIza|xai-|github_pat_|ghp_", blob):
+        log("usage snapshot skipped: file had a key-like token")
+        return {}
+    rec = {"ts": now_et().strftime("%Y-%m-%dT%H:%M:%S%z"), "usage": data}
+    USAGE_HIST.parent.mkdir(parents=True, exist_ok=True)
+    with USAGE_HIST.open("a") as f:
+        f.write(json.dumps(rec) + "\n")
+    return data
+
+
+def usage_7d(current: dict, conf) -> str:
+    """Summarize current caps and any history file coverage."""
+    caps = {b: conf["model"].get(f"{b}_daily_cap", "?") for b in ("gemini", "groq", "openrouter")}
+    parts = []
+    for b in ("gemini", "groq", "openrouter"):
+        rec = (current or {}).get(b) or {}
+        parts.append(f"{b} {rec.get('day','?')} {rec.get('count',0)}/{caps.get(b,'?')}")
+    days = set()
+    if USAGE_HIST.exists():
+        for line in USAGE_HIST.read_text().splitlines():
+            try:
+                o = json.loads(line)
+            except Exception:
+                continue
+            for b, rec in (o.get("usage") or {}).items():
+                if rec.get("day"):
+                    days.add(f"{b}:{rec['day']}")
+    hist = f"; history keys {len(days)}" if days else "; 7-day history starts with this snapshot"
+    return " ".join(parts) + hist
+
+
+def measure(c, conf) -> dict:
+    t = time.time()
+    week_ago = t - 7 * 86400
+    today0 = now_et().replace(hour=0, minute=0, second=0, microsecond=0).timestamp()
+    done_7 = c.execute(
+        "SELECT id, title, updated_at FROM jobs WHERE state='done' AND updated_at>=?",
+        (week_ago,),
+    ).fetchall()
+    done_today = [r for r in done_7 if r[2] >= today0]
+    # processed outcomes from events
+    ev = []
+    try:
+        ev = c.execute(
+            "SELECT job_id, ts, msg FROM events WHERE ts>=? AND (msg LIKE 'state=done%' OR msg LIKE 'state=failed%' OR msg LIKE 'state=pending%')",
+            (week_ago,),
+        ).fetchall()
+    except Exception:
+        ev = []
+    pending = c.execute("SELECT COUNT(*) FROM jobs WHERE state='pending' AND paused=0").fetchone()[0]
+    ask = c.execute("SELECT COUNT(*) FROM jobs WHERE state='ask-Ariel'").fetchone()[0]
+    # cycle.log attempts today / 7d
+    clog = OUT / "cios-queue" / "cycle.log"
+    cycles_today = 0
+    outcomes_today = 0
+    if clog.exists():
+        day = now_et().strftime("%Y-%m-%d")
+        for ln in clog.read_text(errors="replace").splitlines():
+            if not ln.startswith(day):
+                continue
+            if " cycle " in ln and "tier=" in ln:
+                cycles_today += 1
+            if re.search(r"#\d+ -> (done|pending|failed|review|blocked)", ln):
+                outcomes_today += 1
+    span_days = 7
+    measured = len(done_7) / span_days
+    hours_today = max(1.0, (now_et() - now_et().replace(hour=0, minute=0, second=0, microsecond=0)).total_seconds() / 3600)
+    annualized = (len(done_today) / hours_today) * 24.0
+    # Cadence is 48 cycles/day (every 30 min) with up to 3 jobs / 25 min.
+    # Do not divide a handful of today's completions by 7 days of the old
+    # 2-hour cron — that is what pinned planning_jpd at the 8.0 floor.
+    # Ceiling stays 40 so we do not plan past what the t3.micro load guard
+    # can take (a 3-success cycle is possible but not every half hour).
+    cadence_ceiling = 40.0
+    cycles_per_day = 48.0
+    jpc = (outcomes_today / cycles_today) if cycles_today else 1.0
+    jpc = min(3.0, max(1.0, jpc))
+    done_rate = (len(done_today) / outcomes_today) if outcomes_today else 0.0
+    # Prompt-cap and hunk-recount fixes should lift the very low pre-fix
+    # success rate; use a conservative 0.40 floor, not a pretend 1.0.
+    expected = cycles_per_day * jpc * max(done_rate, 0.40)
+    planning = min(cadence_ceiling, max(measured, annualized, expected * 0.85))
+    planning = max(1.0, min(planning, cadence_ceiling))
+    return {
+        "pending": pending,
+        "ask_ariel": ask,
+        "done_7d": len(done_7),
+        "done_today": len(done_today),
+        "measured_jpd": round(measured, 2),
+        "annualized_today": round(annualized, 2),
+        "planning_jpd": round(planning, 2),
+        "cycles_today": cycles_today,
+        "outcomes_today": outcomes_today,
+        "runway_days": round(pending / planning, 2) if planning else 999,
+        "days3": int(3 * planning),
+        "days7": int(7 * planning),
+        "events_7d": len(ev),
+    }
+
+
+# ---------- plan Now / Next / Later ----------
+
+def _clip(text: str, n: int) -> str:
+    text = text or ""
+    return text if len(text) <= n else text[:n] + "\n…[truncated]\n"
+
+
+def extract_plan_horizons() -> str:
+    """Synthesize Now/Next/Later from the language and OS roadmaps."""
+    lang = ROADMAP.read_text(errors="replace") if ROADMAP.exists() else ""
+    osr = OS_ROADMAP.read_text(errors="replace") if OS_ROADMAP.exists() else ""
+    # Next ideas blocks from the language roadmap
+    next_ideas = re.findall(r"\*\*Next ideas\*\*[^\n]*\n((?:[^\n]+\n){0,12})", lang)
+    suggested = ""
+    m = re.search(r"## Suggested order after your answers\n(.*?)(?:\n## |\Z)", lang, re.S)
+    if m:
+        suggested = m.group(1).strip()
+    now = [
+        "Keep the paper Kraken bot paper-only; no live orders, no .env changes.",
+        "Work pending CIOS OS jobs in roadmap order (current early milestones first).",
+        "Work the already-queued Smart-contract / Web3 S-job chain (milestone SC), testnet only.",
+        "Finish in-progress language work already started on the server (sync, tests, docs).",
+    ]
+    nxt = [
+        "Continue language 'Next ideas' that are tiny/mid and paper/testnet safe.",
+        "Advance later OS milestones (VFS through userland) as earlier ones complete.",
+        "Weekly language research; Web4 stays research-only until Ariel defines it.",
+    ]
+    later = [
+        "Reptilian 1.6.2 cargo test, Skynet bytecode, SEAL native tests: wait for a larger/GPU host.",
+        "Empty language folders stay empty until Ariel says they are real projects.",
+        "OS editions, graphics, and a grok.com-capable browser (M11–M13) come later.",
+        "SkyNet Mesh and any token/mainnet work stay design/testnet or ask-Ariel.",
+    ]
+    if suggested:
+        nxt.insert(0, "From language_roadmap suggested order:\n" + _clip(suggested, 1200))
+    if next_ideas:
+        now.append("Sample Next-ideas already in the language roadmap:\n" + _clip("\n".join(next_ideas[:4]), 1500))
+    if osr:
+        heads = [ln for ln in osr.splitlines() if ln.startswith("## M")]
+        now.append("OS milestones: " + ", ".join(heads[:5]))
+        later.append("Later OS milestones: " + ", ".join(heads[8:]))
+    parts = ["# Plan horizons (Now, then Next, then Later)", "", "## Now"]
+    parts += [("- " + x) for x in now]
+    parts += ["", "## Next"] + [("- " + x) for x in nxt]
+    parts += ["", "## Later"] + [("- " + x) for x in later]
+    return "\n".join(parts)
+
+
+def finished_and_research(c) -> str:
+    week_ago = time.time() - 14 * 86400
+    rows = c.execute(
+        "SELECT id, title, state, milestone FROM jobs WHERE state='done' AND updated_at>=? ORDER BY updated_at DESC LIMIT 30",
+        (week_ago,),
+    ).fetchall()
+    lines = ["# Finished jobs (last 14 days)"]
+    if not rows:
+        rows = c.execute(
+            "SELECT id, title, state, milestone FROM jobs WHERE state='done' ORDER BY updated_at DESC LIMIT 15"
+        ).fetchall()
+        lines = ["# Finished jobs (most recent)"]
+    for r in rows:
+        lines.append(f"- #{r[0]} [{r[3]}] {r[1]}")
+    pending_m = c.execute(
+        "SELECT milestone, COUNT(*) FROM jobs WHERE state='pending' GROUP BY milestone ORDER BY 1"
+    ).fetchall()
+    lines += ["", "# Pending by milestone"]
+    lines += [f"- {m}: {n}" for m, n in pending_m]
+    lines += ["", "# Research"]
+    if RESEARCH_DIR.exists():
+        files = sorted(RESEARCH_DIR.glob("*.md"))[-2:]
+        if not files:
+            lines.append("- No weekly research files yet.")
+        for p in files:
+            lines.append(f"## {p.name}")
+            lines.append(_clip(p.read_text(errors="replace"), 2500))
+    else:
+        lines.append("- No ~/cios/out/research/ yet.")
+    return "\n".join(lines)
+
+
+def unused_roadmap_items(c) -> int:
+    """Rough count of Next-ideas / auto-expanded bullets not already in the queue."""
+    if not ROADMAP.exists():
+        return 0
+    text = ROADMAP.read_text(errors="replace")
+    titles = {norm_title(r[0]) for r in c.execute("SELECT title FROM jobs").fetchall()}
+    bullets = re.findall(r"^[-*] (.+)$", text, re.M)
+    unused = 0
+    for b in bullets:
+        if forbidden(b):
+            continue
+        if len(b) < 20:
+            continue
+        if norm_title(b) in titles:
+            continue
+        # ignore changelog / meta bullets
+        if re.search(r"^(hard rules|do not|never |changelog|accepted )", b, re.I):
+            continue
+        unused += 1
+    return unused
+
+
+# ---------- Skynet expansion ----------
+
+def build_prompt(c, metrics: dict, week: str) -> str:
+    try:
+        import autodebug as _ad
+        patterns = _ad.patterns_for_planner() or ""
+    except Exception:
+        patterns = ""
+    lang = ROADMAP.read_text(errors="replace") if ROADMAP.exists() else "(missing language_roadmap.md)"
+    plan = extract_plan_horizons()
+    ctx = finished_and_research(c)
+    return f"""You are expanding the CIOS language and OS roadmap for week {week}.
+The server is a t3.micro (913 MB RAM). Work stays paper or testnet only.
+HARD RULES: no mainnet, no real wallets or keys, no secrets, no live trading, do not create GitHub repos (API 403 — list any new repo under 'Repos needed' as name + purpose, they will be written to ~/cios/out/repos_needed.md for Ariel to create). You may propose kind=toolchain jobs and language-feature jobs (stdlib, compile, package, formatter, linter, LSP, test harness, helper tools), prefer implementing them in Skynet, Reptilian, AI lang, or SEAL, tagged with the CIOS milestone they unblock, no start-live, no automated finance.
+Do not propose anything that needs Ariel (ask-Ariel, faucet funding, importing Reptilian 1.2/1.6.2, defining Web4, live network deploy). Put those under Ask-Ariel instead of Auto-accept.
+
+Write ONLY this markdown:
+
+# Roadmap expansion {week}
+
+## Auto-accept
+- title: <short job-sized item>
+  horizon: Now|Next|Later
+  milestone: <SC or M0-M13 or LANG or FUTURE>
+  kind: doc|code|test|build|smart-contract|toolchain
+  min_model: tiny|mid
+  notes: <one sentence, paper/testnet safe>
+
+## Ask-Ariel
+- title: <item that breaks the rules or needs a human decision>
+  reason: <why it is flagged>
+
+Propose 8 to 15 Auto-accept items in a 50/50 mix:
+- HALF must be paper-only krakenbot / paper-evolve work (improvements, walk-forward backtests, indicators, risk, history study, fitness). Mark those with
+  milestone: KRAKEN
+  horizon: Now
+- HALF must be everything else (languages, OS, docs, testnet SC), preferring Now, then Next, then Later.
+Do not propose live trading, start-live, mainnet, wallets, or .env changes.
+Prefer small S-sized follow-ons to finished jobs and research output.
+Do not repeat items that already appear in the finished/pending lists or the current roadmap bullets.
+
+CURRENT ROADMAP (excerpt):
+{_clip(lang, 12000)}
+
+{plan}
+
+{ctx}
+
+Metrics: pending={metrics['pending']} planning_jobs_per_day={metrics['planning_jpd']} runway_days={metrics['runway_days']}.
+{patterns}
+"""
+
+
+def parse_proposal(text: str) -> tuple[list[dict], list[dict]]:
+    auto, ask = [], []
+    section = None
+    cur = None
+    bucket = None
+    for raw in (text or "").splitlines():
+        line = raw.rstrip()
+        if re.match(r"^##\s+Auto-accept", line, re.I):
+            if cur and bucket is not None:
+                bucket.append(cur)
+            section, cur, bucket = "auto", None, auto
+            continue
+        if re.match(r"^##\s+Ask-Ariel", line, re.I):
+            if cur and bucket is not None:
+                bucket.append(cur)
+            section, cur, bucket = "ask", None, ask
+            continue
+        m = re.match(r"^- (?:title:\s*)?(.+)$", line, re.I)
+        if m and section:
+            if cur and bucket is not None:
+                bucket.append(cur)
+            title = m.group(1).strip().strip('"')
+            cur = {"title": title, "horizon": "Next", "milestone": "LANG", "kind": "doc", "min_model": "tiny", "notes": "", "reason": ""}
+            continue
+        if cur is None:
+            continue
+        kv = re.match(r"^\s+(horizon|milestone|kind|min_model|notes|reason):\s*(.+)$", line, re.I)
+        if kv:
+            cur[kv.group(1).lower()] = kv.group(2).strip()
+    if cur and bucket is not None:
+        bucket.append(cur)
+    # classify / filter
+    kept_auto, kept_ask = [], []
+    for it in auto:
+        title = (it.get("title") or "").strip()
+        blob = " ".join(str(it.get(k) or "") for k in ("title", "notes", "reason", "milestone"))
+        if not title or len(title) < 8:
+            continue
+        if forbidden(blob):
+            it["reason"] = it.get("reason") or "matched a forbidden constraint (mainnet/wallet/secrets/ask-Ariel)"
+            kept_ask.append(it)
+        else:
+            kept_auto.append(it)
+    for it in ask:
+        title = (it.get("title") or "").strip()
+        if title:
+            kept_ask.append(it)
+    keep = []
+    for it in kept_auto:
+        blob = " ".join(str(it.get(k) or "") for k in ("title", "notes", "reason"))
+        m = re.search(r"(?:new |create )(?:github )?repo(?:sitory)?[:\s]+([A-Za-z0-9._-]+)", blob, re.I)
+        if m or re.search(r"POST /user/repos|gh repo create", blob, re.I):
+            name = m.group(1) if m else (it.get("title") or "unnamed")
+            repos_needed.flag_repo_needed(name, it.get("notes") or it.get("title") or "")
+        else:
+            keep.append(it)
+    kept_auto = keep
+    return kept_auto, kept_ask
+
+
+
+def run_skynet_expand(prompt: str, stamp: str) -> str:
+    run = RUNS / stamp
+    run.mkdir(parents=True, exist_ok=True)
+    prompt_path = run / "prompt.txt"
+    out_path = run / "proposal.txt"
+    meta_path = RUNS / "current.meta"
+    prompt_path.write_text(prompt)
+    meta_path.write_text(
+        f"phase=gen\nprompt_path={prompt_path}\nout_path={out_path}\nn_tokens=4096\n"
+    )
+    env = dict(os.environ)
+    env["SKYNET_FS_WRITE_ROOT"] = str(RUNS)
+    env["SKYNET_LLM_BIN"] = str(MODEL)
+    env["SKYNET_LLM_TIMEOUT"] = str(int(cfg()["model"].get("timeout_sec", "600")) + 60)
+    # do not pass secrets in the environment
+    for k in list(env):
+        if re.search(r"(KEY|TOKEN|SECRET|PASSWORD)", k, re.I) and k not in {"SKYNET_LLM_BIN", "SKYNET_LLM_TIMEOUT", "SKYNET_FS_WRITE_ROOT"}:
+            env.pop(k, None)
+    r = sh([str(SKYNET), str(JOB_SKY)], timeout=900, env=env)
+    (run / "skynet.log").write_text((r.stdout or "") + (r.stderr or ""))
+    if not out_path.exists():
+        raise RuntimeError("Skynet wrote no proposal: " + ((r.stdout or "") + (r.stderr or ""))[-400:])
+    reply = out_path.read_text(errors="replace")
+    if reply.startswith("ERROR "):
+        raise RuntimeError("Skynet/model error: " + reply[:400])
+    return reply
+
+
+# ---------- apply (live only) ----------
+
+def append_roadmap(week: str, accepted: list[dict], changelog: str) -> bool:
+    if not accepted or not ROADMAP.exists():
+        return False
+    text = ROADMAP.read_text()
+    date = now_et().strftime("%Y-%m-%d")
+    block_items = "\n".join(
+        f"- **{it['title']}** ({it.get('horizon','Next')}, {it.get('milestone','LANG')}, {it.get('kind','doc')}): {it.get('notes','')}".rstrip()
+        for it in accepted
+    )
+    entry = f"- {date} ({week}): accepted {len(accepted)} item(s). {changelog}".rstrip()
+    if "## Auto-expanded" not in text:
+        text = text.rstrip() + "\n\n## Auto-expanded\n\nChangelog:\n" + entry + "\n\n" + f"### {week}\n" + block_items + "\n"
+    else:
+        # prepend changelog line after 'Changelog:' if present
+        if "Changelog:" in text.split("## Auto-expanded", 1)[1][:400]:
+            text = text.replace("## Auto-expanded\n\nChangelog:\n", "## Auto-expanded\n\nChangelog:\n" + entry + "\n", 1)
+        else:
+            text = text.replace("## Auto-expanded\n", "## Auto-expanded\n\nChangelog:\n" + entry + "\n\n", 1)
+        text = text.rstrip() + f"\n\n### {week}\n" + block_items + "\n"
+    ROADMAP.write_text(text)
+    return True
+
+
+def existing_titles(c) -> set[str]:
+    return {norm_title(r[0]) for r in c.execute("SELECT title FROM jobs").fetchall()}
+
+
+
+def is_kraken_item(it) -> bool:
+    blob = " ".join(str(it.get(k) or "") for k in ("title", "notes", "milestone", "horizon", "kind"))
+    if re.search(r"skynet mesh|overlay network|mainnet|wallet", blob, re.I):
+        return False
+    if (it.get("milestone") or "").upper() == "KRAKEN":
+        return True
+    return bool(re.search(
+        r"krakenbot|\bkraken\b|paper (bot|evolve|trading)|walk-forward|backtest|"
+        r"\bindicators?\b|evolve fitness|risk (gate|limit|sizing)|history study",
+        blob, re.I,
+    ))
+
+
+def enqueue_jobs(cq, c, items: list[dict], existing: set[str], limit: int) -> list[int]:
+    ids = []
+    for it in items:
+        if len(ids) >= limit:
+            break
+        title = (it.get("title") or "").strip()
+        blob = " ".join(str(it.get(k) or "") for k in ("title", "notes", "milestone", "kind"))
+        if forbidden(blob) or not title:
+            continue
+        if norm_title(title) in existing:
+            continue
+        kind = it.get("kind") or "doc"
+        if kind not in ("doc", "code", "test", "build", "smart-contract", "test_vectors", "toolchain"):
+            kind = "doc"
+        min_model = it.get("min_model") or "tiny"
+        if min_model not in ("tiny", "mid"):
+            min_model = "tiny"
+        ms = "KRAKEN" if is_kraken_item(it) else (it.get("milestone") or "LANG")[:12]
+        # never ask-Ariel
+        spec = {
+            "target": "",
+            "detail": (it.get("notes") or title) + " Paper or testnet only. No mainnet, no real wallets or keys, no secrets, no start-live. Use cios-model with fallback chain gemini, then groq, then openrouter, then local.",
+            "tag": min_model,
+            "horizon": it.get("horizon") or "Next",
+            "backend_chain": "gemini, groq, openrouter, local",
+            "source": "queue-planner",
+        }
+        jid = cq.add_job(
+            c,
+            title=title[:180],
+            size="S",
+            min_model=min_model,
+            kind=kind,
+            milestone=ms,
+            morder=(KRAKEN_MORDER if is_kraken_item(it) else {"Now": 0, "Next": 80, "Later": 200}.get(it.get("horizon") or "Next", 80)),
+            spec=spec,
+            state="pending",
+        )
+        existing.add(norm_title(title))
+        ids.append(jid)
+    c.commit()
+    return ids
+
+
+def open_roadmap_pr(week: str) -> str:
+    """Copy the local roadmap into the CIOS repo on a side worktree and open a PR.
+    Never uses the live queue/work/CIOS tree. Caller must not print tokens.
+    """
+    conf = cfg()
+    owner = conf["github"]["owner"]
+    repo = conf["github"]["repo"]
+    token = Path(os.path.expanduser(conf["github"]["token_file"])).read_text().strip()
+    work = Q / "work" / "CIOS-planner"
+    if work.exists():
+        sh(["git", "-C", str(work), "config", "--unset-all", "http.https://github.com/.extraheader"])
+        sh(["git", "-C", str(work), "fetch", "--depth", "20", "origin", "main"], timeout=300)
+        sh(["git", "-C", str(work), "checkout", "-q", "-f", "main"])
+        sh(["git", "-C", str(work), "reset", "--hard", "origin/main"])
+        sh(["git", "-C", str(work), "clean", "-fdq"])
+    else:
+        origin = Q / "work" / "CIOS"
+        # clone without touching a possibly-running cycle worktree's index by using the URL
+        url = f"https://github.com/{owner}/{repo}.git"
+        r = sh(["git", "clone", "--depth", "20", url, str(work)], timeout=300)
+        if r.returncode:
+            raise RuntimeError("planner clone failed")
+        # Auth comes from the same git credential helper the worker uses. The old
+        # 'AUTHORIZATION: bearer' extraheader made every push fail (GitHub git
+        # HTTPS wants Basic auth for a PAT) (fix 2026-11-17).
+    dest = work / "docs" / "language_roadmap.md"
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(ROADMAP, dest)
+    sh(["git", "-C", str(work), "add", "--", "docs/language_roadmap.md"])
+    st = sh(["git", "-C", str(work), "diff", "--cached", "--quiet"])
+    if st.returncode == 0:
+        return "no roadmap diff to commit"
+    branch = f"ec2/roadmap-{week.lower().replace('-', '')}"[:80]
+    sh(["git", "-C", str(work), "checkout", "-q", "-B", branch])
+    sh(["git", "-C", str(work),
+        "-c", "user.name=CIOS CENTCOMM (EC2)",
+        "-c", "user.email=ariel3samael57-sonofjerry@users.noreply.github.com",
+        "commit", "-q", "-m", f"Auto-expand language roadmap {week}\n\nAccepted paper/testnet-safe items from the queue planner. No wallets, no mainnet, no secrets."])
+    push = sh(["git", "-C", str(work), "push", "-u", "origin", "HEAD:" + branch], timeout=300)
+    if push.returncode:
+        raise RuntimeError("push failed (not printing remote stderr)")
+    # open PR
+    body = json.dumps({
+        "title": f"Auto-expand language roadmap {week}",
+        "head": branch,
+        "base": "main",
+        "body": "Opened by `queue-planner`. Auto-accepted items are paper/testnet only. Squash-merge only if Actions is green.",
+    }).encode()
+    req = __import__("urllib.request")
+    import urllib.request, urllib.error
+    r = urllib.request.Request(
+        f"https://api.github.com/repos/{owner}/{repo}/pulls",
+        data=body, method="POST",
+        headers={
+            "Authorization": "Bearer " + token,
+            "Accept": "application/vnd.github+json",
+            "X-GitHub-Api-Version": "2022-11-28",
+            "User-Agent": "cios-queue-planner",
+        },
+    )
+    try:
+        with urllib.request.urlopen(r, timeout=60) as resp:
+            pr = json.loads(resp.read().decode())
+    except urllib.error.HTTPError as e:
+        raise RuntimeError(f"open PR HTTP {e.code}")
+    url = pr.get("html_url") or ""
+    number = pr.get("number")
+    sha = pr.get("head", {}).get("sha") or ""
+    # wait for CI and squash-merge if green (cap ~8 minutes so cron stays short)
+    deadline = time.time() + 480
+    while time.time() < deadline:
+        time.sleep(20)
+        rq = urllib.request.Request(
+            f"https://api.github.com/repos/{owner}/{repo}/actions/runs?head_sha={sha}",
+            headers={
+                "Authorization": "Bearer " + token,
+                "Accept": "application/vnd.github+json",
+                "X-GitHub-Api-Version": "2022-11-28",
+                "User-Agent": "cios-queue-planner",
+            },
+        )
+        try:
+            with urllib.request.urlopen(rq, timeout=60) as resp:
+                data = json.loads(resp.read().decode())
+        except Exception:
+            continue
+        runs = data.get("workflow_runs") or []
+        if not runs or int(data.get("total_count") or 0) == 0:
+            continue
+        if any((r.get("status") or "") != "completed" for r in runs):
+            continue
+        ok = {"success", "skipped", "neutral"}
+        conclusions = [r.get("conclusion") for r in runs]
+        if all(c in ok for c in conclusions) and any(c == "success" for c in conclusions):
+            mr = urllib.request.Request(
+                f"https://api.github.com/repos/{owner}/{repo}/pulls/{number}/merge",
+                data=json.dumps({"merge_method": "squash", "sha": sha}).encode(),
+                method="PUT",
+                headers={
+                    "Authorization": "Bearer " + token,
+                    "Accept": "application/vnd.github+json",
+                    "X-GitHub-Api-Version": "2022-11-28",
+                    "User-Agent": "cios-queue-planner",
+                },
+            )
+            with urllib.request.urlopen(mr, timeout=60) as resp:
+                merged = json.loads(resp.read().decode())
+            return f"squash-merged {url}" if merged.get("merged") else f"PR opened {url} (merge not confirmed)"
+        return f"PR opened {url} (CI not green; left open)"
+    return f"PR opened {url} (CI wait timed out; left open)"
+
+
+# ---------- main ----------
+
+def write_last_md(summary: str) -> None:
+    LAST_MD.parent.mkdir(parents=True, exist_ok=True)
+    LAST_MD.write_text(f"- Planner ({now_et().strftime('%Y-%m-%d %H:%M %Z')}): {summary}\n")
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--dry-run", action="store_true", help="measure and expand a preview; do not enqueue, append, or open a PR")
+    ap.add_argument("--skip-expand", action="store_true", help="do not call Skynet; reuse an existing proposal if present")
+    args = ap.parse_args()
+    if not take_lock():
+        log("planner already running; exit")
+        return 0
+    dry = args.dry_run
+    try:
+        os.nice(15)
+    except Exception:
+        pass
+    try:
+        subprocess.run(["ionice", "-c", "2", "-n", "7", "-p", str(os.getpid())], check=False,
+                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    except Exception:
+        pass
+    stamp = now_et().strftime("%Y-%m-%dT%H%M%S-ET")
+    week = iso_week()
+    log(f"planner start {stamp} week={week} dry_run={int(dry)}")
+    g = sh(["python3", str(BIN / "cios-load-guard")], timeout=20)
+    gmsg = (g.stdout or g.stderr or "").strip() or ("ok" if g.returncode == 0 else "skip: load guard")
+    log(gmsg)
+    if g.returncode != 0 and not dry:
+        write_last_md(gmsg)
+        log("planner skipped by load guard")
+        return 0
+    cq_mod, c = db()
+    conf = cfg()
+    usage = snapshot_usage()
+    usage_s = usage_7d(usage, conf)
+    log("caps " + usage_s)
+    m = measure(c, conf)
+    log(
+        "throughput pending={pending} done_7d={done_7d} done_today={done_today} "
+        "measured_jpd={measured_jpd} annualized_today={annualized_today} "
+        "planning_jpd={planning_jpd} runway_days={runway_days} "
+        "3d_target={days3} 7d_cap={days7} cycles_today={cycles_today} "
+        "outcomes_today={outcomes_today}".format(**m)
+    )
+    unused = unused_roadmap_items(c)
+    need_expand = (not args.skip_expand) and (dry or (not (PROPOSAL_DIR / f"{week}.md").exists()) or unused < 8)
+    log(f"roadmap unused_items={unused} expand={int(need_expand)}")
+
+    auto, ask = [], []
+    proposal_text = ""
+    expand_err = ""
+    if need_expand:
+        try:
+            prompt = build_prompt(c, m, week)
+            proposal_text = run_skynet_expand(prompt, stamp)
+            auto, ask = parse_proposal(proposal_text)
+            log(f"expansion parsed auto={len(auto)} ask-Ariel={len(ask)}")
+        except Exception as e:
+            expand_err = f"{type(e).__name__}: {str(e)[:300]}"
+            log("expansion failed: " + expand_err)
+
+    # Write proposal preview always in dry-run; live writes YYYY-WW.md
+    PROPOSAL_DIR.mkdir(parents=True, exist_ok=True)
+    if proposal_text:
+        dest = PROPOSAL_DIR / (f"{week}.dry-run.md" if dry else f"{week}.md")
+        header = (
+            f"# Roadmap proposals {week}\n\n"
+            f"- Generated: {now_et().strftime('%Y-%m-%d %H:%M %Z')}\n"
+            f"- Dry-run: {dry}\n"
+            f"- Auto-accept: {len(auto)}\n"
+            f"- Flagged ask-Ariel: {len(ask)}\n\n"
+        )
+        body = proposal_text if proposal_text.startswith("#") else "# Raw model reply\n\n" + proposal_text
+        dest.write_text(header + body + "\n")
+        log(f"wrote {dest}")
+
+    would_append = [it["title"] for it in auto]
+    would_flag = [it["title"] + (f" ({it.get('reason')})" if it.get("reason") else "") for it in ask]
+
+    if not dry and auto:
+        append_roadmap(week, auto, f"From {PROPOSAL_DIR / (week + '.md')}.")
+        log(f"appended {len(auto)} auto-accepted items to {ROADMAP}")
+        try:
+            pr = open_roadmap_pr(week)
+            log("roadmap PR: " + pr)
+        except Exception as e:
+            log("roadmap PR skipped: " + type(e).__name__ + ": " + str(e)[:200])
+
+    # Refill the queue only when pending would run out within 3 days
+    new_ids = []
+    refill = m["pending"] <= m["days3"]
+    room = max(0, m["days7"] - m["pending"])
+    limit = min(MAX_NEW_PER_DAY, room)
+    existing = existing_titles(c)
+    candidates = [it for it in auto if norm_title(it["title"]) not in existing and not forbidden(it["title"] + " " + (it.get("notes") or ""))]
+    kraken_c = [it for it in candidates if is_kraken_item(it)]
+    other_c = [it for it in candidates if not is_kraken_item(it)]
+    # 50/50 mix: half the day's new-job cap for paper krakenbot, half for everything else.
+    # Interleave so we do not enqueue a run of all bot jobs first.
+    cap_for_split = limit if limit > 0 else MAX_NEW_PER_DAY
+    k_slots = (cap_for_split + 1) // 2  # leftover odd slot goes to the bot side
+    o_slots = cap_for_split - k_slots
+    k_take = kraken_c[:k_slots]
+    o_take = other_c[:o_slots]
+    ordered = []
+    for i in range(max(len(k_take), len(o_take))):
+        if i < len(k_take):
+            ordered.append(k_take[i])
+        if i < len(o_take):
+            ordered.append(o_take[i])
+    try:
+        scores = scheduler.load_scores()
+        def _g(it):
+            return {"kind": it.get("kind"), "size": "S", "milestone": it.get("milestone"), "id": it.get("id"), "title": it.get("title")}
+        k_take = scheduler.order(k_take, scores, _g)
+        o_take = scheduler.order(o_take, scores, _g)
+        ordered = []
+        for i in range(max(len(k_take), len(o_take))):
+            if i < len(k_take):
+                ordered.append(k_take[i])
+            if i < len(o_take):
+                ordered.append(o_take[i])
+    except Exception:
+        pass
+    k_n, o_n = len(k_take), len(o_take)
+    share = (k_n / max(1, k_n + o_n)) if (k_n + o_n) else 0
+    log(
+        f"kraken 50/50: candidates {len(kraken_c)} kraken / {len(other_c)} other, "
+        f"slots={k_slots}/{o_slots}, planned={k_n}/{o_n} share={share:.0%}"
+    )
+    if dry:
+        log(
+            f"dry-run refill={int(refill)} room={room} cap={limit} "
+            f"candidate_jobs={len(candidates)} interleaved={len(ordered)} (not inserted)"
+        )
+        for i, it in enumerate(ordered[:8]):
+            side = "kraken" if is_kraken_item(it) else "other"
+            log("  would queue #%d (%s): %s" % (i + 1, side, it["title"][:120]))
+    elif refill and limit > 0 and ordered:
+        new_ids = enqueue_jobs(cq_mod, c, ordered, existing, limit)
+        log(f"enqueued {len(new_ids)} jobs: " + ", ".join(f"#{i}" for i in new_ids))
+    else:
+        log(f"no enqueue: refill={int(refill)} room={room} candidates={len(candidates)}")
+
+    bits = [
+        f"{m['pending']} pending",
+        f"{m['planning_jpd']} jobs/day planned",
+        f"{m['runway_days']} days of work",
+        f"caps {usage_s.split(';')[0]}",
+        f"expand auto={len(auto)} ask-Ariel={len(ask)}",
+    ]
+    if dry:
+        bits.append("DRY-RUN (no jobs, no roadmap append, no PR)")
+        if would_append:
+            bits.append("would auto-accept: " + "; ".join(would_append[:6]) + ("…" if len(would_append) > 6 else ""))
+        if would_flag:
+            bits.append("would flag: " + "; ".join(would_flag[:4]) + ("…" if len(would_flag) > 4 else ""))
+        if expand_err:
+            bits.append("expansion error: " + expand_err)
+    else:
+        bits.append(f"new jobs {len(new_ids)}")
+    summary = ", ".join(bits)
+    write_last_md(summary)
+    log("planner done: " + summary)
+    return 0
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main())
+    except Exception as e:
+        log("planner crashed: " + type(e).__name__ + ": " + str(e)[:400])
+        raise

@@ -1,0 +1,47 @@
+#!/usr/bin/env python3
+"""Nightly fit of learned scheduler scores. Flock; logs weight changes."""
+import fcntl, json, os, sys, time
+os.environ.setdefault("TZ", "America/New_York")
+if hasattr(time, "tzset"):
+    time.tzset()
+from pathlib import Path
+Q = Path.home() / "cios" / "queue"
+sys.path.insert(0, str(Q))
+import cq, scheduler
+
+lock = open(Q / "scores.lock", "w")
+try:
+    fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+except BlockingIOError:
+    print("queue-scores already running"); sys.exit(0)
+
+c = cq.db()
+recs = scheduler.load_outcomes(c)
+new = scheduler.fit(recs)
+old = scheduler.load_scores()
+changes = []
+for k, v in new.items():
+    o = (old.get(k) or {}).get("score")
+    if o is None:
+        changes.append((k, None, v["score"]))
+    elif abs(o - v["score"]) >= 0.02:
+        changes.append((k, o, v["score"]))
+changes.sort(key=lambda x: -abs((x[2] or 0) - (x[1] or 0)))
+scheduler.SCORES.parent.mkdir(parents=True, exist_ok=True)
+scheduler.SCORES.write_text(json.dumps({"updated": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
+                                        "records": len(recs), "explore": scheduler.EXPLORE,
+                                        "scores": new}, indent=2) + "\n")
+stamp = time.strftime("%Y-%m-%d %H:%M %Z")
+if changes:
+    desc = "; ".join(f"{k} {'new' if o is None else f'{o:.2f}'}->{n:.2f}" for k, o, n in changes[:8])
+else:
+    desc = "no weight changes"
+line = f"- Scheduler ({stamp}): fit {len(recs)} outcomes, {len(new)} categories, 10% exploration. Weights: {desc}."
+scheduler.LAST_MD.parent.mkdir(parents=True, exist_ok=True)
+scheduler.LAST_MD.write_text(line + "\n")
+with open(Path.home() / "cios/out/cios-queue/scheduler.log", "a") as f:
+    f.write(line + "\n")
+print(line)
+top = sorted(new.items(), key=lambda kv: -kv[1]["score"])[:6]
+for k, v in top:
+    print(f"  {k}: score {v['score']} rate {v['success_rate']} cost {v['cost']} value {v['value']} n={v['n']}")
