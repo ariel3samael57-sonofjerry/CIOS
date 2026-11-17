@@ -22,8 +22,7 @@ static int streq(const char *a, const char *b) {
     return *a == 0 && *b == 0;
 }
 
-/* Phase AR: normalize path (handles ., .., multi-segment relative). No leading slash. */
-int vfs_resolve(const char *path, char *dst, int max) {
+int vfs_resolve_at(const char *base, const char *path, char *dst, int max) {
     if (!path || !dst || max < 2) return -1;
     char tmp[VFS_NAME * 2];
     int ti = 0;
@@ -33,11 +32,11 @@ int vfs_resolve(const char *path, char *dst, int max) {
         while (path[i] == '/') i++;
         while (path[i] && ti < (int)sizeof(tmp) - 1)
             tmp[ti++] = path[i++];
-    } else {
-        /* relative to cwd */
+    } else if (base) {
+        /* relative to base */
         int i = 0;
-        while (cwd[i] && ti < (int)sizeof(tmp) - 1)
-            tmp[ti++] = cwd[i++];
+        while (base[i] && ti < (int)sizeof(tmp) - 1)
+            tmp[ti++] = base[i++];
         if (ti && path[0] && ti < (int)sizeof(tmp) - 1)
             tmp[ti++] = '/';
         i = 0;
@@ -82,6 +81,11 @@ int vfs_resolve(const char *path, char *dst, int max) {
     }
     dst[di] = 0;
     return 0;
+}
+
+/* Phase AR: normalize path (handles ., .., multi-segment relative). No leading slash. */
+int vfs_resolve(const char *path, char *dst, int max) {
+    return vfs_resolve_at(cwd, path, dst, max);
 }
 
 const char *vfs_getcwd(void) {
