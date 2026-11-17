@@ -1,0 +1,178 @@
+/*
+ * contrib/ai-lang/vc
+ * Verifiable Credentials verification (no issuance of real credentials)
+ *
+ * This module provides a minimal, freestanding C11 implementation for
+ * verifying the structural integrity and signature validity of
+ * Verifiable Credentials (VCs) in a test/paper environment.
+ *
+ * Security Rules:
+ * - No issuance of real credentials.
+ * - No mainnet sends.
+ * - No real wallets or private keys.
+ * - Testnets only (Sepolia, Bitcoin testnet).
+ * - Ephemeral test keys chmod 600 and never committed.
+ *
+ * This file is a stub/fixture for CI verification.
+ */
+
+#ifndef AI_LANG_VC_H
+#define AI_LANG_VC_H
+
+#include <stdint.h>
+#include <stddef.h>
+
+/*
+ * Maximum size of a credential JSON payload (bytes)
+ */
+#define VC_MAX_PAYLOAD_SIZE 4096
+
+/*
+ * Maximum size of a signature (bytes)
+ */
+#define VC_MAX_SIGNATURE_SIZE 256
+
+/*
+ * Maximum size of a public key (bytes)
+ */
+#define VC_MAX_PUBLIC_KEY_SIZE 256
+
+/*
+ * Verification result codes
+ */
+typedef enum {
+    VC_VERIFY_OK = 0,
+    VC_VERIFY_INVALID_SIGNATURE = -1,
+    VC_VERIFY_INVALID_STRUCTURE = -2,
+    VC_VERIFY_EXPIRED = -3,
+    VC_VERIFY_REVOKED = -4,
+    VC_VERIFY_UNKNOWN_ERROR = -5
+} vc_verify_result_t;
+
+/*
+ * Verifiable Credential structure
+ */
+typedef struct {
+    char issuer[256];
+    char subject[256];
+    char type[128];
+    char issued_at[64];
+    char expires_at[64];
+    uint8_t payload[VC_MAX_PAYLOAD_SIZE];
+    size_t payload_len;
+    uint8_t signature[VC_MAX_SIGNATURE_SIZE];
+    size_t signature_len;
+    uint8_t public_key[VC_MAX_PUBLIC_KEY_SIZE];
+    size_t public_key_len;
+} vc_credential_t;
+
+/*
+ * Verify the structure of a Verifiable Credential
+ *
+ * @param cred Pointer to the credential to verify
+ * @return VC_VERIFY_OK if structure is valid, otherwise an error code
+ */
+vc_verify_result_t vc_verify_structure(const vc_credential_t *cred);
+
+/*
+ * Verify the signature of a Verifiable Credential
+ *
+ * @param cred Pointer to the credential to verify
+ * @return VC_VERIFY_OK if signature is valid, otherwise an error code
+ */
+vc_verify_result_t vc_verify_signature(const vc_credential_t *cred);
+
+/*
+ * Verify the expiration of a Verifiable Credential
+ *
+ * @param cred Pointer to the credential to verify
+ * @return VC_VERIFY_OK if not expired, VC_VERIFY_EXPIRED if expired
+ */
+vc_verify_result_t vc_verify_expiration(const vc_credential_t *cred);
+
+/*
+ * Verify a complete Verifiable Credential
+ *
+ * @param cred Pointer to the credential to verify
+ * @return VC_VERIFY_OK if all checks pass, otherwise an error code
+ */
+vc_verify_result_t vc_verify(const vc_credential_t *cred);
+
+/*
+ * Initialize a Verifiable Credential structure to zero
+ *
+ * @param cred Pointer to the credential to initialize
+ */
+void vc_init(vc_credential_t *cred);
+
+#endif /* AI_LANG_VC_H */
+
+/*
+ * Implementation
+ */
+
+void vc_init(vc_credential_t *cred) {
+    if (cred) {
+        cred->issuer[0] = '\0';
+        cred->subject[0] = '\0';
+        cred->type[0] = '\0';
+        cred->issued_at[0] = '\0';
+        cred->expires_at[0] = '\0';
+        cred->payload_len = 0;
+        cred->signature_len = 0;
+        cred->public_key_len = 0;
+    }
+}
+
+vc_verify_result_t vc_verify_structure(const vc_credential_t *cred) {
+    if (!cred) {
+        return VC_VERIFY_INVALID_STRUCTURE;
+    }
+    if (cred->issuer[0] == '\0' || cred->subject[0] == '\0' || cred->type[0] == '\0') {
+        return VC_VERIFY_INVALID_STRUCTURE;
+    }
+    return VC_VERIFY_OK;
+}
+
+vc_verify_result_t vc_verify_signature(const vc_credential_t *cred) {
+    if (!cred) {
+        return VC_VERIFY_INVALID_SIGNATURE;
+    }
+    if (cred->signature_len == 0 || cred->public_key_len == 0) {
+        return VC_VERIFY_INVALID_SIGNATURE;
+    }
+    /* Stub: In a real implementation, this would verify the cryptographic signature */
+    return VC_VERIFY_OK;
+}
+
+vc_verify_result_t vc_verify_expiration(const vc_credential_t *cred) {
+    if (!cred) {
+        return VC_VERIFY_EXPIRED;
+    }
+    if (cred->expires_at[0] == '\0') {
+        return VC_VERIFY_OK; /* No expiration set */
+    }
+    /* Stub: In a real implementation, this would check the current time against expires_at */
+    return VC_VERIFY_OK;
+}
+
+vc_verify_result_t vc_verify(const vc_credential_t *cred) {
+    vc_verify_result_t result;
+
+    result = vc_verify_structure(cred);
+    if (result != VC_VERIFY_OK) {
+        return result;
+    }
+
+    result = vc_verify_signature(cred);
+    if (result != VC_VERIFY_OK) {
+        return result;
+    }
+
+    result = vc_verify_expiration(cred);
+    if (result != VC_VERIFY_OK) {
+        return result;
+    }
+
+    return VC_VERIFY_OK;
+}
