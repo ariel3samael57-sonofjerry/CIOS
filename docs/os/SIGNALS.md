@@ -1,0 +1,10 @@
+# Signals
+
+<!-- drafted by the CIOS dev queue (job #123, model tier mid); needs human review -->
+## Signal Model
+
+CIOS implements a minimal signal model within its kernel space, distinct from full POSIX user-space signal delivery. The system does not currently support asynchronous signal interruption of user processes in the traditional sense. Instead, signal-like mechanisms are handled through synchronous exceptions and specific kernel events. The `kernel/except.c` file defines the `exception_handler` function, which processes CPU exceptions identified by vector and error code. This handler serves as the primary entry point for fatal or recoverable hardware faults, such as page faults or general protection faults, rather than software-generated signals.
+
+For inter-process communication and event notification, CIOS utilizes `kernel/eventfd.c`, which implements a multi-subscriber eventfd mechanism via sequence numbers. This allows kernel components or services to signal state changes to waiting threads without direct memory sharing. The `kernel/panic.c` file provides the `kernel_panic` function, which halts the system upon unrecoverable errors, effectively acting as a terminal signal for the entire kernel.
+
+The scheduler in `kernel/sched.c` manages task states, including blocked and running states, but does not expose a standard `kill` or `signal` system call interface for user-space applications. User processes, managed via `kernel/user.c` and `kernel/proc.c`, operate in a constrained environment where termination is typically handled by the shell or service manager rather than by signal delivery. The `kernel/shell.c` and `kernel/shell_port.c` files provide command-line interfaces that can terminate processes, but this is done through direct process control rather than signal propagation. Consequently, CIOS prioritizes deterministic kernel behavior and simple event notification over the complex, asynchronous signal semantics found in standard POSIX operating systems. Developers should rely on explicit synchronization primitives and eventfd mechanisms for coordination rather than expecting standard signal handlers.
