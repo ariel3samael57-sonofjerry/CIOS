@@ -29,8 +29,12 @@ from skynet.values import Builtin, Module, Result, type_name
 
 DEFAULT_LLM_BIN = Path.home() / "cios" / "bin" / "llm"
 DEFAULT_TIMEOUT = 180
-MAX_PROMPT_CHARS = 16 * 1024
+MAX_PROMPT_CHARS_LOCAL = 16 * 1024
+MAX_PROMPT_CHARS_REMOTE = 60 * 1024
+MAX_PROMPT_CHARS = MAX_PROMPT_CHARS_LOCAL  # default / local CLI
 MAX_OUTPUT_CHARS = 32 * 1024
+REMOTE_BINS = ("cios-model",)
+REMOTE_BACKENDS = ("gemini", "groq", "openrouter", "xai")
 
 # Do not leak tokens or keys into the child.
 _BLOCKED_ENV_PREFIXES = (
@@ -83,11 +87,12 @@ def make_ai_module() -> Module:
                 raise SkynetError(f"gen() token limit must be int, got {type_name(args[1])}")
             if args[1] <= 0:
                 return Result(False, "token limit must be positive")
-            n_predict = min(args[1], 1024)
+            n_predict = min(args[1], 4096)
         if prompt == "":
             return Result(False, "empty prompt")
-        if len(prompt) > MAX_PROMPT_CHARS:
-            return Result(False, f"prompt exceeds {MAX_PROMPT_CHARS} characters")
+        cap = _prompt_char_limit()
+        if len(prompt) > cap:
+            return Result(False, f"prompt exceeds {cap} characters")
 
         binary = llm_bin()
         if not binary.is_file() or not os.access(binary, os.X_OK):
@@ -131,6 +136,35 @@ def make_ai_module() -> Module:
     return module
 
 
+
+def _prompt_char_limit() -> int:
+    """Remotes (gemini/groq/openrouter) have large contexts; local stays at 16k."""
+    binary = llm_bin()
+    if binary.name not in REMOTE_BINS and "cios-model" not in binary.name:
+        return MAX_PROMPT_CHARS_LOCAL
+    try:
+        completed = subprocess.run(
+            [str(binary), "--backend"],
+            text=True,
+            capture_output=True,
+            timeout=15,
+            env=_child_env(),
+            check=False,
+        )
+        backend = (completed.stdout or "").strip()
+    except Exception:
+        backend = ""
+    if backend in ("local", "llama-server", ""):
+        # If no remote is currently available, keep the local cap.
+        # When --backend names a remote (or fails but this is cios-model), use 60k
+        # and let cios-model skip local if the prompt is over 16k.
+        if backend in ("local", "llama-server"):
+            return MAX_PROMPT_CHARS_LOCAL
+        return MAX_PROMPT_CHARS_REMOTE
+    if backend in REMOTE_BACKENDS or backend:
+        return MAX_PROMPT_CHARS_REMOTE
+    return MAX_PROMPT_CHARS_REMOTE
+
 def _arity(name: str, args: list, expected: int) -> None:
     if len(args) != expected:
         word = "argument" if expected == 1 else "arguments"
@@ -165,7 +199,7 @@ def _child_env() -> dict[str, str]:
             "TERM",
             "TMPDIR",
             "LD_LIBRARY_PATH",
-        } or key.startswith("CIOS_LLM") or key.startswith("CIOS_LLAMA") or key.startswith("SKYNET_LLM"):
+        } or key.startswith("CIOS_LLM") or key.startswith("CIOS_LLAMA") or key.startswith("SKYNET_LLM") or key in {"CIOS_QUEUE_CONFIG", "CIOS_MODEL_USAGE"}:
             allowed[key] = value
     # Always pass the configured binary's directory context.
     allowed.setdefault("PATH", "/usr/bin:/bin")
