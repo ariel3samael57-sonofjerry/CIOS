@@ -1,0 +1,211 @@
+#!/usr/bin/env python3
+"""Copy ~/cios/knowledge into the CIOS repo knowledge/ dir and open a PR.
+
+Uses a dedicated clone under ~/cios/workspace/CIOS-knowledge, never the
+worker work tree. Push is not forced. Auto-merge only when Actions are green
+(at least one success; never merge on 0 runs or a failure). Never prints tokens.
+"""
+from __future__ import annotations
+
+import configparser, json, os, shutil, subprocess, sys, time, urllib.error, urllib.request
+from pathlib import Path
+
+os.environ.setdefault("TZ", "America/New_York")
+if hasattr(time, "tzset"):
+    time.tzset()
+
+HOME = Path.home()
+CIOS = HOME / "cios"
+KB = CIOS / "knowledge"
+WORK = CIOS / "workspace" / "CIOS-knowledge"
+LOG = CIOS / "out" / "admin" / "knowledge.log"
+CFG = CIOS / "queue" / "config.ini"
+
+
+def log(msg: str) -> None:
+    LOG.parent.mkdir(parents=True, exist_ok=True)
+    line = time.strftime("%Y-%m-%d %H:%M:%S %Z") + " " + msg
+    print(line, flush=True)
+    with LOG.open("a") as f:
+        f.write(line + "\n")
+
+
+def token() -> str:
+    cfg = configparser.ConfigParser()
+    cfg.read(CFG)
+    raw = (cfg.get("github", "token_file", fallback="") or "").strip()
+    path = Path(os.path.expanduser(raw)) if raw else Path.home() / ".config/cios/github_token"
+    return path.read_text().strip()
+
+
+def owner_repo():
+    cfg = configparser.ConfigParser()
+    cfg.read(CFG)
+    return cfg.get("github", "owner", fallback="ariel3samael57-sonofjerry"), cfg.get("github", "repo", fallback="CIOS")
+
+
+def gh(method, path, body=None, timeout=60):
+    owner, repo = owner_repo()
+    url = f"https://api.github.com/repos/{owner}/{repo}{path}"
+    data = json.dumps(body).encode() if body is not None else None
+    req = urllib.request.Request(url, method=method, data=data)
+    req.add_header("Authorization", "Bearer " + token())
+    req.add_header("Accept", "application/vnd.github+json")
+    req.add_header("X-GitHub-Api-Version", "2022-11-28")
+    if data is not None:
+        req.add_header("Content-Type", "application/json")
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            return r.status, json.loads(r.read() or b"{}")
+    except urllib.error.HTTPError as e:
+        try:
+            body = json.loads(e.read() or b"{}")
+        except Exception:
+            body = {"message": str(e)}
+        return e.code, body
+
+
+def git(repo, *args, extra_env=None, timeout=120):
+    env = dict(os.environ)
+    env["GIT_TERMINAL_PROMPT"] = "0"
+    env["GIT_ASKPASS"] = "/tmp/cios-git-askpass"
+    tf = Path.home() / ".config" / "cios" / "github_token"
+    cfg = configparser.ConfigParser(); cfg.read(CFG)
+    raw = (cfg.get("github", "token_file", fallback="") or "").strip()
+    if raw:
+        tf = Path(os.path.expanduser(raw))
+    env["CIOS_GIT_TOKEN_FILE"] = str(tf)
+    env["GIT_CONFIG_COUNT"] = "1"
+    env["GIT_CONFIG_KEY_0"] = "credential.https://github.com.username"
+    env["GIT_CONFIG_VALUE_0"] = "x-access-token"
+    if extra_env:
+        env.update(extra_env)
+    ask = Path("/tmp/cios-git-askpass")
+    if not ask.exists():
+        ask.write_text("#!/bin/sh\ncat \"$CIOS_GIT_TOKEN_FILE\"\n")
+        ask.chmod(0o700)
+    return subprocess.run(["git", "-C", str(repo), *args],
+                          capture_output=True, text=True, timeout=timeout, env=env)
+
+
+def prepare_tree() -> bool:
+    if not KB.is_dir():
+        log("no knowledge dir")
+        return False
+    WORK.parent.mkdir(parents=True, exist_ok=True)
+    origin = "https://github.com/%s/%s.git" % owner_repo()
+    if not (WORK / ".git").exists():
+        r = git(WORK.parent, "clone", "--depth", "30", origin, str(WORK))
+        # git -C parent clone ...
+        if r.returncode != 0:
+            # try clone without -C
+            env = dict(os.environ); env["GIT_TERMINAL_PROMPT"] = "0"
+            r = subprocess.run(["git", "clone", "--depth", "30", origin, str(WORK)],
+                               capture_output=True, text=True, timeout=180)
+            if r.returncode != 0:
+                log("clone failed")
+                return False
+    git(WORK, "remote", "set-url", "origin", origin)
+    r = git(WORK, "fetch", "origin", "main")
+    if r.returncode != 0:
+        log("fetch failed")
+        return False
+    git(WORK, "checkout", "-B", "ec2/knowledge-nightly", "origin/main")
+    dest = WORK / "knowledge"
+    if dest.exists():
+        shutil.rmtree(dest)
+    def ignore(dir, names):
+        return [n for n in names if n.startswith(".") or n in {".env", "secrets"}]
+    shutil.copytree(KB, dest, ignore=ignore)
+    git(WORK, "add", "knowledge")
+    st = git(WORK, "status", "--porcelain")
+    if not (st.stdout or "").strip():
+        log("knowledge tree unchanged")
+        return False
+    r = git(WORK, "-c", "user.name=CIOS CENTCOMM (EC2)",
+            "-c", "user.email=ariel3samael57-sonofjerry@users.noreply.github.com",
+            "commit", "-m",
+            "Update knowledge base (lessons, style guides, few-shot, dataset).\n\nNightly distillation. No secrets.")
+    if r.returncode != 0:
+        log("commit failed or empty")
+        return False
+    r = git(WORK, "push", "-u", "origin", "ec2/knowledge-nightly")
+    if r.returncode != 0:
+        # maybe branch exists and is not fast-forward; do not force. Delete remote branch is a delete - skip.
+        log("push failed (no force): " + (r.stderr or "")[-160].replace("\n", " "))
+        return False
+    return True
+
+
+def open_or_find_pr():
+    code, data = gh("GET", "/pulls?head=ariel3samael57-sonofjerry:ec2/knowledge-nightly&state=open")
+    if code == 200 and data:
+        return data[0]
+    code, data = gh("POST", "/pulls", {
+        "title": "Update knowledge base",
+        "head": "ec2/knowledge-nightly",
+        "base": "main",
+        "body": "Nightly distillation of lessons, language style guides, few-shot merged-PR examples, and a redacted prompt/fix JSONL for the local model. No secrets, keys, or personal files.",
+    })
+    if code in (200, 201):
+        return data
+    log(f"open PR failed HTTP {code} {str(data)[:160]}")
+    return None
+
+
+def ci_green(sha: str) -> str:
+    """Return 'green', 'red', 'pending', or 'none'."""
+    code, runs = gh("GET", f"/actions/runs?head_sha={sha}&per_page=10")
+    if code != 200:
+        return "none"
+    items = (runs or {}).get("workflow_runs") or []
+    if not items:
+        return "none"
+    conclusions = [r.get("conclusion") or r.get("status") for r in items]
+    if any(c in ("failure", "timed_out", "cancelled", "action_required") for c in conclusions):
+        return "red"
+    if any(c in ("queued", "in_progress", "pending", "waiting") for c in conclusions):
+        return "pending"
+    # success, skipped, or neutral is OK if at least one success
+    if any(c == "success" for c in conclusions):
+        return "green"
+    return "none"
+
+
+def maybe_merge(pr: dict) -> None:
+    sha = ((pr.get("head") or {}).get("sha")) or ""
+    number = pr.get("number")
+    if not number or not sha:
+        return
+    # brief poll; nightly will retry if still pending
+    for _ in range(4):
+        state = ci_green(sha)
+        if state == "green":
+            code, data = gh("PUT", f"/pulls/{number}/merge", {
+                "merge_method": "squash",
+                "commit_title": "Update knowledge base (#%s)" % number,
+            })
+            log(f"merge PR #{number} HTTP {code}")
+            return
+        if state in ("red", "none"):
+            log(f"PR #{number} CI={state}; not merged")
+            return
+        time.sleep(20)
+    log(f"PR #{number} CI still pending; will retry next night")
+
+
+def main() -> int:
+    if not KB.is_dir() or not (KB / "lessons.md").is_file():
+        log("knowledge not ready")
+        return 0
+    changed = prepare_tree()
+    pr = open_or_find_pr()
+    if not pr:
+        return 0 if not changed else 1
+    log("knowledge PR #%s %s" % (pr.get("number"), pr.get("html_url") or ""))
+    maybe_merge(pr)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

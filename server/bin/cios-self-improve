@@ -1,0 +1,720 @@
+#!/usr/bin/env python3
+"""CIOS self-improve: the server uses its own model chain to debug and
+streamline its Python task-execution and scheduling scripts.
+
+Nightly (cron 3:15 AM ET, flock, load guard):
+  1. Parse the last 24 h of cycle.log + planner.log for tracebacks and repeated
+     error signatures; rank by frequency; pick the top 1-2 that look like code
+     bugs and that recurred AFTER the script was last changed.
+  2. Ask the model chain for a minimal unified diff (local first for small,
+     simple fixes, else quota-ranked remotes).
+  3. Apply in a sandbox copy only; py_compile, run ~/cios/tests (pytest),
+     dry-run the dev cycle and the planner against a copy of the queue DB.
+  4. Promote only if everything passes (max 2 per night). Backup first; git
+     commit in the local script repos; arm automatic rollback (dev-cycle runs
+     `cios-self-improve --post-cycle-check` and restores on a Traceback).
+  5. Optional PR of the tracked scripts to the CIOS repo under server/
+     (merged only when Actions is green).
+  6. Report to ~/cios/out/self-improve/YYYY-MM-DD.md and lessons.md, plus a
+     light streamlining report (phase timings, duplicated functions).
+
+Never edits key handling, redaction, safety guards, the paper-trading guard,
+or constraint rules; never prints keys; never touches .env or key files.
+"""
+from __future__ import annotations
+
+import ast
+import fcntl
+import hashlib
+import json
+import os
+import re
+import shutil
+import sqlite3
+import subprocess
+import sys
+import time
+from datetime import datetime, timedelta
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+ET = ZoneInfo("America/New_York")
+HOME = Path.home()
+CIOS = HOME / "cios"
+BIN = CIOS / "bin"
+QD = CIOS / "queue"
+TESTS = CIOS / "tests"
+OUTD = CIOS / "out" / "self-improve"
+STATE = CIOS / "state" / "self-improve-promoted.json"
+BACKUPS = CIOS / "backups"
+LESSONS = CIOS / "knowledge" / "lessons.md"
+MODEL = BIN / "cios-model"
+LOGS = [CIOS / "out" / "cios-queue" / "cycle.log", CIOS / "out" / "cios-queue" / "planner.log"]
+MAX_PROMOTE = 2
+MAX_TRIES = 3
+
+# Scripts the loop may edit (python only).
+EDITABLE = {
+    "queue": ["worker.py", "autodebug.py", "routing.py", "scheduler.py", "cq.py", "roadmap.py", "repos_needed.py"],
+    "bin": ["cios-model", "queue-planner", "queue-scores", "cios-toolchain", "cios-knowledge",
+            "cios-repo-sync", "cios-drive-sync", "cios-knowledge-pr", "cios-self-improve"],
+}
+# Never edited: guards, watchdogs, paper/evolve, env and config.
+PROTECTED_FILES = {"cios-load-guard", "health-watchdog.sh", "evolve-cron.sh", "security-update.sh",
+                   "cios-admin.env", "config.ini", "cios-self-improve"}
+# A patch is refused if any changed (+/-) line matches this.
+PROTECTED_LINES = re.compile(
+    r"key_for|_read_key|key_file|token\(|token_file|REDACT|redact\(|FORBIDDEN|forbidden_reason|"
+    r"DENY|def guards|guards\(|load_guard|LoadGuard|PaperGuard|paper|LIVE_TRADING|live_trading|mainnet|"
+    r"wallet|secret|private|Authorization|Bearer|auto_merge|max_files|max_diff_lines|min_free_gb|"
+    r"disk_budget|ulimit|start-live|PROTECTED|EDITABLE|MAX_PROMOTE", re.I)
+# Real key material only (the scripts themselves contain redaction regexes).
+SECRETISH = re.compile(r"\b(?:ghp_|gho_|ghs_|github_pat_|gsk_|xai-)[A-Za-z0-9_]{20,}|\bsk-(?:or-v1-)?[A-Za-z0-9]{24,}|"
+                       r"\bAIza[0-9A-Za-z_\-]{35}\b|-----BEGIN [A-Z ]*PRIVATE KEY-----\s*\n[A-Za-z0-9+/=]{40,}")
+TS_RE = re.compile(r"^(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}) (E[SD]T) ")
+EXC_RE = re.compile(r"\b(AttributeError|TypeError|KeyError|NameError|IndexError|ValueError|JSONDecodeError|"
+                    r"UnboundLocalError|ZeroDivisionError|AssertionError|BrokenPipeError|FileNotFoundError|"
+                    r"sqlite3\.\w+Error|OperationalError)\b")
+REPORT = []
+
+
+def now_et():
+    return datetime.now(ET)
+
+
+def say(msg):
+    line = now_et().strftime("%Y-%m-%d %H:%M:%S %Z ") + msg
+    REPORT.append(line)
+    print(line, flush=True)
+
+
+def sh(cmd, timeout=600, cwd=None, env=None, inp=None):
+    return subprocess.run(cmd, text=True, capture_output=True, timeout=timeout, cwd=cwd, env=env, input=inp)
+
+
+def path_of(name):
+    for d, names in EDITABLE.items():
+        if name in names:
+            return (QD if d == "queue" else BIN) / name
+    return None
+
+
+# ---------------------------------------------------------------- log parsing
+def _norm(sig):
+    sig = re.sub(r"#\d+", "#N", sig)
+    sig = re.sub(r"\b\d+(\.\d+)?s\b", "Ns", sig)
+    sig = re.sub(r"\(retry not before [^)]*\)", "", sig)
+    sig = re.sub(r"\b\d{1,2}-\d{1,2} \d{2}:\d{2} E[SD]T\b", "", sig)
+    sig = re.sub(r"epoch \d+", "epoch N", sig)
+    sig = re.sub(r"\(\d+/\d+\)", "(n/cap)", sig)
+    sig = re.sub(r"line \d+|:\d+\b", lambda m: m.group(0).split()[0] + " N" if " " in m.group(0) else ":N", sig)
+    return re.sub(r"\s+", " ", sig).strip()[:240]
+
+
+def _ts(line):
+    m = TS_RE.match(line)
+    if not m:
+        return None
+    try:
+        return datetime.strptime(m.group(1), "%Y-%m-%d %H:%M:%S").replace(tzinfo=ET).timestamp()
+    except Exception:
+        return None
+
+
+def parse_errors(paths, since):
+    """Return list of {sig, kind, script, line, ts, sample}."""
+    out = []
+    for p in paths:
+        p = Path(p)
+        if not p.is_file():
+            continue
+        lines = p.read_text(errors="replace").splitlines()[-20000:]
+        last_ts = 0.0
+        i = 0
+        while i < len(lines):
+            ln = lines[i]
+            t = _ts(ln)
+            if t:
+                last_ts = t
+            if ln.startswith("Traceback (most recent call last):"):
+                frames, j = [], i + 1
+                while j < len(lines) and (lines[j].startswith(" ") or not lines[j].strip()):
+                    m = re.match(r'\s+File "([^"]+)", line (\d+), in (\S+)', lines[j])
+                    if m:
+                        frames.append((m.group(1), int(m.group(2)), m.group(3)))
+                    j += 1
+                exc = lines[j].strip() if j < len(lines) else "unknown"
+                own = [f for f in frames if f[0].startswith(str(CIOS))]
+                script, lno, fn = own[-1] if own else (frames[-1] if frames else ("", 0, ""))
+                if last_ts >= since:
+                    out.append({"sig": _norm(f"{Path(script).name}:{fn}: {exc}"), "kind": "traceback",
+                                "script": script, "line": lno, "func": fn, "ts": last_ts,
+                                "sample": "\n".join(lines[i:j + 1])[-1500:]})
+                i = j + 1
+                continue
+            body = TS_RE.sub("", ln)
+            sig = None
+            m = re.search(r"all backends failed: (.*)$", body)
+            if m:
+                parts = [x.strip() for x in m.group(1).split(";") if EXC_RE.search(x)]
+                if parts:
+                    sig = "cios-model backend exception: " + "; ".join(parts)
+            elif re.search(r"-> (failed|pending|needs-review): .*(error: \w+Error|does not apply|pathspec|outside repository)", body):
+                sig = re.sub(r"^.*?-> \S+: ", "job error: ", body)
+            elif re.search(r"(planner crashed|expansion failed|PR skipped): ", body):
+                sig = "planner: " + body
+            elif re.search(r"\bcrashed\b|Traceback", body):
+                sig = body
+            if sig and (last_ts or 0) >= since:
+                out.append({"sig": _norm(sig), "kind": "line", "script": guess_script(sig),
+                            "line": 0, "func": "", "ts": last_ts, "sample": ln[-800:]})
+            i += 1
+    return out
+
+
+def guess_script(sig):
+    s = sig.lower()
+    if re.search(r"pathspec|does not apply|outside repository|unexpected keyword", s):
+        return str(QD / "worker.py")
+    if "cios-model" in s or "backend" in s:
+        return str(BIN / "cios-model")
+    if s.startswith("planner"):
+        return str(BIN / "queue-planner")
+    if "auto-debug" in s:
+        return str(QD / "autodebug.py")
+    return str(QD / "worker.py")
+
+
+def rank(items):
+    agg = {}
+    for it in items:
+        a = agg.setdefault(it["sig"], dict(it, count=0, first=it["ts"], last=it["ts"]))
+        a["count"] += 1
+        a["last"] = max(a["last"], it["ts"]); a["first"] = min(a["first"], it["ts"])
+        a["sample"] = it["sample"]
+    return sorted(agg.values(), key=lambda a: (-a["count"], -a["last"]))
+
+
+def is_code_bug(a):
+    return a["kind"] == "traceback" or bool(EXC_RE.search(a["sig"])) or bool(
+        re.search(r"pathspec|outside repository|unexpected keyword", a["sig"]))
+
+
+def still_open(a):
+    """Recurred after the script's last change? Otherwise it may already be fixed."""
+    p = Path(a["script"]) if a["script"] else None
+    if not p or not p.exists():
+        return False
+    # Job errors flow through worker.py and cios-model too; a change to any of
+    # them may be the fix, so wait for the error to recur after the newest one.
+    core = [p, QD / "worker.py", BIN / "cios-model"]
+    return a["last"] > max(f.stat().st_mtime for f in core if f.exists())
+
+
+# ---------------------------------------------------------------- code context
+def func_context(path, line=0, func="", keywords=()):
+    src = path.read_text(errors="replace")
+    try:
+        tree = ast.parse(src)
+    except SyntaxError:
+        return src[:6000], 1
+    best = None
+    for node in ast.walk(tree):
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            end = getattr(node, "end_lineno", node.lineno)
+            if line and node.lineno <= line <= end:
+                if best is None or node.lineno > best.lineno:
+                    best = node
+            elif not line and func and node.name == func:
+                best = node
+    if best is None and keywords:
+        lines = src.splitlines()
+        for kw in keywords:
+            for k, ln in enumerate(lines, 1):
+                if kw and kw in ln:
+                    return func_context(path, line=k)
+    if best is None:
+        return src[:6000], 1
+    lines = src.splitlines()
+    a, b = best.lineno, getattr(best, "end_lineno", best.lineno)
+    return "\n".join(lines[a - 1:b])[:9000], a
+
+
+# ---------------------------------------------------------------- sandbox
+def make_sandbox(tag):
+    sb = Path(f"/tmp/cios-si-{tag}")
+    if sb.exists():
+        shutil.rmtree(sb)
+    (sb / "bin").mkdir(parents=True); (sb / "queue").mkdir()
+    os.chmod(sb, 0o700)
+    for n in EDITABLE["bin"] + ["cios-load-guard"]:
+        if (BIN / n).exists():
+            shutil.copy2(BIN / n, sb / "bin" / n)
+    for n in EDITABLE["queue"]:
+        if (QD / n).exists():
+            shutil.copy2(QD / n, sb / "queue" / n)
+    shutil.copy2(QD / "config.ini", sb / "queue" / "config.ini")  # settings only; no keys
+    src = sqlite3.connect(QD / "queue.db"); dst = sqlite3.connect(sb / "queue" / "queue.db")
+    src.backup(dst); src.close(); dst.close()
+    return sb
+
+
+def apply_in_sandbox(sb, rel_dir, diff):
+    d = sb / rel_dir
+    pf = sb / "change.patch"; pf.write_text(diff)
+    for args in (["-p1"], ["-p0"]):
+        r = sh(["patch", *args, "--fuzz=2", "--dry-run", "--batch", "--forward", "-d", str(d), "-i", str(pf)], timeout=60)
+        if r.returncode == 0:
+            r = sh(["patch", *args, "--fuzz=2", "--batch", "--forward", "--no-backup-if-mismatch", "-d", str(d), "-i", str(pf)], timeout=60)
+            if r.returncode == 0:
+                return True, ""
+        last = (r.stdout + r.stderr)[-300:]
+    return False, last
+
+
+def check_sandbox(sb, changed):
+    """py_compile + pytest + dry-runs. Returns (ok, notes)."""
+    notes = []
+    for f in changed:
+        r = sh(["python3", "-c", "import sys; compile(open(sys.argv[1]).read(), sys.argv[1], 'exec')", str(f)])
+        if r.returncode:
+            return False, notes + [f"py_compile {f.name}: FAIL {r.stderr[-300:]}"]
+    notes.append("py_compile: ok")
+    env = dict(os.environ, CIOS_TEST_BIN=str(sb / "bin"), CIOS_TEST_QUEUE=str(sb / "queue"), PYTHONDONTWRITEBYTECODE="1")
+    r = sh(["nice", "-n", "15", "python3", "-m", "pytest", "-q", "-p", "no:cacheprovider", str(TESTS)], timeout=600, env=env, cwd=str(TESTS))
+    tail = (r.stdout.strip().splitlines() or ["?"])[-1]
+    notes.append(f"pytest: rc={r.returncode} {tail}")
+    if r.returncode:
+        return False, notes + [r.stdout[-1200:]]
+    env2 = dict(os.environ, CIOS_QUEUE_ROOT=str(sb / "queue"), PYTHONDONTWRITEBYTECODE="1")
+    r = sh(["nice", "-n", "15", "python3", str(sb / "queue" / "worker.py"), "--dry-run", "--force"], timeout=300, env=env2)
+    out = r.stdout + r.stderr
+    notes.append(f"dev-cycle dry-run: rc={r.returncode} " + (re.findall(r"dry-run: .*", out) or [out.strip()[-160:]])[-1])
+    if r.returncode or "Traceback" in out:
+        return False, notes + [out[-1200:]]
+    env3 = dict(env2, CIOS_PLANNER_LOG=str(sb / "planner.log"), CIOS_PLANNER_LAST_MD=str(sb / "planner-last.md"))
+    r = sh(["nice", "-n", "15", "python3", str(sb / "bin" / "queue-planner"), "--dry-run", "--skip-expand"], timeout=300, env=env3)
+    out = r.stdout + r.stderr
+    notes.append(f"planner dry-run: rc={r.returncode} " + (re.findall(r"planner done: .{0,80}", out) or [out.strip()[-160:]])[-1])
+    if r.returncode or "Traceback" in out:
+        return False, notes + [out[-1200:]]
+    return True, notes
+
+
+# ---------------------------------------------------------------- model
+def ask_model(prompt, chain):
+    env = {k: v for k, v in os.environ.items() if not re.search(r"KEY|TOKEN|SECRET|PASSWORD", k, re.I)}
+    env["CIOS_BACKEND_CHAIN"] = chain
+    r = sh([str(MODEL), "-n", "3000"], timeout=620, env=env, inp=prompt)
+    if r.returncode:
+        return "", (r.stderr or "")[-300:]
+    return r.stdout, ""
+
+
+def quota_chain():
+    return sh([str(MODEL), "--quota-chain"], timeout=30).stdout.strip()
+
+
+def extract_diff(reply, rel):
+    text = re.sub(r"(?m)^```\w*\s*$", "", reply.replace("\r\n", "\n"))
+    m = re.search(r"(?m)^(--- (a/)?\S+)", text)
+    if not m:
+        return None
+    diff = text[m.start():]
+    diff = re.sub(r"(?m)^--- (a/)?\S+", f"--- a/{rel}", diff, count=1)
+    diff = re.sub(r"(?m)^\+\+\+ (b/)?\S+", f"+++ b/{rel}", diff, count=1)
+    # one file only
+    files = re.findall(r"(?m)^\+\+\+ ", diff)
+    if len(files) != 1:
+        return None
+    return diff if diff.endswith("\n") else diff + "\n"
+
+
+def diff_is_allowed(diff):
+    changed = [l[1:] for l in diff.splitlines() if l[:1] in "+-" and not l.startswith(("+++", "---"))]
+    if not changed:
+        return False, "empty diff"
+    if len(changed) > 60:
+        return False, f"{len(changed)} changed lines (max 60)"
+    for l in changed:
+        if PROTECTED_LINES.search(l):
+            return False, "touches protected code: " + l.strip()[:80]
+        if SECRETISH.search(l):
+            return False, "looks like a secret"
+    return True, ""
+
+
+# ---------------------------------------------------------------- local git + promotion
+GITIGNORE = {"bin": "*\n!.gitignore\n" + "".join(f"!{n}\n" for n in EDITABLE["bin"] + ["cios-load-guard", "cios-dev-cycle", "cq", "llm", "skynet", "test-autodebug"]),
+             "queue": "*\n!.gitignore\n" + "".join(f"!{n}\n" for n in EDITABLE["queue"] + ["seed.py", "cios-dev-cycle.sh"])}
+TESTS_IGNORE = "__pycache__/\n.pytest_cache/\n"
+
+
+def git_track(msg):
+    """Commit current scripts in the local repos ~/cios/bin, ~/cios/queue, ~/cios/tests."""
+    out = []
+    for d, ign in ((BIN, GITIGNORE["bin"]), (QD, GITIGNORE["queue"]), (TESTS, TESTS_IGNORE)):
+        if not d.exists():
+            continue
+        if not (d / ".git").exists():
+            sh(["git", "init", "-q", str(d)])
+        (d / ".gitignore").write_text(ign)
+        sh(["git", "-C", str(d), "add", "-A"])
+        names = sh(["git", "-C", str(d), "diff", "--cached", "--name-only"]).stdout.split()
+        bad = [n for n in names if re.search(r"\.env|key|token|secret|\.db$|config\.ini|rclone", n, re.I)]
+        if bad:
+            sh(["git", "-C", str(d), "reset", "-q"])
+            out.append(f"{d.name}: refused to commit {bad}")
+            continue
+        if names:
+            sh(["git", "-C", str(d), "-c", "user.name=CIOS self-improve", "-c", "user.email=cios@localhost",
+                "commit", "-q", "-m", msg])
+            out.append(f"{d.name}: committed {len(names)} file(s)")
+    return out
+
+
+def promote(sb, rel_dir, name, sig):
+    live = (QD if rel_dir == "queue" else BIN) / name
+    ts = time.strftime("%Y%m%d-%H%M%S")
+    BACKUPS.mkdir(parents=True, exist_ok=True)
+    bak = BACKUPS / f"{name}-{ts}.bak"
+    shutil.copy2(live, bak)
+    shutil.copy2(sb / rel_dir / name, live)
+    st = json.loads(STATE.read_text()) if STATE.exists() else {"items": []}
+    st["items"].append({"live": str(live), "backup": str(bak), "ts": time.time(), "sig": sig, "verified": False})
+    STATE.parent.mkdir(parents=True, exist_ok=True)
+    STATE.write_text(json.dumps(st, indent=2) + "\n")
+    return bak
+
+
+def post_cycle_check(out_file, rc):
+    """Called by cios-dev-cycle after each cycle. Roll back unverified promotions on a crash."""
+    if not STATE.exists():
+        return 0
+    st = json.loads(STATE.read_text())
+    pending = [i for i in st.get("items", []) if not i.get("verified")]
+    if not pending:
+        return 0
+    try:
+        out = Path(out_file).read_text(errors="replace")
+    except Exception:
+        out = ""
+    crashed = "Traceback (most recent call last)" in out or str(rc) not in ("0", "")
+    for it in pending:
+        if crashed:
+            shutil.copy2(it["backup"], it["live"])
+            it["verified"] = "rolled-back"
+            print(now_et().strftime("%Y-%m-%d %H:%M:%S %Z ") + f"self-improve: cycle crashed after promotion; restored {it['live']} from {it['backup']}")
+        else:
+            it["verified"] = True
+    STATE.write_text(json.dumps(st, indent=2) + "\n")
+    if crashed:
+        git_track("self-improve rollback after a crashed cycle")
+        log_lesson(f"Rollback: a promoted self-improve change crashed the next dev cycle and was restored ({', '.join(Path(i['live']).name for i in pending)}).")
+    return 0
+
+
+# ---------------------------------------------------------------- streamlining
+def streamline_report(since):
+    lines = []
+    cyc = LOGS[0].read_text(errors="replace").splitlines()[-20000:] if LOGS[0].exists() else []
+    model, cycles, ci, gate = [], [], [], []
+    pr_t = None
+    for ln in cyc:
+        t = _ts(ln)
+        if not t or t < since:
+            continue
+        m = re.search(r"model replied in (\d+)s(?: via (\S+))?", ln)
+        if m:
+            model.append((int(m.group(1)), m.group(2) or "?"))
+        m = re.search(r"cycle finished (\d+) job\(s\) in (\d+)s", ln)
+        if m:
+            cycles.append((int(m.group(1)), int(m.group(2))))
+        if re.search(r" PR #\d+ https", ln):
+            pr_t = t
+        if " CI: " in ln and pr_t:
+            ci.append(t - pr_t); pr_t = None
+    def avg(xs):
+        return sum(xs) / len(xs) if xs else 0
+    lines.append(f"- Cycles (24 h): {len(cycles)}, avg {avg([c[1] for c in cycles]):.0f}s, jobs {sum(c[0] for c in cycles)}")
+    by = {}
+    for s, b in model:
+        by.setdefault(b, []).append(s)
+    lines.append("- Model reply time: " + (", ".join(f"{b} avg {avg(v):.0f}s (n={len(v)}, max {max(v)}s)" for b, v in sorted(by.items())) or "none"))
+    lines.append(f"- PR-to-CI wait: avg {avg(ci):.0f}s (n={len(ci)}) - the largest fixed cost per job; CI runs on GitHub, not the server")
+    slow = [b for b, v in by.items() if avg(v) > 90]
+    if slow:
+        lines.append(f"- SLOW: {', '.join(slow)} average over 90 s per reply; prefer it last in the chain or lower its max tokens")
+    # duplicated functions across editable modules
+    seen, dups = {}, []
+    for d, names in EDITABLE.items():
+        for n in names:
+            p = (QD if d == "queue" else BIN) / n
+            if not p.exists():
+                continue
+            try:
+                tree = ast.parse(p.read_text(errors="replace"))
+            except SyntaxError:
+                continue
+            for node in tree.body:
+                if isinstance(node, ast.FunctionDef):
+                    h = hashlib.sha1(ast.dump(ast.Module(body=node.body, type_ignores=[])).encode()).hexdigest()[:10]
+                    seen.setdefault(node.name, []).append((n, h))
+    for fn, locs in sorted(seen.items()):
+        if len({n for n, _ in locs}) > 1 and fn not in ("main", "log", "sh", "cfg", "now", "now_et"):
+            same = len({h for _, h in locs}) == 1
+            dups.append(f"{fn} in {', '.join(sorted({n for n, _ in locs}))}" + (" (identical)" if same else " (diverged)"))
+    lines.append("- Duplicated functions (candidates to share via one module): " + ("; ".join(dups[:12]) or "none"))
+    return lines
+
+
+# ---------------------------------------------------------------- reporting
+def log_lesson(text):
+    LESSONS.parent.mkdir(parents=True, exist_ok=True)
+    cur = LESSONS.read_text() if LESSONS.exists() else "# CIOS lessons\n"
+    if "## Self-improve lessons" not in cur:
+        cur = cur.rstrip() + "\n\n## Self-improve lessons\n"
+    line = f"- {now_et().strftime('%Y-%m-%d')}: {text}"
+    if line not in cur:
+        cur = cur.rstrip() + "\n" + line + "\n"
+    LESSONS.write_text(cur)
+
+
+def write_report(extra):
+    OUTD.mkdir(parents=True, exist_ok=True)
+    f = OUTD / (now_et().strftime("%Y-%m-%d") + ".md")
+    body = "\n".join(extra) + "\n\n## Log\n```\n" + "\n".join(REPORT) + "\n```\n"
+    with f.open("a") as fh:
+        fh.write(f"\n# Self-improve run {now_et().strftime('%Y-%m-%d %H:%M %Z')}\n\n" + body)
+    return f
+
+
+# ---------------------------------------------------------------- PR to CIOS (server/)
+def open_server_pr():
+    cfgp = QD / "config.ini"
+    import configparser, urllib.request, urllib.error
+    c = configparser.ConfigParser(); c.read(cfgp)
+    owner, repo = c["github"]["owner"], c["github"]["repo"]
+    tokf = Path(os.path.expanduser(c["github"]["token_file"]))
+    work = QD / "work" / "CIOS-selfimprove"
+    if not work.exists():
+        r = sh(["git", "clone", "-q", "--depth", "5", f"https://github.com/{owner}/{repo}.git", str(work)], timeout=300)
+        if r.returncode:
+            return "clone failed"
+    sh(["git", "-C", str(work), "fetch", "-q", "--depth", "5", "origin", "main"], timeout=300)
+    sh(["git", "-C", str(work), "checkout", "-q", "-f", "-B", "main", "origin/main"])
+    sh(["git", "-C", str(work), "clean", "-fdq"])
+    dest = work / "server"
+    for d, names in (("bin", EDITABLE["bin"] + ["cios-load-guard"]), ("queue", EDITABLE["queue"] + ["cios-dev-cycle.sh"])):
+        (dest / d).mkdir(parents=True, exist_ok=True)
+        for n in names:
+            src = (QD if d == "queue" else BIN) / n
+            if src.exists():
+                shutil.copy2(src, dest / d / n)
+    (dest / "tests").mkdir(exist_ok=True)
+    for t in TESTS.glob("*.py"):
+        shutil.copy2(t, dest / "tests" / t.name)
+    (dest / "README.md").write_text(
+        "# CIOS server scripts\n\nMirror of the EC2 dev-queue scripts (`~/cios/bin`, `~/cios/queue`, `~/cios/tests`), "
+        "pushed by `cios-self-improve`. No keys, no .env, no config, no databases.\n")
+    tok = tokf.read_text().strip()
+    for p in dest.rglob("*"):
+        if p.is_file():
+            t = p.read_text(errors="replace")
+            if (tok and tok in t) or SECRETISH.search(t):
+                return f"refused: secret-like content in {p.name}"
+    sh(["git", "-C", str(work), "add", "-A", "--", "server"])
+    if sh(["git", "-C", str(work), "diff", "--cached", "--quiet"]).returncode == 0:
+        return "server/ already up to date"
+    branch = "ec2/server-scripts-" + time.strftime("%Y%m%d-%H%M")
+    sh(["git", "-C", str(work), "checkout", "-q", "-B", branch])
+    sh(["git", "-C", str(work), "-c", "user.name=CIOS CENTCOMM (EC2)", "-c",
+        "user.email=ariel3samael57-sonofjerry@users.noreply.github.com", "commit", "-q", "-m",
+        "server: sync EC2 queue scripts (cios-self-improve)\n\nNo keys, .env, config or databases."])
+    if sh(["git", "-C", str(work), "push", "-q", "-u", "origin", "HEAD:refs/heads/" + branch], timeout=300).returncode:
+        return "push failed"
+
+    def api(method, path, body=None):
+        req = urllib.request.Request(f"https://api.github.com/repos/{owner}/{repo}{path}", method=method,
+                                     data=json.dumps(body).encode() if body is not None else None)
+        req.add_header("Authorization", "Bearer " + tok)
+        req.add_header("Accept", "application/vnd.github+json")
+        req.add_header("User-Agent", "cios-self-improve")
+        try:
+            with urllib.request.urlopen(req, timeout=60) as r:
+                return r.status, json.loads(r.read() or b"{}")
+        except urllib.error.HTTPError as e:
+            return e.code, {}
+    code, pr = api("POST", "/pulls", {"title": "server: sync EC2 queue scripts", "head": branch, "base": "main",
+                                      "body": "Opened by `cios-self-improve` on the EC2 server. Mirrors the dev-queue scripts and tests under `server/`. Squash-merged only when Actions is green."})
+    if code not in (200, 201):
+        return f"PR create HTTP {code}"
+    num, sha, url = pr["number"], pr["head"]["sha"], pr["html_url"]
+    deadline = time.time() + 900
+    st = "pending"
+    while time.time() < deadline:
+        time.sleep(45)
+        code, data = api("GET", f"/actions/runs?head_sha={sha}&per_page=50")
+        runs = data.get("workflow_runs") or []
+        if not runs or any(r.get("status") != "completed" for r in runs):
+            continue
+        concl = [r.get("conclusion") for r in runs]
+        st = "green" if all(c in ("success", "skipped", "neutral") for c in concl) and "success" in concl else "red"
+        break
+    if st != "green":
+        return f"PR {url} left open (CI {st})"
+    code, m = api("PUT", f"/pulls/{num}/merge", {"merge_method": "squash", "sha": sha})
+    return f"PR {url} " + ("squash-merged (CI green)" if code == 200 else f"merge HTTP {code}")
+
+
+# ---------------------------------------------------------------- main
+def take_lock():
+    fd = os.open("/tmp/cios-self-improve.lock", os.O_CREAT | os.O_RDWR, 0o600)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        return None
+    return fd
+
+
+def guard_ok():
+    r = sh(["python3", str(BIN / "cios-load-guard")], timeout=30)
+    return r.returncode == 0, (r.stdout or r.stderr).strip()
+
+
+def improve_one(a, tag, tries_left):
+    script = Path(a["script"])
+    name = script.name
+    if name in PROTECTED_FILES or not path_of(name):
+        say(f"skip (protected or not editable): {name}")
+        return False, "protected"
+    rel_dir = "queue" if script.parent == QD else "bin"
+    kws = re.findall(r"[A-Za-z_]{6,}", a["sig"])[:6]
+    ctx, start = func_context(script, a.get("line") or 0, a.get("func") or "", kws)
+    prompt = (
+        f"You maintain a Python job-queue script `{name}` on a small Linux server.\n"
+        f"This error signature appeared {a['count']} times in the last 24 hours:\n  {a['sig']}\n\n"
+        f"Log sample:\n{a['sample'][-1200:]}\n\n"
+        f"Exact current code from {name} (starting at line {start}):\n```python\n{ctx}\n```\n\n"
+        "Write the smallest correct fix, or a streamlining change that removes the cause. Rules: change only this file; "
+        "do not touch key/token handling, redaction, guards, paper-trading or safety rules; keep behaviour otherwise identical; "
+        "no new dependencies.\n"
+        f"Reply with ONLY a unified diff (--- a/{name} / +++ b/{name}) whose context lines are copied exactly from the code above.\n")
+    ranked = quota_chain()
+    simple = len(prompt) < 7000 and re.search(r"TypeError|NameError|AttributeError|KeyError", a["sig"])
+    chains = (["local, " + ranked] if ranked else ["local"]) if simple else ([ranked] if ranked else [])
+    if simple and ranked:
+        chains.append(ranked)  # escalate once if the local model's patch fails the checks
+    if not chains:
+        say("no backend with quota for a hard fix; skipping")
+        return False, "no quota"
+    for chain in chains[:tries_left]:
+        reply, err = ask_model(prompt, chain)
+        if not reply:
+            say(f"model chain [{chain}] failed: {err[-160:]}")
+            continue
+        diff = extract_diff(reply, name)
+        if not diff:
+            say(f"[{chain}] reply had no single-file diff")
+            continue
+        ok, why = diff_is_allowed(diff)
+        if not ok:
+            say(f"[{chain}] patch refused: {why}")
+            continue
+        sb = make_sandbox(tag)
+        ok, why = apply_in_sandbox(sb, rel_dir, diff)
+        if not ok:
+            say(f"[{chain}] patch does not apply in sandbox: {why[-160:]}")
+            shutil.rmtree(sb, ignore_errors=True)
+            continue
+        ok, notes = check_sandbox(sb, [sb / rel_dir / name])
+        for n in notes[:5]:
+            say("  " + n.splitlines()[0][:200] if n else "")
+        if not ok:
+            say(f"[{chain}] sandbox checks failed; not promoted")
+            (OUTD / f"rejected-{tag}.patch").write_text(diff)
+            shutil.rmtree(sb, ignore_errors=True)
+            continue
+        bak = promote(sb, rel_dir, name, a["sig"])
+        (OUTD / f"promoted-{tag}.patch").write_text(diff)
+        shutil.rmtree(sb, ignore_errors=True)
+        say(f"PROMOTED fix for '{a['sig'][:100]}' into {name} (backup {bak.name}); rollback armed for the next cycle")
+        for g in git_track(f"self-improve: {a['sig'][:70]}"):
+            say("  git " + g)
+        log_lesson(f"Fixed `{a['sig'][:120]}` in {name} via self-improve ({chain.split(',')[0]}).")
+        return True, "promoted"
+    return False, "no passing patch"
+
+
+def pipeline_test():
+    """Exercise sandbox + checks with a harmless comment patch; never promotes."""
+    sb = make_sandbox("pipeline-test")
+    p = sb / "queue" / "routing.py"
+    lines = p.read_text().splitlines(keepends=True)
+    diff = (f"--- a/routing.py\n+++ b/routing.py\n@@ -1,2 +1,3 @@\n {lines[0].rstrip()}\n"
+            f"+# self-improve pipeline test (sandbox only)\n {lines[1].rstrip()}\n")
+    ok, why = apply_in_sandbox(sb, "queue", diff)
+    say(f"pipeline-test apply: {'ok' if ok else 'FAIL ' + why}")
+    ok2, notes = check_sandbox(sb, [p])
+    for n in notes:
+        say("  " + n.splitlines()[0][:200])
+    shutil.rmtree(sb, ignore_errors=True)
+    say(f"pipeline-test result: {'PASS' if ok and ok2 else 'FAIL'} (nothing promoted)")
+    return 0 if ok and ok2 else 1
+
+
+def main(argv):
+    if argv[:1] == ["--post-cycle-check"]:
+        return post_cycle_check(argv[1] if len(argv) > 1 else "", argv[2] if len(argv) > 2 else "0")
+    if argv[:1] == ["--track"]:
+        print("\n".join(git_track(" ".join(argv[1:]) or "manual snapshot")))
+        return 0
+    fd = take_lock()
+    if fd is None:
+        print("self-improve already running"); return 0
+    ok, gmsg = guard_ok()
+    say(gmsg)
+    if not ok:
+        write_report(["Skipped: load guard."]); return 0
+    if argv[:1] == ["--pipeline-test"]:
+        rc = pipeline_test(); write_report(["Pipeline test only."]); return rc
+    since = time.time() - 86400
+    t0 = time.time()
+    items = parse_errors(LOGS, since)
+    ranked = rank(items)
+    summary = ["## Error signatures (last 24 h, by frequency)"]
+    for a in ranked[:15]:
+        state = ("code bug, " if is_code_bug(a) else "provider/limit, ") + ("OPEN" if still_open(a) else "not seen since last script change")
+        summary.append(f"- {a['count']}x `{a['sig'][:160]}` -> {Path(a['script']).name if a['script'] else '?'} ({state})")
+    if not ranked:
+        summary.append("- none")
+    picks = [a for a in ranked if is_code_bug(a) and still_open(a)][:2]
+    say(f"{len(items)} error lines, {len(ranked)} signatures, {len(picks)} open code-bug signature(s) picked")
+    promoted = 0
+    tries = MAX_TRIES
+    for k, a in enumerate(picks):
+        if promoted >= MAX_PROMOTE or tries <= 0:
+            break
+        ok, _ = guard_ok()
+        if not ok:
+            say("load guard tripped; stopping"); break
+        say(f"working on: {a['sig'][:160]}")
+        done, why = improve_one(a, f"{time.strftime('%Y%m%d-%H%M')}-{k}", tries)
+        tries -= 2
+        promoted += int(done)
+    stream = ["", "## Streamlining (phase timings and duplicates)"] + streamline_report(since)
+    say(f"self-improve finished in {time.time() - t0:.0f}s: promoted {promoted}")
+    pr = ""
+    if "--no-pr" not in argv:
+        try:
+            pr = open_server_pr()
+        except Exception as e:
+            pr = f"PR step error: {type(e).__name__}"
+        say("server/ PR: " + pr)
+    f = write_report(summary + stream + ["", f"Promoted: {promoted}. server/ PR: {pr or 'skipped'}"])
+    print(f"report: {f}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

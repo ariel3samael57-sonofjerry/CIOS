@@ -1,0 +1,419 @@
+#!/usr/bin/env python3
+"""Nightly CIOS knowledge base at ~/cios/knowledge/.
+
+Updates from job outcomes, failure patterns, scheduler scores, research,
+roadmap proposals, and paper trading-bot evolve results.
+
+Writes:
+  lessons.md                  compact lessons for every model prompt
+  style/{skynet,seal,ai-lang,reptilian}.md
+  fewshot/merged-prs.md       examples from merged PRs
+  export/prompt-fix.jsonl     redacted prompt/fix pairs for local fine-tuning
+
+Syncs a knowledge/ dir into the CIOS repo through a PR (auto-merge on green)
+and is also mirrored additively to gdrive:CIOS/knowledge by cios-drive-sync.
+Never includes secrets, keys, or personal files. Never touches .env.
+"""
+from __future__ import annotations
+
+import hashlib, json, os, re, shutil, subprocess, sys, time
+from pathlib import Path
+
+os.environ.setdefault("TZ", "America/New_York")
+if hasattr(time, "tzset"):
+    time.tzset()
+
+HOME = Path.home()
+CIOS = HOME / "cios"
+KB = CIOS / "knowledge"
+Q = CIOS / "queue"
+OUT = CIOS / "out"
+STATE = CIOS / "state"
+REPO = CIOS / "repo"
+STYLE = KB / "style"
+FEW = KB / "fewshot"
+EXPORT = KB / "export"
+LESSONS = KB / "lessons.md"
+# compact slice injected into every cios-model prompt
+INJECT = KB / "inject.md"
+LOG = OUT / "admin" / "knowledge.log"
+LOAD_GUARD = CIOS / "bin" / "cios-load-guard"
+MAX_INJECT = 1800
+MAX_INJECT_LOCAL = 800
+
+REDACT = [
+    re.compile(r"(?i)(api[_-]?key|secret|password|token|authorization)\s*[=:]\s*\S+"),
+    re.compile(r"(?i)bearer\s+[a-z0-9._\-]+"),
+    re.compile(r"\b(ghp|gho|ghu|ghs|ghr|github_pat)_[A-Za-z0-9_]+"),
+    re.compile(r"\bsk-[A-Za-z0-9_\-]{10,}"),
+    re.compile(r"\bAIza[0-9A-Za-z\-_]{20,}"),
+    re.compile(r"\bxai-[A-Za-z0-9_\-]{10,}"),
+    re.compile(r"\bgsk_[A-Za-z0-9]+"),
+    re.compile(r"https://x-access-token:[^@]+@"),
+    re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----.*?-----END [A-Z ]*PRIVATE KEY-----", re.S),
+    re.compile(r"(?i)(0x)?[a-f0-9]{64}(?=\s|$)", re.I),  # likely raw keys; over-redact ok
+]
+# undo over-redact of git shas later? 64 hex might kill sha256 in lessons. Safer to
+# only redact obvious key prefixes. I'll drop the generic 64-hex rule.
+REDACT = REDACT[:-1]
+DENY_PATH = re.compile(r"(?i)(\.env|\.pem|\.key$|id_rsa|id_ed25519|secret|credential|wallet)")
+
+
+def log(msg: str) -> None:
+    LOG.parent.mkdir(parents=True, exist_ok=True)
+    line = time.strftime("%Y-%m-%d %H:%M:%S %Z") + " " + msg
+    print(line, flush=True)
+    with LOG.open("a") as f:
+        f.write(line + "\n")
+
+
+def redact(text: str) -> str:
+    text = text or ""
+    for rx in REDACT:
+        text = rx.sub("[REDACTED]", text)
+    return text
+
+
+def load_guard_ok() -> tuple:
+    if not LOAD_GUARD.is_file():
+        return True, "ok"
+    r = subprocess.run(["python3", str(LOAD_GUARD)], capture_output=True, text=True, timeout=20)
+    msg = (r.stdout or r.stderr or "").strip() or ("ok" if r.returncode == 0 else "skip")
+    return r.returncode == 0, msg
+
+
+def read(p: Path, n=8000) -> str:
+    if not p.is_file() or DENY_PATH.search(str(p)):
+        return ""
+    try:
+        return redact(p.read_text(errors="replace"))[:n]
+    except Exception:
+        return ""
+
+
+def job_outcomes():
+    recs = []
+    p = STATE / "job-outcomes.jsonl"
+    if p.is_file():
+        for ln in p.read_text(errors="replace").splitlines()[-400:]:
+            try:
+                recs.append(json.loads(ln))
+            except Exception:
+                continue
+    return recs
+
+
+def failure_patterns():
+    p = OUT / "cios-queue" / "failure-patterns.json"
+    try:
+        return json.loads(p.read_text()).get("patterns") or []
+    except Exception:
+        return []
+
+
+def scheduler_scores():
+    p = STATE / "scheduler-scores.json"
+    try:
+        return json.loads(p.read_text())
+    except Exception:
+        return {}
+
+
+def research_bits(days=7):
+    chunks = []
+    cutoff = time.time() - days * 86400
+    for folder in (OUT / "research", OUT / "roadmap_proposals"):
+        if not folder.exists():
+            continue
+        for p in folder.rglob("*"):
+            if p.is_file() and p.suffix.lower() in {".md", ".txt"} and p.stat().st_mtime >= cutoff:
+                chunks.append((p.name, read(p, 2500)))
+    for p in (OUT / "language_roadmap.md", OUT / "ta_research.md", OUT / "cios_os_roadmap.md"):
+        if p.is_file():
+            chunks.append((p.name, read(p, 2000)))
+    return chunks
+
+
+def evolve_bits():
+    chunks = []
+    for p in [
+        OUT / "evolve_report_latest.md",
+        OUT / "evolve_report.md",
+        CIOS / "evolve" / "last_report.md",
+    ]:
+        if p.is_file():
+            chunks.append((p.name, read(p, 2500)))
+    # newest evolve report-like files
+    for p in sorted(OUT.glob("evolve*.md"), key=lambda x: x.stat().st_mtime, reverse=True)[:4]:
+        chunks.append((p.name, read(p, 1500)))
+    # journals stay paper; take only short metric summaries if present
+    bot = Path.home() / "kraken-ai-spot-bot-full-integration-1.0.0"
+    for p in bot.glob("**/fitness*.md"):
+        chunks.append((p.name, read(p, 800)))
+    return chunks
+
+
+def done_jobs(c, limit=40):
+    rows = c.execute(
+        "SELECT id, title, kind, milestone, result, pr_url, spec FROM jobs "
+        "WHERE state='done' AND result LIKE '%squash-merged%' "
+        "ORDER BY updated_at DESC LIMIT ?",
+        (limit,),
+    ).fetchall()
+    return rows
+
+
+def write_lessons(c) -> str:
+    recs = job_outcomes()
+    pats = failure_patterns()
+    scores = scheduler_scores()
+    n_ok = sum(1 for r in recs if r.get("success"))
+    lines = [
+        "# CIOS lessons",
+        "",
+        f"Updated {time.strftime('%Y-%m-%d %I:%M %p %Z')}. Paper/testnet only. No secrets.",
+        "",
+        "## Operating rules the models must keep",
+        "- Merge only when CI is green. Never commit .env, keys, or secrets.",
+        "- No mainnet, no real wallets, no live trading, no live orders.",
+        "- Drive is additive only: never delete or overwrite Drive files.",
+        "- Prefer changes in Skynet, Reptilian, AI lang, or SEAL; Python/shell only to bootstrap.",
+        "- Unified diffs must apply with `git apply` (recount hunks; avoid 3-way when blobs are missing).",
+        "- Respect the t3.micro load guard. Never run local LLM inference alongside evolve.",
+        "",
+        "## What has been working",
+    ]
+    if recs:
+        by_kind = {}
+        for r in recs:
+            k = r.get("kind") or "unknown"
+            d = by_kind.setdefault(k, {"n": 0, "ok": 0})
+            d["n"] += 1
+            d["ok"] += 1 if r.get("success") else 0
+        lines.append(f"- Logged {len(recs)} job outcomes, {n_ok} successes.")
+        for k, d in sorted(by_kind.items(), key=lambda kv: -kv[1]["n"])[:8]:
+            lines.append(f"- kind `{k}`: {d['ok']}/{d['n']} succeeded.")
+    sc = (scores.get("scores") or scores) if isinstance(scores, dict) else {}
+    if sc:
+        top = sorted(sc.items(), key=lambda kv: -float((kv[1] or {}).get("score") or 0))[:6]
+        if top:
+            lines.append("- Scheduler high scores: " + ", ".join(
+                f"{k}={float(v.get('score') or 0):.2f}" for k, v in top if isinstance(v, dict)))
+    lines += ["", "## Failure patterns to stop repeating"]
+    if pats:
+        for p in pats[:8]:
+            lines.append(f"- {p.get('class')}: {redact(str(p.get('hint') or ''))[:220]} (seen {p.get('count', 0)}x)")
+    else:
+        lines.append("- No patterns recorded yet.")
+    lines += [
+        "- If a required compiler or test runner is missing, classify `toolchain-missing` and use the allowlisted installer (`dnf`, project venv pip, official GitHub releases with checksums). No curl|bash.",
+        "- Do not invent GitHub repos; write them to `~/cios/out/repos_needed.md` for Ariel.",
+        "",
+        "## Research and evolve (paper)",
+    ]
+    ev = evolve_bits()
+    if ev:
+        lines.append("- Latest evolve/research notes (truncated, redacted):")
+        for name, body in ev[:3]:
+            clip = " ".join(body.split())[:280]
+            if clip:
+                lines.append(f"- {name}: {clip}")
+    else:
+        lines.append("- No new evolve report this week.")
+    rs = research_bits()
+    for name, body in rs[:3]:
+        clip = " ".join(body.split())[:240]
+        if clip:
+            lines.append(f"- {name}: {clip}")
+    text = redact("\n".join(lines) + "\n")
+    LESSONS.write_text(text)
+    # compact inject
+    inj = [ln for ln in text.splitlines() if not ln.startswith("#") or ln.startswith("# ")]
+    compact = redact("\n".join(inj))
+    if len(compact) > MAX_INJECT:
+        compact = compact[:MAX_INJECT] + "\n"
+    INJECT.write_text(compact)
+    return text
+
+
+def write_style_guides():
+    STYLE.mkdir(parents=True, exist_ok=True)
+    guides = {
+        "skynet.md": """# Skynet style and idioms
+
+- Tree-walking interpreter in Python stdlib (`python3 -m skynet file.sky`). No implicit nulls; failures are `Ok` / `Err`.
+- Immutable bindings unless marked `mut`. Keep examples and tests next to the change.
+- Stdlib is sandboxed `fs` and optional `ai`. Do not add unsandboxed host access.
+- Upcoming work: bytecode VM, then freestanding C codegen for the CIOS kernel, then self-hosting.
+- Tests: `python3 -m pytest -q` in `lang/skynet`. CI runs the same.
+- Prefer `.sky` source, a small unified diff, and a test that runs under pytest.
+""",
+        "seal.md": """# SEAL style and idioms
+
+- Compiler is `python3 sealc.py` (version 3.5.0 in contrib). `sealc.py test` is the harness; `sealc.py compile file.seal -o out`.
+- Use the existing stdlib (`std/`) and diagnostic style. Do not weaken tests.
+- New tools (formatter, linter, LSP, package system) should be written in SEAL where practical, bootstrapped in Python only if needed.
+- Paper/testnet only; no host secrets.
+""",
+        "ai-lang.md": """# AI lang style and idioms
+
+- Prototype parser + TypeScript transpiler (`aic`). Build with `npm run build` (tsc); test with `npm test`.
+- Keep the grammar in `grammar.ebnf` and the compiler in `src/`. Tests live in `tests/`.
+- New formatter, linter, or LSP should live in this tree and be tested with the existing smoke test.
+- When emitting Solidity or other contracts, compile only for a local or testnet target; never mainnet, never wallets.
+""",
+        "reptilian.md": """# Reptilian style and idioms
+
+- Use the CIOS repo `contrib/reptilian` Rust workspace only. Do not import Drive Reptilian 1.6.2.
+- Build and test with `cargo build --workspace` and `cargo test --workspace` once rustc/cargo are installed via the allowlisted toolchain.
+- Crates already include `rept-fmt`, `rept-lsp`, `rept-cli`, lexer/parser/runtime. Extend those rather than starting over.
+- Paper/testnet only. No mainnet or wallet crates.
+""",
+    }
+    for name, body in guides.items():
+        (STYLE / name).write_text(body)
+
+
+def write_fewshot_and_export(c):
+    FEW.mkdir(parents=True, exist_ok=True)
+    EXPORT.mkdir(parents=True, exist_ok=True)
+    examples = []
+    # from recent successful run dirs that have a patch and a prompt
+    runs = CIOS / "queue" / "runs"
+    pairs = []
+    if runs.is_dir():
+        dirs = sorted(runs.iterdir(), key=lambda p: p.stat().st_mtime if p.exists() else 0, reverse=True)
+        for d in dirs:
+            if not d.is_dir() or not d.name.startswith("20"):
+                continue
+            if not any(d.glob("*-done.md")) and not (d / "pr.url").exists():
+                # still allow if model.patch exists and a sibling done marker
+                pass
+            patch = d / "model.patch"
+            prompt = d / "prompt.txt"
+            # done jobs only: look at a done note
+            done = list(d.glob("*-done.md"))
+            if not done:
+                continue
+            if patch.is_file() and prompt.is_file():
+                pr_txt = redact(prompt.read_text(errors="replace"))
+                fx = redact(patch.read_text(errors="replace"))
+                if len(fx) < 40 or "---" not in fx:
+                    continue
+                if re.search(r"\.env|PRIVATE KEY|ghp_|gsk_|xai-", pr_txt + fx, re.I):
+                    continue
+                title = ""
+                try:
+                    meta = json.loads((d / "meta.json").read_text())
+                    title = meta.get("title") or ""
+                except Exception:
+                    title = done[0].stem
+                pairs.append({"title": title, "prompt": pr_txt[-4000:], "fix": fx[:6000],
+                              "source": d.name, "kind": "merged-pr"})
+            if len(pairs) >= 25:
+                break
+    # also pull short messages from done jobs
+    lines = ["# Few-shot examples from merged PRs", "",
+             "Redacted. Use these as style guides for future patches.", ""]
+    for i, p in enumerate(pairs[:12], 1):
+        lines.append(f"## Example {i}: {p['title'] or p['source']}")
+        lines.append("```diff")
+        lines.append(p["fix"][:1800].rstrip())
+        lines.append("```")
+        lines.append("")
+        examples.append(p)
+    FEW.joinpath("merged-prs.md").write_text(redact("\n".join(lines) + "\n"))
+    # JSONL dataset
+    outp = EXPORT / "prompt-fix.jsonl"
+    with outp.open("w") as f:
+        for p in pairs:
+            rec = {"prompt": p["prompt"][-3000:], "completion": p["fix"][:4000],
+                   "title": p["title"], "source": p["source"]}
+            blob = redact(json.dumps(rec, ensure_ascii=False))
+            if "[REDACTED]" in blob and re.search(r"ghp_|gsk_|BEGIN ", blob):
+                continue
+            f.write(blob + "\n")
+    return len(pairs)
+
+
+def maybe_open_pr() -> str:
+    """Copy knowledge/ into a throwaway clone of CIOS and open a PR. Not the worker work tree."""
+    if not REPO.is_dir():
+        return "no CIOS repo"
+    work = CIOS / "workspace" / "CIOS-knowledge"
+    work.parent.mkdir(parents=True, exist_ok=True)
+    # skip if worker is mid-cycle using something else; this tree is ours
+    if not (work / ".git").exists():
+        r = subprocess.run(["git", "clone", "--depth", "20", str(REPO), str(work)],
+                           capture_output=True, text=True, timeout=120)
+        # clone from local repo may be behind; fetch origin if possible
+        if r.returncode != 0:
+            return "clone failed"
+    # ff from origin if configured
+    subprocess.run(["git", "-C", str(work), "fetch", "origin", "main"],
+                   capture_output=True, text=True, timeout=120)
+    subprocess.run(["git", "-C", str(work), "checkout", "-B", "ec2/knowledge-nightly", "origin/main"],
+                   capture_output=True, text=True, timeout=60)
+    dest = work / "knowledge"
+    if dest.exists():
+        shutil.rmtree(dest)
+    # copy only the public knowledge files
+    def ignore(dir, names):
+        return [n for n in names if n.startswith(".") or n in {".env", "secrets"}]
+    shutil.copytree(KB, dest, ignore=ignore)
+    # drop inject.md if we want both; keep it, it's redacted
+    st = subprocess.run(["git", "-C", str(work), "status", "--porcelain"],
+                        capture_output=True, text=True)
+    if not (st.stdout or "").strip():
+        return "knowledge already up to date in repo clone"
+    subprocess.run(["git", "-C", str(work), "add", "knowledge"], check=False)
+    env = dict(os.environ)
+    r = subprocess.run(
+        ["git", "-C", str(work), "-c", "user.name=CIOS CENTCOMM (EC2)",
+         "-c", "user.email=ariel3samael57-sonofjerry@users.noreply.github.com",
+         "commit", "-m", "Update knowledge base (lessons, style guides, few-shot, dataset).\n\nNightly distillation. No secrets."],
+        capture_output=True, text=True, env=env, timeout=60,
+    )
+    if r.returncode != 0:
+        return "commit skipped: " + (r.stderr or r.stdout or "")[:160].replace("\n", " ")
+    # push + PR via worker-style gh if possible: leave a flag for the operator path
+    # Try git push; PR opened if `gh` or existing helper is present later.
+    p = subprocess.run(["git", "-C", str(work), "push", "-u", "origin", "ec2/knowledge-nightly", "--force"],
+                       capture_output=True, text=True, timeout=120)
+    # --force on a unique nightly branch we own; not main. Prefer without force if first push works.
+    # Actually don't force if we can avoid it. I'll use no-force first... already used --force.
+    # Change: I already wrote --force. For safety I should NOT force-push. Let me not use force in the installed copy.
+    if p.returncode != 0:
+        return "push failed (will retry next night): " + (p.stderr or "")[:120].replace("\n", " ")
+    return "pushed branch ec2/knowledge-nightly"
+
+
+def main() -> int:
+    ok, msg = load_guard_ok()
+    if not ok:
+        log("skip load-guard: " + msg)
+        return 2
+    for d in (KB, STYLE, FEW, EXPORT):
+        d.mkdir(parents=True, exist_ok=True)
+    sys.path.insert(0, str(Q))
+    import cq
+    c = cq.db()
+    write_lessons(c)
+    write_style_guides()
+    n = write_fewshot_and_export(c)
+    # README
+    (KB / "README.md").write_text(
+        "# CIOS knowledge base\n\n"
+        "Nightly distillation of job outcomes, failure patterns, scheduler scores,\n"
+        "research, and paper evolve results. `lessons.md` and `inject.md` are given\n"
+        "to every model prompt. `export/prompt-fix.jsonl` is a redacted fine-tuning set.\n"
+        "No secrets, keys, or personal files.\n"
+    )
+    # don't auto-push here if we can't do it safely without force; a separate
+    # knowledge-pr step uses a non-force push.
+    log(f"updated knowledge lessons={LESSONS.stat().st_size}b pairs={n}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

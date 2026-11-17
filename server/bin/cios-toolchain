@@ -1,0 +1,402 @@
+#!/usr/bin/env python3
+"""CIOS language toolchain: inventory and allowlisted installs.
+
+Sources (allowlist only):
+  - dnf from Amazon Linux repos
+  - pip into ~/cios/tools/venvs/<name> or a named project venv
+  - rustup/cargo: prefer dnf rust + cargo; no curl|bash
+  - npm into ~/cios/tools/npm-prefix
+  - official GitHub releases with sha256 verification
+
+Guards: disk must stay <= 70%; ~/cios/tools budget 2 GiB; load guard; nice
+when building. No mainnet or wallet tools. Never touch .env or keys.
+Logs every install to ~/cios/out/toolchain/installed.md with version and checksum.
+"""
+from __future__ import annotations
+
+import argparse, hashlib, json, os, re, shutil, subprocess, sys, time
+from pathlib import Path
+
+os.environ.setdefault("TZ", "America/New_York")
+if hasattr(time, "tzset"):
+    time.tzset()
+
+HOME = Path.home()
+CIOS = HOME / "cios"
+TOOLS = CIOS / "tools"
+OUT = CIOS / "out" / "toolchain"
+LOG = OUT / "installed.md"
+INVENTORY = OUT / "inventory.md"
+BUDGET = 2 * 1024 * 1024 * 1024  # 2 GiB under ~/cios/tools
+DISK_MAX = 70.0
+LOAD_GUARD = CIOS / "bin" / "cios-load-guard"
+
+# dnf package names we will ever install
+DNF_ALLOW = {
+    "gcc-c++", "libstdc++-devel", "cmake", "cmake-data", "cmake-filesystem",
+    "cmake-rpm-macros", "ninja-build", "nasm", "llvm", "llvm-libs", "lld",
+    "lld-libs", "python3-devel", "python3-pip", "python3-pytest",
+    "rust", "cargo", "rust-std-static", "qemu-system-x86", "qemu-system-x86-core",
+    "qemu-common", "qemu-pr-helper", "seabios-bin", "seavgabios-bin",
+    "git", "make", "pkgconf-pkg-config",
+}
+
+# pip packages into a venv (no wallet/mainnet)
+PIP_ALLOW = {"pytest", "pyyaml", "mypy", "ruff", "vyper"}  # vyper: compile only, no keys
+
+# official GitHub release tools: (repo, asset regex, checksum asset regex)
+GH_RELEASES = {
+    "solc": {
+        "repo": "ethereum/solidity",
+        "asset_re": r"solc-static-linux-amd64$",
+        "sum_re": r"solc-static-linux-amd64.sha256$",
+        "bin": "solc",
+        "purpose": "testnet/local Solidity compile only; no mainnet, no wallets",
+    },
+}
+
+FORBIDDEN = re.compile(
+    r"(wallet|metamask|trezor|ledger|mainnet|private-key|privkey|foundry-cast|"
+    r"hardhat-deploy-live|live-trade)",
+    re.I,
+)
+
+LANG_ROOTS = {
+    "skynet": {
+        "paths": [CIOS / "skynet", CIOS / "repo" / "lang" / "skynet"],
+        "compile": "python3 -m skynet --help  (interpreter; no native compile yet)",
+        "test": "cd <root> && python3 -m pytest -q",
+        "need": ["python3", "pytest"],
+        "features": ["bytecode VM", "C codegen (freestanding)", "formatter",
+                     "linter", "module/package system", "LSP", "self-hosting"],
+    },
+    "seal": {
+        "paths": [CIOS / "repo" / "contrib" / "seal"],
+        "compile": "python3 sealc.py compile <file> -o <out>",
+        "test": "python3 sealc.py test",
+        "need": ["python3"],
+        "features": ["formatter", "linter", "LSP", "package/module system"],
+    },
+    "ai-lang": {
+        "paths": [CIOS / "repo" / "contrib" / "ai-lang"],
+        "compile": "npm run build  (tsc)",
+        "test": "npm test",
+        "need": ["node", "npm", "tsc"],
+        "features": ["formatter", "linter", "LSP"],
+    },
+    "reptilian": {
+        "paths": [CIOS / "repo" / "contrib" / "reptilian"],
+        "compile": "cargo build --workspace",
+        "test": "cargo test --workspace",
+        "need": ["rustc", "cargo"],
+        "features": ["cargo test harness on this host", "formatter (rept-fmt crate)",
+                     "LSP (rept-lsp crate) — need rustc to build"],
+        "note": "Use repo contrib/reptilian only. Do not import Drive Reptilian 1.6.2.",
+    },
+}
+
+
+def ts() -> str:
+    return time.strftime("%Y-%m-%d %I:%M %p %Z")
+
+
+def run(cmd, cwd=None, timeout=600, env=None, nice=False):
+    c = list(cmd)
+    if nice:
+        c = ["nice", "-n", "15", "ionice", "-c", "2", "-n", "7"] + c
+    return subprocess.run(c, cwd=cwd, timeout=timeout, env=env,
+                          capture_output=True, text=True)
+
+
+def have(name: str) -> str:
+    return shutil.which(name) or ""
+
+
+def disk_pct() -> float:
+    st = os.statvfs("/")
+    used = (st.f_blocks - st.f_bavail) / max(1, st.f_blocks)
+    return used * 100.0
+
+
+def tools_usage() -> int:
+    if not TOOLS.exists():
+        return 0
+    total = 0
+    for p in TOOLS.rglob("*"):
+        if p.is_file():
+            try:
+                total += p.stat().st_size
+            except OSError:
+                pass
+    return total
+
+
+def load_guard_ok() -> tuple:
+    if not LOAD_GUARD.is_file():
+        return True, "ok"
+    r = run(["python3", str(LOAD_GUARD)], timeout=20)
+    msg = (r.stdout or r.stderr or "").strip() or ("ok" if r.returncode == 0 else "skip")
+    return r.returncode == 0, msg
+
+
+def sha256_file(p: Path) -> str:
+    h = hashlib.sha256()
+    with p.open("rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def log_install(name, version, checksum, source, dest=""):
+    OUT.mkdir(parents=True, exist_ok=True)
+    if not LOG.exists():
+        LOG.write_text("# CIOS toolchain installs\n\nAdditive log. Never records keys.\n\n")
+    line = f"- {ts()}: {name} version={version or 'unknown'} sha256={checksum or 'n/a'} source={source} dest={dest}\n"
+    with LOG.open("a") as f:
+        f.write(line)
+
+
+def guards_for_install(extra_bytes=0, use_tools_budget=False) -> None:
+    ok, msg = load_guard_ok()
+    if not ok:
+        raise SystemExit("skip: load guard: " + msg)
+    pct = disk_pct()
+    # refuse if already over 70% or a conservative extra would cross it
+    st = os.statvfs("/")
+    would = pct
+    if extra_bytes:
+        would = pct + (extra_bytes / max(1, st.f_blocks * st.f_frsize)) * 100.0
+    if pct >= DISK_MAX or would > DISK_MAX:
+        raise SystemExit(f"skip: disk {pct:.1f}% (would {would:.1f}%) exceeds {DISK_MAX:.0f}%")
+    if use_tools_budget:
+        used = tools_usage()
+        if used + extra_bytes > BUDGET:
+            raise SystemExit(f"skip: tools budget {used}+{extra_bytes} > {BUDGET}")
+
+
+def cmd_version(name) -> str:
+    p = have(name)
+    if not p:
+        return ""
+    r = run([p, "--version"], timeout=20)
+    line = (r.stdout or r.stderr or "").strip().splitlines()
+    return line[0][:120] if line else p
+
+
+def inventory() -> dict:
+    tools = {}
+    for n in ("python3", "pytest", "gcc", "g++", "make", "as", "ld", "cmake",
+              "ninja", "nasm", "llvm-config", "llc", "lld", "rustc", "cargo",
+              "node", "npm", "npx", "tsc", "solc", "vyper", "qemu-system-x86_64",
+              "git", "java", "javac"):
+        p = have(n)
+        if n == "pytest" and not p:
+            r = run([sys.executable, "-m", "pytest", "--version"], timeout=20)
+            tools[n] = {"have": r.returncode == 0, "path": "(python -m pytest)",
+                        "version": (r.stdout or "").strip().splitlines()[:1] and (r.stdout or "").strip().splitlines()[0]}
+            continue
+        if n == "tsc" and not p:
+            # project-local
+            tsc = CIOS / "repo" / "contrib" / "ai-lang" / "node_modules" / ".bin" / "tsc"
+            if tsc.is_file():
+                tools[n] = {"have": True, "path": str(tsc), "version": "project-local"}
+                continue
+        tools[n] = {"have": bool(p), "path": p, "version": cmd_version(n) if p else ""}
+    langs = {}
+    for name, meta in LANG_ROOTS.items():
+        root = next((p for p in meta["paths"] if p.exists()), None)
+        missing = [t for t in meta["need"] if not tools.get(t, {}).get("have")
+                   and not (t == "pytest" and tools.get("pytest", {}).get("have"))]
+        langs[name] = {
+            "root": str(root) if root else "",
+            "compile": meta["compile"],
+            "test": meta["test"],
+            "need": meta["need"],
+            "missing_tools": missing,
+            "features_wanted": meta["features"],
+            "note": meta.get("note", ""),
+        }
+    data = {
+        "ts": ts(),
+        "disk_pct": round(disk_pct(), 1),
+        "tools_bytes": tools_usage(),
+        "tools": tools,
+        "languages": langs,
+    }
+    return data
+
+
+def write_inventory(data: dict) -> Path:
+    OUT.mkdir(parents=True, exist_ok=True)
+    lines = [f"# CIOS language toolchain inventory", f"", f"Taken {data['ts']}. Disk {data['disk_pct']}%. Tools dir {data['tools_bytes']} bytes / {BUDGET} budget.", ""]
+    lines.append("## Host tools")
+    for n, t in data["tools"].items():
+        mark = "HAVE" if t["have"] else "MISS"
+        lines.append(f"- {mark} `{n}` {t.get('path') or ''} {t.get('version') or ''}".rstrip())
+    lines.append("")
+    lines.append("## Languages")
+    for n, L in data["languages"].items():
+        lines.append(f"### {n}")
+        if L.get("note"):
+            lines.append(L["note"])
+        lines.append(f"- root: `{L['root'] or 'MISSING'}`")
+        lines.append(f"- compile: {L['compile']}")
+        lines.append(f"- test: {L['test']}")
+        lines.append(f"- needed: {', '.join(L['need'])}")
+        lines.append(f"- missing tools: {', '.join(L['missing_tools']) or 'none'}")
+        lines.append(f"- features to add (prefer implement in the language): {', '.join(L['features_wanted'])}")
+        lines.append("")
+    INVENTORY.write_text("\n".join(lines) + "\n")
+    (OUT / "inventory.json").write_text(json.dumps(data, indent=2) + "\n")
+    return INVENTORY
+
+
+def dnf_install(packages):
+    pkgs = []
+    for p in packages:
+        if FORBIDDEN.search(p):
+            raise SystemExit(f"refused: forbidden package {p}")
+        if p not in DNF_ALLOW:
+            raise SystemExit(f"refused: {p} is not on the dnf allowlist")
+        pkgs.append(p)
+    if not pkgs:
+        return
+    # already installed?
+    missing = []
+    for p in pkgs:
+        r = run(["rpm", "-q", p], timeout=30)
+        if r.returncode != 0:
+            missing.append(p)
+    if not missing:
+        print("already installed:", " ".join(pkgs))
+        return
+    # dry size
+    r = run(["sudo", "-n", "dnf", "install", "--assumeno", *missing], timeout=180)
+    text = (r.stdout or "") + (r.stderr or "")
+    m = re.search(r"Installed size:\s*([0-9.]+)\s*([kMG])", text, re.I)
+    extra = 0
+    if m:
+        n, u = float(m.group(1)), m.group(2).upper()
+        extra = int(n * {"K": 1024, "M": 1024**2, "G": 1024**3}[u])
+    guards_for_install(extra_bytes=extra, use_tools_budget=False)
+    r = run(["sudo", "-n", "dnf", "install", "-y", *missing], timeout=900, nice=True)
+    if r.returncode != 0:
+        raise SystemExit("dnf failed: " + ((r.stderr or r.stdout or "")[-400:]))
+    for p in missing:
+        v = run(["rpm", "-q", p], timeout=20)
+        log_install(p, (v.stdout or "").strip(), "rpm", "dnf:amazonlinux", "/usr")
+    print("installed:", " ".join(missing))
+
+
+def pip_install(packages, venv="default"):
+    for p in packages:
+        if FORBIDDEN.search(p) or p not in PIP_ALLOW:
+            raise SystemExit(f"refused: pip package {p}")
+    guards_for_install(extra_bytes=50 * 1024 * 1024, use_tools_budget=True)
+    vdir = TOOLS / "venvs" / venv
+    py = vdir / "bin" / "python"
+    if not py.exists():
+        vdir.parent.mkdir(parents=True, exist_ok=True)
+        r = run([sys.executable, "-m", "venv", str(vdir)], timeout=120)
+        if r.returncode != 0:
+            raise SystemExit("venv failed: " + (r.stderr or "")[-300:])
+    r = run([str(py), "-m", "pip", "install", "--upgrade", "pip"], timeout=180, nice=True)
+    r = run([str(py), "-m", "pip", "install", *packages], timeout=300, nice=True)
+    if r.returncode != 0:
+        raise SystemExit("pip failed: " + (r.stderr or "")[-400:])
+    for p in packages:
+        show = run([str(py), "-m", "pip", "show", p], timeout=30)
+        ver = ""
+        m = re.search(r"^Version:\s*(.+)$", show.stdout or "", re.M)
+        if m:
+            ver = m.group(1).strip()
+        log_install(p, ver, "pip", f"pip:venv:{venv}", str(vdir))
+    print("pip installed into", vdir)
+
+
+def gh_release_install(name):
+    meta = GH_RELEASES.get(name)
+    if not meta:
+        raise SystemExit(f"no official GitHub release mapped for {name}")
+    if FORBIDDEN.search(name):
+        raise SystemExit("refused")
+    guards_for_install(extra_bytes=80 * 1024 * 1024, use_tools_budget=True)
+    dest_dir = TOOLS / "bin"
+    dest_dir.mkdir(parents=True, exist_ok=True)
+    dest = dest_dir / meta["bin"]
+    api = f"https://api.github.com/repos/{meta['repo']}/releases/latest"
+    r = run(["curl", "-fsSL", "-H", "Accept: application/vnd.github+json", api], timeout=60)
+    if r.returncode != 0:
+        raise SystemExit("github api failed: " + (r.stderr or "")[-200:])
+    rel = json.loads(r.stdout)
+    assets = rel.get("assets") or []
+    def find(rx):
+        for a in assets:
+            if re.search(rx, a.get("name") or ""):
+                return a
+        return None
+    asset = find(meta["asset_re"])
+    sums = find(meta.get("sum_re") or r"sha256")
+    if not asset or not asset.get("browser_download_url"):
+        raise SystemExit(f"no matching asset on {meta['repo']} latest")
+    url = asset["browser_download_url"]
+    tmp = dest_dir / (asset["name"] + ".tmp")
+    r = run(["curl", "-fsSL", "-o", str(tmp), url], timeout=180)
+    if r.returncode != 0:
+        tmp.unlink(missing_ok=True)
+        raise SystemExit("download failed")
+    digest = sha256_file(tmp)
+    expected = ""
+    if sums and sums.get("browser_download_url"):
+        s = run(["curl", "-fsSL", sums["browser_download_url"]], timeout=60)
+        for line in (s.stdout or "").splitlines():
+            if asset["name"] in line or re.search(r"\b[a-fA-F0-9]{64}\b", line):
+                m = re.search(r"\b([a-fA-F0-9]{64})\b", line)
+                if m:
+                    expected = m.group(1).lower()
+                    if asset["name"] in line:
+                        break
+    if expected and expected != digest:
+        tmp.unlink(missing_ok=True)
+        raise SystemExit(f"checksum mismatch for {name}")
+    if not expected:
+        # refuse to install a GH release without a checksum we could verify
+        tmp.unlink(missing_ok=True)
+        raise SystemExit(f"no checksum file for {name}; refused")
+    tmp.chmod(0o755)
+    tmp.replace(dest)
+    log_install(name, rel.get("tag_name") or "", digest, f"github:{meta['repo']}", str(dest))
+    print("installed", dest, "sha256", digest)
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description=__doc__)
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    sub.add_parser("inventory", help="write inventory.md")
+    p = sub.add_parser("install", help="install allowlisted tools")
+    p.add_argument("--dnf", nargs="*", default=[])
+    p.add_argument("--pip", nargs="*", default=[])
+    p.add_argument("--venv", default="default")
+    p.add_argument("--github", nargs="*", default=[])
+    args = ap.parse_args(argv)
+    if args.cmd == "inventory":
+        path = write_inventory(inventory())
+        print(path)
+        return 0
+    if args.cmd == "install":
+        if args.dnf:
+            dnf_install(args.dnf)
+        if args.pip:
+            pip_install(args.pip, args.venv)
+        if args.github:
+            for n in args.github:
+                gh_release_install(n)
+        if not (args.dnf or args.pip or args.github):
+            raise SystemExit("install needs --dnf, --pip, and/or --github")
+        write_inventory(inventory())
+        return 0
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())

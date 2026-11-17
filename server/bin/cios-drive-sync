@@ -1,0 +1,203 @@
+#!/usr/bin/env python3
+"""Additive nightly mirror of CIOS outputs to gdrive:CIOS/.
+
+Never deletes or overwrites Drive files. New files upload under their
+name if the dest is free; changed files upload as dated copies.
+Never uploads secrets, keys, or personal files.
+"""
+from __future__ import annotations
+import hashlib, json, os, re, subprocess, sys, time
+from pathlib import Path
+
+os.environ.setdefault("TZ", "America/New_York")
+if hasattr(time, "tzset"):
+    time.tzset()
+
+HOME = Path.home()
+CIOS = HOME / "cios"
+OUT = CIOS / "out"
+RCLONE = CIOS / "bin" / "rclone"
+REMOTE = "gdrive:CIOS"
+MANIFEST = CIOS / "state" / "drive-sync-manifest.json"
+LOG = OUT / "admin" / "drive-sync.log"
+LOAD_GUARD = CIOS / "bin" / "cios-load-guard"
+DISK_MAX = 70.0
+
+# local path -> remote subdir
+SOURCES = [
+    (OUT / "designs", "designs"),
+    (OUT / "research", "research"),
+    (OUT / "roadmap_proposals", "roadmap"),
+    (OUT / "toolchain", "toolchain"),
+    (OUT / "cios-queue", "cios-queue"),
+    (OUT / "daily", "daily-summaries"),
+    (OUT / "language_roadmap.md", "roadmap"),
+    (OUT / "cios_os_roadmap.md", "roadmap"),
+    (OUT / "ta_research.md", "research"),
+    (CIOS / "knowledge", "knowledge"),
+    (OUT / "repos_needed.md", "repos"),
+]
+
+DENY_NAME = re.compile(
+    r"(?i)(^|\.)(env(\..*)?|pem|key|p12|pfx|credentials?|secret|token|netrc|rclone\.conf)$"
+)
+DENY_PART = re.compile(r"(?i)(^|/)(\.env|id_rsa|id_ed25519|authorized_keys|wallet|\.git)(/|$)")
+# skip bulky or sensitive queue run payloads
+SKIP_DIR_NAMES = {".git", "__pycache__", "node_modules", "work"}
+OK_QUEUE_SUFFIX = {".md", ".log", ".json"}
+
+
+def log(msg: str) -> None:
+    LOG.parent.mkdir(parents=True, exist_ok=True)
+    line = time.strftime("%Y-%m-%d %H:%M:%S %Z") + " " + msg
+    print(line, flush=True)
+    with LOG.open("a") as f:
+        f.write(line + "\n")
+
+
+def disk_pct() -> float:
+    st = os.statvfs("/")
+    return (st.f_blocks - st.f_bavail) / max(1, st.f_blocks) * 100.0
+
+
+def load_guard_ok() -> tuple:
+    if not LOAD_GUARD.is_file():
+        return True, "ok"
+    r = subprocess.run(["python3", str(LOAD_GUARD)], capture_output=True, text=True, timeout=20)
+    msg = (r.stdout or r.stderr or "").strip() or ("ok" if r.returncode == 0 else "skip")
+    return r.returncode == 0, msg
+
+
+def sha256_file(p: Path) -> str:
+    h = hashlib.sha256()
+    with p.open("rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def allowed(p: Path, base: Path) -> bool:
+    try:
+        rel = str(p.relative_to(base)) if p != base else p.name
+    except ValueError:
+        rel = p.name
+    if DENY_NAME.search(p.name) or DENY_PART.search(str(p)) or DENY_PART.search(rel):
+        return False
+    # never upload configs or keys from elsewhere
+    if p.suffix.lower() in {".pem", ".key", ".p12", ".pfx"}:
+        return False
+    return True
+
+
+def collect(src: Path):
+    if src.is_file():
+        return [src] if allowed(src, src.parent) else []
+    if not src.is_dir():
+        return []
+    out = []
+    for p in src.rglob("*"):
+        if not p.is_file():
+            continue
+        if any(part in SKIP_DIR_NAMES for part in p.parts):
+            continue
+        # queue logs: only markdown/log/json at top levels, skip run working files
+        if src.name == "cios-queue":
+            if p.suffix.lower() not in OK_QUEUE_SUFFIX:
+                continue
+            if "T" in p.parent.name and p.parent.name[0].isdigit() and p.suffix == ".txt":
+                continue
+        if allowed(p, src):
+            out.append(p)
+    return out
+
+
+def load_manifest() -> dict:
+    try:
+        return json.loads(MANIFEST.read_text())
+    except Exception:
+        return {"files": {}}
+
+
+def save_manifest(m: dict) -> None:
+    MANIFEST.parent.mkdir(parents=True, exist_ok=True)
+    tmp = MANIFEST.with_suffix(".tmp")
+    tmp.write_text(json.dumps(m, indent=2) + "\n")
+    tmp.replace(MANIFEST)
+
+
+def rclone(args, timeout=180):
+    return subprocess.run([str(RCLONE), *args], capture_output=True, text=True, timeout=timeout)
+
+
+def dest_exists(remote_path: str) -> bool:
+    # lsf the exact name in its parent
+    parent, name = remote_path.rsplit("/", 1)
+    r = rclone(["lsf", parent + "/", "--files-only"], timeout=60)
+    if r.returncode != 0:
+        return False
+    names = {(ln.split(";")[0] if ";" in ln else ln).strip() for ln in (r.stdout or "").splitlines()}
+    return name in names
+
+
+def upload(local: Path, remote: str) -> bool:
+    r = rclone(["copyto", "--ignore-existing", "--retries", "3", str(local), remote], timeout=300)
+    if r.returncode != 0:
+        log("FAIL " + remote + " " + (r.stderr or r.stdout or "")[-200:].replace("\n", " "))
+        return False
+    log("OK " + remote)
+    return True
+
+
+def dated_name(p: Path) -> str:
+    stamp = time.strftime("%Y-%m-%dT%H%M-ET")
+    if p.suffix:
+        return f"{p.stem}.{stamp}{p.suffix}"
+    return f"{p.name}.{stamp}"
+
+
+def main() -> int:
+    ok, msg = load_guard_ok()
+    if not ok:
+        log("skip load-guard: " + msg)
+        return 2
+    if disk_pct() > DISK_MAX:
+        log(f"skip disk {disk_pct():.1f}%")
+        return 2
+    if not RCLONE.is_file():
+        log("rclone missing")
+        return 1
+    man = load_manifest()
+    files = man.setdefault("files", {})
+    uploaded = skipped = failed = 0
+    for src, sub in SOURCES:
+        for p in collect(src):
+            if src.is_dir():
+                rel = p.relative_to(src).as_posix()
+            else:
+                rel = p.name
+            key = f"{sub}/{rel}"
+            digest = sha256_file(p)
+            rec = files.get(key) or {}
+            if rec.get("sha256") == digest:
+                skipped += 1
+                continue
+            remote_name = rel
+            remote = f"{REMOTE}/{sub}/{remote_name}"
+            # if dest exists (or we have a previous upload), send a dated copy
+            if rec or dest_exists(remote):
+                parent = str(Path(rel).parent)
+                dname = dated_name(p)
+                remote = f"{REMOTE}/{sub}/" + (f"{parent}/{dname}" if parent != "." else dname)
+            if upload(p, remote):
+                files[key] = {"sha256": digest, "remote": remote, "ts": time.strftime("%Y-%m-%dT%H:%M:%S%z")}
+                uploaded += 1
+            else:
+                failed += 1
+    man["updated"] = time.strftime("%Y-%m-%dT%H:%M:%S%z")
+    save_manifest(man)
+    log(f"done uploaded={uploaded} unchanged={skipped} failed={failed}")
+    return 0 if failed == 0 else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
