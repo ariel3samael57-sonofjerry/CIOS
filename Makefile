@@ -4,7 +4,7 @@ BUILD_X := build/x86_64
 BUILD_A := build/aarch64
 BUILD_R := build/riscv64
 
-.PHONY: all all-arch clean mkfs mkupdate test x86_64 aarch64 riscv64 \
+.PHONY: all all-arch clean mkfs mkupdate test host-test x86_64 aarch64 riscv64 \
         run run-gui run-aarch64 run-riscv64 release disk image
 
 all: x86_64
@@ -361,6 +361,16 @@ release: x86_64 aarch64 riscv64
 	cp $(BUILD_A)/aios-kernel.elf build/release/CIOS-$(VERSION)-aarch64.elf
 	cp $(BUILD_R)/aios-kernel.elf build/release/CIOS-$(VERSION)-riscv64.elf
 	@echo "Release artifacts in build/release/"
+
+.PHONY: host-test
+host-test:
+	@echo "== Running host tests =="
+	@for t in tests/*.sh; do \
+		if [ -f "$$t" ] && ! grep -q "qemu" "$$t"; then \
+			echo "Running $$t"; \
+			bash "$$t" || exit 1; \
+		fi; \
+	done
 
 clean:
 	rm -rf build
