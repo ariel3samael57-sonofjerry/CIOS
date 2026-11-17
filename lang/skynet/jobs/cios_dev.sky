@@ -1,0 +1,189 @@
+// CIOS dev-queue driver (Skynet).
+//
+// What Skynet does here, honestly:
+//   plan phase: decomposes every M/L/XL parent into an ordered chain of S
+//     jobs (one doc section, header, function, test or wiring step each),
+//     picks the next ready S job, and blocks S jobs that need a bigger
+//     model tier than the one configured.
+//   gen phase: builds the prompt for the chosen job from its kind and the
+//     context the wrapper gathered, calls the model through ai.gen (which
+//     goes to ~/cios/bin/cios-model: local llm, llama-server or xai), and
+//     writes the raw reply.
+// What it does not do: SQLite, git, building, testing, GitHub and Drive.
+// Skynet cannot shell out, so ~/cios/queue/worker.py does those from the
+// plan this file writes.
+
+import "fs";
+import "ai";
+
+let META = "/home/ec2-user/cios/queue/runs/current.meta";
+
+fn slice(s, start, stop) {
+    let mut out = "";
+    let mut i = start;
+    let mut n = len(s);
+    if stop < n { n = stop; }
+    while i < n { out = out + s[i]; i = i + 1; }
+    return out;
+}
+
+fn split(s, sep) {
+    let mut parts = [];
+    let mut cur = "";
+    let mut i = 0;
+    let n = len(s);
+    while i < n {
+        if s[i] == sep { push(parts, cur); cur = ""; }
+        else { cur = cur + s[i]; }
+        i = i + 1;
+    }
+    push(parts, cur);
+    return parts;
+}
+
+fn trim(s) {
+    let mut a = 0;
+    let mut b = len(s);
+    while (a < b) and ((s[a] == " ") or (s[a] == "\n") or (s[a] == "\r") or (s[a] == "\t")) { a = a + 1; }
+    while (b > a) and ((s[b - 1] == " ") or (s[b - 1] == "\n") or (s[b - 1] == "\r") or (s[b - 1] == "\t")) { b = b - 1; }
+    return slice(s, a, b);
+}
+
+fn kv(text) {
+    let mut m = {};
+    for raw in split(text, "\n") {
+        let line = trim(raw);
+        if (line == "") or (line[0] == "#") { continue; }
+        let mut i = 0;
+        while (i < len(line)) and (line[i] != "=") { i = i + 1; }
+        if i < len(line) { m[trim(slice(line, 0, i))] = trim(slice(line, i + 1, len(line))); }
+    }
+    return m;
+}
+
+fn rows(path) {
+    let mut out = [];
+    let r = fs.read_text(path);
+    if is_err(r) { return out; }
+    for raw in split(unwrap(r), "\n") {
+        if (raw == "") or (raw[0] == "#") { continue; }
+        push(out, split(raw, "\t"));
+    }
+    return out;
+}
+
+fn tier_rank(t) {
+    if t == "large" { return 2; }
+    if t == "mid" { return 1; }
+    return 0;
+}
+
+// unit type -> [kind, min_model, verb, depends_on_previous]
+fn unit_rule(ut, hard) {
+    if ut == "doc" { return ["doc", "tiny", "Write doc section:", "0"]; }
+    if ut == "vectors" { return ["test_vectors", "mid", "Add test vectors for", "1"]; }
+    if ut == "header" { return ["header", "mid", "Declare in header:", "1"]; }
+    if ut == "test" {
+        if hard == "1" { return ["test", "large", "Write test:", "1"]; }
+        return ["test", "mid", "Write test:", "1"];
+    }
+    if ut == "wire" { return ["build", "mid", "Wire up:", "1"]; }
+    if ut == "port" { return ["port", "large", "Port step:", "1"]; }
+    if hard == "1" { return ["code", "large", "Implement:", "1"]; }
+    return ["code", "mid", "Implement:", "1"];
+}
+
+fn plan(meta) {
+    let tier = meta["tier"];
+    let mut out = "# CIOS dev plan written by Skynet cios_dev.sky\n";
+    out = out + "TIER\t" + tier + "\n";
+
+    // 1. Decompose: docs first, then the code chain in the listed order.
+    let units = rows(meta["units"]);
+    let mut parents = [];
+    for u in units {
+        let mut seen = false;
+        for p in parents { if p == u[0] { seen = true; } }
+        if not seen { push(parents, u[0]); }
+    }
+    let mut ndec = 0;
+    for pid in parents {
+        let mut seq = 1;
+        for pass in ["doc", "rest"] {
+            for u in units {
+                if u[0] != pid { continue; }
+                let is_doc = u[1] == "doc";
+                if (pass == "doc") != is_doc { continue; }
+                let r = unit_rule(u[1], u[4]);
+                out = out + "CHILD\t" + pid + "\t" + str(seq) + "\t" + r[0] + "\t" + r[1] + "\t" + r[3] + "\t" + u[3] + "\t" + u[2] + "\t" + r[2] + " " + u[2] + "\n";
+                seq = seq + 1;
+            }
+        }
+        ndec = ndec + 1;
+    }
+    out = out + "DECOMPOSED\t" + str(ndec) + "\n";
+    if ndec > 0 {
+        // The wrapper inserts the children and runs the plan phase again.
+        return out;
+    }
+
+    // 2. Select: first ready S job in roadmap order; block ones too big.
+    let snap = rows(meta["snapshot"]);
+    let mut picked = "";
+    for j in snap {
+        if (j[2] != "S") or (j[6] != "1") { continue; }
+        if tier_rank(j[3]) > tier_rank(tier) {
+            out = out + "BLOCK\t" + j[0] + "\tneeds " + j[3] + " model, active tier is " + tier + "; already an S piece, cannot split further\n";
+            continue;
+        }
+        if picked == "" {
+            picked = j[0];
+            out = out + "RUN\t" + j[0] + "\t" + j[4] + "\t" + j[10] + "\n";
+        }
+    }
+    if picked == "" { out = out + "IDLE\tno ready job for this tier\n"; }
+    return out;
+}
+
+fn prompt_for(kind, title, target, detail, ctx) {
+    if kind == "test_vectors" {
+        return "Here is a C function from the CIOS kernel:\n\n" + ctx + "\n\nTask: " + title + ".\n" + detail +
+            "\nWrite 6 test cases, one per line, in exactly this format and nothing else:\nHEXBYTES => 0xNNNN\n" +
+            "HEXBYTES is the input buffer as hex with no spaces. Include one odd-length input.\n" +
+            "Worked example (RFC 1071): 0001f203f4f5f6f7 => 0x220d because the 16-bit words sum to 0xddf2 and the result is its complement.\n" +
+            "Now write 6 new lines:\n";
+    }
+    if kind == "doc" {
+        return "You write documentation for CIOS, a small operating system kernel written in C.\n" +
+            "Facts from the source tree (use only these; do not invent file names):\n" + ctx +
+            "\n\nWrite one markdown section for " + target + ".\nSection: " + title + "\n" + detail +
+            "\nStart with a '## ' heading. 120 to 300 words. No code blocks. Plain, factual sentences.\n";
+    }
+    return "You are editing the CIOS kernel (freestanding C11, x86_64/aarch64/riscv64, no libc).\n" +
+        "Overall goal: " + detail + "\nTask (keep the change small, one function or one file): " + title +
+        "\nTarget file: " + target + "\n\nRelevant source:\n" + ctx +
+        "\n\nReply with only a unified diff (git format, paths a/ and b/) that applies with git apply. No prose.\n";
+}
+
+fn gen(meta) {
+    let ctx = unwrap(fs.read_text(meta["ctx_path"]));
+    let p = prompt_for(meta["kind"], meta["title"], meta["target"], meta["detail"], ctx);
+    unwrap(fs.write_text(meta["prompt_path"], p));
+    let mut n = 512;
+    if meta["kind"] != "test_vectors" { n = 4096; }
+    let r = ai.gen(p, n);
+    if is_err(r) {
+        unwrap(fs.write_text(meta["out_path"], "ERROR " + unwrap_err(r) + "\n"));
+        return;
+    }
+    unwrap(fs.write_text(meta["out_path"], unwrap(r)));
+}
+
+let meta = kv(unwrap(fs.read_text(META)));
+if meta["phase"] == "plan" {
+    unwrap(fs.write_text(meta["plan_path"], plan(meta)));
+    print("plan written: " + meta["plan_path"]);
+} else {
+    gen(meta);
+    print("model reply written: " + meta["out_path"]);
+}
