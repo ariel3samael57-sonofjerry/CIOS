@@ -1,0 +1,63 @@
+;; SEAL Source Code Formatter and Self-Test
+;; Canonical formatting: normalize whitespace and indentation for S-expressions.
+
+(module seal-formatter
+  (export format-source test-formatter)
+
+  (def (is-whitespace c)
+    (or (= c #\space) (= c #\tab) (= c #\newline) (= c #\return)))
+
+  (def (indent level out)
+    (if (<= level 0)
+        out
+        (indent (- level 1) (string-append out "  "))))
+
+  (def (format-tokens tokens level in-newline)
+    (if (null? tokens)
+        ""
+        (let ((tok (car tokens))
+              (rest (cdr tokens)))
+          (cond
+            ((string=? tok "(")
+             (let ((prefix (if in-newline (indent level "") "")))
+               (string-append prefix "(" (format-tokens rest (+ level 1) #f))))
+            ((string=? tok ")")
+             (let ((new-level (if (> level 0) (- level 1) 0)))
+               (string-append ")" (format-tokens rest new-level #f))))
+            ((string=? tok "\n")
+             (string-append "\n" (format-tokens rest level #t)))
+            (else
+             (let ((prefix (if in-newline (indent level "") " ")))
+               (string-append prefix tok (format-tokens rest level #f))))))))
+
+  (def (tokenize-simple s idx len acc cur)
+    (if (>= idx len)
+        (if (> (string-length cur) 0)
+            (reverse (cons cur acc))
+            (reverse acc))
+        (let ((c (string-ref s idx)))
+          (cond
+            ((= c #\()
+             (let ((acc1 (if (> (string-length cur) 0) (cons cur acc) acc)))
+               (tokenize-simple s (+ idx 1) len (cons "(" acc1) "")))
+            ((= c #\))
+             (let ((acc1 (if (> (string-length cur) 0) (cons cur acc) acc)))
+               (tokenize-simple s (+ idx 1) len (cons ")" acc1) "")))
+            ((is-whitespace c)
+             (let ((acc1 (if (> (string-length cur) 0) (cons cur acc) acc)))
+               (tokenize-simple s (+ idx 1) len acc1 "")))
+            (else
+             (tokenize-simple s (+ idx 1) len acc (string-append cur (string c))))))))
+
+  (def (format-source src)
+    (let ((toks (tokenize-simple src 0 (string-length src) '() "")))
+      (format-tokens toks 0 #f)))
+
+  (def (test-formatter)
+    (let* ((input "(def  (add a   b)(+  a b))")
+           (expected "(def (add a b) (+ a b))")
+           (actual (format-source input)))
+      (if (string=? actual expected)
+          0
+          1))))
+
