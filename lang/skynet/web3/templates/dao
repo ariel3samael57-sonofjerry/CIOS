@@ -1,0 +1,16 @@
+// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.0;
+
+contract DAO {
+    address public owner;
+    mapping(address => uint256) public balances;
+    uint256 public quorum;
+
+    event ProposalCreated(uint256 id, string description);
+    event Voted(uint256 id, address voter, bool support);
+
+    constructor(uint256 _quorum) {
+        owner = msg.sender;
+        quorum = _quorum;
+    }
+}
