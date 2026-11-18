@@ -7,6 +7,16 @@ on:
     - cron: "41 5 * * 0"
 
 jobs:
+  static:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install deps
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential
+      - name: Run host tests
+        run: make host-test
   x86_smoke:
     runs-on: ubuntu-latest
     steps:
