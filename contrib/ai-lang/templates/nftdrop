@@ -1,0 +1,108 @@
+// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.20;
+
+import "@openzeppelin/contracts/token/ERC721/ERC721.sol";
+import "@openzeppelin/contracts/access/AccessControl.sol";
+
+/**
+ * @title NFTDrop
+ * @notice A template for a fixed-supply NFT drop with a public sale and allowlist.
+ * @dev This is a PAPER/TESTNET template. Do not deploy to mainnet without review.
+ */
+contract NFTDrop is ERC721, AccessControl {
+    bytes32 public constant MINTER_ROLE = keccak256("MINTER_ROLE");
+    bytes32 public constant PAUSER_ROLE = keccak256("PAUSER_ROLE");
+
+    uint256 public constant MAX_SUPPLY = 1000;
+    uint256 public constant PRICE = 0.05 ether;
+    uint256 public constant MAX_PER_WALLET = 5;
+
+    uint256 public totalMinted;
+    bool public paused;
+
+    mapping(address => uint256) public mintedCount;
+    mapping(address => bool) public isAllowlisted;
+
+    event Minted(address indexed minter, uint256 indexed tokenId, uint256 quantity);
+    event AllowlistUpdated(address indexed account, bool status);
+    event Paused(address indexed account);
+    event Unpaused(address indexed account);
+
+    error MaxSupplyReached();
+    error MaxPerWalletExceeded();
+    error NotAllowlisted();
+    error Paused();
+
+    constructor(
+        string memory name_,
+        string memory symbol_,
+        address admin_
+    ) ERC721(name_, symbol_) {
+        _grantRole(DEFAULT_ADMIN_ROLE, admin_);
+        _grantRole(MINTER_ROLE, admin_);
+        _grantRole(PAUSER_ROLE, admin_);
+    }
+
+    modifier whenNotPaused() {
+        require(!paused, "Paused");
+        _;
+    }
+
+    function setAllowlist(address[] calldata accounts, bool status) external onlyRole(MINTER_ROLE) {
+        for (uint256 i = 0; i < accounts.length; i++) {
+            isAllowlisted[accounts[i]] = status;
+            emit AllowlistUpdated(accounts[i], status);
+        }
+    }
+
+    function mint(uint256 quantity) external payable whenNotPaused {
+        require(quantity > 0, "Quantity must be > 0");
+        require(totalMinted + quantity <= MAX_SUPPLY, "MaxSupplyReached");
+        require(mintedCount[msg.sender] + quantity <= MAX_PER_WALLET, "MaxPerWalletExceeded");
+
+        // If not allowlisted, check price
+        if (!isAllowlisted[msg.sender]) {
+            require(msg.value == PRICE * quantity, "Incorrect payment");
+        }
+
+        totalMinted += quantity;
+        mintedCount[msg.sender] += quantity;
+
+        for (uint256 i = 0; i < quantity; i++) {
+            _safeMint(msg.sender, totalMinted);
+        }
+
+        emit Minted(msg.sender, totalMinted - quantity + 1, quantity);
+    }
+
+    function pause() external onlyRole(PAUSER_ROLE) {
+        paused = true;
+        emit Paused(msg.sender);
+    }
+
+    function unpause() external onlyRole(PAUSER_ROLE) {
+        paused = false;
+        emit Unpaused(msg.sender);
+    }
+
+    function withdraw() external onlyRole(DEFAULT_ADMIN_ROLE) {
+        (bool success, ) = payable(msg.sender).call{value: address(this).balance}("");
+        require(success, "Withdrawal failed");
+    }
+
+    function _baseURI() internal pure override returns (string memory) {
+        return "ipfs://";
+    }
+
+    function _beforeTokenTransfer(
+        address from,
+        address to,
+        uint256 tokenId,
+        uint256 batchSize
+    ) internal override {
+        super._beforeTokenTransfer(from, to, tokenId, batchSize);
+        if (from == address(0)) {
+            // Minting logic is handled in mint()
+        }
+    }
+}
