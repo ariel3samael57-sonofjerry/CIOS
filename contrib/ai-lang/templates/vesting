@@ -1,0 +1,149 @@
+// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.20;
+
+/**
+ * @title VestingTemplate
+ * @notice A minimal, parameterized vesting contract template.
+ * @dev This is a TEMPLATE ONLY. Do not deploy to mainnet without review.
+ *      Intended for testnets (Sepolia, etc.) and local development.
+ *
+ * Usage:
+ *   - Replace {{TOKEN_ADDRESS}} with the ERC20 token address.
+ *   - Replace {{BENEFICIARY}} with the recipient address.
+ *   - Replace {{START_TIME}} with the Unix timestamp when vesting begins.
+ *   - Replace {{VESTING_PERIOD}} with the vesting duration in seconds.
+ *   - Replace {{CLIFF_PERIOD}} with the cliff duration in seconds (0 for no cliff).
+ *   - Replace {{TOTAL_AMOUNT}} with the total amount of tokens to vest.
+ *
+ * Security Notes:
+ *   - No private keys or wallet backups are stored or referenced.
+ *   - No mainnet transactions are initiated by this contract.
+ *   - All transfers are gated by time-based vesting logic.
+ *   - Only the beneficiary can claim vested tokens.
+ */
+
+contract VestingTemplate {
+    // --- Immutable Parameters (set at deployment) ---
+    address public immutable token;
+    address public immutable beneficiary;
+    uint256 public immutable startTime;
+    uint256 public immutable vestingPeriod;
+    uint256 public immutable cliffPeriod;
+    uint256 public immutable totalAmount;
+
+    // --- State ---
+    uint256 public claimedAmount;
+
+    // --- Events ---
+    event VestedTokensClaimed(address indexed to, uint256 amount);
+    event VestingCompleted(address indexed beneficiary);
+
+    // --- Errors ---
+    error NotBeneficiary();
+    error BeforeCliff();
+    error NothingToClaim();
+    error VestingAlreadyCompleted();
+
+    /**
+     * @notice Constructor to initialize vesting parameters.
+     * @param _token Address of the ERC20 token to be vested.
+     * @param _beneficiary Address that will receive vested tokens.
+     * @param _startTime Unix timestamp when vesting begins.
+     * @param _vestingPeriod Duration of vesting in seconds.
+     * @param _cliffPeriod Duration of cliff in seconds.
+     * @param _totalAmount Total amount of tokens to vest.
+     */
+    constructor(
+        address _token,
+        address _beneficiary,
+        uint256 _startTime,
+        uint256 _vestingPeriod,
+        uint256 _cliffPeriod,
+        uint256 _totalAmount
+    ) {
+        require(_token != address(0), "Token address cannot be zero");
+        require(_beneficiary != address(0), "Beneficiary address cannot be zero");
+        require(_vestingPeriod > 0, "Vesting period must be greater than 0");
+        require(_cliffPeriod < _vestingPeriod, "Cliff must be less than vesting period");
+        require(_totalAmount > 0, "Total amount must be greater than 0");
+
+        [REDACTED]
+        beneficiary = _beneficiary;
+        startTime = _startTime;
+        vestingPeriod = _vestingPeriod;
+        cliffPeriod = _cliffPeriod;
+        totalAmount = _totalAmount;
+    }
+
+    /**
+     * @notice Returns the amount of tokens that have vested so far.
+     * @return The vested amount in token units.
+     */
+    function vestedAmount() public view returns (uint256) {
+        if (block.timestamp < startTime + cliffPeriod) {
+            return 0;
+        }
+
+        if (block.timestamp >= startTime + vestingPeriod) {
+            return totalAmount;
+        }
+
+        uint256 elapsed = block.timestamp - startTime;
+        uint256 vested = (totalAmount * elapsed) / vestingPeriod;
+        return vested;
+    }
+
+    /**
+     * @notice Returns the amount of tokens that can be claimed now.
+     * @return The claimable amount in token units.
+     */
+    function claimableAmount() public view returns (uint256) {
+        uint256 vested = vestedAmount();
+        if (vested <= claimedAmount) {
+            return 0;
+        }
+        return vested - claimedAmount;
+    }
+
+    /**
+     * @notice Claim vested tokens.
+     * @dev Only the beneficiary can call this function.
+     */
+    function claim() external {
+        require(msg.sender == beneficiary, "NotBeneficiary");
+
+        uint256 claimable = claimableAmount();
+        require(claimable > 0, "NothingToClaim");
+
+        claimedAmount += claimable;
+
+        // Transfer tokens from the contract to the beneficiary
+        // Assumes the contract holds the tokens (transferred in before or at deployment)
+        require(
+            IERC20(token).transfer(beneficiary, claimable),
+            "Token transfer failed"
+        );
+
+        emit VestedTokensClaimed(beneficiary, claimable);
+
+        if (claimedAmount >= totalAmount) {
+            emit VestingCompleted(beneficiary);
+        }
+    }
+
+    /**
+     * @notice Returns whether vesting is complete.
+     * @return True if all tokens have been vested and claimed.
+     */
+    function isCompleted() public view returns (bool) {
+        return claimedAmount >= totalAmount;
+    }
+}
+
+// Minimal ERC20 interface for template clarity
+interface IERC20 {
+    function transfer(address to, uint256 amount) external returns (bool);
+    function balanceOf(address account) external view returns (uint256);
+    function allowance(address owner, address spender) external view returns (uint256);
+    function approve(address spender, uint256 amount) external returns (bool);
+}
