@@ -1,0 +1,152 @@
+/*
+ * AI Lang: Event and Log Decoder
+ * 
+ * Decodes logs from local-chain fixtures.
+ * No mainnet. No real wallets. No private keys.
+ * Testnets only (Sepolia, Bitcoin testnet).
+ * Ephemeral test keys chmod 600 and never committed.
+ * Faucet funding is manual (ask Ariel).
+ *
+ * Freestanding C11, x86_64/aarch64/riscv64, no libc.
+ */
+
+#ifndef AI_LANG_EVENTS_H
+#define AI_LANG_EVENTS_H
+
+#include <stdint.h>
+#include <stddef.h>
+
+/* Maximum size of a log entry */
+#define AI_LANG_LOG_MAX_SIZE 256
+
+/* Maximum number of topics in a log */
+#define AI_LANG_LOG_MAX_TOPICS 4
+
+/* Log entry structure */
+typedef struct {
+    uint8_t address[20];      /* Contract address */
+    uint8_t topics[AI_LANG_LOG_MAX_TOPICS][32]; /* Event topics */
+    uint8_t data[AI_LANG_LOG_MAX_SIZE];         /* Event data */
+    uint32_t data_len;         /* Length of data */
+    uint8_t topic_count;       /* Number of topics */
+    uint64_t block_number;     /* Block number */
+    uint64_t tx_hash[32];     /* Transaction hash */
+    uint32_t log_index;       /* Log index in block */
+} ai_lang_log_t;
+
+/* Decoded event structure */
+typedef struct {
+    const char *event_name;    /* Name of the event */
+    uint8_t address[20];      /* Contract address */
+    uint8_t topics[AI_LANG_LOG_MAX_TOPICS][32]; /* Event topics */
+    uint8_t data[AI_LANG_LOG_MAX_SIZE];         /* Event data */
+    uint32_t data_len;         /* Length of data */
+    uint8_t topic_count;       /* Number of topics */
+    uint64_t block_number;     /* Block number */
+    uint64_t tx_hash[32];     /* Transaction hash */
+    uint32_t log_index;       /* Log index in block */
+    int valid;                /* Whether the event was successfully decoded */
+} ai_lang_decoded_event_t;
+
+/*
+ * Initialize a log entry with zero values
+ * @param log: Pointer to the log entry to initialize
+ */
+static inline void ai_lang_log_init(ai_lang_log_t *log) {
+    for (int i = 0; i < 20; i++) {
+        log->address[i] = 0;
+    }
+    for (int i = 0; i < AI_LANG_LOG_MAX_TOPICS; i++) {
+        for (int j = 0; j < 32; j++) {
+            log->topics[i][j] = 0;
+        }
+    }
+    for (int i = 0; i < AI_LANG_LOG_MAX_SIZE; i++) {
+        log->data[i] = 0;
+    }
+    log->data_len = 0;
+    log->topic_count = 0;
+    log->block_number = 0;
+    for (int i = 0; i < 32; i++) {
+        log->tx_hash[i] = 0;
+    }
+    log->log_index = 0;
+}
+
+/*
+ * Initialize a decoded event with zero values
+ * @param event: Pointer to the decoded event to initialize
+ */
+static inline void ai_lang_decoded_event_init(ai_lang_decoded_event_t *event) {
+    event->event_name = NULL;
+    for (int i = 0; i < 20; i++) {
+        event->address[i] = 0;
+    }
+    for (int i = 0; i < AI_LANG_LOG_MAX_TOPICS; i++) {
+        for (int j = 0; j < 32; j++) {
+            event->topics[i][j] = 0;
+        }
+    }
+    for (int i = 0; i < AI_LANG_LOG_MAX_SIZE; i++) {
+        event->data[i] = 0;
+    }
+    event->data_len = 0;
+    event->topic_count = 0;
+    event->block_number = 0;
+    for (int i = 0; i < 32; i++) {
+        event->tx_hash[i] = 0;
+    }
+    event->log_index = 0;
+    event->valid = 0;
+}
+
+/*
+ * Decode a log entry into a decoded event
+ * @param log: Pointer to the log entry to decode
+ * @param event: Pointer to the decoded event to fill
+ * @return: 0 on success, -1 on failure
+ */
+static inline int ai_lang_decode_log(const ai_lang_log_t *log, ai_lang_decoded_event_t *event) {
+    if (log == NULL || event == NULL) {
+        return -1;
+    }
+    
+    ai_lang_decoded_event_init(event);
+    
+    /* Copy address */
+    for (int i = 0; i < 20; i++) {
+        event->address[i] = log->address[i];
+    }
+    
+    /* Copy topics */
+    event->topic_count = log->topic_count;
+    for (int i = 0; i < log->topic_count && i < AI_LANG_LOG_MAX_TOPICS; i++) {
+        for (int j = 0; j < 32; j++) {
+            event->topics[i][j] = log->topics[i][j];
+        }
+    }
+    
+    /* Copy data */
+    event->data_len = log->data_len;
+    for (int i = 0; i < log->data_len && i < AI_LANG_LOG_MAX_SIZE; i++) {
+        event->data[i] = log->data[i];
+    }
+    
+    /* Copy block number */
+    event->block_number = log->block_number;
+    
+    /* Copy transaction hash */
+    for (int i = 0; i < 32; i++) {
+        event->tx_hash[i] = log->tx_hash[i];
+    }
+    
+    /* Copy log index */
+    event->log_index = log->log_index;
+    
+    /* Mark as valid */
+    event->valid = 1;
+    
+    return 0;
+}
+
+#endif /* AI_LANG_EVENTS_H */
