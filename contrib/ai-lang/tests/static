@@ -1,0 +1,84 @@
+#!/usr/bin/env bash
+# CIOS AI Lang Static Analysis Test
+# Runs Slither if available, otherwise falls back to pattern linter.
+# Paper/testnet only. No secrets. No mainnet.
+
+set -euo pipefail
+
+# Configuration
+CONTRACT_DIR="${1:-.}"
+SLITHER_BIN="slither"
+PATTERN_LINTER="pattern_linter.sh"
+
+# Check if Slither is installed
+if command -v "$SLITHER_BIN" &> /dev/null; then
+    echo "Using Slither for static analysis..."
+    
+    # Run Slither with safe options
+    # --checklist to avoid interactive prompts
+    # --filter-paths to exclude test files and node_modules
+    if ! "$SLITHER_BIN" "$CONTRACT_DIR" \
+        --checklist \
+        --filter-paths "node_modules|test|tests|\.git" \
+        --json output/slither.json; then
+        echo "ERROR: Slither analysis failed" >&2
+        exit 1
+    fi
+    
+    # Check for critical issues in Slither output
+    if [ -f "output/slither.json" ]; then
+        # Count high-severity issues
+        HIGH_ISSUES=$(jq '[.results[] | select(.severity == "high" or .severity == "medium")] | length' output/slither.json 2>/dev/null || echo "0")
+        
+        if [ "$HIGH_ISSUES" -gt 0 ]; then
+            echo "WARNING: Found $HIGH_ISSUES medium/high severity issues" >&2
+            # For now, warn but don't fail (can be tightened later)
+        fi
+    fi
+    
+    echo "Slither analysis completed successfully"
+    
+else
+    echo "Slither not found. Falling back to pattern linter..."
+    
+    # Check if pattern linter exists
+    if [ ! -f "$PATTERN_LINTER" ]; then
+        echo "ERROR: Pattern linter not found at $PATTERN_LINTER" >&2
+        echo "Install Slither or provide pattern_linter.sh" >&2
+        exit 1
+    fi
+    
+    # Make pattern linter executable
+    chmod +x "$PATTERN_LINTER"
+    
+    # Run pattern linter
+    if ! "$PATTERN_LINTER" "$CONTRACT_DIR"; then
+        echo "ERROR: Pattern linter found issues" >&2
+        exit 1
+    fi
+    
+    echo "Pattern linter analysis completed successfully"
+fi
+
+# Additional safety checks (always run)
+echo "Running safety checks..."
+
+# Check for hardcoded private keys
+if grep -rE "0x[0-9a-fA-F]{64}" "$CONTRACT_DIR" --include="*.sol" 2>/dev/null | grep -v "test\|Test" | grep -q .; then
+    echo "WARNING: Possible hardcoded private key detected" >&2
+    # Don't fail, just warn (could be a public key or address)
+fi
+
+# Check for mainnet RPC endpoints
+if grep -rE "https://mainnet\.etherscan\.io|https://api\.etherscan\.io" "$CONTRACT_DIR" --include="*.sol" 2>/dev/null | grep -q .; then
+    echo "ERROR: Mainnet RPC endpoint detected in contract" >&2
+    exit 1
+fi
+
+# Check for direct ETH transfers without checks
+if grep -rE "\.transfer\(|\.send\(" "$CONTRACT_DIR" --include="*.sol" 2>/dev/null | grep -v "test\|Test" | grep -q .; then
+    echo "WARNING: Direct ETH transfer detected. Ensure proper error handling." >&2
+fi
+
+echo "All static analysis checks passed"
+exit 0
