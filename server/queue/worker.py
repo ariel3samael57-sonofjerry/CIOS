@@ -885,7 +885,7 @@ def maybe_autodebug(c, job, state, url, result):
             log("auto-debug #%s toolchain inventory rc=%s" % (jid, r.returncode))
         except Exception as e:
             log("auto-debug toolchain inventory failed: " + type(e).__name__)
-    elif diag["fix"] == "split job" and not job.get("parent_id"):
+    elif diag["fix"] == "split job" and not (job["parent_id"] if "parent_id" in job.keys() else None):
         try:
             _split_failed_job(c, job, diag)
             result = (result or "") + "; auto-debug split into smaller S jobs"

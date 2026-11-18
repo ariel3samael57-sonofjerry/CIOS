@@ -29,3 +29,33 @@ def test_routing_easy_local_hard_remote(queue_mods):
     assert r.chain_for_job(easy, sh, "run") == "local"
     assert r.chain_for_job(hard, sh, "run") == "groq, openrouter"
     assert r.chain_for_job(easy, sh, "debug").startswith("local, groq")
+
+
+def test_routing_easy_prefers_cloudflare_before_local(queue_mods):
+    r = queue_mods["routing"]
+    class Res:
+        stdout = "groq, cloudflare, openrouter\n"
+    sh = lambda *a, **k: Res()
+    easy = {"size": "S", "min_model": "tiny", "kind": "doc"}
+    hard = {"size": "S", "min_model": "mid", "kind": "code"}
+    assert r.chain_for_job(easy, sh, "run") == "cloudflare, local"
+    assert r.chain_for_job(easy, sh, "debug") == "cloudflare, local, groq, openrouter"
+    assert r.chain_for_job(hard, sh, "run") == "groq, cloudflare, openrouter"
+
+
+def test_routing_easy_cloudflare_then_pollinations_then_local(queue_mods):
+    r = queue_mods["routing"]
+    class Res:
+        stdout = "groq, cloudflare, pollinations, speka\n"
+    sh = lambda *a, **k: Res()
+    easy = {"size": "S", "min_model": "tiny", "kind": "doc"}
+    assert r.chain_for_job(easy, sh, "run") == "cloudflare, pollinations, local"
+    assert r.chain_for_job(easy, sh, "debug") == "cloudflare, pollinations, local, groq, speka"
+
+
+def test_routing_easy_includes_electronhub_before_pollinations(queue_mods):
+    r = queue_mods["routing"]
+    class Res:
+        stdout = "groq, electronhub, cloudflare, pollinations\n"
+    easy = {"size": "S", "min_model": "tiny", "kind": "doc"}
+    assert r.chain_for_job(easy, lambda *a, **k: Res(), "run") == "cloudflare, electronhub, pollinations, local"

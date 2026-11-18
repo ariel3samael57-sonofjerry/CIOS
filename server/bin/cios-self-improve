@@ -76,6 +76,7 @@ EXC_RE = re.compile(r"\b(AttributeError|TypeError|KeyError|NameError|IndexError|
                     r"UnboundLocalError|ZeroDivisionError|AssertionError|BrokenPipeError|FileNotFoundError|"
                     r"sqlite3\.\w+Error|OperationalError)\b")
 REPORT = []
+NO_PROMOTE = False  # --propose-only: full model + sandbox path, never promotes
 
 
 def now_et():
@@ -259,13 +260,34 @@ def make_sandbox(tag):
     return sb
 
 
+def recount(diff):
+    """Fix @@ counts (models often get them wrong); blank context lines become ' '."""
+    out, lines, i = [], diff.splitlines(), 0
+    while i < len(lines):
+        ln = lines[i]
+        m = re.match(r"@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@(.*)", ln)
+        if not m:
+            out.append(ln); i += 1; continue
+        body, j = [], i + 1
+        while j < len(lines) and not lines[j].startswith(("@@", "--- ", "diff ")):
+            b = lines[j] if lines[j] else " "
+            if b[0] not in " +-\\":
+                break
+            body.append(b); j += 1
+        old = sum(1 for b in body if b[0] in " -"); new = sum(1 for b in body if b[0] in " +")
+        out.append(f"@@ -{m.group(1)},{old} +{m.group(2)},{new} @@{m.group(3)}"); out.extend(body)
+        i = j
+    return "\n".join(out) + "\n"
+
+
 def apply_in_sandbox(sb, rel_dir, diff):
     d = sb / rel_dir
+    diff = recount(diff)
     pf = sb / "change.patch"; pf.write_text(diff)
-    for args in (["-p1"], ["-p0"]):
-        r = sh(["patch", *args, "--fuzz=2", "--dry-run", "--batch", "--forward", "-d", str(d), "-i", str(pf)], timeout=60)
+    for args in (["-p1"], ["-p1", "-l"], ["-p0"]):
+        r = sh(["patch", *args, "--fuzz=3", "--dry-run", "--batch", "--forward", "-d", str(d), "-i", str(pf)], timeout=60)
         if r.returncode == 0:
-            r = sh(["patch", *args, "--fuzz=2", "--batch", "--forward", "--no-backup-if-mismatch", "-d", str(d), "-i", str(pf)], timeout=60)
+            r = sh(["patch", *args, "--fuzz=3", "--batch", "--forward", "--no-backup-if-mismatch", "-d", str(d), "-i", str(pf)], timeout=60)
             if r.returncode == 0:
                 return True, ""
         last = (r.stdout + r.stderr)[-300:]
@@ -590,6 +612,8 @@ def improve_one(a, tag, tries_left):
         return False, "protected"
     rel_dir = "queue" if script.parent == QD else "bin"
     kws = re.findall(r"[A-Za-z_]{6,}", a["sig"])[:6]
+    if name == "cios-model" and "backend exception" in a["sig"] and not a.get("func"):
+        a = dict(a, func="chat_openai")  # where provider replies are parsed
     ctx, start = func_context(script, a.get("line") or 0, a.get("func") or "", kws)
     prompt = (
         f"You maintain a Python job-queue script `{name}` on a small Linux server.\n"
@@ -635,6 +659,11 @@ def improve_one(a, tag, tries_left):
             (OUTD / f"rejected-{tag}.patch").write_text(diff)
             shutil.rmtree(sb, ignore_errors=True)
             continue
+        if NO_PROMOTE:
+            (OUTD / f"proposed-{tag}.patch").write_text(diff)
+            shutil.rmtree(sb, ignore_errors=True)
+            say(f"[{chain}] patch PASSED all sandbox checks; propose-only mode, not promoted")
+            return False, "passed (propose-only)"
         bak = promote(sb, rel_dir, name, a["sig"])
         (OUTD / f"promoted-{tag}.patch").write_text(diff)
         shutil.rmtree(sb, ignore_errors=True)
@@ -688,7 +717,12 @@ def main(argv):
         summary.append(f"- {a['count']}x `{a['sig'][:160]}` -> {Path(a['script']).name if a['script'] else '?'} ({state})")
     if not ranked:
         summary.append("- none")
-    picks = [a for a in ranked if is_code_bug(a) and still_open(a)][:2]
+    if "--propose-only" in argv:
+        global NO_PROMOTE
+        NO_PROMOTE = True
+        picks = [a for a in ranked if is_code_bug(a)][:1]
+    else:
+        picks = [a for a in ranked if is_code_bug(a) and still_open(a)][:2]
     say(f"{len(items)} error lines, {len(ranked)} signatures, {len(picks)} open code-bug signature(s) picked")
     promoted = 0
     tries = MAX_TRIES
