@@ -1,0 +1,12 @@
+#!/bin/sh
+# CIOS: Install Slither only if the eval said it fits; otherwise skip.
+set -eu
+
+if [ "${CIOS_EVAL_SLITHER_FITS:-no}" != "yes" ]; then
+    echo "SKIP: Slither not selected by eval."
+    exit 0
+fi
+
+echo "INSTALL: Slither selected by eval."
+# Placeholder for actual installation logic (e.g., pip install slither-analyzer)
+exit 0
