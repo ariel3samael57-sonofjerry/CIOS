@@ -1,0 +1,166 @@
+// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.20;
+
+/**
+ * @title Multisig Wallet Template
+ * @notice A simple multisig wallet requiring M of N signatures for transactions.
+ * @dev This is a template for educational purposes. Do not use in production without audit.
+ */
+contract MultisigWallet {
+    // --- State Variables ---
+    address[] public owners;
+    uint256 public requiredSignatures;
+    uint256 public txCount;
+    
+    // Mapping to track pending transactions
+    struct Transaction {
+        address to;
+        uint256 value;
+        bytes data;
+        bool executed;
+        mapping(address => bool) signatures;
+        uint256 signatureCount;
+    }
+    
+    Transaction[] public transactions;
+    
+    // --- Events ---
+    event TransactionAdded(uint256 indexed txId, address indexed to, uint256 value);
+    event TransactionExecuted(uint256 indexed txId, address indexed to, uint256 value);
+    event OwnerAdded(address indexed owner);
+    event OwnerRemoved(address indexed owner);
+    
+    // --- Modifiers ---
+    modifier onlyOwner() {
+        require(isOwner(msg.sender), "Not an owner");
+        _;
+    }
+    
+    modifier onlyPendingTx(uint256 txId) {
+        require(txId < transactions.length, "Invalid tx");
+        require(!transactions[txId].executed, "Already executed");
+        _;
+    }
+    
+    // --- Constructor ---
+    /**
+     * @param _owners Array of owner addresses
+     * @param _requiredSignatures Number of signatures required
+     */
+    constructor(address[] memory _owners, uint256 _requiredSignatures) {
+        require(_owners.length > 0, "No owners");
+        require(_requiredSignatures > 0 && _requiredSignatures <= _owners.length, "Invalid sig count");
+        
+        for (uint256 i = 0; i < _owners.length; i++) {
+            require(_owners[i] != address(0), "Zero address");
+            require(!isOwner(_owners[i]), "Duplicate owner");
+            owners.push(_owners[i]);
+        }
+        
+        requiredSignatures = _requiredSignatures;
+    }
+    
+    // --- View Functions ---
+    function isOwner(address account) public view returns (bool) {
+        for (uint256 i = 0; i < owners.length; i++) {
+            if (owners[i] == account) return true;
+        }
+        return false;
+    }
+    
+    function getTransaction(uint256 txId) public view returns (
+        address to,
+        uint256 value,
+        bytes memory data,
+        bool executed,
+        uint256 signatureCount
+    ) {
+        Transaction storage tx = transactions[txId];
+        return (tx.to, tx.value, tx.data, tx.executed, tx.signatureCount);
+    }
+    
+    // --- Transaction Management ---
+    /**
+     * @notice Add a new transaction to the queue
+     * @param to Destination address
+     * @param value Ether value to send
+     * @param data Calldata for the transaction
+     * @return txId The ID of the new transaction
+     */
+    function addTransaction(address to, uint256 value, bytes memory data) 
+        public onlyOwner returns (uint256 txId) 
+    {
+        txId = transactions.length;
+        transactions.push(Transaction({
+            to: to,
+            value: value,
+            data: data,
+            executed: false,
+            signatures: mapping(address => bool)(),
+            signatureCount: 0
+        }));
+        
+        emit TransactionAdded(txId, to, value);
+    }
+    
+    /**
+     * @notice Confirm a transaction with your signature
+     * @param txId The ID of the transaction to confirm
+     */
+    function confirmTransaction(uint256 txId) public onlyOwner onlyPendingTx(txId) {
+        Transaction storage tx = transactions[txId];
+        
+        require(!tx.signatures[msg.sender], "Already signed");
+        tx.signatures[msg.sender] = true;
+        tx.signatureCount++;
+        
+        // Execute if enough signatures collected
+        if (tx.signatureCount >= requiredSignatures) {
+            executeTransaction(txId);
+        }
+    }
+    
+    /**
+     * @notice Execute a transaction (internal function)
+     * @param txId The ID of the transaction to execute
+     */
+    function executeTransaction(uint256 txId) internal {
+        Transaction storage tx = transactions[txId];
+        require(!tx.executed, "Already executed");
+        
+        (bool success, ) = tx.to.call{value: tx.value}(tx.data);
+        require(success, "Execution failed");
+        
+        tx.executed = true;
+        emit TransactionExecuted(txId, tx.to, tx.value);
+    }
+    
+    // --- Owner Management ---
+    /**
+     * @notice Add a new owner
+     * @param newOwner The address of the new owner
+     */
+    function addOwner(address newOwner) public onlyOwner {
+        require(!isOwner(newOwner), "Already owner");
+        owners.push(newOwner);
+        emit OwnerAdded(newOwner);
+    }
+    
+    /**
+     * @notice Remove an owner
+     * @param oldOwner The address of the owner to remove
+     */
+    function removeOwner(address oldOwner) public onlyOwner {
+        require(isOwner(oldOwner), "Not an owner");
+        require(owners.length > requiredSignatures, "Cannot remove below threshold");
+        
+        for (uint256 i = 0; i < owners.length; i++) {
+            if (owners[i] == oldOwner) {
+                owners[i] = owners[owners.length - 1];
+                owners.pop();
+                break;
+            }
+        }
+        emit OwnerRemoved(oldOwner);
+    }
+}
