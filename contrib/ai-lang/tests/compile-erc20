@@ -1,0 +1,112 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# CIOS AI Lang Test: Compile generated ERC-20 template with solc
+# Target: contrib/ai-lang/tests/compile-erc20
+# Rules:
+# - No mainnet, no real wallets, no live trading
+# - Testnets only (Sepolia, Bitcoin testnet)
+# - Ephemeral test keys chmod 600 and never committed
+# - Faucet funding is manual (ask Ariel)
+# - Paths must have no spaces
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+AI_LANG_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
+
+# Check if solc is available
+if ! command -v solc &> /dev/null; then
+    echo "ERROR: solc not found in PATH" >&2
+    echo "Install solc or set SOLC_PATH environment variable" >&2
+    exit 1
+fi
+
+# Use SOLC_PATH if provided
+SOLC_BIN="${SOLC_PATH:-solc}"
+
+# Create temporary directory for test artifacts
+TMP_DIR="$(mktemp -d)"
+trap 'rm -rf "$TMP_DIR"' EXIT
+
+# Generate a minimal ERC-20 template
+ERC20_SRC="$TMP_DIR/ERC20.sol"
+cat > "$ERC20_SRC" << 'EOF'
+// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.0;
+
+contract ERC20 {
+    string public name;
+    string public symbol;
+    uint8 public decimals = 18;
+    uint256 public totalSupply;
+    mapping(address => uint256) public balanceOf;
+    mapping(address => mapping(address => uint256)) public allowance;
+
+    event Transfer(address indexed from, address indexed to, uint256 value);
+    event Approval(address indexed owner, address indexed spender, uint256 value);
+
+    constructor(string memory _name, string memory _symbol, uint256 _initialSupply) {
+        name = _name;
+        symbol = _symbol;
+        totalSupply = _initialSupply;
+        balanceOf[msg.sender] = _initialSupply;
+        emit Transfer(address(0), msg.sender, _initialSupply);
+    }
+
+    function transfer(address to, uint256 value) public returns (bool) {
+        require(balanceOf[msg.sender] >= value, "Insufficient balance");
+        balanceOf[msg.sender] -= value;
+        balanceOf[to] += value;
+        emit Transfer(msg.sender, to, value);
+        return true;
+    }
+
+    function approve(address spender, uint256 value) public returns (bool) {
+        allowance[msg.sender][spender] = value;
+        emit Approval(msg.sender, spender, value);
+        return true;
+    }
+
+    function transferFrom(address from, address to, uint256 value) public returns (bool) {
+        require(balanceOf[from] >= value, "Insufficient balance");
+        require(allowance[from][msg.sender] >= value, "Insufficient allowance");
+        balanceOf[from] -= value;
+        balanceOf[to] += value;
+        allowance[from][msg.sender] -= value;
+        emit Transfer(from, to, value);
+        return true;
+    }
+}
+EOF
+
+# Compile with solc
+OUTPUT_DIR="$TMP_DIR/output"
+mkdir -p "$OUTPUT_DIR"
+
+echo "Compiling ERC-20 template with solc..."
+if ! "$SOLC_BIN" --bin --abi --overwrite -o "$OUTPUT_DIR" "$ERC20_SRC" 2>&1; then
+    echo "ERROR: solc compilation failed" >&2
+    exit 1
+fi
+
+# Verify bytecode was generated
+BYTECODE_FILE="$OUTPUT_DIR/ERC20.bin"
+if [ ! -f "$BYTECODE_FILE" ]; then
+    echo "ERROR: Bytecode file not found: $BYTECODE_FILE" >&2
+    exit 1
+fi
+
+# Record bytecode size
+BYTECODE_SIZE=$(wc -c < "$BYTECODE_FILE")
+echo "Bytecode size: $BYTECODE_SIZE bytes"
+
+# Verify ABI was generated
+ABI_FILE="$OUTPUT_DIR/ERC20.abi"
+if [ ! -f "$ABI_FILE" ]; then
+    echo "ERROR: ABI file not found: $ABI_FILE" >&2
+    exit 1
+fi
+
+echo "SUCCESS: ERC-20 template compiled successfully"
+echo "Bytecode size: $BYTECODE_SIZE bytes"
+
+exit 0
