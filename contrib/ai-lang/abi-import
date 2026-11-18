@@ -1,0 +1,139 @@
+#!/usr/bin/env python3
+"""
+AI Lang ABI Importer
+
+Imports Solidity ABI JSON and generates typed bindings for the AI Lang.
+Offline only. No network calls. No secrets.
+"""
+
+import json
+import sys
+import os
+
+def parse_abi(abi_json):
+    """Parse ABI JSON and extract function and event definitions."""
+    functions = []
+    events = []
+    
+    for item in abi_json:
+        if item.get('type') == 'function':
+            functions.append({
+                'name': item['name'],
+                'inputs': item.get('inputs', []),
+                'outputs': item.get('outputs', []),
+                'stateMutability': item.get('stateMutability', 'nonpayable')
+            })
+        elif item.get('type') == 'event':
+            events.append({
+                'name': item['name'],
+                'inputs': item.get('inputs', [])
+            })
+    
+    return functions, events
+
+def generate_function_binding(func):
+    """Generate AI Lang function binding from ABI function definition."""
+    params = []
+    for inp in func['inputs']:
+        param_name = inp.get('name', f"arg{len(params)}")
+        param_type = inp['type']
+        params.append(f"{param_type} {param_name}")
+    
+    return_types = []
+    for out in func['outputs']:
+        return_types.append(out['type'])
+    
+    params_str = ", ".join(params)
+    returns_str = ", ".join(return_types) if return_types else "void"
+    
+    # Generate AI Lang function signature
+    binding = f"func {func['name']}({params_str}) -> {returns_str} {{\n"
+    binding += f"    // ABI: {func['stateMutability']}\n"
+    binding += f"    // TODO: Implement call logic\n"
+    binding += f"}}\n"
+    
+    return binding
+
+def generate_event_binding(event):
+    """Generate AI Lang event binding from ABI event definition."""
+    params = []
+    for inp in event['inputs']:
+        param_name = inp.get('name', f"arg{len(params)}")
+        param_type = inp['type']
+        indexed = "indexed " if inp.get('indexed', False) else ""
+        params.append(f"{indexed}{param_type} {param_name}")
+    
+    params_str = ", ".join(params)
+    
+    # Generate AI Lang event definition
+    binding = f"event {event['name']}({params_str}) {{\n"
+    binding += f"    // ABI event\n"
+    binding += f"}}\n"
+    
+    return binding
+
+def generate_bindings(abi_json):
+    """Generate complete AI Lang bindings from ABI JSON."""
+    functions, events = parse_abi(abi_json)
+    
+    output = []
+    output.append("// Auto-generated AI Lang bindings from Solidity ABI")
+    output.append("// Do not edit manually")
+    output.append("")
+    
+    # Generate function bindings
+    for func in functions:
+        output.append(generate_function_binding(func))
+        output.append("")
+    
+    # Generate event bindings
+    for event in events:
+        output.append(generate_event_binding(event))
+        output.append("")
+    
+    return "\n".join(output)
+
+def main():
+    if len(sys.argv) < 2:
+        print("Usage: abi-import <abi.json> [output.ai]", file=sys.stderr)
+        sys.exit(1)
+    
+    abi_file = sys.argv[1]
+    output_file = sys.argv[2] if len(sys.argv) > 2 else None
+    
+    # Validate path (no spaces allowed)
+    if ' ' in abi_file:
+        print("Error: Path must not contain spaces", file=sys.stderr)
+        sys.exit(1)
+    
+    if not os.path.exists(abi_file):
+        print(f"Error: File not found: {abi_file}", file=sys.stderr)
+        sys.exit(1)
+    
+    try:
+        with open(abi_file, 'r') as f:
+            abi_json = json.load(f)
+    except json.JSONDecodeError as e:
+        print(f"Error: Invalid JSON: {e}", file=sys.stderr)
+        sys.exit(1)
+    
+    # Validate ABI structure
+    if not isinstance(abi_json, list):
+        print("Error: ABI must be a JSON array", file=sys.stderr)
+        sys.exit(1)
+    
+    bindings = generate_bindings(abi_json)
+    
+    if output_file:
+        if ' ' in output_file:
+            print("Error: Output path must not contain spaces", file=sys.stderr)
+            sys.exit(1)
+        
+        with open(output_file, 'w') as f:
+            f.write(bindings)
+        print(f"Bindings written to {output_file}")
+    else:
+        print(bindings)
+
+if __name__ == '__main__':
+    main()
