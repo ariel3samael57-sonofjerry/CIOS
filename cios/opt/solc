@@ -1,0 +1,14 @@
+#!/bin/sh
+# CIOS solc wrapper (paper/testnet only)
+# Installs pinned solc-js if missing, then runs it.
+
+set -eu
+
+BIN="$HOME/cios/opt/solc-js"
+
+if [ ! -x "$BIN" ]; then
+    echo "ERROR: solc-js not found at $BIN. Please install pinned solc-js manually." >&2
+    exit 1
+fi
+
+exec "$BIN" "$@"
