@@ -1,0 +1,14 @@
+#!/bin/sh
+set -eu
+
+LINTER="${AI_LANG_LINTER:-../tools/lint}"
+
+if [ ! -x "$LINTER" ]; then
+    echo "ERROR: linter not found or not executable at $LINTER" >&2
+    exit 1
+fi
+
+for f in ../templates/*.tmpl; do
+    [ -e "$f" ] || continue
+    "$LINTER" "$f"
+done
