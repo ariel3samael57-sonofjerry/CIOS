@@ -1,0 +1,60 @@
+// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.19;
+
+import "@openzeppelin/contracts/token/ERC1155/ERC1155.sol";
+import "@openzeppelin/contracts/access/Ownable.sol";
+
+/**
+ * @title CIOS ERC-1155 Template
+ * @notice A minimal, documented ERC-1155 implementation for Skynet integration.
+ * @dev This is a PAPER/TESTNET template. Do not deploy to mainnet without Ariel's approval.
+ *      No real wallets or private keys should be used in automated tests.
+ */
+contract CIOSERC1155 is ERC1155, Ownable {
+
+    constructor(string memory baseURI) ERC1155(baseURI) Ownable(msg.sender) {}
+
+    /**
+     * @notice Mint a single token ID to an address.
+     * @param to The recipient address.
+     * @param id The token ID to mint.
+     * @param amount The amount of tokens to mint.
+     * @param data Additional data with no specified meaning.
+     */
+    function mint(address to, uint256 id, uint256 amount, bytes memory data) external onlyOwner {
+        _mint(to, id, amount, data);
+    }
+
+    /**
+     * @notice Mint multiple token IDs to an address.
+     * @param to The recipient address.
+     * @param ids The array of token IDs to mint.
+     * @param amounts The array of amounts for each token ID.
+     * @param data Additional data with no specified meaning.
+     */
+    function mintBatch(address to, uint256[] memory ids, uint256[] memory amounts, bytes memory data) external onlyOwner {
+        _mintBatch(to, ids, amounts, data);
+    }
+
+    /**
+     * @notice Burn a single token ID from an address.
+     * @param from The address to burn from.
+     * @param id The token ID to burn.
+     * @param amount The amount of tokens to burn.
+     * @param data Additional data with no specified meaning.
+     */
+    function burn(address from, uint256 id, uint256 amount, bytes memory data) external onlyOwner {
+        _burn(from, id, amount, data);
+    }
+
+    /**
+     * @notice Burn multiple token IDs from an address.
+     * @param from The address to burn from.
+     * @param ids The array of token IDs to burn.
+     * @param amounts The array of amounts for each token ID.
+     * @param data Additional data with no specified meaning.
+     */
+    function burnBatch(address from, uint256[] memory ids, uint256[] memory amounts, bytes memory data) external onlyOwner {
+        _burnBatch(from, ids, amounts, data);
+    }
+}
