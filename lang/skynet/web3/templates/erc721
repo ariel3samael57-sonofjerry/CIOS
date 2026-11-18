@@ -1,0 +1,107 @@
+// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.20;
+
+import "@openzeppelin/contracts/token/ERC721/ERC721.sol";
+import "@openzeppelin/contracts/access/Ownable.sol";
+
+/// @title CIOS ERC-721 Template
+/// @notice A minimal, documented ERC-721 implementation for CIOS.
+/// @dev This is a template only. No deployment or mainnet interaction.
+contract CIOSERC721 is ERC721, Ownable {
+    uint256 private _nextTokenId;
+    string private _baseURI;
+
+    /// @notice Emitted when a new token is minted.
+    /// @param to The address receiving the token.
+    /// @param tokenId The ID of the newly minted token.
+    event TokenMinted(address indexed to, uint256 indexed tokenId);
+
+    /// @notice Emitted when the base URI is updated.
+    /// @param newURI The new base URI.
+    event BaseURIUpdated(string newURI);
+
+    constructor(
+        string memory name_,
+        string memory symbol_,
+        string memory baseURI_
+    ) ERC721(name_, symbol_) Ownable(msg.sender) {
+        _baseURI = baseURI_;
+        _nextTokenId = 1;
+    }
+
+    /// @notice Mints a new token to the specified address.
+    /// @param to The address to receive the token.
+    function mint(address to) public onlyOwner {
+        require(to != address(0), "CIOS: invalid recipient");
+        uint256 tokenId = _nextTokenId++;
+        _safeMint(to, tokenId);
+        emit TokenMinted(to, tokenId);
+    }
+
+    /// @notice Mints a batch of tokens to the specified address.
+    /// @param to The address to receive the tokens.
+    /// @param quantity The number of tokens to mint.
+    function mintBatch(address to, uint256 quantity) public onlyOwner {
+        require(to != address(0), "CIOS: invalid recipient");
+        require(quantity > 0, "CIOS: quantity must be > 0");
+        require(quantity <= 1000, "CIOS: batch size limit");
+        
+        for (uint256 i = 0; i < quantity; i++) {
+            uint256 tokenId = _nextTokenId++;
+            _safeMint(to, tokenId);
+        }
+        emit TokenMinted(to, _nextTokenId - 1);
+    }
+
+    /// @notice Sets the base URI for token metadata.
+    /// @param newURI The new base URI.
+    function setBaseURI(string memory newURI) public onlyOwner {
+        _baseURI = newURI;
+        emit BaseURIUpdated(newURI);
+    }
+
+    /// @notice Returns the base URI for token metadata.
+    /// @return The current base URI.
+    function baseURI() public view returns (string memory) {
+        return _baseURI;
+    }
+
+    /// @notice Returns the next token ID to be minted.
+    /// @return The next token ID.
+    function nextTokenId() public view returns (uint256) {
+        return _nextTokenId;
+    }
+
+    /// @notice Returns the total supply of tokens.
+    /// @return The total number of tokens minted.
+    function totalSupply() public view returns (uint256) {
+        return _nextTokenId - 1;
+    }
+
+    /// @notice Returns the token URI for a specific token.
+    /// @param tokenId The ID of the token.
+    /// @return The token URI.
+    function tokenURI(uint256 tokenId) public view override returns (string memory) {
+        return string(abi.encodePacked(_baseURI, tokenId.toString()));
+    }
+
+    /// @dev Helper function to convert uint256 to string.
+    function toString(uint256 value) internal pure returns (string memory) {
+        if (value == 0) {
+            return "0";
+        }
+        uint256 temp = value;
+        uint256 digits;
+        while (temp != 0) {
+            digits++;
+            temp /= 10;
+        }
+        bytes memory buffer = new bytes(digits);
+        while (value != 0) {
+            digits -= 1;
+            buffer[digits] = bytes1(uint8(48 + (value % 10)));
+            value /= 10;
+        }
+        return string(buffer);
+    }
+}
