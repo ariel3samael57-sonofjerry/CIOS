@@ -1,3 +1,14 @@
+## Update and Rollback Flow – Signed Repository Index and Upgrade
+
+The CIOS kernel is updated using a signed repository index that guarantees the integrity and authenticity of every release. When a new version is published, the build system creates a SHA‑256 hash for each file in the source tree and signs the complete list with the project’s private key. The resulting `repo.idx` file contains file paths, their digests, and a signature block. The bootloader validates this signature before copying any files to the target system; a mismatch aborts the update and triggers a safe‑boot fallback.
+
+The upgrade proceeds in three atomic stages:
+
+1. **Verification** – The update routine loads `repo.idx`, checks the signature, and verifies each listed file against its on‑disk hash. The process continues only if every entry matches.
+2. **Staging** – Verified files are written to a temporary overlay partition, preserving the current root filesystem while the new kernel and modules are staged.
+3. **Activation** – The bootloader swaps the overlay to become the primary root and records the new index version. If the system boots successfully and passes health checks, the overlay is committed; otherwise the bootloader reverts to the previous root and restores the prior `repo.idx`.
+
+Rollback is deterministic: a failed health check causes the bootloader to discard the staged overlay and reload the last known‑good signed index, ensuring that only fully verified code is ever executed.
 # Deploying CIOS 0.99.0 on x86_64
 
 `make image` builds two artifacts from the existing Multiboot2 kernel (`build/x86_64/aios-kernel.elf`):
