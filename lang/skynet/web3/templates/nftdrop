@@ -1,0 +1,115 @@
+// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.19;
+
+import "@openzeppelin/contracts/token/ERC721/ERC721.sol";
+import "@openzeppelin/contracts/access/AccessControl.sol";
+
+/**
+ * @title NFTDrop
+ * @notice A template for NFT drops with role-based access control.
+ * @dev This is a PAPER ONLY template. Do not deploy to mainnet without Ariel's approval.
+ */
+contract NFTDrop is ERC721, AccessControl {
+    bytes32 public constant MINTER_ROLE = keccak256("MINTER_ROLE");
+    bytes32 public constant PAUSER_ROLE = keccak256("PAUSER_ROLE");
+
+    uint256 public constant MAX_SUPPLY = 10000;
+    uint256 public price;
+    uint256 public maxPerWallet;
+
+    uint256 public totalMinted;
+    mapping(address => uint256) public mintedCount;
+    bool public paused;
+
+    event Minted(address indexed to, uint256 indexed tokenId, uint256 price);
+    event Paused(address indexed by);
+    event Unpaused(address indexed by);
+
+    modifier notPaused() {
+        require(!paused, "NFTDrop: paused");
+        _;
+    }
+
+    constructor(
+        string memory name_,
+        string memory symbol_,
+        address admin,
+        uint256 initialPrice,
+        uint256 initialMaxPerWallet
+    ) ERC721(name_, symbol_) {
+        require(admin != address(0), "NFTDrop: admin is zero");
+        require(initialPrice > 0, "NFTDrop: price must be positive");
+        require(initialMaxPerWallet > 0, "NFTDrop: max per wallet must be positive");
+        
+        _grantRole(DEFAULT_ADMIN_ROLE, admin);
+        _grantRole(MINTER_ROLE, admin);
+        _grantRole(PAUSER_ROLE, admin);
+        
+        price = initialPrice;
+        maxPerWallet = initialMaxPerWallet;
+    }
+
+    function mint(address to, uint256 quantity) external payable notPaused {
+        require(hasRole(MINTER_ROLE, msg.sender), "NFTDrop: not minter");
+        require(quantity > 0, "NFTDrop: quantity zero");
+        require(quantity <= maxPerWallet - mintedCount[to], "NFTDrop: max per wallet");
+        require(totalMinted + quantity <= MAX_SUPPLY, "NFTDrop: max supply");
+        require(msg.value >= quantity * price, "NFTDrop: insufficient funds");
+
+        for (uint256 i = 0; i < quantity; i++) {
+            uint256 tokenId = totalMinted + 1;
+            _mint(to, tokenId);
+            totalMinted++;
+            mintedCount[to]++;
+            emit Minted(to, tokenId, price);
+        }
+
+        if (msg.value > quantity * price) {
+            (bool success, ) = msg.sender.call{value: msg.value - quantity * price}("");
+            require(success, "NFTDrop: refund failed");
+        }
+    }
+
+    function pause() external {
+        require(hasRole(PAUSER_ROLE, msg.sender), "NFTDrop: not pauser");
+        paused = true;
+        emit Paused(msg.sender);
+    }
+
+    function unpause() external {
+        require(hasRole(PAUSER_ROLE, msg.sender), "NFTDrop: not pauser");
+        paused = false;
+        emit Unpaused(msg.sender);
+    }
+
+    function setMaxPerWallet(uint256 newMax) external {
+        require(hasRole(DEFAULT_ADMIN_ROLE, msg.sender), "NFTDrop: not admin");
+        require(newMax > 0, "NFTDrop: max must be positive");
+        maxPerWallet = newMax;
+    }
+
+    function setPrice(uint256 newPrice) external {
+        require(hasRole(DEFAULT_ADMIN_ROLE, msg.sender), "NFTDrop: not admin");
+        require(newPrice > 0, "NFTDrop: price must be positive");
+        price = newPrice;
+    }
+
+    function withdraw() external {
+        require(hasRole(DEFAULT_ADMIN_ROLE, msg.sender), "NFTDrop: not admin");
+        uint256 balance = address(this).balance;
+        (bool success, ) = msg.sender.call{value: balance}("");
+        require(success, "NFTDrop: withdraw failed");
+    }
+
+    function _beforeTokenTransfer(
+        address from,
+        address to,
+        uint256 tokenId,
+        uint256 batchSize
+    ) internal override {
+        super._beforeTokenTransfer(from, to, tokenId, batchSize);
+        if (from == address(0)) {
+            require(!paused, "NFTDrop: paused");
+        }
+    }
+}
