@@ -5,7 +5,7 @@ Exit 0 and print "ok: ..." when it is safe to start a cycle or planner run.
 Exit 1 and print "skip: ..." when any of these is true:
   - 1-minute load average > 1.5
   - available memory < 200 MB
-  - swap use > 600 MB
+  - swap use > 1100 MB
   - disk use on / > 70%
   - evolve or lang-sync is running and RAM is tight (< 400 MB available)
 Never prints secrets. CPU credit balance is logged when it is visible;
@@ -23,7 +23,7 @@ from pathlib import Path
 LOAD_MAX = 1.5
 MEM_MIN_MB = 200
 RAM_TIGHT_MB = 400
-SWAP_MAX_MB = 600
+SWAP_MAX_MB = 1100
 DISK_MAX_PCT = 70
 CREDIT_MIN = 5.0
 

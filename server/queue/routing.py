@@ -32,12 +32,19 @@ def remotes_have_quota(sh) -> bool:
 
 def chain_for_job(job, sh, purpose="run") -> str:
     ranked = quota_remote_chain(sh)
+    # Cloudflare Workers AI is fast and free up to the daily neurons, so easy
+    # jobs try it before the slow local model (2026-11-17).
+    # Easy jobs: cloudflare, then electronhub (free daily Neutrinos), then
+    # pollinations (finite pollen wallet), then local (2026-11-17).
+    fast = [b for b in ("cloudflare", "electronhub", "pollinations") if b in [x.strip() for x in ranked.split(",")]]
+    rest = ", ".join(b.strip() for b in ranked.split(",") if b.strip() and b.strip() not in fast)
+    cf = "".join(b + ", " for b in fast)
     if purpose == "debug":
         if is_easy_job(job):
-            return ("local, " + ranked) if ranked else "local"
+            return cf + "local" + (", " + rest if rest else "")
         return ranked
     if is_easy_job(job):
-        return "local"
+        return cf + "local"
     return ranked
 
 

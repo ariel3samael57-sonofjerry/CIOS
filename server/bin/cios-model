@@ -25,7 +25,7 @@ import sys
 import time
 import urllib.error
 import urllib.request
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -34,12 +34,12 @@ CFG_PATH = Path(os.environ.get("CIOS_QUEUE_CONFIG", HOME / "cios/queue/config.in
 USAGE_PATH = Path(os.environ.get("CIOS_MODEL_USAGE", HOME / "cios/state/model-usage.json"))
 TIERS = {"tiny": 0, "mid": 1, "large": 2}
 # github / github-hard = GitHub Models with the server GitHub token (read at call time).
-REMOTES = ("gemini", "groq", "openrouter", "github", "github-hard", "xai")
+REMOTES = ("gemini", "groq", "openrouter", "github", "github-hard", "speka", "cloudflare", "pollinations", "electronhub", "xai")
 
 # Paths / names we will not send to a remote provider.
 FORBIDDEN_PATH_BITS = (
     ".env", "wallet", "keystore", "id_rsa", "id_ed25519", "id_ecdsa",
-    "openrouter_key", "gemini_key", "groq_key", "xai_key", "github_token",
+    "openrouter_key", "gemini_key", "electronhub_key", "pollinations_key", "groq_key", "xai_key", "github_token",
     "restic-password", "authorized_keys", ".pem", ".p12", ".pfx",
     "credentials.json", "service-account", "tax", "medical", "legal",
     "personal", "mnemonic", "seed-phrase", "seed_phrase",
@@ -53,6 +53,7 @@ REDACT_RES = [
     re.compile(r"\bAIza[0-9A-Za-z\-_]{20,}"),
     re.compile(r"\bxai-[A-Za-z0-9_\-]{10,}"),
     re.compile(r"\bgsk_[A-Za-z0-9]{10,}"),
+    re.compile(r"\bek-[A-Za-z0-9_\-]{10,}"),
     re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----.*?-----END [A-Z ]*PRIVATE KEY-----", re.S),
     re.compile(r"-----BEGIN OPENSSH PRIVATE KEY-----.*?-----END OPENSSH PRIVATE KEY-----", re.S),
     re.compile(r"(?i)(private[_ ]key|privkey)\s*[=:]\s*[0-9a-fA-F]{64}"),
@@ -103,13 +104,21 @@ def remaining_today(m, b):
     ok, rec = under_cap(m, b)
     if not ok:
         return 0
+    if b == "speka":
+        return speka_calls_left(m)
+    if b == "pollinations":
+        return min(pol_calls_left(m), max(0, int(m.get("pollinations_daily_cap") or 0) - int((rec or {}).get("count") or 0)))
+    if b == "electronhub":
+        return min(eh_calls_left(m), max(0, int(m.get("electronhub_daily_cap") or 0) - int((rec or {}).get("count") or 0)))
+    if b == "cloudflare":
+        return min(cf_calls_left(m), max(0, int(m.get("cloudflare_daily_cap") or 0) - int((rec or {}).get("count") or 0)))
     cap = int(m.get(f"{b}_daily_cap") or 0)
     return max(0, cap - int((rec or {}).get("count") or 0))
 
 
 def quota_ranked_remotes(m):
     """Remotes with quota left, most remaining first. Tie-break: groq, openrouter, gemini, xai."""
-    order = ("groq", "openrouter", "github", "gemini", "github-hard", "xai")
+    order = ("groq", "cloudflare", "openrouter", "github", "gemini", "electronhub", "pollinations", "speka", "github-hard", "xai")
     scored = [(remaining_today(m, b), i, b) for i, b in enumerate(order)]
     scored = [x for x in scored if x[0] > 0]
     scored.sort(key=lambda x: (-x[0], x[1]))
@@ -162,6 +171,8 @@ def _day_key(backend):
     # Gemini RPD resets at midnight Pacific. OpenRouter is counted in UTC.
     if backend == "gemini":
         return datetime.now(ZoneInfo("America/Los_Angeles")).strftime("%Y-%m-%d")
+    if backend == "electronhub":  # Neutrinos reset at 21:00 UTC
+        return (datetime.now(ZoneInfo("UTC")) + timedelta(hours=3)).strftime("%Y-%m-%d")
     return datetime.now(ZoneInfo("UTC")).strftime("%Y-%m-%d")
 
 
@@ -190,6 +201,14 @@ def usage_state(backend):
 
 
 def under_cap(m, backend):
+    if backend == "electronhub" and eh_calls_left(m) <= 0:
+        return False, dict(usage_state(backend)[1], budget=True)
+    if backend == "pollinations" and pol_calls_left(m) <= 0:
+        return False, dict(usage_state(backend)[1], budget=True)
+    if backend == "cloudflare" and cf_calls_left(m) <= 0:
+        return False, dict(usage_state(backend)[1], budget=True)
+    if backend == "speka" and speka_calls_left(m) <= 0:
+        return False, dict(usage_state(backend)[1], budget=True)
     data, rec = usage_state(backend)
     cap = int(m.get(f"{backend}_daily_cap", "0") or 0)
     if cap and int(rec.get("count") or 0) >= cap:
@@ -247,6 +266,14 @@ def key_for(m, backend):
         return _read_key(m.get("groq_key_file", "~/.config/cios/groq_key"))
     if backend == "xai":
         return _read_key(m.get("xai_key_file", "~/.config/cios/xai_key"))
+    if backend == "speka":
+        return _read_key(m.get("speka_key_file", "~/.config/cios/speka_key"))
+    if backend == "pollinations":
+        return _read_key(m.get("pollinations_key_file", "~/.config/cios/pollinations_key"))
+    if backend == "electronhub":
+        return _read_key(m.get("electronhub_key_file", "~/.config/cios/electronhub_key"))
+    if backend == "cloudflare":
+        return _read_key(m.get("cloudflare_token_file", "~/.config/cios/cloudflare_ai_token"))
     if backend in ("github", "github-hard"):
         if str(m.get("github_enabled", "false")).lower() != "true":
             return None  # disabled until the endpoint returns real JSON completions
@@ -334,7 +361,7 @@ def _http_json(url, body, headers, timeout, backend):
         raise ProviderError(backend, e.code, str(payload)[:300])
 
 
-def chat_openai(url, model, prompt, n, timeout, key, backend, extra_headers=None):
+def chat_openai(url, model, prompt, n, timeout, key, backend, extra_headers=None, usage_out=None, extra_body=None):
     body = json.dumps({
         "model": model,
         "max_tokens": n,
@@ -343,6 +370,7 @@ def chat_openai(url, model, prompt, n, timeout, key, backend, extra_headers=None
             {"role": "system", "content": "You are a careful systems and smart-contract engineer. Answer exactly in the format asked. Do not invent secrets or keys."},
             {"role": "user", "content": prompt},
         ],
+        **(extra_body or {}),
     }).encode()
     headers = {"Content-Type": "application/json"}
     if key:
@@ -350,6 +378,8 @@ def chat_openai(url, model, prompt, n, timeout, key, backend, extra_headers=None
     if extra_headers:
         headers.update(extra_headers)
     _, data = _http_json(url, body, headers, timeout, backend)
+    if usage_out is not None and isinstance(data, dict):
+        usage_out.update(data.get("usage") or {})
     try:
         content = data["choices"][0]["message"].get("content")
     except Exception as e:
@@ -446,7 +476,566 @@ def chat_gemini(model, prompt, n, timeout, key):
     return text
 
 
+# ---------------- Speka (dollar budget, added 2026-11-17) ----------------
+SPEKA_BASE = "https://speka.me/v1"
+SPEKA_PRICING = USAGE_PATH.parent / "speka-pricing.json"
+
+
+def _month_key():
+    return datetime.now(ZoneInfo("UTC")).strftime("%Y-%m")
+
+
+def speka_spend():
+    """{'month','usd','day','day_usd','exhausted'} for the current UTC month/day."""
+    data = _usage_load()
+    rec = data.get("speka_budget") or {}
+    mk, dk = _month_key(), _day_key("speka")
+    if rec.get("month") != mk:
+        rec = {"month": mk, "usd": 0.0, "day": dk, "day_usd": 0.0, "exhausted": False}
+    if rec.get("day") != dk:
+        rec.update(day=dk, day_usd=0.0)
+    return data, rec
+
+
+def speka_add_cost(usd=0.0, exhausted=None):
+    data, rec = speka_spend()
+    rec["usd"] = round(float(rec.get("usd") or 0) + usd, 6)
+    rec["day_usd"] = round(float(rec.get("day_usd") or 0) + usd, 6)
+    if exhausted is not None:
+        rec["exhausted"] = bool(exhausted)
+    data["speka_budget"] = rec
+    _usage_save(data)
+    return rec
+
+
+def speka_left_usd(m):
+    _, rec = speka_spend()
+    if rec.get("exhausted"):
+        return 0.0
+    month_left = float(m.get("speka_month_budget_usd", "0.90") or 0.90) - float(rec.get("usd") or 0)
+    day_left = float(m.get("speka_daily_budget_usd", "0.03") or 0.03) - float(rec.get("day_usd") or 0)
+    return max(0.0, min(month_left, day_left))
+
+
+def speka_calls_left(m):
+    est = float(m.get("speka_est_call_usd", "0.0015") or 0.0015)
+    return int(speka_left_usd(m) / est) if est > 0 else 0
+
+
+def speka_pricing(m, key, model):
+    """(in_per_1m, out_per_1m) from /v1/models, cached 24 h; config fallback."""
+    cache = {}
+    try:
+        cache = json.loads(SPEKA_PRICING.read_text())
+    except Exception:
+        cache = {}
+    if time.time() - float(cache.get("ts") or 0) > 86400:
+        try:
+            req = urllib.request.Request(SPEKA_BASE + "/models", headers={"Authorization": "Bearer " + key, "User-Agent": "cios-model/1"})
+            with urllib.request.urlopen(req, timeout=30) as r:
+                items = json.loads(r.read().decode("utf-8", "replace"))
+            items = items.get("data", items) if isinstance(items, dict) else items
+            cache = {"ts": time.time(), "models": {
+                it["id"]: {"in": float((it.get("pricing") or {}).get("input_per_1m") or 0),
+                           "out": float((it.get("pricing") or {}).get("output_per_1m") or 0),
+                           "status": it.get("status", "")} for it in items if isinstance(it, dict) and it.get("id")}}
+            USAGE_PATH.parent.mkdir(parents=True, exist_ok=True)
+            SPEKA_PRICING.write_text(json.dumps(cache, indent=1) + "\n")
+        except Exception:
+            pass
+    p = (cache.get("models") or {}).get(model)
+    if p and (p["in"] or p["out"]):
+        return p["in"], p["out"], p.get("status", "")
+    return (float(m.get("speka_fallback_in_per_1m", "1.0")), float(m.get("speka_fallback_out_per_1m", "3.0")), "unknown")
+
+
+def speka_cost(usage, prompt, reply, pin, pout):
+    ti = usage.get("prompt_tokens")
+    to = usage.get("completion_tokens")
+    if ti is None:
+        ti = len(prompt) / 3.5  # conservative estimate when usage is missing
+    if to is None:
+        to = len(reply or "") / 3.5
+    return (float(ti) * pin + float(to) * pout) / 1e6
+
+
+def run_speka(m, prompt, n, timeout):
+    key = key_for(m, "speka")
+    if not key:
+        raise ProviderError("speka", 0, "key file missing")
+    p = shrink_prompt(prompt, int(m.get("speka_max_prompt_chars", "24000") or 24000))
+    gn = min(int(n), int(m.get("speka_max_tokens", "2048") or 2048))
+    models = [x for x in (m.get("speka_model", "mistralai/mistral-large-4-1t-a52b"), m.get("speka_model_alt", "")) if x]
+    last = None
+    for model in models:
+        pin, pout, status = speka_pricing(m, key, model)
+        if status and status not in ("operational", "unknown"):
+            last = ProviderError("speka", 503, f"model status {status}")
+            continue
+        worst = (len(p) / 3.0 * pin + gn * pout) / 1e6
+        if worst > speka_left_usd(m):
+            raise ProviderError("speka", 402, "call could exceed the remaining Speka budget")
+        usage = {}
+        try:
+            text = chat_openai(SPEKA_BASE + "/chat/completions", model, p, gn, timeout, key, "speka",
+                               usage_out=usage, extra_body={"stream": False})
+        except ProviderError as e:
+            if e.status == 402:
+                speka_add_cost(0.0, exhausted=True)  # out of credit for this month
+                raise
+            if e.status == 200 and usage:
+                speka_add_cost(speka_cost(usage, p, "", pin, pout))
+            if e.status in (400, 404, 200, 503):
+                last = e
+                continue
+            raise
+        cost = speka_cost(usage, p, text, pin, pout)
+        speka_add_cost(cost)
+        print(f"cios-model: speka {model} cost ${cost:.6f}", file=sys.stderr)
+        return text
+    raise last or ProviderError("speka", 0, "no usable model")
+
+
+# ---------------- Cloudflare Workers AI (neuron budget, added 2026-11-17) ----------------
+CF_PRICING = USAGE_PATH.parent / "cloudflare-pricing.json"
+USD_PER_NEURON = 0.011 / 1000  # Workers AI: $0.011 per 1,000 neurons
+
+
+def cf_spend():
+    data = _usage_load()
+    rec = data.get("cloudflare_budget") or {}
+    dk = _day_key("cloudflare")  # free neurons reset 00:00 UTC
+    if rec.get("day") != dk:
+        rec = {"day": dk, "neurons": 0.0, "exhausted": False}
+    return data, rec
+
+
+def cf_add(neurons=0.0, exhausted=None):
+    data, rec = cf_spend()
+    rec["neurons"] = round(float(rec.get("neurons") or 0) + neurons, 3)
+    if exhausted is not None:
+        rec["exhausted"] = bool(exhausted)
+    data["cloudflare_budget"] = rec
+    _usage_save(data)
+    return rec
+
+
+def cf_left_neurons(m):
+    _, rec = cf_spend()
+    if rec.get("exhausted"):
+        return 0.0
+    return max(0.0, float(m.get("cloudflare_daily_neurons", "8000") or 8000) - float(rec.get("neurons") or 0))
+
+
+def cf_calls_left(m):
+    est = float(m.get("cloudflare_est_neurons_per_call", "180") or 180)
+    return int(cf_left_neurons(m) / est) if est > 0 else 0
+
+
+def cf_pricing(m, token, acct, model):
+    """(usd_in_per_1m, usd_out_per_1m) from models/search, cached 24 h."""
+    cache = {}
+    try:
+        cache = json.loads(CF_PRICING.read_text())
+    except Exception:
+        cache = {}
+    if time.time() - float(cache.get("ts") or 0) > 86400:
+        try:
+            url = f"https://api.cloudflare.com/client/v4/accounts/{acct}/ai/models/search?task=Text%20Generation&per_page=100"
+            req = urllib.request.Request(url, headers={"Authorization": "Bearer " + token, "User-Agent": "cios-model/1"})
+            with urllib.request.urlopen(req, timeout=30) as r:
+                res = json.loads(r.read().decode("utf-8", "replace")).get("result") or []
+            models = {}
+            for it in res:
+                props = {p.get("property_id"): p.get("value") for p in it.get("properties") or []}
+                pin = pout = 0.0
+                for pr in props.get("price") or []:
+                    if pr.get("unit") == "per M input tokens":
+                        pin = float(pr.get("price") or 0)
+                    elif pr.get("unit") == "per M output tokens":
+                        pout = float(pr.get("price") or 0)
+                models[it.get("name")] = {"in": pin, "out": pout, "deprecated": bool(props.get("planned_deprecation_date"))}
+            cache = {"ts": time.time(), "models": models}
+            USAGE_PATH.parent.mkdir(parents=True, exist_ok=True)
+            CF_PRICING.write_text(json.dumps(cache, indent=1) + "\n")
+        except Exception:
+            pass
+    p = (cache.get("models") or {}).get(model)
+    if p and (p["in"] or p["out"]):
+        return p["in"], p["out"]
+    return 1.0, 3.0  # unknown: assume expensive
+
+
+CF_QUOTA_RE = re.compile(r"neuron|quota|daily|limit exceeded|billing|payment|exceeded your", re.I)
+
+
+def run_cloudflare(m, prompt, n, timeout):
+    token = key_for(m, "cloudflare")
+    acct = _read_key(m.get("cloudflare_account_file", "~/.config/cios/cloudflare_account_id"))
+    if not token or not acct or not re.fullmatch(r"[0-9a-f]{32}", acct):
+        raise ProviderError("cloudflare", 0, "token or account id missing")
+    url = f"https://api.cloudflare.com/client/v4/accounts/{acct}/ai/v1/chat/completions"
+    p = shrink_prompt(prompt, int(m.get("cloudflare_max_prompt_chars", "16000") or 16000))
+    gn = min(int(n), int(m.get("cloudflare_max_tokens", "1536") or 1536))
+    models = [x for x in (m.get("cloudflare_model", "@cf/openai/gpt-oss-120b"), m.get("cloudflare_model_alt", "")) if x]
+    last = None
+    for model in models:
+        pin, pout = cf_pricing(m, token, acct, model)
+        worst = (len(p) / 3.0 * pin + gn * pout) / 1e6 / USD_PER_NEURON
+        if worst > cf_left_neurons(m):
+            raise ProviderError("cloudflare", 402, "call could exceed today's free neurons")
+        usage = {}
+        try:
+            text = chat_openai(url, model, p, gn, timeout, token, "cloudflare",
+                               usage_out=usage, extra_body={"stream": False})
+        except RateLimit as e:
+            if CF_QUOTA_RE.search(e.body or ""):
+                cf_add(0.0, exhausted=True)  # daily free neurons used up
+            raise
+        except ProviderError as e:
+            if e.status in (402, 403) or (400 <= e.status < 500 and CF_QUOTA_RE.search(e.body or "")):
+                cf_add(0.0, exhausted=True)  # quota/billing: stop for today
+                raise
+            if usage:
+                cf_add(float(usage.get("neurons") or 0))
+            if e.status in (400, 404, 410, 200, 503):  # deprecated/empty -> backup model
+                last = e
+                continue
+            raise
+        neu = usage.get("neurons")
+        if neu is None:
+            neu = (float(usage.get("prompt_tokens") or len(p) / 3.5) * pin +
+                   float(usage.get("completion_tokens") or len(text) / 3.5) * pout) / 1e6 / USD_PER_NEURON
+        cf_add(float(neu))
+        print(f"cios-model: cloudflare {model} {float(neu):.1f} neurons", file=sys.stderr)
+        return text
+    raise last or ProviderError("cloudflare", 0, "no usable model")
+
+
+# ---------------- Pollinations (pollen wallet, added 2026-11-17) ----------------
+# Since 2026-07-10 Pollinations has no hourly/daily refill: free Pollen comes
+# only from one-time quests, so the wallet is finite. We cap total spend
+# (pollinations_total_budget_pollen) and spread it with a daily cap.
+POL_BASE = "https://gen.pollinations.ai"
+POL_PRICING = USAGE_PATH.parent / "pollinations-pricing.json"
+POL_STOP_RE = re.compile(r"balance|insufficient|pollen|tier|paid.?only|payment|credit|quota", re.I)
+
+
+def pol_spend():
+    data = _usage_load()
+    rec = data.get("pollinations_budget") or {"total": 0.0}
+    dk = _day_key("pollinations")
+    if rec.get("day") != dk:
+        rec.update(day=dk, day_spent=0.0, exhausted=False)
+    return data, rec
+
+
+def pol_refresh_balance(m, key, force=False):
+    """Real wallet from GET /account/balance (key has account:usage since
+    2026-11-17). accountBalance = {total, tier (Quest Pollen), paid}. Refreshed
+    at most every pollinations_balance_refresh_sec (default 1 h)."""
+    _, rec = pol_spend()
+    every = float(m.get("pollinations_balance_refresh_sec", "3600") or 3600)
+    if not force and time.time() - float(rec.get("balance_ts") or 0) < every:
+        return rec.get("balance")
+    try:
+        b = _pol_get("/account/balance", key)
+    except Exception:
+        return rec.get("balance")  # keep the last known value
+    ab = b.get("accountBalance") if isinstance(b, dict) else None
+    val = (ab or {}).get("total", b.get("balance") if isinstance(b, dict) else None)
+    if isinstance(val, (int, float)):
+        rec = pol_add(0.0, balance=float(val))
+        if isinstance(ab, dict):
+            data, rec = pol_spend()
+            rec["balance_tier"] = ab.get("tier"); rec["balance_paid"] = ab.get("paid")
+            data["pollinations_budget"] = rec; _usage_save(data)
+        return float(val)
+    return rec.get("balance")
+
+
+def pol_add(pollen=0.0, exhausted=None, balance=None):
+    data, rec = pol_spend()
+    rec["total"] = round(float(rec.get("total") or 0) + pollen, 6)
+    rec["day_spent"] = round(float(rec.get("day_spent") or 0) + pollen, 6)
+    if exhausted is not None:
+        rec["exhausted"] = bool(exhausted)
+    if balance is not None:
+        rec["balance"] = balance; rec["balance_ts"] = time.time()
+        rec["balance_mark"] = rec["total"]  # spend counted after this read
+    data["pollinations_budget"] = rec
+    _usage_save(data)
+    return rec
+
+
+def pol_left(m):
+    _, rec = pol_spend()
+    if rec.get("exhausted"):
+        return 0.0
+    total_left = float(m.get("pollinations_total_budget_pollen", "2.5") or 2.5) - float(rec.get("total") or 0)
+    day_left = float(m.get("pollinations_daily_budget_pollen", "0.05") or 0.05) - float(rec.get("day_spent") or 0)
+    left = min(total_left, day_left)
+    bal = rec.get("balance")
+    if isinstance(bal, (int, float)):  # real wallet minus what we spent since that read
+        since = float(rec.get("total") or 0) - float(rec.get("balance_mark", rec.get("total")) or 0)
+        left = min(left, float(bal) - since - float(m.get("pollinations_balance_margin", "0.3") or 0.3))
+    return max(0.0, left)
+
+
+def pol_calls_left(m):
+    est = float(m.get("pollinations_est_call_pollen", "0.002") or 0.002)
+    return int(pol_left(m) / est + 1e-9) if est > 0 else 0
+
+
+def _pol_get(path, key):
+    req = urllib.request.Request(POL_BASE + path, headers={"Authorization": "Bearer " + key, "User-Agent": "cios-model/1"})
+    with urllib.request.urlopen(req, timeout=30) as r:
+        return json.loads(r.read().decode("utf-8", "replace"))
+
+
+def pol_pricing(m, key, model):
+    """(in_per_token, out_per_token, paid_only) in pollen from /v1/models, cached 24 h.
+    Also refreshes the wallet balance once a day when the key may read it."""
+    cache = {}
+    try:
+        cache = json.loads(POL_PRICING.read_text())
+    except Exception:
+        cache = {}
+    if time.time() - float(cache.get("ts") or 0) > 86400:
+        try:
+            items = _pol_get("/v1/models", key)
+            items = items.get("data", items) if isinstance(items, dict) else items
+            mods = {}
+            for it in items:
+                pr = it.get("pricing") or {}
+                mods[it.get("id")] = {"in": float(pr.get("promptTextTokens") or 0), "out": float(pr.get("completionTextTokens") or 0),
+                                      "paid_only": bool(it.get("paid_only"))}
+                for al in it.get("aliases") or []:
+                    mods.setdefault(al, mods[it.get("id")])
+            cache = {"ts": time.time(), "models": mods}
+            USAGE_PATH.parent.mkdir(parents=True, exist_ok=True)
+            POL_PRICING.write_text(json.dumps(cache) + "\n")
+        except Exception:
+            pass
+    p = (cache.get("models") or {}).get(model)
+    if p and (p["in"] or p["out"]):
+        return p["in"], p["out"], p["paid_only"]
+    return 2e-6, 8e-6, False  # unknown: assume expensive
+
+
+def run_pollinations(m, prompt, n, timeout):
+    key = key_for(m, "pollinations")
+    if not key:
+        raise ProviderError("pollinations", 0, "key file missing")
+    p = shrink_prompt(prompt, int(m.get("pollinations_max_prompt_chars", "24000") or 24000))
+    gn = min(int(n), int(m.get("pollinations_max_tokens", "2048") or 2048))
+    models = [x for x in (m.get("pollinations_model", "deepseek/deepseek-v4.1-flash"), m.get("pollinations_model_alt", "")) if x]
+    last = None
+    pol_refresh_balance(m, key)
+    for model in models:
+        pin, pout, paid_only = pol_pricing(m, key, model)
+        if paid_only:
+            last = ProviderError("pollinations", 402, f"{model} is paid-only"); continue
+        worst = len(p) / 3.0 * pin + gn * pout
+        if worst > pol_left(m):
+            raise ProviderError("pollinations", 402, "call could exceed today's pollen budget")
+        usage = {}
+        try:
+            text = chat_openai(POL_BASE + "/v1/chat/completions", model, p, gn, timeout, key, "pollinations",
+                               usage_out=usage, extra_body={"stream": False})
+        except RateLimit as e:
+            if POL_STOP_RE.search(e.body or "") and not re.search(r"per.?minute|rpm|too many requests", e.body or "", re.I):
+                pol_add(0.0, exhausted=True)
+            raise
+        except ProviderError as e:
+            if e.status == 402 or (e.status in (401, 403) and POL_STOP_RE.search(e.body or "")):
+                pol_add(0.0, exhausted=True)  # balance/tier problem: stop until the next UTC day
+                raise
+            if usage:
+                pol_add(float(usage.get("prompt_tokens") or 0) * pin + float(usage.get("completion_tokens") or 0) * pout)
+            if e.status in (400, 404, 410, 200, 503):
+                last = e; continue
+            raise
+        cost = (float(usage.get("prompt_tokens") or len(p) / 3.5) * pin +
+                float(usage.get("completion_tokens") or len(text) / 3.5) * pout)
+        pol_add(cost)
+        print(f"cios-model: pollinations {model} {cost:.6f} pollen", file=sys.stderr)
+        return text
+    raise last or ProviderError("pollinations", 0, "no usable model")
+
+# ---------------- Electron Hub (free ':free' models, added 2026-11-17) ----------------
+# Free models are paid with Neutrinos, not credits: 10 a day on the free plan
+# (up to 200 by watching ads in the dashboard), reset 21:00 UTC. Each model
+# costs pricing.coefficient Neutrinos per request (1-3), and Neutrinos are
+# charged for failed requests too. Free plan: 5 requests/min (sliding 60 s);
+# a 429 brings a 3-minute cooldown. Free models need a phone-verified account
+# (403 otp_required otherwise). Paid models are never called (no budget path).
+EH_BASE = "https://api.electronhub.ai/v1"
+EH_PRICING = USAGE_PATH.parent / "electronhub-pricing.json"
+EH_STOP_RE = re.compile(r"otp_required|phone verification|neutrino|insufficient|balance|credit|quota|daily|subscription|verify", re.I)
+
+
+def eh_spend():
+    data = _usage_load()
+    rec = data.get("electronhub_budget") or {}
+    dk = _day_key("electronhub")
+    if rec.get("day") != dk:
+        rec = {"day": dk, "neutrinos": 0, "exhausted": False}
+    return data, rec
+
+
+def eh_add(neutrinos=0, exhausted=None, live=None, reason=None):
+    data, rec = eh_spend()
+    rec["neutrinos"] = int(rec.get("neutrinos") or 0) + int(neutrinos)
+    if exhausted is not None:
+        rec["exhausted"] = bool(exhausted)
+    if reason:
+        rec["reason"] = str(reason)[:120]
+    if live is not None:
+        rec["live_left"] = int(live); rec["live_ts"] = time.time(); rec["live_mark"] = rec["neutrinos"]
+    data["electronhub_budget"] = rec
+    _usage_save(data)
+    return rec
+
+
+def eh_left(m):
+    _, rec = eh_spend()
+    if rec.get("exhausted"):
+        return 0
+    left = int(m.get("electronhub_daily_neutrinos", "8") or 8) - int(rec.get("neutrinos") or 0)
+    if isinstance(rec.get("live_left"), int):  # account's real Neutrinos (today)
+        since = int(rec.get("neutrinos") or 0) - int(rec.get("live_mark") or 0)
+        left = min(left, rec["live_left"] - since - int(m.get("electronhub_neutrino_margin", "2") or 2))
+    return max(0, left)
+
+
+def eh_coef(m, model):
+    try:
+        mods = json.loads(EH_PRICING.read_text()).get("models") or {}
+    except Exception:
+        mods = {}
+    c = mods.get(model)
+    return int(c) if c else int(m.get("electronhub_default_coef", "3") or 3)
+
+
+def eh_calls_left(m):
+    c = max(1, eh_coef(m, m.get("electronhub_model", "gpt-oss-120b:free")))
+    return eh_left(m) // c
+
+
+def _eh_get(path, key):
+    req = urllib.request.Request(EH_BASE + path, headers={"Authorization": "Bearer " + key, "User-Agent": "cios-model/1"})
+    with urllib.request.urlopen(req, timeout=30) as r:
+        return json.loads(r.read().decode("utf-8", "replace"))
+
+
+def eh_refresh(m, key):
+    """Model coefficients (24 h cache) and the live Neutrino/credit state from
+    GET /v1/user/me (every electronhub_account_refresh_sec, default 30 min)."""
+    try:
+        cache = json.loads(EH_PRICING.read_text())
+    except Exception:
+        cache = {}
+    if time.time() - float(cache.get("ts") or 0) > 86400:
+        try:
+            items = _eh_get("/models", key)
+            items = items.get("data", items) if isinstance(items, dict) else items
+            mods = {}
+            for it in items:
+                pr = it.get("pricing") or {}
+                if str(it.get("id", "")).endswith(":free") and pr.get("type") == "per_request":
+                    mods[it["id"]] = int(pr.get("coefficient") or 1)
+            cache = {"ts": time.time(), "models": mods}
+            USAGE_PATH.parent.mkdir(parents=True, exist_ok=True)
+            EH_PRICING.write_text(json.dumps(cache) + "\n")
+        except Exception:
+            pass
+    _, rec = eh_spend()
+    every = float(m.get("electronhub_account_refresh_sec", "1800") or 1800)
+    if time.time() - float(rec.get("live_ts") or 0) >= every:
+        try:
+            me = _eh_get("/user/me", key)
+            live = (me.get("rewards") or {}).get("free_usage_requests")
+            if isinstance(live, (int, float)):
+                eh_add(0, live=int(live))
+                data, rec = eh_spend()
+                rec["credits"] = me.get("credits"); rec["plan"] = me.get("subscription")
+                rec["phone_verified"] = (me.get("phone") or {}).get("verified")  # None if not reported
+                data["electronhub_budget"] = rec; _usage_save(data)
+        except Exception:
+            pass
+
+
+def eh_pace(m):
+    gap = float(m.get("electronhub_min_interval_sec", "15") or 15)  # 5 RPM -> >= 12 s
+    data, rec = usage_state("electronhub")
+    wait = float(rec.get("last_call_ts") or 0) + gap - time.time()
+    if 0 < wait <= 60:
+        time.sleep(wait)
+    data, rec = usage_state("electronhub")
+    rec["last_call_ts"] = time.time()
+    data["electronhub"] = rec
+    _usage_save(data)
+
+
+def run_electronhub(m, prompt, n, timeout):
+    key = key_for(m, "electronhub")
+    if not key:
+        raise ProviderError("electronhub", 0, "key file missing")
+    eh_refresh(m, key)
+    if eh_spend()[1].get("phone_verified") is False:
+        # /v1/user/me says the account is not phone-verified: every ':free'
+        # call would be 403 otp_required. Park until the next reset, no call.
+        eh_add(0, exhausted=True, reason="phone verification required")
+        raise ProviderError("electronhub", 403, "otp_required: phone verification needed")
+    p = shrink_prompt(prompt, int(m.get("electronhub_max_prompt_chars", "32000") or 32000))
+    gn = min(int(n), int(m.get("electronhub_max_tokens", "2048") or 2048))
+    models = [x for x in (m.get("electronhub_model", "gpt-oss-120b:free"), m.get("electronhub_model_alt", "")) if x]
+    last = None
+    for model in models:
+        if not model.endswith(":free"):
+            # Paid models need a spending budget; that path is not built, so
+            # electronhub_paid_enabled stays false and paid ids are refused.
+            last = ProviderError("electronhub", 402, f"{model} is a paid model; paid use is off"); continue
+        coef = eh_coef(m, model)
+        if coef > eh_left(m):
+            raise ProviderError("electronhub", 402, "call could exceed today's Neutrino budget")
+        eh_pace(m)
+        try:
+            text = chat_openai(EH_BASE + "/chat/completions", model, p, gn, timeout, key, "electronhub",
+                               extra_body={"stream": False})
+        except RateLimit as e:
+            eh_add(coef)  # Neutrinos are charged for failed requests too
+            if re.search(r"neutrino|daily|quota|insufficient", e.body or "", re.I):
+                eh_add(0, exhausted=True, reason="429 daily limit")
+            if not e.retry_after:
+                e.retry_after = 180  # documented 3-minute cooldown
+            raise
+        except ProviderError as e:
+            if e.status in (401, 402) or (e.status == 403 and EH_STOP_RE.search(e.body or "")):
+                eh_add(0, exhausted=True, reason=("phone verification required" if "otp" in (e.body or "").lower()
+                                                   else f"HTTP {e.status}"))
+                raise  # stop until the 21:00 UTC reset
+            if e.status:
+                eh_add(coef)
+            if e.status in (400, 404, 410, 200, 500, 502, 503):  # empty/unavailable -> backup
+                last = e; continue
+            raise
+        eh_add(coef)
+        print(f"cios-model: electronhub {model} {coef} neutrino(s)", file=sys.stderr)
+        return text
+    raise last or ProviderError("electronhub", 0, "no usable model")
+
+
 def run_backend(m, backend, prompt, n, timeout):
+    if backend == "electronhub":
+        return run_electronhub(m, prompt, n, timeout)
+    if backend == "pollinations":
+        return run_pollinations(m, prompt, n, timeout)
+    if backend == "cloudflare":
+        return run_cloudflare(m, prompt, n, timeout)
+    if backend == "speka":
+        return run_speka(m, prompt, n, timeout)
     if backend == "local":
         r = subprocess.run(
             [str(HOME / "cios/bin/llm"), "-n", str(min(n, 1024))],
@@ -627,7 +1216,9 @@ def main(argv):
                 continue
             ok, rec = under_cap(m, b)
             if not ok:
-                if int(rec.get("count") or 0) >= int(m.get(f"{b}_daily_cap", "0") or 0):
+                if rec.get("budget"):
+                    errors.append(f"{b}: budget reached" + (f" (left ${speka_left_usd(m):.4f})" if b == "speka" else (f" (left {pol_left(m):.4f} pollen)" if b == "pollinations" else (f" (left {eh_left(m):.0f} neutrinos)" if b == "electronhub" else f" (left {cf_left_neurons(m):.0f} neurons)"))))
+                elif int(rec.get("count") or 0) >= int(m.get(f"{b}_daily_cap", "0") or 0):
                     errors.append(f"{b}: daily cap reached ({rec.get('count')}/{m.get(f'{b}_daily_cap')})")
                 else:
                     errors.append(f"{b}: backing off until epoch {int(rec.get('backoff_until') or 0)}")
