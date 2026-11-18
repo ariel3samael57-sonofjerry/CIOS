@@ -1,0 +1,10 @@
+# AI Lang Examples
+
+## Web3/Stdlib
+
+```ai
+import web3
+
+def main():
+    print("Hello from AI Lang")
+```
