@@ -1,3 +1,8 @@
+## Engine Choice and Port Plan
+
+CIOS aims to provide a lightweight graphical environment while keeping the kernel footprint minimal. For the built‑in web browser we evaluate three modern rendering engines: **Ladybird**, **WPE WebKit**, and **Chromium**. Ladybird offers a clean, Rust‑based codebase with a small dependency set, making it attractive for a freestanding OS but it lacks full HTML5 media support needed for sites like grok.com. WPE WebKit is designed for embedded platforms, supports hardware‑accelerated compositing, and has a proven track record on constrained devices; its C API integrates cleanly with the existing CIOS kernel shell and VFS layers. Chromium provides the most complete feature set, including WebGL, WebAssembly, and advanced security sandboxing, but its size and build complexity exceed the current t3.micro resource limits and would require extensive stripping.
+
+Given these trade‑offs, the port plan selects **WPE WebKit** as the primary engine. The steps are: (1) add a minimal WPE build configuration targeting the CIOS userland, (2) implement a thin wrapper in `kernel/gui.c` to expose a framebuffer surface to WPE, (3) map network sockets through the existing `kernel/socket.c` abstraction, (4) integrate input events from the PS/2 driver into WPE’s event loop, and (5) create a launch script in the CIOS shell that opens `https://grok.com`. The implementation will reuse the existing VFS for resource loading and rely on the virtio‑net driver for connectivity, ensuring the browser runs fully within the CIOS environment without requiring external dependencies.
 # Browser
 
 <!-- drafted by the CIOS dev queue (job #50, model tier mid); needs human review -->
