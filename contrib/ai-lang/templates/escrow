@@ -1,0 +1,93 @@
+// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.20;
+
+/**
+ * @title Escrow
+ * @notice A simple escrow contract for holding funds between a sender and a recipient.
+ * @dev This is a template for AI language processing. It does not handle complex logic.
+ *      Funds are locked until released by the sender or refunded if the recipient does not accept.
+ */
+contract Escrow {
+    address public immutable sender;
+    address public immutable recipient;
+    uint256 public immutable amount;
+    bool public released;
+    bool public refunded;
+
+    event FundsLocked(address indexed sender, address indexed recipient, uint256 amount);
+    event FundsReleased(address indexed recipient, uint256 amount);
+    event FundsRefunded(address indexed sender, uint256 amount);
+
+    error AlreadyReleased();
+    error AlreadyRefunded();
+    error NotSender();
+    error NotRecipient();
+    error InsufficientBalance();
+
+    constructor(address _recipient, uint256 _amount) {
+        require(_recipient != address(0), "Recipient cannot be zero");
+        require(_amount > 0, "Amount must be greater than zero");
+        sender = msg.sender;
+        recipient = _recipient;
+        amount = _amount;
+        emit FundsLocked(sender, recipient, amount);
+    }
+
+    /**
+     * @notice Receive funds into the escrow.
+     * @dev Only the sender can deposit funds. The total deposited must match the `amount`.
+     */
+    receive() external payable {
+        require(msg.sender == sender, "Only sender can deposit");
+        require(!released && !refunded, "Escrow already closed");
+        require(address(this).balance < amount, "Excess funds deposited");
+    }
+
+    /**
+     * @notice Release funds to the recipient.
+     * @dev Only the sender can release funds.
+     */
+    function release() external {
+        require(msg.sender == sender, NotSender());
+        require(!released, AlreadyReleased());
+        require(!refunded, AlreadyRefunded());
+        require(address(this).balance == amount, InsufficientBalance());
+
+        released = true;
+        (bool success, ) = recipient.call{value: amount}("");
+        require(success, "Transfer failed");
+        emit FundsReleased(recipient, amount);
+    }
+
+    /**
+     * @notice Refund funds to the sender.
+     * @dev Only the sender can refund funds.
+     */
+    function refund() external {
+        require(msg.sender == sender, NotSender());
+        require(!released, AlreadyReleased());
+        require(!refunded, AlreadyRefunded());
+        require(address(this).balance == amount, InsufficientBalance());
+
+        refunded = true;
+        (bool success, ) = sender.call{value: amount}("");
+        require(success, "Transfer failed");
+        emit FundsRefunded(sender, amount);
+    }
+
+    /**
+     * @notice Check if the escrow is active.
+     * @return true if the escrow is still holding funds and not closed.
+     */
+    function isActive() external view returns (bool) {
+        return !released && !refunded && address(this).balance == amount;
+    }
+
+    /**
+     * @notice Check the current balance of the escrow.
+     * @return The current balance in wei.
+     */
+    function getBalance() external view returns (uint256) {
+        return address(this).balance;
+    }
+}
