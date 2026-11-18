@@ -1,0 +1,55 @@
+// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.20;
+
+/**
+ * @title DAO Voting Template
+ * @notice A minimal, non-financial DAO voting template for testnet use only.
+ * @dev This contract does not handle funds, transfers, or external calls.
+ *      It is intended for educational and testing purposes on testnets (e.g., Sepolia).
+ *      Never deploy to mainnet without explicit approval from Ariel.
+ */
+contract DAOTemplate {
+    // Storage
+    mapping(address => uint256) public votes;
+    uint256 public totalVotes;
+    bool public votingOpen;
+
+    // Events
+    event VoteCast(address indexed voter, uint256 amount);
+    event VotingOpened();
+    event VotingClosed();
+
+    // Modifiers
+    modifier onlyWhenVotingOpen() {
+        require(votingOpen, "Voting is not open");
+        _;
+    }
+
+    // Functions
+    function openVoting() external {
+        require(!votingOpen, "Voting is already open");
+        votingOpen = true;
+        emit VotingOpened();
+    }
+
+    function closeVoting() external {
+        require(votingOpen, "Voting is not open");
+        votingOpen = false;
+        emit VotingClosed();
+    }
+
+    function castVote(uint256 amount) external onlyWhenVotingOpen {
+        require(amount > 0, "Vote amount must be greater than 0");
+        votes[msg.sender] += amount;
+        totalVotes += amount;
+        emit VoteCast(msg.sender, amount);
+    }
+
+    function getVotes(address account) external view returns (uint256) {
+        return votes[account];
+    }
+
+    function getTotalVotes() external view returns (uint256) {
+        return totalVotes;
+    }
+}
