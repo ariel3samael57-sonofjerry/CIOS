@@ -1,0 +1,159 @@
+// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.19;
+
+import "@openzeppelin/contracts/token/ERC721/ERC721.sol";
+import "@openzeppelin/contracts/access/Ownable.sol";
+
+/**
+ * @title CIOS ERC-721 Template
+ * @notice A minimal, documented ERC-721 implementation for CIOS AI Lang.
+ * @dev This is a template for the emitter. It does not deploy automatically.
+ *      - No mainnet deployment.
+ *      - No real wallet interaction.
+ *      - Testnets only (Sepolia).
+ *      - Ephemeral test keys must be chmod 600 and never committed.
+ *      - Faucet funding is manual (ask Ariel).
+ */
+contract CIOSERC721 is ERC721, Ownable {
+    uint256 private _nextTokenId;
+    string private _baseURI;
+
+    event TokenMinted(address indexed to, uint256 indexed tokenId, string metadataURI);
+    event BaseURIUpdated(string newBaseURI);
+
+    /**
+     * @notice Initializes the ERC-721 contract.
+     * @param name The name of the token collection.
+     * @param symbol The symbol of the token collection.
+     * @param initialBaseURI The base URI for token metadata.
+     */
+    constructor(
+        string memory name,
+        string memory symbol,
+        string memory initialBaseURI
+    ) ERC721(name, symbol) Ownable(msg.sender) {
+        _baseURI = initialBaseURI;
+        _nextTokenId = 1;
+    }
+
+    /**
+     * @notice Mints a new token to the specified address.
+     * @dev Only the owner can mint tokens.
+     * @param to The address to mint the token to.
+     * @param metadataURI The metadata URI for the token.
+     */
+    function mint(address to, string memory metadataURI) external onlyOwner {
+        require(to != address(0), "CIOS: mint to zero address");
+        uint256 tokenId = _nextTokenId++;
+        _safeMint(to, tokenId);
+        emit TokenMinted(to, tokenId, metadataURI);
+    }
+
+    /**
+     * @notice Mints a batch of tokens to the specified address.
+     * @dev Only the owner can mint tokens.
+     * @param to The address to mint the tokens to.
+     * @param quantity The number of tokens to mint.
+     * @param metadataURIs The array of metadata URIs for the tokens.
+     */
+    function mintBatch(
+        address to,
+        uint256 quantity,
+        string[] memory metadataURIs
+    ) external onlyOwner {
+        require(to != address(0), "CIOS: mint to zero address");
+        require(quantity == metadataURIs.length, "CIOS: quantity mismatch");
+        for (uint256 i = 0; i < quantity; i++) {
+            uint256 tokenId = _nextTokenId++;
+            _safeMint(to, tokenId);
+            emit TokenMinted(to, tokenId, metadataURIs[i]);
+        }
+    }
+
+    /**
+     * @notice Updates the base URI for token metadata.
+     * @dev Only the owner can update the base URI.
+     * @param newBaseURI The new base URI.
+     */
+    function setBaseURI(string memory newBaseURI) external onlyOwner {
+        _baseURI = newBaseURI;
+        emit BaseURIUpdated(newBaseURI);
+    }
+
+    /**
+     * @notice Returns the base URI for token metadata.
+     * @return The base URI.
+     */
+    function baseURI() external view returns (string memory) {
+        return _baseURI;
+    }
+
+    /**
+     * @notice Returns the next token ID to be minted.
+     * @return The next token ID.
+     */
+    function nextTokenId() external view returns (uint256) {
+        return _nextTokenId;
+    }
+
+    /**
+     * @notice Returns the total supply of tokens.
+     * @return The total supply.
+     */
+    function totalSupply() external view returns (uint256) {
+        return _nextTokenId - 1;
+    }
+
+    /**
+     * @notice Returns the metadata URI for a specific token.
+     * @param tokenId The ID of the token.
+     * @return The metadata URI.
+     */
+    function tokenURI(uint256 tokenId) public view override returns (string memory) {
+        require(_exists(tokenId), "CIOS: query for nonexistent token");
+        return string(abi.encodePacked(_baseURI, _toString(tokenId)));
+    }
+
+    /**
+     * @dev Converts a uint256 to a string.
+     * @param value The uint256 to convert.
+     * @return The string representation.
+     */
+    function _toString(uint256 value) internal pure returns (string memory) {
+        if (value == 0) {
+            return "0";
+        }
+        uint256 temp = value;
+        uint256 digits;
+        while (temp != 0) {
+            digits++;
+            temp /= 10;
+        }
+        bytes memory buffer = new bytes(digits);
+        while (value != 0) {
+            digits -= 1;
+            buffer[digits] = bytes1(uint8(48 + (value % 10)));
+            value /= 10;
+        }
+        return string(buffer);
+    }
+
+    /**
+     * @notice Renounces ownership of the contract.
+     * @dev This is an irreversible action. Only call if you intend to permanently
+     *      relinquish control of the contract.
+     */
+    function renounceOwnership() public override onlyOwner {
+        super.renounceOwnership();
+    }
+
+    /**
+     * @notice Transfers ownership of the contract to a new account.
+     * @dev This is an irreversible action. Only call if you intend to transfer
+     *      control of the contract to another account.
+     * @param newOwner The address of the new owner.
+     */
+    function transferOwnership(address newOwner) public override onlyOwner {
+        super.transferOwnership(newOwner);
+    }
+}
