@@ -11,13 +11,16 @@ a command line or in a URL. Outgoing prompts are redacted; keys, .env,
 wallet and personal files are refused.
 
 Fallback chain (config backend_chain): gemini, then groq, then openrouter, then local.
-Each remote backend has a per-day request counter and backs off on HTTP 429.
+Each remote backend has a per-day request counter and a persisted per-provider
+backoff (HTTP 429/503 and quota-like 403), with spacing, Retry-After, and benching.
 """
 from __future__ import annotations
 
 import configparser
+import fcntl
 import json
 import os
+import random
 import re
 import signal
 import subprocess
@@ -25,7 +28,9 @@ import sys
 import time
 import urllib.error
 import urllib.request
-from datetime import datetime, timedelta
+from contextlib import contextmanager
+from datetime import datetime, timedelta, timezone
+from email.utils import parsedate_to_datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -35,6 +40,26 @@ USAGE_PATH = Path(os.environ.get("CIOS_MODEL_USAGE", HOME / "cios/state/model-us
 TIERS = {"tiny": 0, "mid": 1, "large": 2}
 # github / github-hard = GitHub Models with the server GitHub token (read at call time).
 REMOTES = ("gemini", "groq", "openrouter", "github", "github-hard", "speka", "cloudflare", "pollinations", "electronhub", "xai")
+
+# Published free-tier spacing (seconds). Config key {backend}_min_interval_sec overrides.
+DEFAULT_MIN_INTERVAL = {
+    "gemini": 7,        # ~10 rpm
+    "groq": 4,
+    "openrouter": 4,    # free ~20 rpm
+    "cloudflare": 4,
+    "pollinations": 15,
+    "speka": 5,
+    "electronhub": 13,  # 5 rpm
+    "github": 4,
+    "github-hard": 4,
+    "xai": 4,
+}
+BACKOFF_BODY_RE = re.compile(
+    r"quota|rate.?limit|too many|retry later|resource exhausted|overloaded|"
+    r"capacity|banned|disabled|exhausted|daily|neuron|otp_required|"
+    r"limit exceeded|throttl|unavailable|temporarily",
+    re.I,
+)
 
 # Paths / names we will not send to a remote provider.
 FORBIDDEN_PATH_BITS = (
@@ -62,11 +87,13 @@ REDACT_RES = [
 
 
 class RateLimit(Exception):
-    def __init__(self, backend, retry_after=None, status=429, body=""):
+    def __init__(self, backend, retry_after=None, status=429, body="", remaining=None, reset_in=None):
         self.backend = backend
         self.retry_after = retry_after
         self.status = status
         self.body = body
+        self.remaining = remaining
+        self.reset_in = reset_in
         super().__init__(f"{backend} HTTP {status}")
 
 
@@ -117,10 +144,25 @@ def remaining_today(m, b):
 
 
 def quota_ranked_remotes(m):
-    """Remotes with quota left, most remaining first. Tie-break: groq, openrouter, gemini, xai."""
+    """Remotes with quota left and not in backoff/bench, most remaining first."""
     order = ("groq", "cloudflare", "openrouter", "github", "gemini", "electronhub", "pollinations", "speka", "github-hard", "xai")
-    scored = [(remaining_today(m, b), i, b) for i, b in enumerate(order)]
-    scored = [x for x in scored if x[0] > 0]
+    scored = []
+    for i, b in enumerate(order):
+        left = remaining_today(m, b)
+        if left <= 0:
+            continue
+        try:
+            if not key_for(m, b):
+                continue
+        except Exception:
+            continue
+        try:
+            ok, _ = under_cap(m, b)
+        except Exception:
+            ok = True
+        if not ok:
+            continue
+        scored.append((left, i, b))
     scored.sort(key=lambda x: (-x[0], x[1]))
     return [b for _, _, b in scored]
 
@@ -174,6 +216,22 @@ def _day_key(backend):
     if backend == "electronhub":  # Neutrinos reset at 21:00 UTC
         return (datetime.now(ZoneInfo("UTC")) + timedelta(hours=3)).strftime("%Y-%m-%d")
     return datetime.now(ZoneInfo("UTC")).strftime("%Y-%m-%d")
+
+
+@contextmanager
+def _usage_lock():
+    """Exclusive lock so parallel jobs share usage and pacing state."""
+    USAGE_PATH.parent.mkdir(parents=True, exist_ok=True)
+    lockp = USAGE_PATH.with_suffix(".lock")
+    fd = os.open(str(lockp), os.O_CREAT | os.O_RDWR, 0o600)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX)
+        yield
+    finally:
+        try:
+            fcntl.flock(fd, fcntl.LOCK_UN)
+        finally:
+            os.close(fd)
 
 
 def _usage_load():
@@ -236,25 +294,69 @@ def record_last(backend):
     print(f"cios-model: used {backend}", file=sys.stderr)
 
 
-def record_attempt(backend, retry_after=None, backoff=False):
+def exp_backoff_sec(fails, jitter=True, rng=None):
+    """2m, 4m, 8m ... capped at 1h, optional jitter (0.75x-1.25x)."""
+    base = min(120 * (2 ** (max(int(fails), 1) - 1)), 3600)
+    if not jitter:
+        return float(base)
+    rng = rng or random
+    return float(base) * (0.75 + 0.50 * rng.random())
 
-    data, rec = usage_state(backend)
-    rec["count"] = int(rec.get("count") or 0) + 1
-    rec["last"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
-    if backoff:
-        # Retry-After when given; else 2, 4, 8 ... minutes capped at 1 h.
-        # A per-minute 429 must not park a backend for long while the chain
-        # still has other backends (fix 2026-11-17).
-        fails = int(rec.get("backoff_fails") or 0) + 1
-        rec["backoff_fails"] = fails
-        delay = retry_after if retry_after and retry_after > 0 else min(120 * (2 ** (fails - 1)), 3600)
-        rec["backoff_until"] = time.time() + min(float(delay), 6 * 3600)
-    else:
-        rec["backoff_fails"] = 0
-        rec["backoff_until"] = 0
-    data[backend] = rec
-    _usage_save(data)
-    return rec
+
+def next_daily_reset_ts(backend) -> float:
+    """Unix time of the next provider daily reset (see _day_key)."""
+    now = datetime.now(timezone.utc)
+    if backend == "gemini":
+        pac = now.astimezone(ZoneInfo("America/Los_Angeles"))
+        nxt = (pac + timedelta(days=1)).replace(hour=0, minute=0, second=0, microsecond=0)
+        return nxt.timestamp()
+    if backend == "electronhub":
+        # Neutrinos reset at 21:00 UTC; _day_key shifts +3h.
+        if now.hour >= 21:
+            nxt = (now + timedelta(days=1)).replace(hour=21, minute=0, second=0, microsecond=0)
+        else:
+            nxt = now.replace(hour=21, minute=0, second=0, microsecond=0)
+        return nxt.timestamp()
+    nxt = (now + timedelta(days=1)).replace(hour=0, minute=0, second=0, microsecond=0)
+    return nxt.timestamp()
+
+
+def record_attempt(backend, retry_after=None, backoff=False, reason=None,
+                   count_call=True, is_429=False, jitter=True, rng=None):
+    with _usage_lock():
+        data, rec = usage_state(backend)
+        if count_call:
+            rec["count"] = int(rec.get("count") or 0) + 1
+        rec["last"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+        if backoff:
+            fails = int(rec.get("backoff_fails") or 0) + 1
+            rec["backoff_fails"] = fails
+            if is_429:
+                rec["rl_streak"] = int(rec.get("rl_streak") or 0) + 1
+            if is_429 and int(rec.get("rl_streak") or 0) >= 3:
+                until = min(next_daily_reset_ts(backend), time.time() + 6 * 3600)
+                rec["benched"] = True
+                rec["backoff_until"] = until
+                rec["backoff_reason"] = reason or "benched: 3 consecutive 429s"
+            else:
+                if retry_after and retry_after > 0:
+                    delay = float(retry_after)
+                else:
+                    delay = exp_backoff_sec(fails, jitter=jitter, rng=rng)
+                cap = 6 * 3600 if (retry_after and float(retry_after) > 0) else 3600
+                rec["backoff_until"] = time.time() + min(float(delay), cap)
+                rec["backoff_reason"] = reason or "backoff"
+                rec["benched"] = False
+        else:
+            # Success: clear streaks. Non-backoff errors must not call this path.
+            rec["backoff_fails"] = 0
+            rec["rl_streak"] = 0
+            rec["benched"] = False
+            rec["backoff_until"] = 0
+            rec["backoff_reason"] = ""
+        data[backend] = rec
+        _usage_save(data)
+        return rec
 
 
 def key_for(m, backend):
@@ -324,14 +426,105 @@ def redact(prompt):
     return text
 
 
-def _retry_after(err):
+def parse_retry_after(value, now=None):
+    """Parse Retry-After as seconds or an HTTP-date. Returns seconds from now, or None."""
+    if value is None or value == "":
+        return None
+    raw = str(value).strip()
     try:
-        ra = err.headers.get("Retry-After") if err.headers else None
-        if ra is None:
-            return None
-        return float(ra)
+        return max(0.0, float(raw))
+    except ValueError:
+        pass
+    try:
+        dt = parsedate_to_datetime(raw)
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=timezone.utc)
+        return max(0.0, dt.timestamp() - (now if now is not None else time.time()))
     except Exception:
         return None
+
+
+def _parse_reset_value(val, now=None):
+    """Rate-limit reset: epoch seconds, epoch ms, or delta seconds."""
+    if val is None or val == "":
+        return None
+    now = time.time() if now is None else now
+    try:
+        n = float(str(val).split(",")[0].split(";")[0].strip())
+    except ValueError:
+        return parse_retry_after(val, now=now)
+    if n > 1e12:  # milliseconds
+        n = n / 1000.0
+    if n > now + 10:  # absolute epoch
+        return max(0.0, n - now)
+    if n > 1e9:  # epoch in the past or now
+        return max(0.0, n - now)
+    return max(0.0, n)
+
+
+def parse_rate_limit_headers(headers):
+    """Read Retry-After and x-ratelimit-remaining / reset-* headers (any case)."""
+    out = {"retry_after": None, "remaining": None, "reset_in": None}
+    if not headers:
+        return out
+    try:
+        items = {str(k).lower(): headers.get(k) for k in headers}
+    except Exception:
+        try:
+            items = {str(k).lower(): v for k, v in dict(headers).items()}
+        except Exception:
+            return out
+    out["retry_after"] = parse_retry_after(items.get("retry-after"))
+    rem = None
+    for k, v in items.items():
+        if "ratelimit-remaining" in k or k in ("x-ratelimit-remaining", "ratelimit-remaining"):
+            try:
+                n = float(str(v).split(",")[0].split(";")[0].strip())
+            except (ValueError, TypeError):
+                continue
+            rem = n if rem is None else min(rem, n)
+    out["remaining"] = rem
+    reset_in = None
+    for k, v in items.items():
+        if "ratelimit-reset" in k or k in ("x-ratelimit-reset", "ratelimit-reset"):
+            d = _parse_reset_value(v)
+            if d is not None:
+                reset_in = d if reset_in is None else min(reset_in, d)
+    out["reset_in"] = reset_in
+    if out["retry_after"] is None and rem == 0 and reset_in is not None:
+        out["retry_after"] = reset_in
+    return out
+
+
+def is_backoff_http(status, body=""):
+    """429, 503 overload, and quota/ban-like 403 are backoff signals, not hard fails."""
+    if status in (429, 503):
+        return True
+    if status == 403 and BACKOFF_BODY_RE.search(body or ""):
+        return True
+    return False
+
+
+def _retry_after(err):
+    try:
+        info = parse_rate_limit_headers(getattr(err, "headers", None))
+        return info.get("retry_after")
+    except Exception:
+        return None
+
+
+def note_preemptive_backoff(backend, reset_in, reason="remaining=0"):
+    """Park a provider until reset without counting a 429 streak."""
+    delay = min(float(reset_in or 60), 3600)
+    with _usage_lock():
+        data, rec = usage_state(backend)
+        until = time.time() + delay
+        if until > float(rec.get("backoff_until") or 0):
+            rec["backoff_until"] = until
+            rec["backoff_reason"] = reason
+            data[backend] = rec
+            _usage_save(data)
+    print(f"cios-model: backoff {backend} {reason} {int(delay)}s", file=sys.stderr)
 
 
 def _http_json(url, body, headers, timeout, backend):
@@ -342,6 +535,12 @@ def _http_json(url, body, headers, timeout, backend):
     try:
         with urllib.request.urlopen(req, timeout=timeout) as r:
             raw = r.read()
+            info = parse_rate_limit_headers(getattr(r, "headers", None))
+            if info.get("remaining") == 0 and (info.get("reset_in") or 0) > 0:
+                try:
+                    note_preemptive_backoff(backend, info["reset_in"], "remaining=0")
+                except Exception:
+                    pass
             try:
                 return r.status, json.loads(raw.decode("utf-8", "replace"))
             except ValueError:
@@ -356,9 +555,13 @@ def _http_json(url, body, headers, timeout, backend):
         except Exception:
             payload = {"error": raw.decode("utf-8", "replace")[:400]}
         # never include request headers (they hold the key)
-        if e.code == 429:
-            raise RateLimit(backend, retry_after=_retry_after(e), status=429, body=str(payload)[:300])
-        raise ProviderError(backend, e.code, str(payload)[:300])
+        body = str(payload)[:300]
+        info = parse_rate_limit_headers(getattr(e, "headers", None))
+        ra = info.get("retry_after")
+        if is_backoff_http(e.code, body):
+            raise RateLimit(backend, retry_after=ra, status=e.code, body=body,
+                            remaining=info.get("remaining"), reset_in=info.get("reset_in"))
+        raise ProviderError(backend, e.code, body)
 
 
 def chat_openai(url, model, prompt, n, timeout, key, backend, extra_headers=None, usage_out=None, extra_body=None):
@@ -426,18 +629,42 @@ def shrink_prompt(prompt, cap):
     return prompt[:head] + marker + (prompt[-tail:] if tail else "")
 
 
+def min_interval(m, backend):
+    default = DEFAULT_MIN_INTERVAL.get(backend, 4)
+    return float(m.get(f"{backend}_min_interval_sec", str(default)) or default)
+
+
+def pace(backend, m):
+    """Per-provider minimum spacing, file-locked so parallel jobs share it."""
+    if backend not in REMOTES:
+        return
+    gap = min_interval(m, backend)
+    if gap <= 0:
+        return
+    lockp = USAGE_PATH.parent / f"pace-{backend}.lock"
+    USAGE_PATH.parent.mkdir(parents=True, exist_ok=True)
+    fd = os.open(str(lockp), os.O_CREAT | os.O_RDWR, 0o600)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX)
+        data, rec = usage_state(backend)
+        last = float(rec.get("last_call_ts") or 0)
+        wait = last + gap - time.time()
+        if 0 < wait <= 90:
+            time.sleep(wait)
+        data, rec = usage_state(backend)
+        rec["last_call_ts"] = time.time()
+        data[backend] = rec
+        _usage_save(data)
+    finally:
+        try:
+            fcntl.flock(fd, fcntl.LOCK_UN)
+        finally:
+            os.close(fd)
+
+
 def groq_pace(m):
     """Space Groq calls out so the free per-minute limits are not hit."""
-    gap = float(m.get("groq_min_interval_sec", "4") or 4)
-    data, rec = usage_state("groq")
-    last = float(rec.get("last_call_ts") or 0)
-    wait = last + gap - time.time()
-    if 0 < wait <= 60:
-        time.sleep(wait)
-    data, rec = usage_state("groq")
-    rec["last_call_ts"] = time.time()
-    data["groq"] = rec
-    _usage_save(data)
+    pace("groq", m)
 
 
 def chat_gemini(model, prompt, n, timeout, key):
@@ -967,15 +1194,7 @@ def eh_refresh(m, key):
 
 
 def eh_pace(m):
-    gap = float(m.get("electronhub_min_interval_sec", "15") or 15)  # 5 RPM -> >= 12 s
-    data, rec = usage_state("electronhub")
-    wait = float(rec.get("last_call_ts") or 0) + gap - time.time()
-    if 0 < wait <= 60:
-        time.sleep(wait)
-    data, rec = usage_state("electronhub")
-    rec["last_call_ts"] = time.time()
-    data["electronhub"] = rec
-    _usage_save(data)
+    pace("electronhub", m)
 
 
 def run_electronhub(m, prompt, n, timeout):
@@ -1088,17 +1307,12 @@ def run_backend(m, backend, prompt, n, timeout):
         cap = int(m.get("groq_max_prompt_chars", "14000") or 14000)
         gn = min(int(n), int(m.get("groq_max_tokens", "2048") or 2048))
         p = shrink_prompt(prompt, cap)
-        waited = False
         for attempt in range(4):
             groq_pace(m)
             try:
                 return chat_openai(url, model, p, gn, timeout, key, "groq")
-            except RateLimit as e:
-                ra = e.retry_after or 0
-                if not waited and 0 < ra <= 30:
-                    waited = True
-                    time.sleep(ra + 1)
-                    continue
+            except RateLimit:
+                # Never retry the same provider immediately after a 429; fail over.
                 raise
             except ProviderError as e:
                 if e.status == 413 and len(p) > 3000:
@@ -1174,6 +1388,26 @@ def _evolve_running():
         return False
 
 
+def _playbook_note(signature, action, success=None):
+    """Best-effort playbook consult/record. Never raises, never logs secrets."""
+    try:
+        import importlib.machinery, importlib.util
+        path = HOME / "cios/bin/cios-error-learn"
+        if not path.is_file():
+            return None
+        loader = importlib.machinery.SourceFileLoader("cios_error_learn", str(path))
+        spec = importlib.util.spec_from_loader(loader.name, loader)
+        mod = importlib.util.module_from_spec(spec)
+        loader.exec_module(mod)
+        sig = mod.normalize_signature(signature)
+        if success is None:
+            return mod.consult(sig, context="model")
+        mod.record_outcome(sig, action, bool(success))
+    except Exception:
+        return None
+    return None
+
+
 def main(argv):
     m = cfg()
     backend, tier = first_available(m)
@@ -1237,6 +1471,7 @@ def main(argv):
                 errors.append(f"{b}: prompt exceeds 60000 characters")
                 continue
             if b in REMOTES:
+                pace(b, m)
                 text = with_deadline(int(min(left, int(m.get("remote_timeout_sec", "150") or 150))),
                                      run_backend, m, b, prompt, n,
                                      min(timeout, int(m.get("remote_read_timeout_sec", "90") or 90)))
@@ -1251,19 +1486,23 @@ def main(argv):
             sys.stdout.write(text if text.endswith("\n") else text + "\n")
             return 0
         except RateLimit as e:
-            rec = record_attempt(b, retry_after=e.retry_after, backoff=True)
-            errors.append(f"{b}: 429 backoff {int((rec.get('backoff_until') or 0) - time.time())}s")
+            rec = record_attempt(b, retry_after=e.retry_after, backoff=True,
+                                 reason=f"HTTP {e.status}", is_429=(e.status == 429))
+            wait = int(max(0, (rec.get("backoff_until") or 0) - time.time()))
+            kind = "bench" if rec.get("benched") else "backoff"
+            print(f"cios-model: {kind} {b} HTTP {e.status} {wait}s", file=sys.stderr)
+            errors.append(f"{b}: {e.status} {kind} {wait}s")
+            _playbook_note(f"{b}: HTTP {e.status}", "backoff_provider" if not rec.get("benched") else "bench_provider")
             continue
         except ProviderError as e:
-            if b in REMOTES:
-                record_attempt(b, backoff=False)
+            # Do not reset the 429 streak on a hard error; do not loop.
             # never include headers or keys in the error
             errors.append(f"{b}: HTTP {e.status}")
+            _playbook_note(f"{b}: HTTP {e.status}", "fail_over")
             continue
         except Exception as e:
-            if b in REMOTES:
-                record_attempt(b, backoff=False)
             errors.append(f"{b}: {type(e).__name__}")
+            _playbook_note(f"{b}: {type(e).__name__}", "fail_over")
             continue
     print("cios-model: all backends failed: " + "; ".join(errors), file=sys.stderr)
     return 1

@@ -73,3 +73,16 @@ def record_job_outcome(job, state, secs, backend, result="", is_kraken=False):
         "secs": int(secs or 0), "retries": job["attempts"] or 0,
         "state": state, "success": done, "tokens": 0, "value": value,
     })
+
+
+def available_tier(sh, remote_tier="mid") -> tuple[bool, str]:
+    """Whether any remote is usable right now, and the tier cios-model reports."""
+    ranked = quota_remote_chain(sh)
+    remotes_ok = bool(ranked)
+    try:
+        t = (sh([str(MODEL), "--tier"], timeout=20).stdout or "").strip() or "tiny"
+    except Exception:
+        t = "tiny"
+    if not remotes_ok:
+        t = "tiny"
+    return remotes_ok, t

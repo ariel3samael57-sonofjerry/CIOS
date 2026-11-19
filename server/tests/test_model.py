@@ -22,18 +22,30 @@ def test_shrink_prompt_keeps_head_and_tail(model):
 
 def test_backoff_short_without_retry_after(model, tmp_path, monkeypatch):
     monkeypatch.setattr(model, "USAGE_PATH", tmp_path / "u.json")
-    rec = model.record_attempt("groq", retry_after=None, backoff=True)
+    rec = model.record_attempt("groq", retry_after=None, backoff=True, jitter=False)
     assert rec["backoff_until"] - time.time() <= 125
-    rec = model.record_attempt("groq", retry_after=7, backoff=True)
+    rec = model.record_attempt("groq", retry_after=7, backoff=True, jitter=False)
     assert rec["backoff_until"] - time.time() <= 8
 
 
 def test_quota_ranking_most_remaining_first(model, monkeypatch):
     rem = {"groq": 150, "openrouter": 4, "gemini": 0, "xai": 0}
     monkeypatch.setattr(model, "remaining_today", lambda m, b: rem.get(b, 0))
+    monkeypatch.setattr(model, "key_for", lambda m, b: True)
+    monkeypatch.setattr(model, "under_cap", lambda m, b: (True, {}))
     assert model.quota_ranked_remotes({}) == ["groq", "openrouter"]
     rem.update(openrouter=150)
     assert model.quota_ranked_remotes({})[0] == "groq"  # tie-break groq first
+
+
+def test_quota_ranking_skips_benched(model, monkeypatch):
+    rem = {"groq": 150, "openrouter": 40, "gemini": 10}
+    monkeypatch.setattr(model, "remaining_today", lambda m, b: rem.get(b, 0))
+    monkeypatch.setattr(model, "key_for", lambda m, b: True)
+    def under(m, b):
+        return (False, {"backoff_until": 9e12}) if b == "groq" else (True, {})
+    monkeypatch.setattr(model, "under_cap", under)
+    assert model.quota_ranked_remotes({}) == ["openrouter", "gemini"]
 
 
 def test_groq_413_shrinks_and_retries(model, tmp_path, monkeypatch):
@@ -269,3 +281,78 @@ def test_electronhub_unverified_phone_skips_call(model, tmp_path, monkeypatch):
     with pytest.raises(model.ProviderError) as ei:
         model.run_backend(m, "electronhub", "hi", 64, 10)
     assert ei.value.status == 403 and not called and model.eh_left(m) == 0
+
+def test_parse_retry_after_seconds_and_http_date(model):
+    assert model.parse_retry_after("12") == 12
+    # HTTP-date about 90s in the future
+    import time
+    from email.utils import formatdate
+    future = formatdate(timeval=time.time() + 90, usegmt=True)
+    ra = model.parse_retry_after(future)
+    assert 70 <= ra <= 110
+    assert model.parse_retry_after(None) is None
+    assert model.parse_retry_after("not-a-date") is None
+
+
+def test_parse_rate_limit_headers_remaining_and_reset(model):
+    headers = {
+        "Retry-After": "7",
+        "x-ratelimit-remaining-requests": "0",
+        "x-ratelimit-reset-requests": "30",
+        "x-ratelimit-remaining-tokens": "5",
+        "x-ratelimit-reset-tokens": "50",
+    }
+    info = model.parse_rate_limit_headers(headers)
+    assert info["retry_after"] == 7
+    assert info["remaining"] == 0
+    assert info["reset_in"] == 30
+    # remaining=0 with only a reset header should fill retry_after
+    info = model.parse_rate_limit_headers({
+        "x-ratelimit-remaining-requests": "0",
+        "x-ratelimit-reset-requests": "15",
+    })
+    assert info["remaining"] == 0 and info["retry_after"] == 15
+
+
+def test_exp_backoff_jitter_and_cap(model):
+    assert model.exp_backoff_sec(1, jitter=False) == 120
+    assert model.exp_backoff_sec(2, jitter=False) == 240
+    assert model.exp_backoff_sec(3, jitter=False) == 480
+    assert model.exp_backoff_sec(8, jitter=False) == 3600
+    class R:
+        def random(self): return 0.0  # 0.75x
+    v = model.exp_backoff_sec(1, jitter=True, rng=R())
+    assert 89 <= v <= 91
+
+
+def test_bench_after_three_429s(model, tmp_path, monkeypatch):
+    monkeypatch.setattr(model, "USAGE_PATH", tmp_path / "u.json")
+    rec = None
+    for _ in range(3):
+        rec = model.record_attempt("groq", retry_after=None, backoff=True, is_429=True, jitter=False)
+    assert rec["benched"] is True
+    assert rec["rl_streak"] == 3
+    # Benched until daily reset or 6h, not the 2-minute step.
+    assert rec["backoff_until"] - time.time() > 300
+    # Success clears the bench.
+    rec = model.record_attempt("groq", backoff=False)
+    assert rec["benched"] is False and rec["rl_streak"] == 0 and rec["backoff_until"] == 0
+
+
+def test_pace_respects_min_interval(model, tmp_path, monkeypatch):
+    monkeypatch.setattr(model, "USAGE_PATH", tmp_path / "u.json")
+    slept = []
+    monkeypatch.setattr(model.time, "sleep", lambda s: slept.append(s))
+    model.pace("speka", {"speka_min_interval_sec": "5"})
+    # Second call should request a wait close to 5s (clock may move a little).
+    model.pace("speka", {"speka_min_interval_sec": "5"})
+    assert slept and 3 <= slept[0] <= 5.5
+
+
+def test_is_backoff_http(model):
+    assert model.is_backoff_http(429, "")
+    assert model.is_backoff_http(503, "overload")
+    assert model.is_backoff_http(403, "quota exceeded")
+    assert model.is_backoff_http(403, "otp_required")
+    assert not model.is_backoff_http(403, "invalid api key signature")
+    assert not model.is_backoff_http(400, "bad request")

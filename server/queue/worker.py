@@ -14,6 +14,7 @@ import autodebug
 import scheduler
 import routing
 import repos_needed
+import chores
 
 HOME = Path.home()
 Q = cq.QROOT
@@ -745,6 +746,21 @@ def load_guard_ok() -> tuple:
     return r.returncode == 0, msg
 
 
+def load_capacity(parallel: bool = False) -> dict:
+    """Read CPU/RAM capacity from the load guard. Never starts work on failure."""
+    try:
+        import importlib.machinery, importlib.util
+        path = HOME / "cios/bin/cios-load-guard"
+        loader = importlib.machinery.SourceFileLoader("cios_load_guard_w", str(path))
+        spec = importlib.util.spec_from_loader(loader.name, loader)
+        mod = importlib.util.module_from_spec(spec)
+        loader.exec_module(mod)
+        return mod.capacity(parallel=parallel)
+    except Exception:
+        ok, msg = load_guard_ok()
+        return {"ok": ok, "allow_parallel": False, "reasons": [] if ok else [msg]}
+
+
 def ready_jobs(c, tier):
     ranks = {"tiny": 0, "mid": 1, "large": 2}
     tr = ranks.get(tier or "tiny", 0)
@@ -832,6 +848,9 @@ def _split_failed_job(c, job, diag):
 def maybe_autodebug(c, job, state, url, result):
     """One in-cycle debug attempt. Easy failures use local first; mid/hard use quota-ranked remotes."""
     jid = job["id"]
+    if chores.rate_limit_only(result or ""):
+        log("auto-debug skipped: rate-limit/infra failure #%s" % jid)
+        return state, url, result
     if autodebug.debug_attempts(c, jid) >= autodebug.MAX_DEBUG:
         cq.set_state(c, jid, "needs-review", result="needs-review after 3 debug tries: " + (result or "")[:400])
         c.commit()
@@ -907,8 +926,8 @@ WHOLE_FILE_HINT = (" Copy context lines exactly from the source shown (it is the
                    " new content in one fenced code block.")
 
 
-INFRA_FAIL = re.compile(r"all backends failed|remotes at cap|HTTP 4(13|29)|HTTP 50[234]|429 backoff|"
-                        r"timed out|chain time budget|daily cap", re.I)
+INFRA_FAIL = re.compile(r"all backends failed|remotes at cap|HTTP 4(03|13|29)|HTTP 50[234]|429 backoff|"
+                        r"timed out|timeout|chain time budget|daily cap|backing off|benched", re.I)
 
 
 def run_one(c, jid):
@@ -1038,7 +1057,11 @@ def run_one(c, jid):
     finally:
         git("checkout", "-q", "-f", "main", check=False); git("clean", "-fdq", check=False)
     if state in ("pending", "failed"):
+        if state == "failed" and chores.rate_limit_only(result or ""):
+            state = "pending"
         delay = min(int(W["backoff_base_min"]) * 2 ** (job["attempts"] - 1), int(W["backoff_cap_min"])) * 60
+        if chores.rate_limit_only(result or ""):
+            delay = min(delay, 20 * 60)
         cq.set_state(c, jid, state, result=result, next_try_at=time.time() + delay)
         # Provider limits/timeouts are not job failures; they must not trip the
         # global backoff while other backends still have quota (fix 2026-11-17).
@@ -1134,6 +1157,23 @@ def main():
     budget = 25 * 60
     ran = 0
     outcomes = []
+    chores_ran = 0
+    fill_proc = None
+    try:
+        chores_ran += int(bool(chores.requeue_rate_limit_jobs(c, cq, log)))
+    except Exception:
+        pass
+    cap0 = load_capacity(parallel=True)
+    if cap0.get("allow_parallel") and force_job is None:
+        try:
+            fill_proc = subprocess.Popen(
+                ["nice", "-n", "15", "python3", "-m", "compileall", "-q",
+                 str(HOME / "cios/bin"), str(HOME / "cios/queue")],
+                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+            )
+            log("chore: compileall started in parallel (cpu fill, target 25-45%)")
+        except Exception:
+            fill_proc = None
     while ran < (1 if force_job is not None else 3):
         if ran > 0:
             elapsed = time.time() - cycle_t0
@@ -1141,7 +1181,12 @@ def main():
                 log("cycle time budget reached after %d job(s) (%.0fs); stopping" % (ran, elapsed))
                 break
             if not caps_ok():
-                log("daily caps reached or no backend available; stopping after %d job(s)" % ran)
+                log("daily caps reached or no backend available after %d job(s); trying chores" % ran)
+                try:
+                    chores.run_chore(chores.pick_chore(), log, c, cq)
+                    chores_ran += 1
+                except Exception:
+                    pass
                 break
             free_gb = shutil.disk_usage("/").free / 2**30
             used_mb = int(sh(["du", "-sm", str(Q)]).stdout.split()[0])
@@ -1174,16 +1219,26 @@ def main():
                 jid = pick["id"] if pick else dbg[0]["id"]
                 log("debug queue first: #%s (%s, %s)" % (jid, "easy" if routing.is_easy_job(pick or dbg[0]) else "hard", why))
             else:
+                remotes_ok, avail = routing.available_tier(sh, remote_tier=TIER)
+                if not remotes_ok:
+                    TIER = "tiny"
                 jid = plan(c, TIER)
                 jid = alternate_jid(c, jid, TIER)
                 if jid:
                     jobp = cq.get(c, jid)
                     side = ready_jobs(c, TIER)
+                    side = chores.rank_ready(side, remotes_ok, TIER)
+                    if jobp and not chores.job_fits_available(jobp, remotes_ok, TIER):
+                        jid = side[0]["id"] if side else None
+                        if jid:
+                            log("skipped #%s (needs %s; available %s); picked #%s" % (
+                                jobp["id"], jobp["min_model"], TIER, jid))
+                            jobp = cq.get(c, jid)
                     if jobp and is_kraken_job(jobp):
                         side = [j for j in side if is_kraken_job(j)]
                     else:
                         side = [j for j in side if not is_kraken_job(j)]
-                    if len(side) > 1:
+                    if jid and len(side) > 1:
                         scores = scheduler.load_scores()
                         def _g(j):
                             return {"kind": j["kind"], "size": j["size"], "milestone": j["milestone"], "id": j["id"], "title": j["title"]}
@@ -1196,7 +1251,20 @@ def main():
             log(gmsg)
             break
         if jid is None:
-            if ran == 0:
+            cap = load_capacity(parallel=False)
+            if cap.get("ok"):
+                name = chores.pick_chore()
+                log("no job for tier %s; running chore %s" % (TIER, name))
+                try:
+                    chores.run_chore(name, log, c, cq)
+                    chores_ran += 1
+                    outcomes.append("chore:%s" % name)
+                except Exception as e:
+                    log("chore %s failed: %s" % (name, type(e).__name__))
+                if ran == 0 and chores_ran:
+                    cq.meta_set(c, "last_cycle", f"{STAMP} chores"); c.commit()
+                # One chore fills the slot if no LLM job was possible; then stop.
+            elif ran == 0:
                 log("nothing to run for this tier"); cq.meta_set(c, "last_cycle", f"{STAMP} idle"); c.commit()
             else:
                 log("no further job for this tier after %d job(s)" % ran)
@@ -1212,9 +1280,28 @@ def main():
         if float(cq.meta_get(c, "next_cycle_at", "0") or 0) > time.time():
             log("global backoff set; stopping after %d job(s)" % ran)
             break
-    if ran:
+    if fill_proc is not None:
+        try:
+            fill_proc.wait(timeout=60)
+            log("chore: parallel compileall rc=%s" % fill_proc.returncode)
+        except Exception:
+            try:
+                fill_proc.kill()
+            except Exception:
+                pass
+    # If CPU is still below the low watermark, run one more cheap chore.
+    cap_end = load_capacity(parallel=True)
+    if cap_end.get("allow_parallel") and force_job is None:
+        try:
+            name = chores.pick_chore("docs-index")
+            chores.run_chore(name, log, c, cq)
+            chores_ran += 1
+            outcomes.append("chore:%s" % name)
+        except Exception:
+            pass
+    if ran or chores_ran:
         cq.meta_set(c, "last_cycle", f"{STAMP} " + ", ".join(outcomes)); c.commit()
-        log("cycle finished %d job(s) in %.0fs: %s" % (ran, time.time() - cycle_t0, ", ".join(outcomes)))
+        log("cycle finished %d job(s) %d chore(s) in %.0fs: %s" % (ran, chores_ran, time.time() - cycle_t0, ", ".join(outcomes)))
     return 0
 
 
