@@ -25,6 +25,11 @@ nice -n 15 python3 "$Q/worker.py" "$@" 2>&1 | tee "$_out"
 _rc=${PIPESTATUS[0]}
 SI="$HOME/cios/bin/cios-self-improve"
 [ -x "$SI" ] && python3 "$SI" --post-cycle-check "$_out" "$_rc"
+# Cheap error-learning loop: cluster log errors, update the playbook, append lessons.
+LEARN="$HOME/cios/bin/cios-error-learn"
+if [ -x "$LEARN" ]; then
+  /usr/bin/nice -n 15 /usr/bin/ionice -c 2 -n 7 /usr/bin/timeout 45 python3 "$LEARN" --cycle || true
+fi
 rm -f "$_out"
 # Keep the last 40 run dirs only.
 ls -1dt "$Q"/runs/20* 2>/dev/null | tail -n +41 | xargs -r rm -rf

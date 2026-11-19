@@ -3,29 +3,44 @@
 
 Exit 0 and print "ok: ..." when it is safe to start a cycle or planner run.
 Exit 1 and print "skip: ..." when any of these is true:
-  - 1-minute load average > 1.5
+  - CPU average above the high watermark (45% when credits are healthy;
+    tapered toward the 10% t3 baseline when CPU credit balance is < 30)
   - available memory < 200 MB
   - swap use > 1100 MB
   - disk use on / > 70%
   - evolve or lang-sync is running and RAM is tight (< 400 MB available)
-Never prints secrets. CPU credit balance is logged when it is visible;
-a run is skipped if the balance is visible and below 5.
+
+Never prints secrets. Never changes instance type or CPU credit mode.
+CPU credit balance and credit mode are logged when they are visible.
 """
 from __future__ import annotations
 
+import json
 import os
 import re
 import shutil
 import subprocess
 import sys
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-LOAD_MAX = 1.5
+# RAM / swap / disk limits stay as they were.
 MEM_MIN_MB = 200
 RAM_TIGHT_MB = 400
 SWAP_MAX_MB = 1100
 DISK_MAX_PCT = 70
-CREDIT_MIN = 5.0
+
+# t3.micro has 2 vCPU and a 10% baseline. Target 25-45% when credits last.
+CPU_LOW_PCT = 25.0
+CPU_HIGH_PCT = 45.0
+CPU_BASELINE_PCT = 10.0
+CREDIT_TAPER = 30.0  # start tapering the target below this many credits
+# Hard safety net (was 1.5). Still skip if load is absurd even if % math glitches.
+LOAD_HARD_MAX = 2.0
+
+
+def nproc() -> int:
+    return os.cpu_count() or 2
 
 
 def _meminfo() -> dict:
@@ -58,6 +73,21 @@ def load1() -> float:
     return os.getloadavg()[0]
 
 
+def cpu_pct(ld: float | None = None) -> float:
+    """Approximate average CPU% from 1-minute load and vCPU count."""
+    return 100.0 * (load1() if ld is None else ld) / max(1, nproc())
+
+
+def credit_cpu_bands(credits: float | None) -> tuple[float, float]:
+    """(low%, high%) — taper from 25-45 toward 10-10 as credits fall below 30."""
+    if credits is None or credits >= CREDIT_TAPER:
+        return CPU_LOW_PCT, CPU_HIGH_PCT
+    t = max(0.0, min(1.0, float(credits) / CREDIT_TAPER))
+    low = CPU_BASELINE_PCT + (CPU_LOW_PCT - CPU_BASELINE_PCT) * t
+    high = CPU_BASELINE_PCT + (CPU_HIGH_PCT - CPU_BASELINE_PCT) * t
+    return low, high
+
+
 def _pgrep(pattern: str) -> bool:
     r = subprocess.run(["pgrep", "-f", pattern], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
     return r.returncode == 0
@@ -80,8 +110,8 @@ def langsync_running() -> bool:
     return _pgrep(r"cios/bin/lang-sync.sh")
 
 
-def cpu_credit_balance() -> float | None:
-    """Best-effort read of t3 CPUCreditBalance. None if not visible."""
+def _imds_instance() -> tuple[str, str]:
+    """Return (instance_id, region) from IMDSv2, or ('','')."""
     try:
         tok_r = subprocess.run(
             ["curl", "-sS", "-m", "2", "-X", "PUT",
@@ -91,7 +121,8 @@ def cpu_credit_balance() -> float | None:
         )
         token = (tok_r.stdout or "").strip()
         if tok_r.returncode != 0 or not token or len(token) > 200:
-            return None
+            return "", ""
+
         def imds(path: str) -> str:
             r = subprocess.run(
                 ["curl", "-sS", "-m", "2",
@@ -100,35 +131,48 @@ def cpu_credit_balance() -> float | None:
                 capture_output=True, text=True,
             )
             return (r.stdout or "").strip() if r.returncode == 0 else ""
+
         iid = imds("instance-id")
-        # placement/region may be az like us-east-2c
         az = imds("placement/availability-zone")
         region = az[:-1] if az and az[-1].isalpha() else imds("placement/region")
-        if not iid or not region or not re.match(r"^i-[0-9a-f]+$", iid):
+        if not iid or not re.match(r"^i-[0-9a-f]+$", iid) or not region:
+            return "", ""
+        return iid, region
+    except Exception:
+        return "", ""
+
+
+def _aws_env() -> dict:
+    return {k: v for k, v in os.environ.items() if k in
+            ("PATH", "HOME", "USER", "AWS_DEFAULT_REGION", "AWS_REGION",
+             "AWS_ROLE_ARN", "AWS_WEB_IDENTITY_TOKEN_FILE",
+             "AWS_CONTAINER_CREDENTIALS_RELATIVE_URI")
+            or k.startswith("AWS_")}
+
+
+def cpu_credit_balance() -> float | None:
+    """Best-effort read of t3 CPUCreditBalance. None if not visible."""
+    try:
+        iid, region = _imds_instance()
+        if not iid or not region or not shutil.which("aws"):
             return None
-        if not shutil.which("aws"):
-            return None
-        # Do not log credentials. Use instance role or default chain if present.
+        end = datetime.now(timezone.utc)
+        start = end - timedelta(minutes=20)
         r = subprocess.run(
             ["aws", "cloudwatch", "get-metric-statistics",
              "--region", region,
              "--namespace", "AWS/EC2",
              "--metric-name", "CPUCreditBalance",
              "--dimensions", f"Name=InstanceId,Value={iid}",
-             "--start-time", "now-15m",
-             "--end-time", "now",
+             "--start-time", start.strftime("%Y-%m-%dT%H:%M:%SZ"),
+             "--end-time", end.strftime("%Y-%m-%dT%H:%M:%SZ"),
              "--period", "300",
              "--statistics", "Average",
              "--output", "json"],
-            capture_output=True, text=True, timeout=8,
-            env={k: v for k, v in os.environ.items() if k in
-                 ("PATH", "HOME", "USER", "AWS_DEFAULT_REGION", "AWS_REGION",
-                  "AWS_ROLE_ARN", "AWS_WEB_IDENTITY_TOKEN_FILE", "AWS_CONTAINER_CREDENTIALS_RELATIVE_URI")
-                 or k.startswith("AWS_")},
+            capture_output=True, text=True, timeout=8, env=_aws_env(),
         )
         if r.returncode != 0:
             return None
-        import json
         data = json.loads(r.stdout or "{}")
         pts = data.get("Datapoints") or []
         if not pts:
@@ -140,18 +184,46 @@ def cpu_credit_balance() -> float | None:
         return None
 
 
-def evaluate() -> tuple[bool, str]:
-    reasons = []
+def cpu_credit_mode() -> str | None:
+    """Read-only: 'standard' or 'unlimited'. Never changes the mode. None if hidden."""
+    try:
+        iid, region = _imds_instance()
+        if not iid or not region or not shutil.which("aws"):
+            return None
+        r = subprocess.run(
+            ["aws", "ec2", "describe-instance-credit-specifications",
+             "--region", region,
+             "--instance-ids", iid,
+             "--output", "json"],
+            capture_output=True, text=True, timeout=8, env=_aws_env(),
+        )
+        if r.returncode != 0:
+            return None
+        data = json.loads(r.stdout or "{}")
+        specs = data.get("InstanceCreditSpecifications") or []
+        if not specs:
+            return None
+        mode = (specs[0].get("CpuCredits") or "").strip().lower()
+        return mode or None
+    except Exception:
+        return None
+
+
+def capacity(parallel: bool = False) -> dict:
+    """Snapshot used by the worker: ok to start, ok to add a parallel chore/job."""
     ld = load1()
+    pct = cpu_pct(ld)
     mem = mem_available_mb()
     swap = swap_used_mb()
     disk = disk_used_pct("/")
     ev = evolve_running()
     ls = langsync_running()
     credits = cpu_credit_balance()
-
-    if ld > LOAD_MAX:
-        reasons.append(f"load {ld:.2f} > {LOAD_MAX}")
+    mode = cpu_credit_mode()
+    low, high = credit_cpu_bands(credits)
+    reasons = []
+    if pct > high or ld > LOAD_HARD_MAX:
+        reasons.append(f"cpu {pct:.0f}% > {high:.0f}% target (load {ld:.2f})")
     if mem < MEM_MIN_MB:
         reasons.append(f"mem available {mem:.1f} MB < {MEM_MIN_MB} MB")
     if swap > SWAP_MAX_MB:
@@ -161,21 +233,47 @@ def evaluate() -> tuple[bool, str]:
     if (ev or ls) and mem < RAM_TIGHT_MB:
         who = " and ".join([n for n, on in (("evolve", ev), ("lang-sync", ls)) if on])
         reasons.append(f"{who} running and RAM tight ({mem:.1f} MB < {RAM_TIGHT_MB} MB)")
-    if credits is not None and credits < CREDIT_MIN:
-        reasons.append(f"CPU credit balance {credits:.1f} < {CREDIT_MIN}")
+    allow_parallel = (not reasons) and pct < low and mem >= 450 and not ev and not ls
+    if parallel and not allow_parallel and not reasons:
+        reasons.append(f"cpu {pct:.0f}% not below {low:.0f}% low-watermark or RAM tight for parallel")
+    return {
+        "ok": not reasons if not parallel else allow_parallel,
+        "allow_parallel": allow_parallel,
+        "reasons": reasons,
+        "load": ld, "cpu_pct": pct, "low": low, "high": high,
+        "mem": mem, "swap": swap, "disk": disk,
+        "credits": credits, "mode": mode,
+        "evolve": ev, "langsync": ls,
+    }
 
-    parts = [f"load={ld:.2f}", f"mem={mem:.0f}MB", f"swap={swap:.0f}MB", f"disk={disk:.0f}%"]
-    if ev:
+
+def evaluate() -> tuple[bool, str]:
+    cap = capacity(parallel=False)
+    parts = [
+        f"load={cap['load']:.2f}",
+        f"cpu={cap['cpu_pct']:.0f}%",
+        f"target={cap['low']:.0f}-{cap['high']:.0f}%",
+        f"mem={cap['mem']:.0f}MB",
+        f"swap={cap['swap']:.0f}MB",
+        f"disk={cap['disk']:.0f}%",
+    ]
+    if cap["evolve"]:
         parts.append("evolve=yes")
-    if ls:
+    if cap["langsync"]:
         parts.append("lang-sync=yes")
-    if credits is None:
+    if cap["credits"] is None:
         parts.append("cpu-credits=not-visible")
     else:
-        parts.append(f"cpu-credits={credits:.1f}")
+        parts.append(f"cpu-credits={cap['credits']:.1f}")
+    if cap["mode"]:
+        parts.append(f"cpu-credit-mode={cap['mode']}")
+    else:
+        parts.append("cpu-credit-mode=not-visible")
+    if cap["allow_parallel"]:
+        parts.append("parallel=ok")
     status = " ".join(parts)
-    if reasons:
-        return False, "skip: " + "; ".join(reasons) + " [" + status + "]"
+    if cap["reasons"]:
+        return False, "skip: " + "; ".join(cap["reasons"]) + " [" + status + "]"
     return True, "ok: " + status
 
 
