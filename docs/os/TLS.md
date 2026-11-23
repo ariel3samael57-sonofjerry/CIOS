@@ -1,0 +1,10 @@
+# TLS
+
+<!-- drafted by the CIOS dev queue (job #189, model tier Muse); needs human review -->
+## TLS port plan
+
+TLS 1.3 support for CIOS will come from porting BearSSL, a small TLS library written in portable C with no dynamic allocation in its core paths. That fits the kernel, which is freestanding C11 with no libc: the port can live beside the existing network stack instead of pulling in a larger TLS implementation. Today the stack covers the layers below TLS, with TCP in `kernel/tcp.c`, the socket layer in `kernel/socket.c`, IPv4 in `kernel/ipv4.c`, UDP in `kernel/udp.c`, and a DNS stub resolver over UDP, but there is no TLS code, no crypto primitive, and no entropy source anywhere in the kernel, so the port must supply all three.
+
+The port has four pieces. First, vendor the BearSSL sources and wire its I/O callbacks to the socket layer, so a TLS context reads and writes through an established TCP connection. Second, provide the missing platform pieces BearSSL expects: a wall-clock source for certificate expiry checks, an entropy source for its random number generator, and the small amount of heap it needs from `kernel/heap.c`. Third, ship a trust store: a small set of trust anchors carried in the image and loaded through `kernel/vfs.c`, with no network fetch at boot. Fourth, keep the scope to a TLS 1.3 client only, with no server mode and no TLS 1.2 fallback, until the client path is proven.
+
+Verification should use the existing QEMU smoke path with a test TLS peer, checking the handshake, certificate validation, and failure cases such as an expired certificate and a wrong hostname. Success also unblocks the browser work described in `docs/os/BROWSER.md`, where the missing TLS stack is a primary blocker, and moves the project toward the stage 6 exit criteria in `docs/ROADMAP-PRODUCTION.md`, where TLS is listed as optional. The port must not add a second network stack or a second crypto implementation: one TLS library, one trust store, and one set of platform callbacks.
