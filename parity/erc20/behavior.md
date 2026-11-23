@@ -6,12 +6,16 @@ ERC-20 outputs compile and expose the *same interface* (see
 interface must implement — the contract all three outputs are written
 against, and the scenario list a future behavioral harness will run.
 
-Status: **specification only**. No behavioral harness runs in this
-pass: there is no local EVM on the CIOS host (no anvil/geth/ganache,
-no py-evm; queue job #251, the local test-chain install, failed).
-Behavioral equivalence is therefore **not verified** by the parity
-runner today — it is follow-up work, specified here so the harness can
-be built without re-deriving the expected behavior.
+Status: **verified B1–B10**. The behavioral harness
+(`behavior_test.py`, run with the py-evm venv at
+`~/cios/opt/local-evm/venv`) deploys all three golden contracts on a
+fresh in-process py-evm chain and runs scenarios B1–B10 against each:
+all 30 checks pass and the observation traces are identical across
+languages (run 2026-11-23). The earlier blocker is gone: job #251 only
+ever committed an installer script and installed nothing on the host;
+the working install is py-evm via eth-tester, the in-process EVM job
+#147’s study recommended. One real divergence remains outside B1–B10:
+probe X2 (see “Check order” below).
 
 ## State
 
@@ -63,6 +67,17 @@ be built without re-deriving the expected behavior.
 - Check order is allowance-then-balance (both must hold; either
   revert leaves all state unchanged).
 
+Check order is otherwise unspecified by this document, and the
+emitters disagree where it is unspecified: when `transferFrom` is
+called with `to == 0` AND insufficient allowance, the AI lang output
+reverts `InsufficientAllowance` (it spends allowance before checking
+the destination) while the Skynet and Reptilian outputs revert
+`ZeroAddress` (they check the destination first). Verified by probe
+X2 in `behavior_test.py` (2026-11-23). Both leave all state unchanged;
+the observable difference is only which error reverts. If a future
+revision of this spec pins the order, X2 should be promoted to a
+gated scenario.
+
 ## Invariants (hold after every successful call)
 
 1. `sum(balanceOf) == totalSupply` (no tokens created or destroyed;
@@ -73,11 +88,10 @@ be built without re-deriving the expected behavior.
 
 ## Behavioral harness scenarios (follow-up)
 
-When a local EVM is available (anvil via job #251, or a py-evm based
-runner), the harness deploys each of the three golden contracts and
-runs the same scenario script against each, comparing observable
-results (return values, balances, allowances, emitted events, revert
-reasons) across languages:
+The harness deploys each of the three golden contracts on a fresh
+in-process py-evm chain and runs the same scenario script against
+each, comparing observable results (return values, balances,
+allowances, emitted events, revert reasons) across languages:
 
 | # | Scenario | Expected |
 |---|---|---|
@@ -92,7 +106,11 @@ reasons) across languages:
 | B9 | transferFrom with allowance but insufficient balance | reverts `InsufficientBalance`; allowance unchanged |
 | B10 | Full sweep: sum of all balances | equals totalSupply after every scenario above |
 
-The harness belongs in this directory (`parity/erc20/behavior_test.py`
-or similar) and should reuse the spec in `spec.json` for the
-interface it drives. Until it exists, behavioral equivalence rests on
-this document plus code review of the three golden files.
+The harness is `parity/erc20/behavior_test.py` in this directory; it
+reuses `spec.json` for the interface it drives (error selectors and
+revert-argument decoding come from the spec) and exits non-zero on any
+B-scenario failure or cross-language mismatch. Run it with the local
+EVM venv: `~/cios/opt/local-evm/venv/bin/python
+parity/erc20/behavior_test.py` (see `~/cios/opt/local-evm/README.md`).
+Extra probes X1/X2 run after B10 and are reported, not gated: they
+probe check-order edge cases this spec leaves unspecified.
