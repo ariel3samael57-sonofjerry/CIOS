@@ -6,7 +6,9 @@ export class ManifestGenerator {
     constructor(
         private ast: AST.Program,
         private source: string,
-        private file: string
+        private file: string,
+        // For project builds (aic build): the files that were merged.
+        private modules?: string[]
     ) {}
 
     generate(): object {
@@ -25,6 +27,7 @@ export class ManifestGenerator {
             ai_version: "0.1.1",
             source: this.file,
             source_hash: sourceHash,
+            ...(this.modules ? { modules: this.modules } : {}),
             infer_calls: inferCalls,
             effects: Array.from(effectsSet).sort(),
             unsafe_blocks: 0

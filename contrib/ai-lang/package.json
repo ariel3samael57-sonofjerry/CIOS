@@ -9,8 +9,8 @@
   "scripts": {
     "build": "tsc && cc -std=c11 -O2 -DAI_LANG_LINT_CLI -o dist/lint linter.c",
     "test": "node dist/tests/smoke.test.js && node dist/tests/formatter.test.js && sh tests/lint",
-    "lint": "node dist/src/index.js lint examples/hello.ai examples/greeting.ai examples/error_demo.ai examples/loops.ai",
-    "fmt:check": "node dist/src/index.js fmt --check examples/hello.ai examples/greeting.ai examples/error_demo.ai examples/loops.ai",
+    "lint": "node dist/src/index.js lint examples/hello.ai examples/greeting.ai examples/error_demo.ai examples/loops.ai examples/calc_main.ai examples/calc_math.ai",
+    "fmt:check": "node dist/src/index.js fmt --check examples/hello.ai examples/greeting.ai examples/error_demo.ai examples/loops.ai examples/calc_main.ai examples/calc_math.ai",
     "bench": "node dist/benchmark/run.js",
     "bench:selftest": "node dist/benchmark/selftest.js"
   },
