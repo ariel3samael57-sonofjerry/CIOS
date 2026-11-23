@@ -1,5 +1,5 @@
 /**
- * Compact, prompt-friendly specification of the `ai` language (v0.1.1).
+ * Compact, prompt-friendly specification of the `ai` language (v1.1.0).
  * This is the "reference card" given to models in the benchmark so that
  * authoring quality measures the language, not unfamiliarity.
  */
