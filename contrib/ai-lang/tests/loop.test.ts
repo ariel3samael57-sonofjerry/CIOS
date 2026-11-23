@@ -275,8 +275,9 @@ check("applyFailureExcerpts pulls exact file content around the failing hunk", (
     );
     if (excerpts.length !== 1) throw new Error(`expected 1 excerpt, got ${excerpts.length}`);
     if (excerpts[0].file !== "contrib/ai-lang/src/schema.ts") throw new Error("wrong file: " + excerpts[0].file);
-    if (excerpts[0].startLine !== 60) throw new Error(`expected start line 60, got ${excerpts[0].startLine}`);
+    if (excerpts[0].startLine !== 80) throw new Error(`expected start line 80, got ${excerpts[0].startLine}`);
     if (!excerpts[0].text.includes("line 100")) throw new Error("excerpt does not contain the failing line");
+    if (!excerpts[0].text.includes("line 150")) throw new Error("excerpt should extend 80 lines past the failure");
     if (applyFailureExcerpts("error: corrupt patch at line 22", dir).length !== 0) {
         throw new Error("a corrupt-patch error names no file and should yield no excerpts");
     }

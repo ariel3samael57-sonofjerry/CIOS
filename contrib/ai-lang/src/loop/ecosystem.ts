@@ -320,8 +320,13 @@ function revertPatch(): void {
  * each failing hunk so the repair prompt can show the model the real
  * file. stderr lines look like:
  *   error: patch failed: contrib/ai-lang/src/schema.ts:1
- * The excerpt is ±40 lines around the failing line (whole file when
- * small), capped at 3 files / ~6000 chars each.
+ * The window is asymmetric — 20 lines before, 80 after — because a
+ * failing hunk usually needs its forward context: the first N1 repair
+ * showed the model lines 1-41 of smoke.test.ts, which end right at
+ * parse(), so it kept assuming the first test follows parse() directly
+ * (it does not — the projectRoot/tmpDir setup block comes first).
+ * Small files (< 100 lines) are included whole. Capped at 3 files /
+ * ~6000 chars each.
  */
 export function applyFailureExcerpts(
     applyStderr: string,
@@ -337,8 +342,8 @@ export function applyFailureExcerpts(
         const p = path.join(repo, file);
         if (!fs.existsSync(p)) continue;
         const lines = fs.readFileSync(p, "utf-8").split("\n");
-        const start = lines.length <= 100 ? 1 : Math.max(1, line - 40);
-        const end = lines.length <= 100 ? lines.length : Math.min(lines.length, line + 40);
+        const start = lines.length <= 100 ? 1 : Math.max(1, line - 20);
+        const end = lines.length <= 100 ? lines.length : Math.min(lines.length, line + 80);
         const text = lines.slice(start - 1, end).join("\n").slice(0, 6000);
         excerpts.push({ file, startLine: start, text });
     }
