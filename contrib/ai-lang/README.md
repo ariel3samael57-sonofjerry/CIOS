@@ -2,7 +2,7 @@
 
 A statically-typed, C-syntax programming language where LLM inference is a checked primitive (`infer<T>`), side effects are declared and enforced, and every program ships an auditable build manifest.
 
-**Status:** v0.1.1 — parser + TypeScript transpiler + type checker. All examples compile, pass type checking, and run; 75 conformance tests + 17 formatter tests + linter self-tests pass.
+**Status:** v0.1.1 — parser + TypeScript transpiler + type checker. All examples compile, pass type checking, and run; 87 conformance tests + 18 formatter tests + linter self-tests pass.
 
 ## Naming Convention
 
@@ -19,10 +19,11 @@ A statically-typed, C-syntax programming language where LLM inference is a check
 ```bash
 npm install
 npm run build
-npm test                                        # 75 conformance + 17 formatter + linter tests
+npm test                                        # 87 conformance + 18 formatter + linter tests
 node dist/src/index.js examples/hello.ai        # transpile + type-check all three examples
 node dist/src/index.js examples/greeting.ai
 node dist/src/index.js examples/error_demo.ai
+node dist/src/index.js build examples/calc_main.ai  # project build: entry + imports, checked together
 node dist/src/index.js fmt examples/hello.ai    # format in place (aic fmt --check to verify)
 node dist/src/index.js lint examples/hello.ai   # lint (balanced delimiters, strings, banned && / ||)
 npx tsc --strict --module commonjs --outDir run examples/hello.ts && node run/hello.js
@@ -62,10 +63,19 @@ Diagnostics come in two shapes: JSON (default) and the shared CIOS one-line form
 - `for`/`in` loops over `List<T>` (loop variable is `const`-scoped to the body; iterating a non-List is `AI0031`), plus list literals `[1, 2, 3]`
 - JSON Schema derivation for `infer<T>` structs (nested structs resolved; nullable fields stay **required**)
 - `infer<T>` runtime: provider call, schema validation, bounded retry, typed `Result` failure contract
-- 75-test conformance suite + 17 formatter tests + linter self-tests (`npm test`); examples double as tests; negative cases live in `tests/fixtures/`
+- 87-test conformance suite + 18 formatter tests + linter self-tests (`npm test`); examples double as tests; negative cases live in `tests/fixtures/`
+- Project builds: `aic build <entry.ai>` resolves `import`s transitively and checks all files together (one namespace; see SPEC.md §10)
 - `aic fmt` / `aic lint` developer tools (formatter is token-based; linter is a small C binary built by `npm run build`)
 
-## Benchmark: authoring in ai vs TypeScript
+## Projects (multi-file)
+
+`aic <file.ai>` checks one file standalone. For programs split across files, use `aic build`:
+
+```bash
+node dist/src/index.js build examples/calc_main.ai   # builds calc_main.ai + calc_math.ai
+```
+
+Module resolution: `import foo;` loads `foo.ai` next to the importing file; `import foo::bar;` loads `foo/bar.ai`. Imports resolve transitively, circular imports are rejected (`AI0033`), and the whole project is checked together — cross-file calls, struct references, and effect propagation all work. The build manifest lists every module. `import std::io;` is the built-in stdlib (no file).
 
 `benchmark/` contains a harness that tests the language's core claim — that
 `ai` is as easy for a code-generating model to author as TypeScript. It runs
@@ -93,7 +103,7 @@ the design rationale (including why tasks avoid `infer<T>`).
 - `for`/`in` iterates `List<T>` only (no ranges, no string iteration yet)
 - `Int` and `Float` both map to TypeScript `number` in the generated code, but the aic static checker enforces the split before emission, so integer-only arithmetic **is** enforced (see SPEC.md §9)
 - `Error` and `AIError` are runtime-shim types, not language-declared structs
-- Cross-module checking: `aic` checks each file standalone; there is no project-wide build yet
+- A project is one namespace: two modules cannot define the same function or struct name (duplicate definitions are `AI0034`); there is no `pub`/visibility system yet (`pub`/`as` are reserved)
 
 ## infer<T> runtime contract
 

@@ -7,8 +7,10 @@ import { Lexer } from "./lexer";
 import { Parser } from "./parser";
 import { Transpiler } from "./transpiler";
 import { ManifestGenerator } from "./manifest";
+import { loadProject } from "./project";
 import { formatAI } from "./formatter";
 import { AIError, ErrorCodes } from "./errors";
+import * as AST from "./ast";
 
 /**
  * Type-check a generated .ts file by compiling it with the TypeScript
@@ -116,6 +118,40 @@ function compileFile(filePath: string): void {
     const parser = new Parser(tokens, filePath);
     const ast = parser.parseProgram();
 
+    // Single-file mode ignores local imports: warn so the user knows to
+    // use `aic build` for multi-file projects instead of getting a
+    // confusing "cannot find name" from the type checker.
+    const localImports = ast.imports.filter((i) => i.path[0] !== "std");
+    if (localImports.length > 0) {
+        console.error(
+            `warning: ${filePath} imports ${localImports.map((i) => i.path.join("::")).join(", ")} ` +
+            `— single-file mode checks this file alone; use 'aic build ${filePath}' to check the project together`
+        );
+    }
+
+    emitAndCheck(ast, source, filePath);
+}
+
+/** `aic build <entry.ai>` — project build (A4): entry + imports, checked together. */
+function runBuild(args: string[]): void {
+    if (args.length !== 1) {
+        console.error("usage: aic build <entry.ai>");
+        process.exit(1);
+    }
+    const entry = args[0];
+    currentFile = entry;
+    if (!entry.endsWith(".ai") && !entry.endsWith(".ail")) {
+        console.error(`${entry}: ${ErrorCodes.INTERNAL}: entry point must end with .ai or .ail`);
+        process.exit(1);
+    }
+    const project = loadProject(entry);
+    const source = fs.readFileSync(project.entry, "utf-8");
+    console.log(`Building ${project.modules.length} module(s): ${project.modules.map((m) => path.relative(process.cwd(), m.file)).join(", ")}`);
+    emitAndCheck(project.program, source, project.entry, project.modules.map((m) => m.file));
+}
+
+/** Shared by single-file compile and project builds: transpile, manifest, type-check. */
+function emitAndCheck(ast: AST.Program, source: string, filePath: string, modules?: string[]): void {
     const transpiler = new Transpiler(ast, filePath);
     const tsOutput = transpiler.transpile();
 
@@ -123,7 +159,7 @@ function compileFile(filePath: string): void {
     fs.writeFileSync(outPath, tsOutput, "utf-8");
     console.log(`Transpiled to ${outPath}`);
 
-    const manifest = new ManifestGenerator(ast, source, filePath);
+    const manifest = new ManifestGenerator(ast, source, filePath, modules);
     const manifestPath = filePath.replace(/\.(ai|ail)$/, ".ai.build.json");
     fs.writeFileSync(manifestPath, JSON.stringify(manifest.generate(), null, 2), "utf-8");
     console.log(`Manifest written to ${manifestPath}`);
@@ -228,11 +264,8 @@ function main() {
         return;
     }
     if (cmd === "build") {
-        // Implemented by A4 (cross-module builds); the subcommand is
-        // reserved here so `aic build` fails with a clear message until
-        // then instead of being treated as a source file.
-        console.error("aic build: not implemented yet (A4)");
-        process.exit(1);
+        runBuild(rawArgs.slice(1));
+        return;
     }
 
     compileFile(cmd);

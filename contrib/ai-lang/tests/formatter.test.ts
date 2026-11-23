@@ -52,6 +52,13 @@ check("loops.ai is already formatted", () => {
     expectEqual(formatAI(src, "loops.ai"), src, "loops.ai");
 });
 
+check("calc example files are already formatted", () => {
+    for (const name of ["calc_main.ai", "calc_math.ai"]) {
+        const src = readExample(name);
+        expectEqual(formatAI(src, name), src, name);
+    }
+});
+
 check("for/in loop formats canonically", () => {
     const input = `fn f(xs:List<Int>)->Int{var t:Int=0;for(x in xs){t=t+x;}return t;}`;
     const expected = [

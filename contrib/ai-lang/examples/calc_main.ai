@@ -1,0 +1,9 @@
+// calc_main.ai — multi-file example: `aic build examples/calc_main.ai`
+// builds this file together with calc_math.ai. Prints 10.
+import std::io;
+import calc_math;
+
+fn main() -> Result<(), Error> effect(io) {
+    io::println(double(add(2, 3)));
+    return Ok(());
+}
