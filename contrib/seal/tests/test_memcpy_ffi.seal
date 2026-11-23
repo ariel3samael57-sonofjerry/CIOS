@@ -1,0 +1,13 @@
+use "std::ffi";
+
+fn main() -> Unit {
+    // memcpy stays the builtin (n ELEMENTS, returns n) even with
+    // std/ffi imported; the raw libc binding is libc_memcpy.
+    let mut dst = [0, 0, 0];
+    let src = [7, 8, 9];
+    assert_eq(memcpy(dst, src, 3), 3);
+    assert_eq(dst[0], 7);
+    assert_eq(dst[1], 8);
+    assert_eq(dst[2], 9);
+    print("memcpy ffi ok");
+}

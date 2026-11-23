@@ -6,6 +6,7 @@
 | Nested functions | ✓ | ✓ |
 | `mod` blocks (`pub` fns callable by short name) | ✓ | ✓ |
 | `memcpy` (n elements, returns n) | ✓ | ✓ (`seal_memcpy`) |
+| `libc_memcpy` (raw libc, n bytes, returns ptr) | ✗ runtime error (extern) | ✓ (`memcpy`) |
 | Structs | ✓ | ✓ |
 | Enums (construction, values) | ✓ | ✗ raises |
 | `match` on `Ok`/`Err` arms | ✓ | ✓ |

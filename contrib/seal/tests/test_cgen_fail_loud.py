@@ -194,7 +194,7 @@ class CliFailLoud(unittest.TestCase):
 class InterpOnlyBuiltins(unittest.TestCase):
     def test_each_interp_only_builtin_raises(self):
         cases = {
-            "assert": "fn main() -> Unit { assert(1 == 1); }",  # NB: bare true/false literals are not parseable expressions in Seal
+            "assert": "fn main() -> Unit { assert(true); }",
             "assert_eq": "fn main() -> Unit { assert_eq(1, 1); }",
             "dir_list": 'fn main() -> Unit { print(dir_list(".")); }',
             "map_keys": "fn main() -> Unit { let m = map_new(); print(map_keys(m)); }",

@@ -25,6 +25,21 @@ def run_interp(src, argv=None):
     return buf.getvalue()
 
 
+def run_interp_resolved(src, argv=None):
+    """Run the interpreter on src with `use` imports resolved (the
+    mirror of compile_and_run). run_interp parses the raw string, so a
+    `use "std::ffi";` line would never load the imported file."""
+    with tempfile.TemporaryDirectory(prefix="seal_e3_") as td:
+        src_path = pathlib.Path(td) / "prog.seal"
+        src_path.write_text(src, encoding="utf-8")
+        prog = sealc.load_and_resolve(src_path)
+        sealc.check_program(prog)
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            sealc.Interpreter(prog, argv=argv or []).run()
+        return buf.getvalue()
+
+
 def compile_and_run(src, argv=None, timeout=120):
     with tempfile.TemporaryDirectory(prefix="seal_e3_") as td:
         td = pathlib.Path(td)
@@ -205,6 +220,143 @@ class ProcessWaitRace(unittest.TestCase):
                "    }\n"
                "}\n")
         self.assertEqual(run_interp(src), "0\n" * 10)
+
+
+class MemcpyRuling(unittest.TestCase):
+    """memcpy is a builtin (n ELEMENTS, returns n) in both backends;
+    the raw libc byte-copy is libc_memcpy (std/ffi). Previously the C
+    backend silently switched to raw libc memcpy when std/ffi was
+    imported, while the interpreter always used element semantics —
+    the same program printed 3,7,8,9 interpreted and a pointer plus
+    7,0,0 natively."""
+
+    FFI_PROG = (
+        'use "std::ffi";\n'
+        "fn main() -> Unit {\n"
+        "    let mut dst = [0, 0, 0];\n"
+        "    let src = [7, 8, 9];\n"
+        "    print(memcpy(dst, src, 3));\n"
+        "    print(dst[0]);\n"
+        "    print(dst[1]);\n"
+        "    print(dst[2]);\n"
+        "}\n"
+    )
+    EXPECTED = "3\n7\n8\n9\n"
+
+    def test_memcpy_with_ffi_import_interp(self):
+        self.assertEqual(run_interp_resolved(self.FFI_PROG), self.EXPECTED)
+
+    def test_memcpy_with_ffi_import_native(self):
+        self.assertEqual(compile_and_run(self.FFI_PROG), self.EXPECTED)
+
+    def test_extern_memcpy_declaration_rejected(self):
+        src = ("extern fn memcpy(dst: *u8, src: *u8, n: usize) -> *u8;\n"
+               "fn main() -> Unit { print(1); }\n")
+        prog = sealc.Parser(sealc.Lexer(src).tokenize()).parse()
+        with self.assertRaisesRegex(sealc.SealError, "builtin.*libc_memcpy"):
+            sealc.check_program(prog)
+
+    def test_user_fn_memcpy_declaration_rejected(self):
+        src = ("fn memcpy(a: Int, b: Int, c: Int) -> Int { return 0; }\n"
+               "fn main() -> Unit { print(1); }\n")
+        prog = sealc.Parser(sealc.Lexer(src).tokenize()).parse()
+        with self.assertRaisesRegex(sealc.SealError, "builtin.*libc_memcpy"):
+            sealc.check_program(prog)
+
+    def test_libc_memcpy_native_byte_semantics(self):
+        src = (
+            'use "std::ffi";\n'
+            "fn main() -> Unit {\n"
+            "    let dst = malloc(16);\n"
+            "    let src = str_ptr(\"hello\");\n"
+            "    let r = libc_memcpy(dst, src, 5);\n"
+            "    print(r == dst);\n"
+            "    print(*dst);\n"
+            "    free(dst);\n"
+            "    print(1);\n"
+            "}\n"
+        )
+        # returns the dst pointer; copies BYTES (first byte 'h' == 104)
+        self.assertEqual(compile_and_run(src), "true\n104\n1\n")
+
+    def test_libc_memcpy_generates_raw_memcpy_call(self):
+        src = ("extern fn libc_memcpy(dst: *u8, src: *u8, n: usize) -> *u8;\n"
+               "extern fn malloc(n: usize) -> *u8;\n"
+               "fn main() -> Unit {\n"
+               "    let dst = malloc(16);\n"
+               "    let src = str_ptr(\"hello\");\n"
+               "    libc_memcpy(dst, src, 5);\n"
+               "}\n")
+        prog = sealc.Parser(sealc.Lexer(src).tokenize()).parse()
+        sealc.check_program(prog)
+        c = sealc.generate_c(prog)
+        self.assertIn("memcpy(dst, src, 5LL)", c)
+        self.assertNotIn("libc_memcpy", c)
+        # extern names are C symbols: no _C_RESERVED mangling
+        self.assertIn("malloc(16LL)", c)
+        self.assertNotIn("seal_malloc", c)
+
+    def test_malloc_free_externs_link_natively(self):
+        src = (
+            'use "std::ffi";\n'
+            "fn main() -> Unit {\n"
+            "    let p = malloc(16);\n"
+            "    free(p);\n"
+            "    print(1);\n"
+            "}\n"
+        )
+        # malloc/free used to be mangled to seal_malloc/seal_free and
+        # fail to link; extern names stay verbatim now.
+        self.assertEqual(compile_and_run(src), "1\n")
+
+
+class BoolLiterals(unittest.TestCase):
+    """Bare true/false literals parse as expressions in every position.
+    The lexer uppercases keyword kinds (TRUE/FALSE) but the parser
+    checked lowercase ("true"/"false"), so they failed everywhere."""
+
+    PROG = (
+        "fn always_true() -> Bool { return true; }\n"
+        "fn main() -> Unit {\n"
+        "    print(true);\n"
+        "    print(false);\n"
+        "    let b = true;\n"
+        "    print(b);\n"
+        "    let c = false;\n"
+        "    print(c);\n"
+        "    if true { print(1); }\n"
+        "    if false { print(2); } else { print(3); }\n"
+        "    let mut n = 0;\n"
+        "    while false { n = 1; }\n"
+        "    print(n);\n"
+        "    print(!true);\n"
+        "    print(!false);\n"
+        "    print(true && false);\n"
+        "    print(true || false);\n"
+        "    print(true == false);\n"
+        "    print(always_true());\n"
+        "    true;\n"
+        "    false;\n"
+        "    print(9);\n"
+        "}\n"
+    )
+    EXPECTED = ("true\nfalse\ntrue\nfalse\n1\n3\n0\nfalse\ntrue\n"
+                "false\ntrue\nfalse\ntrue\n9\n")
+
+    def test_interp(self):
+        self.assertEqual(run_interp(self.PROG), self.EXPECTED)
+
+    def test_native(self):
+        self.assertEqual(compile_and_run(self.PROG), self.EXPECTED)
+
+    def test_parser_produces_bool_literals(self):
+        prog = sealc.Parser(sealc.Lexer(
+            "fn main() -> Unit { let a = true; let b = false; }"
+        ).tokenize()).parse()
+        stmts = prog.functions[0].body
+        self.assertIs(stmts[0].expr.value, True)
+        self.assertIs(stmts[1].expr.value, False)
+
 
 
 if __name__ == "__main__":
