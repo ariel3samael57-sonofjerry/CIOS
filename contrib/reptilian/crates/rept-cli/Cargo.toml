@@ -23,3 +23,4 @@ rept-fmt     = { workspace = true }
 rept-native  = { workspace = true }
 rept-elf     = { workspace = true }
 rept-ast     = { workspace = true }
+rept-lint    = { workspace = true }

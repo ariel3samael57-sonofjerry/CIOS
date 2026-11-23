@@ -1,0 +1,13 @@
+[package]
+name = "rept-lint"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+
+[dependencies]
+rept-ast = { workspace = true }
+
+[dev-dependencies]
+rept-lexer = { workspace = true }
+rept-parser = { workspace = true }

@@ -4,6 +4,7 @@ mod run;
 mod repl;
 mod check;
 mod fmt;
+mod lint;
 mod build;
 mod kernel;
 mod serve;
@@ -36,6 +37,21 @@ fn main() {
             }
             let path = path.expect("usage: rept check [--strict] <file>");
             if let Err(e) = check::check_file(&path, strict) {
+                eprintln!("error: {e}");
+                std::process::exit(1);
+            }
+        }
+        Some("lint") => {
+            let mut strict = false;
+            let mut deny_warnings = false;
+            let mut path = None;
+            for a in args {
+                if a == "--strict" { strict = true; }
+                else if a == "--deny-warnings" { deny_warnings = true; }
+                else { path = Some(PathBuf::from(a)); }
+            }
+            let path = path.expect("usage: rept lint [--strict] [--deny-warnings] <file>");
+            if let Err(e) = lint::lint_file(&path, strict, deny_warnings) {
                 eprintln!("error: {e}");
                 std::process::exit(1);
             }
@@ -100,6 +116,6 @@ fn main() {
         Some("repl") => repl::start(),
         Some("lsp")  => { eprintln!("lsp: not yet implemented in v1.0"); }
         Some(other)  => { eprintln!("unknown subcommand: {other}"); std::process::exit(2); }
-        None         => { eprintln!("usage: rept <run|check|fmt|build|kernel|serve|repl|lsp> [...]"); std::process::exit(2); }
+        None         => { eprintln!("usage: rept <run|check|lint|fmt|build|kernel|serve|repl|lsp> [...]"); std::process::exit(2); }
     }
 }

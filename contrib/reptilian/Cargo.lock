@@ -865,6 +865,7 @@ dependencies = [
  "rept-elf",
  "rept-fmt",
  "rept-lexer",
+ "rept-lint",
  "rept-manual",
  "rept-native",
  "rept-own",
@@ -919,6 +920,15 @@ name = "rept-lexer"
 version = "1.6.2"
 dependencies = [
  "thiserror",
+]
+
+[[package]]
+name = "rept-lint"
+version = "1.6.2"
+dependencies = [
+ "rept-ast",
+ "rept-lexer",
+ "rept-parser",
 ]
 
 [[package]]
