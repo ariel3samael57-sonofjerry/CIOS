@@ -6,7 +6,7 @@
 - Comments: `//` line comments
 - Identifiers: `[A-Za-z_][A-Za-z0-9_]*`
 - Keywords: `fn`, `let`, `mut`, `return`, `if`, `else`, `while`, `for`, `in`, `break`, `continue`, `struct`, `enum`, `mod`, `match`, `pub`, `use`, `extern`, `export`, `unsafe`, `true`, `false`
-- Integers, strings (`"..."` with `\\`, `\n`, `\t`, `\"`), operators as in C-like subset
+- Integers, strings (`"..."` with `\\`, `\n`, `\t`, `\r`, `\"`), operators as in C-like subset
 
 ## 2. Types (core)
 | Type | Notes |
