@@ -1,0 +1,98 @@
+# ERC-20 shared behavior specification
+
+The parity corpus verifies that the AI lang, Skynet, and Reptilian
+ERC-20 outputs compile and expose the *same interface* (see
+`golden/abi.json`). This document specifies the *behavior* that
+interface must implement — the contract all three outputs are written
+against, and the scenario list a future behavioral harness will run.
+
+Status: **specification only**. No behavioral harness runs in this
+pass: there is no local EVM on the CIOS host (no anvil/geth/ganache,
+no py-evm; queue job #251, the local test-chain install, failed).
+Behavioral equivalence is therefore **not verified** by the parity
+runner today — it is follow-up work, specified here so the harness can
+be built without re-deriving the expected behavior.
+
+## State
+
+| Item | Meaning |
+|---|---|
+| `name` / `symbol` | Token metadata, set once at deploy. |
+| `decimals` | Constant `18`. |
+| `totalSupply` | Tokens in existence. |
+| `balanceOf[a]` | Balance of account `a`. |
+| `allowance[o][s]` | Amount `s` may spend on behalf of `o`. |
+
+## Behavior
+
+### Deployment
+
+`constructor(name, symbol, initialSupply)`:
+
+- Sets `name`, `symbol`, `totalSupply = initialSupply`.
+- Credits the deployer: `balanceOf[deployer] = initialSupply`.
+- Emits `Transfer(0x0, deployer, initialSupply)`.
+
+### `transfer(to, value)` — returns `true`
+
+- Reverts `ZeroAddress()` if `to` is the zero address.
+- Reverts `InsufficientBalance(msg.sender, balance, value)` if the
+  caller's balance is below `value`.
+- Otherwise moves `value` from caller to `to` and emits
+  `Transfer(msg.sender, to, value)`.
+- Transferring to self is a no-op on balances (still emits the event).
+- Transferring `0` succeeds (still emits the event).
+
+### `approve(spender, value)` — returns `true`
+
+- Reverts `ZeroAddress()` if `spender` is the zero address.
+- Otherwise sets `allowance[msg.sender][spender] = value` (overwrite,
+  not additive) and emits `Approval(msg.sender, spender, value)`.
+- Approving `0` revokes the allowance.
+
+### `transferFrom(from, to, value)` — returns `true`
+
+- Reverts `ZeroAddress()` if `to` is the zero address.
+- Reverts `InsufficientAllowance(msg.sender, allowance, value)` if
+  the caller's allowance from `from` is below `value`.
+- Reverts `InsufficientBalance(from, balance, value)` if `from`'s
+  balance is below `value`.
+- Otherwise moves `value` from `from` to `to`, decreases
+  `allowance[from][msg.sender]` by `value`, and emits
+  `Transfer(from, to, value)`.
+- Check order is allowance-then-balance (both must hold; either
+  revert leaves all state unchanged).
+
+## Invariants (hold after every successful call)
+
+1. `sum(balanceOf) == totalSupply` (no tokens created or destroyed;
+   there is no mint/burn in this spec).
+2. No call changes state when it reverts.
+3. Every state-changing call emits exactly the events listed above,
+   and no others.
+
+## Behavioral harness scenarios (follow-up)
+
+When a local EVM is available (anvil via job #251, or a py-evm based
+runner), the harness deploys each of the three golden contracts and
+runs the same scenario script against each, comparing observable
+results (return values, balances, allowances, emitted events, revert
+reasons) across languages:
+
+| # | Scenario | Expected |
+|---|---|---|
+| B1 | Deploy with supply 1,000 | deployer balance 1,000; totalSupply 1,000; one `Transfer(0x0, deployer, 1000)` |
+| B2 | transfer 250 to B | A 750, B 250; `Transfer(A, B, 250)`; returns true |
+| B3 | transfer 751 (over balance) | reverts `InsufficientBalance`; balances unchanged |
+| B4 | transfer to zero address | reverts `ZeroAddress`; balances unchanged |
+| B5 | transfer 0 to B | succeeds; balances unchanged; event emitted |
+| B6 | approve C for 100, then C transferFrom A→D 60 | allowance 40; A 690, D 60; `Approval` + `Transfer` events |
+| B7 | C transferFrom A→D 41 (over remaining allowance) | reverts `InsufficientAllowance`; state unchanged |
+| B8 | approve C for 0 | allowance 0; `Approval(A, C, 0)` |
+| B9 | transferFrom with allowance but insufficient balance | reverts `InsufficientBalance`; allowance unchanged |
+| B10 | Full sweep: sum of all balances | equals totalSupply after every scenario above |
+
+The harness belongs in this directory (`parity/erc20/behavior_test.py`
+or similar) and should reuse the spec in `spec.json` for the
+interface it drives. Until it exists, behavioral equivalence rests on
+this document plus code review of the three golden files.

@@ -44,8 +44,9 @@ pub fn lint_file(path: &Path, strict: bool, deny_warnings: bool) -> Result<(), S
         Severity::Error => 0,
         Severity::Warning => 1,
     });
+    // Shared CIOS diagnostic shape (see parity/DIAGNOSTICS.md).
     for f in &findings {
-        println!("{}: {}", path.display(), f);
+        println!("{}", f.format(path));
     }
     let errors = findings.iter().filter(|f| f.severity == Severity::Error).count();
     let warnings = findings.len() - errors;

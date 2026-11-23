@@ -9,6 +9,11 @@ Comments and string literals are stripped (newlines preserved) before the
 pattern rules run, so a pattern mentioned in a comment or a string is not
 flagged. The SPDX, pragma and TODO rules run on the raw source instead,
 because those markers live in comments.
+
+Findings render in the shared CIOS diagnostic shape
+`file:line:col: CODE: message` (see parity/DIAGNOSTICS.md) via
+`Finding.format(filename)`; the linter tracks lines, not columns, so
+the column is always 1.
 """
 
 from __future__ import annotations
@@ -19,12 +24,41 @@ from typing import Dict, List, NamedTuple
 
 SEVERITIES = ("high", "medium", "low")
 
+# Shared-diagnostic code per rule id (parity/DIAGNOSTICS.md). Slither
+# detector findings (rule "slither:<check>", produced by static_check)
+# share SOL1400; unknown rules fall back to SOL1000.
+RULE_CODES = {
+    "tx-origin": "SOL1101",
+    "selfdestruct": "SOL1102",
+    "delegatecall": "SOL1103",
+    "block-timestamp": "SOL1201",
+    "unchecked-block": "SOL1202",
+    "call-value-no-guard": "SOL1203",
+    "missing-spdx": "SOL1301",
+    "missing-pragma": "SOL1302",
+    "todo-marker": "SOL1303",
+}
+
+
+def code_for_rule(rule: str) -> str:
+    """Shared-diagnostic code for a rule id."""
+    if rule in RULE_CODES:
+        return RULE_CODES[rule]
+    if rule.startswith("slither:"):
+        return "SOL1400"
+    return "SOL1000"
+
 
 class Finding(NamedTuple):
     rule: str
     severity: str
     line: int
     message: str
+
+    def format(self, filename: str) -> str:
+        """Render in the shared shape: file:line:1: CODE: message."""
+        return "%s:%d:1: %s: %s" % (
+            filename, self.line, code_for_rule(self.rule), self.message)
 
 
 # (rule id, severity, pattern, message) - matched against stripped source.
@@ -143,3 +177,8 @@ def lint_paths(paths) -> Dict[str, List[Finding]]:
 def high_severity(findings: List[Finding]) -> List[Finding]:
     """The high-severity subset of `findings`."""
     return [f for f in findings if f.severity == "high"]
+
+
+def format_findings(findings: List[Finding], filename: str) -> List[str]:
+    """Render findings in the shared shape, one line per finding."""
+    return [f.format(filename) for f in findings]

@@ -40,10 +40,16 @@ DEFAULT_MAX_TOKENS = 1024
 
 _CONTRACT_RE = re.compile(r"\bcontract\s+(\w+)\b")
 _FENCE_RE = re.compile(r"```(?:solidity|sol)?\s*\n(.*?)\n?```", re.S)
+# Fallback high-severity patterns, used only when the shared pattern
+# linter cannot be imported. (pattern, shared-diagnostic code, message);
+# the codes match skynet.web3.pattern_lint.RULE_CODES (parity/DIAGNOSTICS.md).
 _HIGH_PATTERNS = [
-    (re.compile(r"\btx\.origin\b"), "tx.origin used for authorization; use msg.sender"),
-    (re.compile(r"\b(selfdestruct|suicide)\b"), "selfdestruct/suicide destroys the contract"),
-    (re.compile(r"\bdelegatecall\b"), "delegatecall runs foreign code in this contract's storage context"),
+    (re.compile(r"\btx\.origin\b"), "SOL1101",
+     "tx.origin used for authorization; use msg.sender"),
+    (re.compile(r"\b(selfdestruct|suicide)\b"), "SOL1102",
+     "selfdestruct/suicide destroys the contract"),
+    (re.compile(r"\bdelegatecall\b"), "SOL1103",
+     "delegatecall runs foreign code in this contract's storage context"),
 ]
 
 _BLOCKED_ENV_PREFIXES = ("AWS_", "GH_", "GITHUB_", "RCLONE_", "KRAKEN_", "SSH_", "OPENAI_", "ANTHROPIC_", "HF_")
@@ -176,8 +182,14 @@ def _shared_linter_highs(source):
         return None
 
 
-def review(source, name):
-    """Review generated output; returns a list of issues (empty = pass)."""
+def review(source, name, filename=None):
+    """Review generated output; returns a list of issues (empty = pass).
+
+    High-severity pattern findings are rendered in the shared CIOS
+    diagnostic shape (file:line:col: CODE: message; see
+    parity/DIAGNOSTICS.md) against `filename` (the DSL file) or
+    "<generated>" when no filename is given.
+    """
     if not (source or "").strip():
         return ["empty output"]
     issues = []
@@ -196,13 +208,14 @@ def review(source, name):
     if re.search(r"\b(TODO|FIXME|XXX)\b", source):
         issues.append("placeholder marker (TODO/FIXME/XXX) left in output")
     highs = _shared_linter_highs(source)
+    label = filename or "<generated>"
     if highs is None:
-        for pattern, message in _HIGH_PATTERNS:
+        for pattern, code, message in _HIGH_PATTERNS:
             if pattern.search(source):
-                issues.append("high-severity pattern: " + message)
+                issues.append("%s: %s: %s" % (label, code, message))
     else:
         for finding in highs:
-            issues.append("high-severity pattern: %s (line %d)" % (finding.message, finding.line))
+            issues.append(finding.format(label))
     return issues
 
 
@@ -241,7 +254,7 @@ def main(argv=None):
         print("sol-emit-aigen: %s" % exc, file=sys.stderr)
         return 3
     source = extract_solidity(reply)
-    issues = review(source, parsed["name"])
+    issues = review(source, parsed["name"], args.dsl_file)
     if issues:
         print("sol-emit-aigen: generated output failed review; nothing written:", file=sys.stderr)
         for issue in issues:
