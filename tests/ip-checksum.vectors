@@ -1,0 +1,8 @@
+# input-hex => expected ip_checksum. Proposed by the CIOS dev queue model, verified against RFC 1071.
+00000000 => 0xffff
+ffffffff => 0x0000
+010203 => 0xfbfd
+450000730000400040110000c0a80001 => 0x79d1
+68656c6c6f => 0xbc2d
+0001f203f4f5f6f7 => 0x220d
+ff => 0x00ff

@@ -76,6 +76,8 @@ jobs:
           cd lang/skynet && python3 -m pytest -q
       - name: ENA descriptor tests
         run: ./tests/ena-desc.sh
+      - name: IP checksum tests
+        run: ./tests/ip-checksum.sh
 
   uefi_image:
     runs-on: ubuntu-latest
