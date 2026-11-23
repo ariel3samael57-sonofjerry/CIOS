@@ -1,10 +1,10 @@
 {
-  "date": "2026-11-23T17:52:02.434Z",
+  "date": "2026-11-23T17:55:06.751Z",
   "item": "N1",
   "title": "Constrained / structured generation — `infer<T>` must guarantee typed output",
   "phase": 1,
   "outcome": "engine-failed",
-  "reason": "git apply --check failed: error: corrupt patch at line 22",
+  "reason": "the reply contained no unified diff",
   "research": "LMQL (Beurer-Kellner et al., arXiv:2212.06094, PLDI '23) — a query language for LLMs with constrained decoding and follow maps that prune the token search space; Guidance (Microsoft) — token-level control with `select`/`gen` constraints and handlebars-style templates; Outlines (Willard & Louf, arXiv:2307.09702) — regex/CFG-constrained generation via finite-state index; SGLang (Zheng et al., arXiv:2312.07104, NeurIPS 2024) — compressed finite-state machines for structured output.",
   "verification": {
     "checks": [
@@ -40,5 +40,17 @@
     "bin": "/home/ec2-user/cios/bin/cios-model",
     "tier": "mid",
     "backend": "groq"
-  }
+  },
+  "engineReplies": [
+    {
+      "attempt": 1,
+      "length": 403,
+      "excerpt": "I'll start by exploring the repository structure to understand the existing code before implementing the feature.\n\n<tool_call>\n<function=list_files>\n<parameter=path>\ncontrib/ai-lang\n</parameter>\n</function>\n</tool_call>\n<tool_call>\n<function=read_file>\n<parameter=limit>\n200\n</parameter>\n<parameter=offset>\n1\n</parameter>\n<parameter=path>\ncontrib/ai-lang/src/ast.ts\n</parameter>\n</function>\n</tool_call>"
+    },
+    {
+      "attempt": 2,
+      "length": 634,
+      "excerpt": "I need to inspect the actual repo files before producing a diff that will apply cleanly.\n\n```bash\nls contrib/ai-lang\n```\n\n```bash\ncat contrib/ai-lang/src/ast.ts\n```\n\n```bash\ncat contrib/ai-lang/src/parser.ts\n```\n\n```bash\ncat contrib/ai-lang/src/transpiler.ts\n```\n\n```bash\ncat contrib/ai-lang/src/schema.ts\n```\n\n```bash\ncat contrib/ai-lang/src/errors.ts\n```\n\n```bash\ncat contrib/ai-lang/tests/smoke.test.ts\n```\n\n```bash\ncat contrib/ai-lang/grammar.ebnf\n```\n\n```bash\ncat contrib/ai-lang/SPEC.md\n```\n\n```bash\ncat contrib/ai-lang/README.md\n```\n\n```bash\ncat contrib/ai-lang/src/lexer.ts\n```\n\n```bash\ncat contrib/ai-lang/src/manifest.ts\n```"
+    }
+  ]
 }
