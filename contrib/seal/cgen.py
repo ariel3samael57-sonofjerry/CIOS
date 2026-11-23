@@ -101,11 +101,20 @@ INTERP_ONLY_BUILTINS = frozenset({
     "str_split", "try_file_open",
 })
 
+# Seal extern names that bind to a differently-named C symbol.
+# libc_memcpy is the raw libc byte-copy (std/ffi); it keeps its own
+# Seal name so it cannot shadow the memcpy builtin, and the C backend
+# maps it back to libc memcpy at the call site.
+_EXTERN_C_ALIAS = {"libc_memcpy": "memcpy"}
+
 
 class CGenerator:
     def __init__(self, program: Program):
         self.program = program
         self.funcs = {f.name: f for f in program.functions}
+        # Names declared extern: their calls name a C symbol directly
+        # (see _c_extern_name), unlike user functions.
+        self.extern_names = {ex.name for ex in program.externs}
         self.structs = {s.name: s for s in program.structs}
         self.enums = {e.name for e in program.enums}
         # Flatten modules like the checker/interpreter: mod foo { fn bar }
@@ -165,6 +174,14 @@ class CGenerator:
             return _c_ident(self.module_short[name])
         return _c_ident(name)
 
+    def _c_extern_name(self, name: str) -> str:
+        """C symbol for an extern declaration: the alias target when
+        the Seal name differs (libc_memcpy -> memcpy), else the name
+        itself. Deliberately NO _c_ident mangling: an extern names a C
+        symbol, so malloc must stay malloc (mangling it to seal_malloc
+        used to break the link) and libc_memcpy must become memcpy."""
+        return _EXTERN_C_ALIAS.get(name, name)
+
     def _c_sizeof_type_from_expr(self, e: Expr) -> str:
         # Prefer type-name Names: size_of(i32) style if Name matches a type
         if isinstance(e, Name) and (e.value in C_TYPE or e.value in self.structs or e.value.lstrip("*") in C_TYPE):
@@ -197,19 +214,22 @@ class CGenerator:
         self._header()
         self._runtime()
         self._struct_defs()
-        # extern FFI — skip libc symbols already declared by our headers
+        # extern FFI — skip libc symbols already declared by our headers.
+        # The check is on the C symbol, not the Seal name: libc_memcpy
+        # binds to libc memcpy, so it needs no declaration either.
         _LIBC_KNOWN = {
             "memcpy", "memset", "memmove", "memcmp", "malloc", "calloc", "realloc",
             "free", "puts", "printf", "strlen", "strcmp", "exit", "abort", "write", "read",
         }
         for ex in self.program.externs:
             self.funcs[ex.name] = Function(ex.name, ex.params, ex.return_type, [])
-            if ex.name in _LIBC_KNOWN:
+            c_name = self._c_extern_name(ex.name)
+            if c_name in _LIBC_KNOWN:
                 continue  # provided by string.h / stdlib.h / stdio.h
             ret = self._c_type(ex.return_type)
             params = ", ".join(f"{self._c_type(p.type_name)} {_c_ident(p.name)}" for p in ex.params) or "void"
-            self.emit(f"extern {ret} {_c_ident(ex.name)}({params});")
-        if any(ex.name not in _LIBC_KNOWN for ex in self.program.externs):
+            self.emit(f"extern {ret} {c_name}({params});")
+        if any(self._c_extern_name(ex.name) not in _LIBC_KNOWN for ex in self.program.externs):
             self.emit()
         # forward declarations: top-level + nested
         for f in self.program.functions:
@@ -1296,15 +1316,26 @@ class CGenerator:
                     "it has no native implementation yet. "
                     "Run with `sealc run` (interpreter) instead."
                 )
-            # Prefer declared/extern symbols (including libc memcpy)
             args = ", ".join(self._expr(a) for a in e.args)
-            if e.name in self.funcs:
-                return f"{self._c_fn_name(e.name)}({args})"
             if e.name == "memcpy":
-                # Seal memcpy copies n array ELEMENTS and returns n (see
-                # the interpreter); raw libc memcpy takes bytes and
-                # returns the pointer, so use the helper instead.
+                # Seal memcpy is a builtin: copy n array ELEMENTS and
+                # return n, in both backends. Checked BEFORE declared /
+                # user symbols (mirroring the interpreter, where
+                # builtins dispatch first); check_program also rejects
+                # any memcpy declaration outright, so this ordering is
+                # belt-and-braces for direct CodeGen use. Raw libc
+                # memcpy is libc_memcpy (std/ffi), handled below.
                 return f"seal_memcpy({args})"
+            if e.name in self.funcs:
+                if e.name in self.extern_names:
+                    # Extern declarations name a C symbol: emit it
+                    # verbatim (aliased when the Seal name differs,
+                    # e.g. libc_memcpy -> memcpy), with no _C_RESERVED
+                    # mangling — mangling would point at a symbol that
+                    # does not exist (malloc used to become seal_malloc
+                    # and fail to link).
+                    return f"{self._c_extern_name(e.name)}({args})"
+                return f"{self._c_fn_name(e.name)}({args})"
             # variable holding a function pointer (Int->Int assumed)
             return f"((long long(*)(long long)){_c_ident(e.name)})({args})"
         if isinstance(e, MethodCall):

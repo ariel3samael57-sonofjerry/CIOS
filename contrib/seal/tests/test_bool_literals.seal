@@ -1,0 +1,17 @@
+fn always_true() -> Bool { return true; }
+
+fn main() -> Unit {
+    assert(always_true());
+    assert(!false);
+    assert(true && true);
+    assert(true || false);
+    assert_eq(true, true);
+    let b = true;
+    assert(b);
+    let c = false;
+    assert(!c);
+    if true { print("bool ok"); } else { print("bool BAD"); }
+    true;
+    false;
+    print("bool literals ok");
+}

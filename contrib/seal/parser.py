@@ -405,7 +405,7 @@ class Parser:
         if self.at("STRING"):
             self.take()
             return Literal(t.value)
-        if self.at("true", "false"):
+        if self.at("TRUE", "FALSE"):  # lexer uppercases keyword kinds
             self.take()
             return Literal(t.value == "true")
         if self.at("["):

@@ -33,10 +33,11 @@ python3 sealc.py compile hello.seal -o hello --release
   `\n`, `\t`, `\r`, `\"` escapes. Unterminated strings and unsupported
   escapes are compile errors.
 - Braces are required for `if`/`while`/`for` bodies.
-- Note: `true` and `false` are reserved keywords but are not
-  expressions — a bare `true` does not parse. Boolean values come from
-  comparisons (`1 == 1`), boolean builtins (`str_contains`,
-  `map_has`, ...), and `!`/`&&`/`||`.
+- `true` and `false` are boolean literals and parse as expressions
+  in any position (`print(true);`, `let b = false;`,
+  `if true { ... }`, `return true;`, `!true`, `true && false`, ...).
+  Boolean values also come from comparisons (`1 == 1`), boolean
+  builtins (`str_contains`, `map_has`, ...), and `!`/`&&`/`||`.
 
 ## Types
 
@@ -45,7 +46,7 @@ python3 sealc.py compile hello.seal -o hello --release
 | `Int` | signed integer; native `long long` |
 | `i8`, `i16`, `i32`, `i64`, `isize` | fixed-width integers |
 | `u8`, `u16`, `u32`, `u64`, `usize` | unsigned integers |
-| `Bool` | boolean; values come from comparisons and boolean builtins (bare `true`/`false` literals do not parse — see Lexical rules) |
+| `Bool` | boolean; literals `true`/`false`, comparisons, and boolean builtins |
 | `String` | UTF-8 byte string |
 | `Unit` | void / `()` |
 | `Array` | fixed array, e.g. `[1, 2, 3]` |
