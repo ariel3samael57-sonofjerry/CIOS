@@ -1,14 +1,39 @@
 #!/bin/sh
+# AI lang linter tests (job #387, part B).
+# Builds linter.c twice (self-test binary + CLI binary) and runs both.
+# Run from anywhere; paths resolve relative to this script.
+# Usage: sh contrib/ai-lang/tests/lint
 set -eu
 
-LINTER="${AI_LANG_LINTER:-../tools/lint}"
+DIR=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+LINT_C="$DIR/linter.c"
+TMP=$(mktemp -d)
+trap 'rm -rf "$TMP"' EXIT INT TERM
 
-if [ ! -x "$LINTER" ]; then
-    echo "ERROR: linter not found or not executable at $LINTER" >&2
+CC=${CC:-cc}
+
+echo "== linter self-tests =="
+"$CC" -std=c11 -Wall -Wextra -DAI_LANG_TEST -o "$TMP/lint-test" "$LINT_C"
+"$TMP/lint-test"
+
+echo "== linter CLI on the examples (must pass) =="
+"$CC" -std=c11 -Wall -Wextra -DAI_LANG_LINT_CLI -o "$TMP/lint" "$LINT_C"
+for f in "$DIR"/examples/*.ai; do
+    [ -e "$f" ] || continue
+    "$TMP/lint" "$f"
+done
+echo "examples OK"
+
+echo "== linter CLI on the invalid fixture (must fail) =="
+if "$TMP/lint" "$DIR/tests/fixtures/error_demo_invalid.ai" 2>"$TMP/fixture.err"; then
+    echo "ERROR: invalid fixture passed the linter" >&2
     exit 1
 fi
+grep -q "AI0013" "$TMP/fixture.err" || {
+    echo "ERROR: fixture failed without the AI0013 message" >&2
+    cat "$TMP/fixture.err" >&2
+    exit 1
+}
+echo "fixture correctly rejected"
 
-for f in ../templates/*.tmpl; do
-    [ -e "$f" ] || continue
-    "$LINTER" "$f"
-done
+echo "lint tests OK"
