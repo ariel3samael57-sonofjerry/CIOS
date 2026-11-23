@@ -14,7 +14,7 @@ builtins. Prefer Result-style `try_*` APIs; see `docs/ERRORS.md`.
 | `std/mem` | `mem_zero_len(n)` (placeholder helper) |
 | `std/net` | no code — documents the `tcp_*` builtins |
 | `std/os` | `extern` declarations for `write`/`exit`; documents `time_*`, `env_*`, `process_*`, `path_exists` |
-| `std/ffi` | `extern` declarations for libc `memcpy`, `memset`, `malloc`, `free`, `puts`, `strlen` |
+| `std/ffi` | `extern` declarations for libc `libc_memcpy`, `memset`, `malloc`, `free`, `puts`, `strlen` |
 
 Load them with `use "std/fs.seal";` or `use "std::fs";` (see
 `docs/MODULES.md` for resolution rules).
@@ -33,7 +33,8 @@ have no C-backend implementation: native compilation raises a clear
 | `len(x)` | length of an array or slice (native: array literals only) |
 | `abs(x)`, `min(a, b)`, `max(a, b)` | integer math |
 | `size_of(x)`, `align_of(x)` | size/alignment of a value or type name |
-| `memcpy(dst, src, n)` | copies `n` array ELEMENTS (not bytes) from `src` to `dst` and returns `n` — same semantics in both backends (`seal_memcpy` natively). Note: `std/ffi` also declares `memcpy` as an `extern`; declaring that extern shadows the builtin and calls raw libc memcpy (byte semantics, returns the pointer). |
+| `memcpy(dst, src, n)` | copies `n` array ELEMENTS (not bytes) from `src` to `dst` and returns `n` — same semantics in both backends (`seal_memcpy` natively). `memcpy` is a reserved builtin name: declaring a function or `extern` named `memcpy` is a check error. The raw libc byte-copy is `libc_memcpy` (see `std/ffi`). |
+| `libc_memcpy(dst, src, n)` | raw libc `memcpy` from `std/ffi`: copies `n` BYTES, returns the `dst` pointer — **native-only** (extern calls are a runtime error in the interpreter). |
 | `assert(cond)`, `assert_eq(a, b)` | test assertions — **interp-only** (`sealc test` runs the interpreter) |
 | `print(x)` | statement, not a builtin: prints `Int`/`Bool`/`String`/`()` |
 
