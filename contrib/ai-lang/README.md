@@ -2,7 +2,7 @@
 
 A statically-typed, C-syntax programming language where LLM inference is a checked primitive (`infer<T>`), side effects are declared and enforced, and every program ships an auditable build manifest.
 
-**Status:** v0.1.1 — parser + TypeScript transpiler + type checker. All examples compile, pass type checking, and run; 38 conformance tests pass.
+**Status:** v0.1.1 — parser + TypeScript transpiler + type checker. All examples compile, pass type checking, and run; 50 conformance tests + 17 formatter tests pass.
 
 ## Naming Convention
 
@@ -19,7 +19,7 @@ A statically-typed, C-syntax programming language where LLM inference is a check
 ```bash
 npm install
 npm run build
-npm test                                        # 38 conformance tests
+npm test                                        # 50 conformance + 17 formatter tests
 node dist/src/index.js examples/hello.ai        # transpile + type-check all three examples
 node dist/src/index.js examples/greeting.ai
 node dist/src/index.js examples/error_demo.ai
@@ -42,6 +42,7 @@ Note: generated files are checked with strict TypeScript settings (that is `aic`
 - Entry point contract: `fn main() -> Result<(), Error>` (or `Result<(), AIError>`) — anything else is `AI0027`.
 - `infer<T>` is a checked primitive: JSON Schema derived from struct `T` (nested structs resolved; `Result` fields and recursive structs rejected with `AI0026`), the **runtime validates** the model's response (one retry), and failures are returned as `Err` with typed codes.
 - Struct literals: `Point { x: 1, y: 2 }` — unknown fields are `AI0024`.
+- `for`/`in` loops over `List<T>`; list literals `[1, 2, 3]`; the loop variable is immutable and scoped to the loop body.
 - Structured, machine-readable error codes.
 - Unit type `()`; qualified stdlib calls `io::println(...)` / `std::io::print(...)`.
 
@@ -53,9 +54,10 @@ Note: generated files are checked with strict TypeScript settings (that is `aic`
 - TypeScript transpiler backend with real type checking (via `tsc` API, strict)
 - Transitive effect checking (`infer`, `io`)
 - Build manifest generator
+- `for`/`in` loops over `List<T>` (loop variable is `const`-scoped to the body; iterating a non-List is `AI0031`), plus list literals `[1, 2, 3]`
 - JSON Schema derivation for `infer<T>` structs (nested structs resolved; nullable fields stay **required**)
 - `infer<T>` runtime: provider call, schema validation, bounded retry, typed `Result` failure contract
-- 38-test conformance suite (`npm test`); examples double as tests; negative cases live in `tests/fixtures/`
+- 50-test conformance suite + 17 formatter tests (`npm test`); examples double as tests; negative cases live in `tests/fixtures/`
 
 ## Benchmark: authoring in ai vs TypeScript
 
@@ -82,7 +84,7 @@ the design rationale (including why tasks avoid `infer<T>`).
 - Package manager
 - Full standard library (v0.1 ships `io::println`, `io::print`)
 - Match / pattern-matching statements (Result unwrapping is via `if (r.ok)` narrowing)
-- `for`/`in` are reserved but unimplemented
+- `for`/`in` iterates `List<T>` only (no ranges, no string iteration yet)
 - `Int` and `Float` both map to TypeScript `number`, so integer-only arithmetic is **not** enforced by the v0.1 type checker
 - `Error` and `AIError` are runtime-shim types, not language-declared structs
 - Cross-module checking: `aic` checks each file standalone; there is no project-wide build yet

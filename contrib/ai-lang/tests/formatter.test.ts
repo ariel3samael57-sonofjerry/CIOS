@@ -47,6 +47,26 @@ check("error_demo.ai is already formatted (comments preserved)", () => {
     expectEqual(formatAI(src, "error_demo.ai"), src, "error_demo.ai");
 });
 
+check("loops.ai is already formatted", () => {
+    const src = readExample("loops.ai");
+    expectEqual(formatAI(src, "loops.ai"), src, "loops.ai");
+});
+
+check("for/in loop formats canonically", () => {
+    const input = `fn f(xs:List<Int>)->Int{var t:Int=0;for(x in xs){t=t+x;}return t;}`;
+    const expected = [
+        "fn f(xs: List<Int>) -> Int {",
+        "    var t: Int = 0;",
+        "    for (x in xs) {",
+        "        t = t + x;",
+        "    }",
+        "    return t;",
+        "}",
+        "",
+    ].join("\n");
+    expectEqual(formatAI(input), expected, "for loop");
+});
+
 check("squashed program expands to canonical form", () => {
     const input = `fn f(x: Int) -> Int { if (x == 1) { return x; } else { return 1; } }`;
     const expected = [

@@ -30,6 +30,8 @@ fn struct let var return if else while for in true false null Ok Err Some None i
 - Nullable: `T?`
 - Structs: `struct Name { field: Type, ... }`
 - Struct literals: `Name { field: expr, ... }` — unknown fields are error `AI0024`
+- List literals: `[1, 2, 3]` — all elements must have the same type
+- `for`/`in`: `for (x in xs) { ... }` iterates a `List<T>`, binding `x: T` (immutable, scoped to the loop body). Iterating a non-List is error `AI0031`.
 - No implicit conversions.
 
 ## 4. Functions
@@ -80,6 +82,7 @@ let x: T = infer<T>(prompt: "...");
 | AI0026 | `infer<T>` schema cannot express a type |
 | AI0027 | Invalid `main` signature |
 | AI0030 | Generated TypeScript failed type checking |
+| AI0031 | `for`/`in` iterable is not a `List` |
 | AI0099 | Internal compiler error |
 
 ## 7. Build Manifest

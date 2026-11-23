@@ -393,5 +393,163 @@ check("greeting prompt no longer contains an unimplemented {name} placeholder", 
     if (src.includes("{name}")) throw new Error("{name} placeholder was never implemented; use string concatenation");
 });
 
+// ---- for/in loops (A1) ----
+
+check("for/in over a List<Int> parameter parses and type-checks", () => {
+    const tsPath = transpileFile(`fn sum(xs: List<Int>) -> Int {
+    var total: Int = 0;
+    for (x in xs) {
+        total = total + x;
+    }
+    return total;
+}
+`, "for-sum");
+    const result = typeCheckGenerated(tsPath);
+    if (!result.ok) throw new Error("type errors: " + result.errors.join("; "));
+});
+
+check("for/in emits a for-of loop", () => {
+    const out = fs.readFileSync(transpileFile(`fn sum(xs: List<Int>) -> Int {
+    var total: Int = 0;
+    for (x in xs) {
+        total = total + x;
+    }
+    return total;
+}
+`, "for-emit"), "utf-8");
+    if (!out.includes("for (const x of xs) {")) throw new Error("for/of not emitted: " + out);
+});
+
+check("for/in over a List<String> runs and prints each element", () => {
+    const tsPath = transpileFile(`fn main() -> Result<(), Error> effect(io) {
+    let words: List<String> = ["a", "b"];
+    for (w in words) {
+        io::println(w);
+    }
+    return Ok(());
+}
+`, "for-run");
+    const result = typeCheckGenerated(tsPath);
+    if (!result.ok) throw new Error("type errors: " + result.errors.join("; "));
+    const run = runJs(tsPath);
+    if (run.status !== 0) throw new Error("exit " + run.status + " stderr: " + run.stderr);
+    const lines = run.stdout.trim().split("\n");
+    if (lines[0] !== "a" || lines[1] !== "b") throw new Error("unexpected: " + run.stdout);
+});
+
+check("loops.ai example parses, transpiles, type-checks, and runs", () => {
+    const tsPath = transpileFile(readExample("loops.ai"), "loops");
+    const result = typeCheckGenerated(tsPath);
+    if (!result.ok) throw new Error("type errors: " + result.errors.join("; "));
+    const run = runJs(tsPath);
+    if (run.status !== 0) throw new Error("exit " + run.status + " stderr: " + run.stderr);
+    if (!run.stdout.includes("15")) throw new Error("expected sum 15, got: " + run.stdout);
+    if (!run.stdout.includes("hi")) throw new Error("expected 'hi', got: " + run.stdout);
+});
+
+check("for/in over a non-List is AI0031", () => {
+    expectAIError(() => transpileFile(`fn f(n: Int) -> Int {
+    var total: Int = 0;
+    for (x in n) {
+        total = total + x;
+    }
+    return total;
+}
+`, "for-nonlist"), "AI0031");
+    expectAIError(() => transpileFile(`fn f(s: String) -> Int {
+    var total: Int = 0;
+    for (c in s) {
+        total = total + 1;
+    }
+    return total;
+}
+`, "for-string"), "AI0031");
+});
+
+check("for/in over a List returned by a call is accepted", () => {
+    const tsPath = transpileFile(`fn get(xs: List<Int>) -> List<Int> {
+    return xs;
+}
+fn f(xs: List<Int>) -> Int {
+    var total: Int = 0;
+    for (x in get(xs)) {
+        total = total + x;
+    }
+    return total;
+}
+`, "for-call");
+    const result = typeCheckGenerated(tsPath);
+    if (!result.ok) throw new Error("type errors: " + result.errors.join("; "));
+});
+
+check("list literals emit array literals and type-check", () => {
+    const out = fs.readFileSync(transpileFile(`fn f() -> List<Int> {
+    let xs: List<Int> = [1, 2, 3];
+    return xs;
+}
+`, "list-emit"), "utf-8");
+    if (!out.includes("const xs: number[] = [1, 2, 3];")) throw new Error("list literal not emitted: " + out);
+});
+
+check("mixed-type list literal fails the type check", () => {
+    const tsPath = transpileFile(`fn f() -> List<Int> {
+    let xs: List<Int> = [1, "a"];
+    return xs;
+}
+`, "list-mixed");
+    const result = typeCheckGenerated(tsPath);
+    if (result.ok) throw new Error("mixed-type list literal must fail the type check");
+});
+
+check("io inside a for body requires effect(io) (AI0025)", () => {
+    expectAIError(() => transpileFile(`fn f(xs: List<Int>) -> Result<(), Error> {
+    for (x in xs) {
+        io::println(x);
+    }
+    return Ok(());
+}
+`, "for-io-noeffect"), "AI0025");
+});
+
+check("loop variable is scoped to the loop body", () => {
+    const tsPath = transpileFile(`fn f(xs: List<Int>) -> Int {
+    for (x in xs) {
+        let y: Int = x;
+    }
+    return x;
+}
+`, "for-scope");
+    const result = typeCheckGenerated(tsPath);
+    if (result.ok) throw new Error("loop variable used after the loop must fail the type check");
+});
+
+check("loop variable is immutable (const)", () => {
+    const tsPath = transpileFile(`fn f(xs: List<Int>) -> Int {
+    var total: Int = 0;
+    for (x in xs) {
+        x = 5;
+    }
+    return total;
+}
+`, "for-const");
+    const result = typeCheckGenerated(tsPath);
+    if (result.ok) throw new Error("assigning to the loop variable must fail the type check");
+});
+
+check("nested for/in loops type-check", () => {
+    const tsPath = transpileFile(`fn f(rows: List<List<Int>>) -> Int {
+    var total: Int = 0;
+    for (row in rows) {
+        for (x in row) {
+            total = total + x;
+        }
+    }
+    return total;
+}
+`, "for-nested");
+    const result = typeCheckGenerated(tsPath);
+    if (!result.ok) throw new Error("type errors: " + result.errors.join("; "));
+});
+
 console.log(`\n${passed} passed, ${failed} failed`);
 if (failed > 0) process.exit(1);
