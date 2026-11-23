@@ -1,1 +1,39 @@
-{"cycles":0,"items":{"A1":{"attempts":1,"commit":"96bd13d","status":"done"},"A2":{"attempts":1,"commit":"081fcf8","status":"done"},"A3":{"attempts":1,"commit":"402d8b4","status":"done"},"A4":{"attempts":1,"commit":"3f2ff86","status":"done"},"A5":{"attempts":1,"commit":"6f0fd69","status":"done"}},"version":1}
+{
+  "cycles": 1,
+  "items": {
+    "A1": {
+      "attempts": 1,
+      "commit": "96bd13d",
+      "status": "done"
+    },
+    "A2": {
+      "attempts": 1,
+      "commit": "081fcf8",
+      "status": "done"
+    },
+    "A3": {
+      "attempts": 1,
+      "commit": "402d8b4",
+      "status": "done"
+    },
+    "A4": {
+      "attempts": 1,
+      "commit": "3f2ff86",
+      "status": "done"
+    },
+    "A5": {
+      "attempts": 1,
+      "commit": "6f0fd69",
+      "status": "done"
+    },
+    "N1": {
+      "status": "pending",
+      "attempts": 1,
+      "lastAttempt": "2026-11-23T17:52:02.434Z",
+      "lastReason": "git apply --check failed: error: corrupt patch at line 22"
+    }
+  },
+  "version": 1,
+  "lastCycle": "2026-11-23T17:52:02.434Z",
+  "lastItem": "N1"
+}

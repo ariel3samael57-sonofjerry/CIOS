@@ -1,0 +1,44 @@
+{
+  "date": "2026-11-23T17:52:02.434Z",
+  "item": "N1",
+  "title": "Constrained / structured generation — `infer<T>` must guarantee typed output",
+  "phase": 1,
+  "outcome": "engine-failed",
+  "reason": "git apply --check failed: error: corrupt patch at line 22",
+  "research": "LMQL (Beurer-Kellner et al., arXiv:2212.06094, PLDI '23) — a query language for LLMs with constrained decoding and follow maps that prune the token search space; Guidance (Microsoft) — token-level control with `select`/`gen` constraints and handlebars-style templates; Outlines (Willard & Louf, arXiv:2307.09702) — regex/CFG-constrained generation via finite-state index; SGLang (Zheng et al., arXiv:2312.07104, NeurIPS 2024) — compressed finite-state machines for structured output.",
+  "verification": {
+    "checks": [
+      {
+        "citation": "arXiv:2212.06094",
+        "kind": "arxiv",
+        "verified": true,
+        "detail": "HTTP 200; [2212.06094] Prompting Is Programming: A Query Language for Large Language Models"
+      },
+      {
+        "citation": "Guidance (Microsoft) — token-level control with `select`/`gen` constraints and handlebars-style templates",
+        "kind": "named",
+        "verified": false,
+        "detail": "no machine-checkable identifier and no Crossref/Open Library match — recorded as unverifiable (named work or tool)"
+      },
+      {
+        "citation": "arXiv:2307.09702",
+        "kind": "arxiv",
+        "verified": true,
+        "detail": "HTTP 200; [2307.09702] Efficient Guided Generation for Large Language Models"
+      },
+      {
+        "citation": "arXiv:2312.07104",
+        "kind": "arxiv",
+        "verified": true,
+        "detail": "HTTP 200; [2312.07104] SGLang: Efficient Execution of Structured Language Model Programs"
+      }
+    ],
+    "passed": true,
+    "reason": "verified 3/4 sources; 1 named work(s) unverifiable by fetch (recorded, not blocking)"
+  },
+  "engine": {
+    "bin": "/home/ec2-user/cios/bin/cios-model",
+    "tier": "mid",
+    "backend": "groq"
+  }
+}
