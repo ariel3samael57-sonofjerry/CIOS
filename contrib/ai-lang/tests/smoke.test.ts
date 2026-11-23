@@ -6,6 +6,7 @@ import { Lexer } from "../src/lexer";
 import { Parser } from "../src/parser";
 import { Transpiler } from "../src/transpiler";
 import { ManifestGenerator } from "../src/manifest";
+import { loadProject } from "../src/project";
 import { deriveJsonSchema } from "../src/schema";
 import { typeCheckGenerated } from "../src/index";
 import { AIError } from "../src/errors";
@@ -852,6 +853,285 @@ check("nullable compared with null is allowed", () => {
 `, "null-cmp");
     const result = typeCheckGenerated(tsPath);
     if (!result.ok) throw new Error("type errors: " + result.errors.join("; "));
+});
+
+// ---- cross-module / project builds (A4) ----
+
+/** Write a multi-file project under tmpDir; returns its directory. */
+function writeProject(files: Record<string, string>): string {
+    const dir = path.join(tmpDir, `proj-${fileCounter++}`);
+    for (const [rel, content] of Object.entries(files)) {
+        const p = path.join(dir, rel);
+        fs.mkdirSync(path.dirname(p), { recursive: true });
+        fs.writeFileSync(p, content);
+    }
+    return dir;
+}
+
+/** Load a project and transpile the merged program to a fresh .ts file. */
+function buildProject(entryRel: string, files: Record<string, string>): { dir: string; tsPath: string } {
+    const dir = writeProject(files);
+    const entry = path.join(dir, entryRel);
+    const project = loadProject(entry);
+    const out = new Transpiler(project.program, entry).transpile();
+    const tsPath = path.join(tmpDir, `proj-${fileCounter++}.ts`);
+    fs.writeFileSync(tsPath, out);
+    return { dir, tsPath };
+}
+
+check("two-file project builds, type-checks, and runs", () => {
+    const { tsPath } = buildProject("main.ai", {
+        "math.ai": `fn add(a: Int, b: Int) -> Int {
+    return a + b;
+}
+`,
+        "main.ai": `import std::io;
+import math;
+
+fn main() -> Result<(), Error> effect(io) {
+    io::println(add(2, 3));
+    return Ok(());
+}
+`,
+    });
+    const result = typeCheckGenerated(tsPath);
+    if (!result.ok) throw new Error("type errors: " + result.errors.join("; "));
+    const run = runJs(tsPath);
+    if (run.status !== 0) throw new Error("exit " + run.status + " stderr: " + run.stderr);
+    if (!run.stdout.includes("5")) throw new Error("expected 5, got: " + run.stdout);
+});
+
+check("transitive imports resolve (main -> a -> b)", () => {
+    const { tsPath } = buildProject("main.ai", {
+        "b.ai": `fn one() -> Int {
+    return 1;
+}
+`,
+        "a.ai": `import b;
+
+fn two() -> Int {
+    return one() + 1;
+}
+`,
+        "main.ai": `import std::io;
+import a;
+
+fn main() -> Result<(), Error> effect(io) {
+    io::println(two());
+    return Ok(());
+}
+`,
+    });
+    const result = typeCheckGenerated(tsPath);
+    if (!result.ok) throw new Error("type errors: " + result.errors.join("; "));
+    const run = runJs(tsPath);
+    if (!run.stdout.includes("2")) throw new Error("expected 2, got: " + run.stdout);
+});
+
+check("nested import path maps to a subdirectory (util::math -> util/math.ai)", () => {
+    const { tsPath } = buildProject("main.ai", {
+        "util/math.ai": `fn triple(x: Int) -> Int {
+    return x * 3;
+}
+`,
+        "main.ai": `import std::io;
+import util::math;
+
+fn main() -> Result<(), Error> effect(io) {
+    io::println(triple(4));
+    return Ok(());
+}
+`,
+    });
+    const result = typeCheckGenerated(tsPath);
+    if (!result.ok) throw new Error("type errors: " + result.errors.join("; "));
+    const run = runJs(tsPath);
+    if (!run.stdout.includes("12")) throw new Error("expected 12, got: " + run.stdout);
+});
+
+check("missing module is AI0033", () => {
+    const dir = writeProject({
+        "main.ai": `import nope;
+
+fn main() -> Result<(), Error> {
+    return Ok(());
+}
+`,
+    });
+    expectAIError(() => loadProject(path.join(dir, "main.ai")), "AI0033");
+});
+
+check("circular import is AI0033", () => {
+    const dir = writeProject({
+        "a.ai": `import b;
+
+fn fa() -> Int {
+    return 1;
+}
+`,
+        "b.ai": `import a;
+
+fn fb() -> Int {
+    return 2;
+}
+`,
+        "main.ai": `import a;
+
+fn main() -> Result<(), Error> {
+    return Ok(());
+}
+`,
+    });
+    try {
+        loadProject(path.join(dir, "main.ai"));
+    } catch (e) {
+        if (e instanceof AIError && e.code === "AI0033" && e.message.includes("circular")) return;
+        throw new Error(`expected AI0033 circular, got ${e instanceof AIError ? e.code + ": " + e.message : String(e)}`);
+    }
+    throw new Error("expected AI0033, but no error was thrown");
+});
+
+check("duplicate function across modules is AI0034", () => {
+    const dir = writeProject({
+        "a.ai": `fn shared() -> Int {
+    return 1;
+}
+`,
+        "b.ai": `fn shared() -> Int {
+    return 2;
+}
+`,
+        "main.ai": `import a;
+import b;
+
+fn main() -> Result<(), Error> {
+    return Ok(());
+}
+`,
+    });
+    expectAIError(() => loadProject(path.join(dir, "main.ai")), "AI0034");
+});
+
+check("effects propagate across files (io in a helper requires effect(io) in main)", () => {
+    const noEffect = {
+        "helper.ai": `fn shout() -> Result<(), Error> effect(io) {
+    io::println("hi");
+    return Ok(());
+}
+`,
+        "main.ai": `import helper;
+
+fn main() -> Result<(), Error> {
+    return shout();
+}
+`,
+    };
+    expectAIError(() => buildProject("main.ai", noEffect), "AI0025");
+    const withEffect = {
+        ...noEffect,
+        "main.ai": `import helper;
+
+fn main() -> Result<(), Error> effect(io) {
+    return shout();
+}
+`,
+    };
+    const { tsPath } = buildProject("main.ai", withEffect);
+    const result = typeCheckGenerated(tsPath);
+    if (!result.ok) throw new Error("type errors: " + result.errors.join("; "));
+    const run = runJs(tsPath);
+    if (!run.stdout.includes("hi")) throw new Error("expected hi, got: " + run.stdout);
+});
+
+check("struct defined in one module is usable in another", () => {
+    const { tsPath } = buildProject("main.ai", {
+        "shapes.ai": `struct Point {
+    x: Int,
+    y: Int,
+}
+`,
+        "main.ai": `import std::io;
+import shapes;
+
+fn main() -> Result<(), Error> effect(io) {
+    let p: Point = Point { x: 3, y: 4 };
+    io::println(p.x + p.y);
+    return Ok(());
+}
+`,
+    });
+    const result = typeCheckGenerated(tsPath);
+    if (!result.ok) throw new Error("type errors: " + result.errors.join("; "));
+    const run = runJs(tsPath);
+    if (!run.stdout.includes("7")) throw new Error("expected 7, got: " + run.stdout);
+});
+
+check("unknown stdlib module is AI0033", () => {
+    const dir = writeProject({
+        "main.ai": `import std::nope;
+
+fn main() -> Result<(), Error> {
+    return Ok(());
+}
+`,
+    });
+    expectAIError(() => loadProject(path.join(dir, "main.ai")), "AI0033");
+});
+
+check("aic build CLI builds a project and records modules in the manifest", () => {
+    const dir = writeProject({
+        "math.ai": `fn add(a: Int, b: Int) -> Int {
+    return a + b;
+}
+`,
+        "main.ai": `import std::io;
+import math;
+
+fn main() -> Result<(), Error> effect(io) {
+    io::println(add(2, 3));
+    return Ok(());
+}
+`,
+    });
+    const entry = path.join(dir, "main.ai");
+    const r = runAic(["build", entry]);
+    if (r.status !== 0) throw new Error("exit " + r.status + " stderr: " + r.stderr + " stdout: " + r.stdout);
+    if (!r.stdout.includes("2 module(s)")) throw new Error("expected module count, got: " + r.stdout);
+    const manifest = JSON.parse(fs.readFileSync(path.join(dir, "main.ai.build.json"), "utf-8")) as { modules?: string[] };
+    if (!manifest.modules || manifest.modules.length !== 2) {
+        throw new Error("manifest must list both modules: " + JSON.stringify(manifest.modules));
+    }
+    if (!fs.existsSync(path.join(dir, "main.ts"))) throw new Error("main.ts not written");
+});
+
+check("single-file aic warns about local imports and suggests aic build", () => {
+    const dir = writeProject({
+        "math.ai": `fn add(a: Int, b: Int) -> Int {
+    return a + b;
+}
+`,
+        "main.ai": `import math;
+
+fn main() -> Result<(), Error> {
+    return Ok(());
+}
+`,
+    });
+    const r = runAic([path.join(dir, "main.ai")]);
+    if (!r.stderr.includes("aic build")) throw new Error("expected an 'aic build' hint, got: " + r.stderr);
+});
+
+check("calc example (calc_main.ai + calc_math.ai) builds and runs", () => {
+    const entry = path.join(examplesDir, "calc_main.ai");
+    const project = loadProject(entry);
+    if (project.modules.length !== 2) throw new Error("expected 2 modules, got " + project.modules.length);
+    const out = new Transpiler(project.program, entry).transpile();
+    const tsPath = path.join(tmpDir, `calc-${fileCounter++}.ts`);
+    fs.writeFileSync(tsPath, out);
+    const result = typeCheckGenerated(tsPath);
+    if (!result.ok) throw new Error("type errors: " + result.errors.join("; "));
+    const run = runJs(tsPath);
+    if (!run.stdout.includes("10")) throw new Error("expected 10, got: " + run.stdout);
 });
 
 console.log(`\n${passed} passed, ${failed} failed`);
