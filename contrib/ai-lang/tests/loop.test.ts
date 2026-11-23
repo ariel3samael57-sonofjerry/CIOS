@@ -12,8 +12,11 @@ import { splitCitations, workNameOf, titleMatchesName } from "../src/loop/verify
 import { extractDiff } from "../src/loop/engine";
 import { bumpPatch } from "../src/loop/release_runner";
 import { packageRoot } from "../src/loop/ecosystem";
+import { applyFailureExcerpts } from "../src/loop/ecosystem";
 import { defaultStorePath } from "../src/loop/feature_store";
 import { defaultExperienceLogPath } from "../src/loop/selfdebug";
+import { buildContext, itemKeywords, CONTEXT_BUDGET_CHARS } from "../src/loop/context";
+import { fuzzyApply, parseDiff } from "../src/loop/fuzzy_apply";
 
 let passed = 0;
 let failed = 0;
@@ -224,6 +227,188 @@ check("N1 research cites LMQL, Outlines, SGLang arXiv ids", () => {
     for (const id of ["2212.06094", "2307.09702", "2312.07104"]) {
         if (!n1.research.includes(id)) throw new Error(`N1 research missing arXiv:${id}`);
     }
+});
+
+check("context builder: N1 context fits the budget and includes the transpiler (abridged)", () => {
+    const n1 = items.find((i) => i.id === "N1") as RoadmapItem;
+    const ctx = buildContext(n1, packageRoot());
+    if (ctx.chars > CONTEXT_BUDGET_CHARS) throw new Error(`context ${ctx.chars} chars exceeds budget ${CONTEXT_BUDGET_CHARS}`);
+    const transpiler = ctx.files.find((f) => f.file === "src/transpiler.ts");
+    if (!transpiler) throw new Error("N1 context is missing the transpiler");
+    if (transpiler.mode !== "abridged") throw new Error(`expected transpiler abridged, got ${transpiler.mode}`);
+    if (!ctx.text.includes("infer")) throw new Error("N1 context does not mention infer");
+});
+
+check("context builder: always includes ast, errors, schema + a test excerpt", () => {
+    const n1 = items.find((i) => i.id === "N1") as RoadmapItem;
+    const ctx = buildContext(n1, packageRoot());
+    for (const f of ["src/ast.ts", "src/errors.ts", "src/schema.ts", "tests/smoke.test.ts"]) {
+        if (!ctx.files.some((x) => x.file === f)) throw new Error(`context missing ${f}`);
+    }
+});
+
+check("context builder: a grammar item includes the parser", () => {
+    const l1 = items.find((i) => i.id === "L1") as RoadmapItem;
+    const ctx = buildContext(l1, packageRoot());
+    if (!ctx.files.some((x) => x.file === "src/parser.ts")) throw new Error("L1 context is missing the parser");
+    if (ctx.chars > CONTEXT_BUDGET_CHARS) throw new Error(`L1 context ${ctx.chars} exceeds budget`);
+});
+
+check("itemKeywords extracts distinctive words", () => {
+    const n1 = items.find((i) => i.id === "N1") as RoadmapItem;
+    const kw = itemKeywords(n1);
+    for (const w of ["infer", "schema", "constrained"]) {
+        if (!kw.includes(w)) throw new Error(`missing keyword ${w} (got ${kw.slice(0, 8).join(",")}...)`);
+    }
+    if (kw.includes("the")) throw new Error("stopwords must be filtered");
+});
+
+check("applyFailureExcerpts pulls exact file content around the failing hunk", () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ailang-loop-apply-"));
+    const fileDir = path.join(dir, "contrib", "ai-lang", "src");
+    fs.mkdirSync(fileDir, { recursive: true });
+    const lines = Array.from({ length: 150 }, (_, i) => `line ${i + 1}`);
+    fs.writeFileSync(path.join(fileDir, "schema.ts"), lines.join("\n"));
+    const excerpts = applyFailureExcerpts(
+        "error: patch failed: contrib/ai-lang/src/schema.ts:100\nerror: contrib/ai-lang/src/schema.ts: patch does not apply",
+        dir
+    );
+    if (excerpts.length !== 1) throw new Error(`expected 1 excerpt, got ${excerpts.length}`);
+    if (excerpts[0].file !== "contrib/ai-lang/src/schema.ts") throw new Error("wrong file: " + excerpts[0].file);
+    if (excerpts[0].startLine !== 60) throw new Error(`expected start line 60, got ${excerpts[0].startLine}`);
+    if (!excerpts[0].text.includes("line 100")) throw new Error("excerpt does not contain the failing line");
+    if (applyFailureExcerpts("error: corrupt patch at line 22", dir).length !== 0) {
+        throw new Error("a corrupt-patch error names no file and should yield no excerpts");
+    }
+});
+
+function fuzzyRepo(files: Record<string, string>): string {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ailang-loop-fuzzy-"));
+    for (const [rel, content] of Object.entries(files)) {
+        const p = path.join(dir, rel);
+        fs.mkdirSync(path.dirname(p), { recursive: true });
+        fs.writeFileSync(p, content);
+    }
+    return dir;
+}
+
+const FUZZY_FILE = [
+    "export class Parser {",
+    "    parseProgram(): Program {",
+    "        const prog = { imports: [], structs: [] };",
+    "        while (this.peek() !== \"EOF\") {",
+    "            const t = this.peek();",
+    "            if (t === \"IMPORT\") prog.imports.push(1);",
+    "            else if (t === \"FN\") prog.structs.push(2);",
+    "            else {",
+    "                throw new Error(\"unexpected\");",
+    "            }",
+    "        }",
+    "        return prog;",
+    "    }",
+    "}",
+    "",
+].join("\n");
+
+check("fuzzyApply tolerates a spurious blank context line (N1 parser case)", () => {
+    const repo = fuzzyRepo({ "contrib/ai-lang/src/parser.ts": FUZZY_FILE });
+    // The model's hunk has an extra blank line after `}` that the real
+    // file does not have — git rejects it; fuzzy must still apply.
+    const diff = [
+        "diff --git a/contrib/ai-lang/src/parser.ts b/contrib/ai-lang/src/parser.ts",
+        "--- a/contrib/ai-lang/src/parser.ts",
+        "+++ b/contrib/ai-lang/src/parser.ts",
+        "@@ -8,6 +8,7 @@",
+        "            }",
+        "        }",
+        " ",
+        "        return prog;",
+        "+        // patched",
+        "    }",
+        "}",
+        "",
+    ].join("\n");
+    const r = fuzzyApply(diff, repo);
+    if (!r.ok) throw new Error("fuzzy apply failed: " + r.error);
+    const out = fs.readFileSync(path.join(repo, "contrib/ai-lang/src/parser.ts"), "utf-8");
+    if (!out.includes("        // patched\n")) throw new Error("addition missing from patched file");
+    if (!out.includes("        return prog;\n")) throw new Error("context line lost");
+    if (out.includes("\n\n        return prog;")) throw new Error("spurious blank line leaked into the file");
+});
+
+check("fuzzyApply ignores wrong hunk counts", () => {
+    const repo = fuzzyRepo({ "contrib/ai-lang/src/x.ts": "line one\nline two\nline three\n" });
+    const diff = [
+        "diff --git a/contrib/ai-lang/src/x.ts b/contrib/ai-lang/src/x.ts",
+        "--- a/contrib/ai-lang/src/x.ts",
+        "+++ b/contrib/ai-lang/src/x.ts",
+        "@@ -1,99 +1,99 @@",
+        " line one",
+        "-line two",
+        "+line TWO",
+        " line three",
+        "",
+    ].join("\n");
+    const r = fuzzyApply(diff, repo);
+    if (!r.ok) throw new Error("fuzzy apply failed: " + r.error);
+    const out = fs.readFileSync(path.join(repo, "contrib/ai-lang/src/x.ts"), "utf-8");
+    if (out !== "line one\nline TWO\nline three\n") throw new Error("wrong result: " + JSON.stringify(out));
+});
+
+check("fuzzyApply fails cleanly on genuinely non-matching context", () => {
+    const repo = fuzzyRepo({ "contrib/ai-lang/src/x.ts": "alpha\nbeta\ngamma\n" });
+    const diff = [
+        "diff --git a/contrib/ai-lang/src/x.ts b/contrib/ai-lang/src/x.ts",
+        "--- a/contrib/ai-lang/src/x.ts",
+        "+++ b/contrib/ai-lang/src/x.ts",
+        "@@ -1,3 +1,3 @@",
+        " alpha",
+        "-delta",
+        "+DELTA",
+        " gamma",
+        "",
+    ].join("\n");
+    const r = fuzzyApply(diff, repo);
+    if (r.ok) throw new Error("fuzzy apply should have failed on non-matching context");
+    const out = fs.readFileSync(path.join(repo, "contrib/ai-lang/src/x.ts"), "utf-8");
+    if (out !== "alpha\nbeta\ngamma\n") throw new Error("failed apply must not modify the file");
+});
+
+check("fuzzyApply creates new files and is all-or-nothing", () => {
+    const repo = fuzzyRepo({ "contrib/ai-lang/src/good.ts": "keep\nme\n" });
+    const diff = [
+        "diff --git a/contrib/ai-lang/src/new.ts b/contrib/ai-lang/src/new.ts",
+        "--- /dev/null",
+        "+++ b/contrib/ai-lang/src/new.ts",
+        "@@ -0,0 +1,2 @@",
+        "+hello",
+        "+world",
+        "diff --git a/contrib/ai-lang/src/good.ts b/contrib/ai-lang/src/good.ts",
+        "--- a/contrib/ai-lang/src/good.ts",
+        "+++ b/contrib/ai-lang/src/good.ts",
+        "@@ -1,2 +1,2 @@",
+        " keep",
+        "-WRONG",
+        "+right",
+        "",
+    ].join("\n");
+    const r = fuzzyApply(diff, repo);
+    if (r.ok) throw new Error("all-or-nothing: second file must fail the whole patch");
+    if (fs.existsSync(path.join(repo, "contrib/ai-lang/src/new.ts"))) {
+        throw new Error("failed patch must not create the new file");
+    }
+    const out = fs.readFileSync(path.join(repo, "contrib/ai-lang/src/good.ts"), "utf-8");
+    if (out !== "keep\nme\n") throw new Error("failed patch must not modify the first file");
+});
+
+check("parseDiff handles new-file and delete-file headers", () => {
+    const files = parseDiff(
+        "diff --git a/contrib/ai-lang/src/a.ts b/contrib/ai-lang/src/a.ts\n--- /dev/null\n+++ b/contrib/ai-lang/src/a.ts\n@@ -0,0 +1 @@\n+x\n" +
+        "diff --git a/contrib/ai-lang/src/b.ts b/contrib/ai-lang/src/b.ts\n--- a/contrib/ai-lang/src/b.ts\n+++ /dev/null\n@@ -1 +0,0 @@\n-y\n"
+    );
+    if (files.length !== 2) throw new Error(`expected 2 files, got ${files.length}`);
+    if (!files[0].isNew || files[0].file !== "contrib/ai-lang/src/a.ts") throw new Error("new file not parsed");
+    if (!files[1].isDelete || files[1].file !== "contrib/ai-lang/src/b.ts") throw new Error("delete not parsed");
 });
 
 console.log(`\n${passed} passed, ${failed} failed`);

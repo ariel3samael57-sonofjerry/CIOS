@@ -41,6 +41,8 @@ import { runScheduledRelease, runReleaseGate, defaultPolicy, bumpPatch } from ".
 import { rankCandidates, loadCandidates } from "./feature_store";
 import { verifySources, VerificationResult } from "./verify";
 import { callModel, extractDiff, describeEngine } from "./engine";
+import { buildContext, BuiltContext } from "./context";
+import { fuzzyApply } from "./fuzzy_apply";
 import {
     parseRoadmap, pickNext, loadState, saveState, itemState,
     isDecisionGated, RoadmapItem, EvolutionState, MAX_ATTEMPTS,
@@ -164,9 +166,11 @@ function validateDiff(diff: string): string | null {
     return null;
 }
 
-function buildImplementPrompt(item: RoadmapItem): string {
+export function buildImplementPrompt(item: RoadmapItem, context: BuiltContext): string {
     return [
         `You are implementing one feature of the ai programming language (statically typed, C-syntax, compiles to TypeScript via aic in contrib/ai-lang/).`,
+        ``,
+        `IMPORTANT: you cannot run tools, list files, or read files. There is no agentic harness. All the source code you need is included below in this prompt. Do not emit tool calls, bash commands, or requests for files. Reply with ONLY a unified diff.`,
         ``,
         `ROADMAP ITEM ${item.id}: ${item.title} (size ${item.size || "unknown"}, phase ${item.phase})`,
         ``,
@@ -178,22 +182,22 @@ function buildImplementPrompt(item: RoadmapItem): string {
         ``,
         `Why: ${item.why}`,
         ``,
-        `REPO LAYOUT (paths relative to the repo root; all work is under contrib/ai-lang/):`,
-        `- src/lexer.ts, src/parser.ts, src/ast.ts, src/transpiler.ts (the compiler; transpiler.ts holds the static checker), src/index.ts (aic CLI), src/formatter.ts, src/project.ts (multi-file builds), src/schema.ts, src/manifest.ts, src/errors.ts (error codes AI0001-AI0099; add new codes there and in SPEC.md)`,
-        `- tests/smoke.test.ts (conformance tests — add tests for the feature following the existing check() pattern), tests/formatter.test.ts`,
-        `- examples/*.ai (add or extend an example when the feature is user-visible)`,
-        `- README.md, SPEC.md, grammar.ebnf (update when behavior or syntax changes)`,
-        `- package.json (npm run build = tsc + linter build; npm test = smoke + formatter + linter tests)`,
-        ``,
         `RULES:`,
         `- Keep the change minimal and focused on this item only. Do not refactor unrelated code.`,
+        `- If the item is too large for one focused patch, implement the smallest useful first slice that is independently testable and green.`,
+        `- Copy context lines EXACTLY from the file contents below — character for character. Do not paraphrase, rename variables, or reconstruct code from memory: a hunk whose context lines differ by even one character will be rejected.`,
+        `- Keep each hunk SMALL: at most 3 lines of context above and below each change. Never include a whole file as context.`,
         `- Add tests for the feature in tests/smoke.test.ts (and formatter tests if syntax changes).`,
         `- Update README.md / SPEC.md / grammar.ebnf when the change is user-visible.`,
         `- Do not modify EVOLUTION-ROADMAP.md, evolution/state.json, or anything outside contrib/ai-lang/.`,
+        `- Do not modify files marked NOT INCLUDED in the context below — you have not seen them.`,
         `- Do not include secrets, credentials, or network calls to anything but the model's own runtime.`,
         `- The patch must keep \`npm run build\` and \`npm test\` green or it will be rejected.`,
         ``,
         `OUTPUT: reply with ONLY a unified diff in a \`\`\`diff fenced block. Diff paths are relative to the repo root and start with contrib/ai-lang/ (e.g. diff --git a/contrib/ai-lang/src/parser.ts b/contrib/ai-lang/src/parser.ts). No explanation, no prose outside the fence.`,
+        ``,
+        `SOURCE CONTEXT:`,
+        context.text,
     ].join("\n");
 }
 
@@ -218,12 +222,47 @@ function buildRepairPrompt(item: RoadmapItem, previousDiff: string, gateOutput: 
  * produce a usable diff. Each engine call is stateless, so the full
  * task is restated with the failure note up front.
  */
-function buildRetryPrompt(item: RoadmapItem, lastError: string): string {
+export function buildRetryPrompt(item: RoadmapItem, lastError: string, context: BuiltContext): string {
     return [
         `Your previous reply for roadmap item ${item.id} (${item.title}) could not be used: ${lastError}.`,
         `Try again: reply with ONLY a unified diff in a \`\`\`diff fenced block. No explanation, no prose outside the fence.`,
         ``,
-        buildImplementPrompt(item),
+        buildImplementPrompt(item, context),
+    ].join("\n");
+}
+
+/**
+ * Retry prompt for a patch that failed `git apply --check`: the
+ * hunk counts are fixed automatically (--recount), so a failure here
+ * means the hunk's context lines do not match the file — the model
+ * paraphrased or reconstructed code instead of copying it. The exact
+ * current content around each failing hunk is included so the model
+ * can fix the hunk against the real file. The full source context is
+ * NOT re-included (the excerpts replace it); the task is restated
+ * compactly.
+ */
+export function buildApplyRepairPrompt(
+    item: RoadmapItem,
+    previousDiff: string,
+    applyError: string,
+    excerpts: { file: string; startLine: number; text: string }[]
+): string {
+    return [
+        `Your patch for roadmap item ${item.id} (${item.title}) FAILED to apply:`,
+        ``,
+        applyError,
+        ``,
+        `The hunk counts are not the problem (they are recomputed automatically). The problem is that the hunk's context lines do not match the actual file — you paraphrased or reconstructed code instead of copying it exactly. Fix ONLY the failing hunks: copy the context lines character-for-character from the exact file excerpts below. Keep the rest of the patch as-is.`,
+        ``,
+        ...excerpts.flatMap((e) => [
+            `===== EXACT CONTENT: ${e.file} (lines ${e.startLine}-${e.startLine + e.text.split("\n").length - 1}) =====`,
+            e.text,
+            ``,
+        ]),
+        `PREVIOUS PATCH (fix its failing hunks; do not redesign it):`,
+        previousDiff,
+        ``,
+        `Reply with ONLY a corrected unified diff in a \`\`\`diff fenced block (a complete replacement patch, not a diff of the diff). Paths are relative to the repo root and start with contrib/ai-lang/. Keep each hunk SMALL (at most 3 lines of context above and below each change). No explanation, no prose outside the fence.`,
     ].join("\n");
 }
 
@@ -238,6 +277,9 @@ interface StepRecord {
     verification?: VerificationResult;
     engine?: { bin: string; tier: string; backend: string };
     engineReplies?: { attempt: number; length: number; excerpt: string }[];
+    context?: { files: { file: string; mode: string }[]; chars: number };
+    /** How the patch was applied: strict git, or the fuzzy fallback. */
+    appliedWith?: "git" | "fuzzy";
     commit?: string;
     version?: string;
     gateOutput?: string;
@@ -271,6 +313,66 @@ function revertPatch(): void {
     const root = repoRoot();
     git(["checkout", "--", "."], root);
     git(["clean", "-fd", "contrib/ai-lang"], root);
+}
+
+/**
+ * From a `git apply` failure, extract the exact file content around
+ * each failing hunk so the repair prompt can show the model the real
+ * file. stderr lines look like:
+ *   error: patch failed: contrib/ai-lang/src/schema.ts:1
+ * The excerpt is ±40 lines around the failing line (whole file when
+ * small), capped at 3 files / ~6000 chars each.
+ */
+export function applyFailureExcerpts(
+    applyStderr: string,
+    repo: string
+): { file: string; startLine: number; text: string }[] {
+    const excerpts: { file: string; startLine: number; text: string }[] = [];
+    const seen = new Set<string>();
+    for (const m of applyStderr.matchAll(/patch failed: (\S+?):(\d+)/g)) {
+        const file = m[1];
+        const line = parseInt(m[2], 10);
+        if (seen.has(file) || excerpts.length >= 3) continue;
+        seen.add(file);
+        const p = path.join(repo, file);
+        if (!fs.existsSync(p)) continue;
+        const lines = fs.readFileSync(p, "utf-8").split("\n");
+        const start = lines.length <= 100 ? 1 : Math.max(1, line - 40);
+        const end = lines.length <= 100 ? lines.length : Math.min(lines.length, line + 40);
+        const text = lines.slice(start - 1, end).join("\n").slice(0, 6000);
+        excerpts.push({ file, startLine: start, text });
+    }
+    return excerpts;
+}
+
+/**
+ * Apply a model-produced patch: strict `git apply --recount` first
+ * (hunk counts recomputed — models routinely write them wrong), then
+ * the fuzzy applier for near-miss context. Returns the method used,
+ * or null with a combined error when both fail. The git stderr is
+ * returned separately: the apply-repair prompt parses it for the
+ * failing files.
+ */
+function tryApplyPatch(
+    diff: string,
+    tmpDiff: string
+): { method: "git" | "fuzzy" | null; error: string; gitError?: string } {
+    // --recount: models routinely write wrong hunk counts;
+    // git recomputes them from the hunk bodies instead.
+    const check = cp.spawnSync("git", ["apply", "--check", "--recount", tmpDiff], { cwd: repoRoot(), encoding: "utf-8" });
+    if (check.status === 0) {
+        const apply = cp.spawnSync("git", ["apply", "--recount", tmpDiff], { cwd: repoRoot(), encoding: "utf-8" });
+        if (apply.status === 0) return { method: "git", error: "" };
+        return { method: null, error: `git apply failed: ${(apply.stderr || "").trim()}` };
+    }
+    const gitError = (check.stderr || "").trim();
+    const fuzzy = fuzzyApply(diff, repoRoot());
+    if (fuzzy.ok) return { method: "fuzzy", error: "" };
+    return {
+        method: null,
+        error: `git apply --check failed: ${gitError.split("\n").slice(0, 3).join(" ")}; fuzzy apply failed: ${fuzzy.error}`,
+        gitError,
+    };
 }
 
 export interface CycleOptions {
@@ -407,6 +509,12 @@ export async function runEcosystemCycle(opts: CycleOptions = {}): Promise<CycleR
     // 3. Implement via the engine.
     const engine = describeEngine();
     say(`engine: ${engine.bin} (tier ${engine.tier}, backend ${engine.backend})`);
+    const context = buildContext(item, root);
+    const contextSummary = {
+        files: context.files.map((f) => ({ file: f.file, mode: f.mode })),
+        chars: context.chars,
+    };
+    say(`context: ${context.chars} chars, ${context.files.map((f) => `${f.file} (${f.mode})`).join(", ")}`);
     const now = new Date().toISOString();
     let diff: string | null = null;
     let lastError = "";
@@ -414,9 +522,21 @@ export async function runEcosystemCycle(opts: CycleOptions = {}): Promise<CycleR
     // step record alone (the first live cycle failed with "corrupt
     // patch at line 22" and no way to see what the model returned).
     const engineReplies: { attempt: number; length: number; excerpt: string }[] = [];
+    // When a patch fails `git apply --check`, the retry is an
+    // apply-repair (exact file excerpts), not a fresh implement.
+    let applyFailure: { diff: string; error: string } | null = null;
+    let appliedWith: "git" | "fuzzy" = "git";
     for (let attempt = 0; attempt < 2; attempt++) {
         try {
-            const prompt = attempt === 0 ? buildImplementPrompt(item) : buildRetryPrompt(item, lastError);
+            let prompt: string;
+            if (attempt === 0) {
+                prompt = buildImplementPrompt(item, context);
+            } else if (applyFailure) {
+                const excerpts = applyFailureExcerpts(applyFailure.error, repoRoot());
+                prompt = buildApplyRepairPrompt(item, applyFailure.diff, applyFailure.error, excerpts);
+            } else {
+                prompt = buildRetryPrompt(item, lastError, context);
+            }
             const reply = callModel(prompt, 8192);
             engineReplies.push({ attempt: attempt + 1, length: reply.length, excerpt: reply.slice(0, 2000) });
             say(`engine attempt ${attempt + 1}: reply ${reply.length} chars.`);
@@ -436,20 +556,18 @@ export async function runEcosystemCycle(opts: CycleOptions = {}): Promise<CycleR
             const tmpDiff = path.join(evoDir, `.cycle-${item.id}.diff`);
             fs.mkdirSync(evoDir, { recursive: true });
             fs.writeFileSync(tmpDiff, diff);
-            const applyCheck = cp.spawnSync("git", ["apply", "--check", tmpDiff], { cwd: repoRoot(), encoding: "utf-8" });
-            if (applyCheck.status !== 0) {
-                lastError = `git apply --check failed: ${(applyCheck.stderr || "").trim().split("\n").slice(0, 5).join(" ")}`;
+            const applied = tryApplyPatch(diff, tmpDiff);
+            fs.unlinkSync(tmpDiff);
+            if (applied.method === null) {
+                lastError = applied.error;
+                if (applied.gitError) applyFailure = { diff, error: applied.gitError };
                 say(`engine attempt ${attempt + 1}: ${lastError}; retrying once.`);
-                fs.unlinkSync(tmpDiff);
                 diff = null;
                 continue;
             }
-            const apply = cp.spawnSync("git", ["apply", tmpDiff], { cwd: repoRoot(), encoding: "utf-8" });
-            fs.unlinkSync(tmpDiff);
-            if (apply.status !== 0) {
-                lastError = `git apply failed: ${(apply.stderr || "").trim()}`;
-                diff = null;
-                continue;
+            appliedWith = applied.method;
+            if (applied.method === "fuzzy") {
+                say(`engine attempt ${attempt + 1}: applied with fuzzy matching (near-miss context).`);
             }
             break;
         } catch (e) {
@@ -464,7 +582,7 @@ export async function runEcosystemCycle(opts: CycleOptions = {}): Promise<CycleR
         writeStepRecord({
             date: now, item: item.id, title: item.title, phase: item.phase,
             outcome: "engine-failed", reason: lastError, research: item.research,
-            verification, engine, engineReplies,
+            verification, engine, engineReplies, context: contextSummary,
         });
         const ist = itemState(state, item.id);
         const attempts = ist.attempts + 1;
@@ -494,13 +612,14 @@ export async function runEcosystemCycle(opts: CycleOptions = {}): Promise<CycleR
             if (fixed && !invalid) {
                 const tmpDiff = path.join(evoDir, `.cycle-${item.id}.diff`);
                 fs.writeFileSync(tmpDiff, fixed);
-                const apply = cp.spawnSync("git", ["apply", tmpDiff], { cwd: repoRoot(), encoding: "utf-8" });
+                const applied = tryApplyPatch(fixed, tmpDiff);
                 fs.unlinkSync(tmpDiff);
-                if (apply.status === 0) {
+                if (applied.method !== null) {
+                    appliedWith = applied.method;
                     diff = fixed;
                     gate = runReleaseGate(root);
                 } else {
-                    gate = { ok: false, output: gate.output + `\n\nrepair patch did not apply: ${(apply.stderr || "").trim()}` };
+                    gate = { ok: false, output: gate.output + `\n\nrepair patch did not apply: ${applied.error}` };
                 }
             } else {
                 gate = { ok: false, output: gate.output + `\n\nrepair failed: ${invalid}` };
@@ -516,7 +635,7 @@ export async function runEcosystemCycle(opts: CycleOptions = {}): Promise<CycleR
         writeStepRecord({
             date: now, item: item.id, title: item.title, phase: item.phase,
             outcome: "gate-failed", reason: "build/test gate failed (see gateOutput)", research: item.research,
-            verification, engine, gateOutput: gate.output.slice(-8000),
+            verification, engine, context: contextSummary, appliedWith, gateOutput: gate.output.slice(-8000),
         });
         const ist = itemState(state, item.id);
         const attempts = ist.attempts + 1;
@@ -568,7 +687,7 @@ export async function runEcosystemCycle(opts: CycleOptions = {}): Promise<CycleR
     writeStepRecord({
         date: now, item: item.id, title: item.title, phase: item.phase,
         outcome: "done", reason: `landed and released as ${release.version}`, research: item.research,
-        verification, engine, commit: commit || undefined, version: release.version,
+        verification, engine, context: contextSummary, appliedWith, commit: commit || undefined, version: release.version,
         gateOutput: gate.output.slice(-2000),
     });
     // The record itself must be in the commit: amend-free approach —

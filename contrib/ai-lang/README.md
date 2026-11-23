@@ -2,7 +2,7 @@
 
 A statically-typed, C-syntax programming language where LLM inference is a checked primitive (`infer<T>`), side effects are declared and enforced, and every program ships an auditable build manifest.
 
-**Status:** v1.1.0 — parser + TypeScript transpiler + type checker + closed-loop self-evolution. All examples compile, pass type checking, and run; 87 conformance tests + 18 formatter tests + 20 loop tests + linter self-tests pass.
+**Status:** v1.1.0 — parser + TypeScript transpiler + type checker + closed-loop self-evolution. All examples compile, pass type checking, and run; 87 conformance tests + 18 formatter tests + 30 loop tests + linter self-tests pass.
 
 ## Naming Convention
 
@@ -74,7 +74,7 @@ The language develops itself. The loop (`src/loop/`, merged from the Drive 1.1.0
 
 1. **Read** `EVOLUTION-ROADMAP.md` — the research brief, in-repo — and pick the next highest-priority pending item per its Part H phasing (Phase 0 foundation is done; the loop starts at N1).
 2. **Re-verify** the item's cited sources (arXiv IDs, URLs, named works) before implementing. Unverifiable sources → the step is recorded and skipped.
-3. **Implement** via the model engine (`~/cios/bin/cios-model`, falling back to `~/cios/bin/llm`): the model returns a unified diff, validated (contrib/ai-lang only; never the roadmap or the loop's own state) and applied with `git apply`.
+3. **Implement** via the model engine (`~/cios/bin/cios-model`, falling back to `~/cios/bin/llm`): the model returns a unified diff, validated (contrib/ai-lang only; never the roadmap or the loop's own state) and applied with `git apply`. The prompt includes the relevant source code (the engine is one-shot — the model cannot read files itself), budgeted under cios-model's 60,000-character prompt cap; patches apply with `--recount` (hunk counts recomputed) plus a fuzzy fallback for near-miss context, and a failed apply is retried once with the exact file excerpts fed back.
 4. **Gate**: `npm run build` + `npm test` (+ the Skynet pytest suite) must pass, with one repair retry. A failing step is reverted, recorded, and skipped — never landed.
 5. **Release**: patch version bump + CHANGELOG entry + release manifest in `releases/`.
 6. **Record**: a per-step record in `evolution/log/` (what changed, why, which research motivated it, verification + test evidence) and a state update in `evolution/state.json`.
