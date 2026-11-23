@@ -1,5 +1,7 @@
-# Boot with `rept kernel examples/kernel_hello.rep -o kernel.elf`.
-# Then: qemu-system-x86_64 -kernel kernel.elf -serial stdio -display none
+# NOTE: the freestanding backend is not implemented yet, so `rept kernel`
+# currently fails. This example shows the intended shape; once the backend
+# lands, boot with `rept kernel examples/kernel_hello.rep -o kernel.elf`,
+# then: qemu-system-x86_64 -kernel kernel.elf -serial stdio -display none
 #
 # Output: "hello from reptilian" on COM1.
 

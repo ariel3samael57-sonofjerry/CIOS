@@ -3,8 +3,11 @@
 A programming language for concurrent software with a low learning curve
 and a clear path to native performance.
 
-Status: **v1.0 "First Breath"** — the kernel entry point is a Reptilian
-function.
+Status: **v1.6.2**. The v1.0 "First Breath" milestone — the kernel entry
+point is a Reptilian function that boots in QEMU — is **planned, not yet
+landed**: the freestanding backend is not implemented yet, so
+`rept build --os` and `rept kernel` currently fail. See
+`docs/12-os-roadmap.md`.
 
 ## Build
 
@@ -16,22 +19,31 @@ function.
     rept run    --jit <file.rep>       # JIT typed functions
     rept run    --connect <addr> <file.rep>
     rept build  <file.rep> -o out      # native executable
-    rept build  --os <file.rep> -o out.o [-T linker.ld]   # freestanding object
-    rept kernel <file.rep> -o kernel.elf [--linker linker.ld]   # bootable ELF
+    rept build  --os <file.rep> -o out.o [-T linker.ld]   # freestanding object (planned)
+    rept kernel <file.rep> -o kernel.elf [--linker linker.ld]   # bootable ELF (planned)
     rept check  [--strict] <file.rep>  # types + borrow + manual + arena + tensor
     rept fmt    [-w] <file.rep>        # canonical formatter
     rept serve  <port>                 # supervisor
     rept repl
 
-## What works in v1.0
+## What works
 
-- Kernel entry point: a Reptilian `kernel_main` boots in QEMU when
-  linked with `rept-elf`
-- `MemoryMap` primitive filled by the bootloader
-- Serial console is the default `print` in `--os` mode
-- `rept kernel` produces a bootable ELF in one command
-- Everything from v0.9: freestanding build, bare-metal primitives,
-  arena memory, tensor primitives
+- Everything from v0.9 except the freestanding build: bare-metal
+  primitives, arena memory, tensor primitives
+- The `rept-elf` crate: ELF loader, boot interface, `MemoryMap` types
+  (the types exist; no bootloader fills them yet because nothing boots)
+
+## Planned: v1.0 "First Breath" (not yet implemented)
+
+- `rept build --os` emitting a freestanding object from a Reptilian
+  `kernel_main`
+- `rept kernel` producing a bootable ELF in one command
+- Serial console as the default `print` in `--os` mode
+- A Reptilian `kernel_main` booting in QEMU when linked with `rept-elf`
+
+`FreestandingCompiler::new()` currently returns
+`"freestanding backend is not implemented yet"`, so the commands above
+fail until the backend lands.
 
 ## Docs
 

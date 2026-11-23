@@ -1,14 +1,18 @@
 # Changelog
 
-## v1.0 — "First Breath"
+## v1.0 — "First Breath" (planned — freestanding backend not yet implemented)
 
-### Language
+> Correction: the freestanding items below were listed as shipped, but
+> the backend was never implemented and `rept build --os` / `rept kernel`
+> fail today. They describe the intended v1.0, kept here as the plan.
+
+### Language (planned)
 - `MemoryMap` primitive: the bootloader fills it, `kernel_main` receives it.
   Fields: `entries` (List of MemoryRegion), `usable_bytes`, `total_bytes`.
 - `kernel_main(mmap: MemoryMap) -> Int` is the canonical entry point for
   `rept build --os` and `rept kernel`.
 
-### Tooling
+### Tooling (planned)
 - `rept build --os -T linker.ld` accepts a linker script.
 - `rept kernel <file> -o kernel.elf [--linker linker.ld]` produces a
   bootable ELF in one command.

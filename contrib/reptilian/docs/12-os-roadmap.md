@@ -2,19 +2,30 @@
 
 This document tracks the path from v1.0 to a booting AI OS.
 
-## v1.0 — "First Breath" — LANDED
+## v1.0 — "First Breath" — PLANNED (not yet implemented)
 
 **Goal: the kernel entry point is a Reptilian function.**
 
-What landed:
+> Status correction: this milestone was previously marked LANDED, but
+> the freestanding backend was never implemented —
+> `FreestandingCompiler::new()` returns an error, so `rept build --os`
+> and `rept kernel` fail today. What follows is the plan, not the
+> current state.
+
+What is planned:
 
 - `rept build --os -T linker.ld` emits a freestanding object.
 - `rept kernel <file> -o kernel.elf` links it into a bootable ELF.
 - `MemoryMap` primitive filled by the bootloader.
 - `print` routes to the serial console in `--os` mode.
-- `rept-elf` crate: ELF loader, boot interface, memory map types.
 
-What you can do today:
+What already exists (independent of the backend):
+
+- `rept-elf` crate: ELF loader, boot interface, memory map types.
+- The freestanding C runtime (`crates/rept-native/csrc/freestanding.c`):
+  serial output, port I/O, CPU control (`hlt`/`cli`/`sti`).
+
+What this will look like once it lands:
 
     rept kernel examples/kernel_hello.rep -o kernel.elf
     qemu-system-x86_64 -kernel kernel.elf -serial stdio -display none

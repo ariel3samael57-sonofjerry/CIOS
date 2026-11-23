@@ -1,5 +1,6 @@
-# This compiles with `rept build --os` into an object file that talks
-# to the serial port at COM1. Link it into a kernel with the
+# NOTE: the freestanding backend is not implemented yet, so `rept build
+# --os` currently fails. Once it lands, this compiles into an object file
+# that talks to the serial port at COM1. Link it into a kernel with the
 # freestanding runtime to actually run it.
 fn kernel_main() -> Int {
     serial_print_init()
