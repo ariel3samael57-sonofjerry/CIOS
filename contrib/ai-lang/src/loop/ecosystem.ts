@@ -211,6 +211,22 @@ function buildRepairPrompt(item: RoadmapItem, previousDiff: string, gateOutput: 
     ].join("\n");
 }
 
+/**
+ * Retry prompt for a failed IMPLEMENT attempt (no diff, invalid diff,
+ * or unappliable patch). This is NOT the repair prompt: there is no
+ * gate failure and no previous patch — the model simply did not
+ * produce a usable diff. Each engine call is stateless, so the full
+ * task is restated with the failure note up front.
+ */
+function buildRetryPrompt(item: RoadmapItem, lastError: string): string {
+    return [
+        `Your previous reply for roadmap item ${item.id} (${item.title}) could not be used: ${lastError}.`,
+        `Try again: reply with ONLY a unified diff in a \`\`\`diff fenced block. No explanation, no prose outside the fence.`,
+        ``,
+        buildImplementPrompt(item),
+    ].join("\n");
+}
+
 interface StepRecord {
     date: string;
     item: string;
@@ -221,6 +237,7 @@ interface StepRecord {
     research: string;
     verification?: VerificationResult;
     engine?: { bin: string; tier: string; backend: string };
+    engineReplies?: { attempt: number; length: number; excerpt: string }[];
     commit?: string;
     version?: string;
     gateOutput?: string;
@@ -393,10 +410,16 @@ export async function runEcosystemCycle(opts: CycleOptions = {}): Promise<CycleR
     const now = new Date().toISOString();
     let diff: string | null = null;
     let lastError = "";
+    // Raw replies, kept so an engine failure is diagnosable from the
+    // step record alone (the first live cycle failed with "corrupt
+    // patch at line 22" and no way to see what the model returned).
+    const engineReplies: { attempt: number; length: number; excerpt: string }[] = [];
     for (let attempt = 0; attempt < 2; attempt++) {
         try {
-            const prompt = attempt === 0 ? buildImplementPrompt(item) : buildRepairPrompt(item, diff || "", lastError);
+            const prompt = attempt === 0 ? buildImplementPrompt(item) : buildRetryPrompt(item, lastError);
             const reply = callModel(prompt, 8192);
+            engineReplies.push({ attempt: attempt + 1, length: reply.length, excerpt: reply.slice(0, 2000) });
+            say(`engine attempt ${attempt + 1}: reply ${reply.length} chars.`);
             diff = extractDiff(reply);
             if (!diff) {
                 lastError = "the reply contained no unified diff";
@@ -441,7 +464,7 @@ export async function runEcosystemCycle(opts: CycleOptions = {}): Promise<CycleR
         writeStepRecord({
             date: now, item: item.id, title: item.title, phase: item.phase,
             outcome: "engine-failed", reason: lastError, research: item.research,
-            verification, engine,
+            verification, engine, engineReplies,
         });
         const ist = itemState(state, item.id);
         const attempts = ist.attempts + 1;

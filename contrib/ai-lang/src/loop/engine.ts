@@ -86,13 +86,18 @@ export function callModel(prompt: string, maxTokens = 8192, timeoutMs = 600000):
 /**
  * Extract a unified diff from model output: prefer a ```diff fenced
  * block, else treat the whole reply as the diff if it looks like one.
- * Returns null when no diff can be found.
+ * An unclosed fence (truncated reply) still yields the content after
+ * the fence — it will fail `git apply --check` with a useful error
+ * instead of being reported as "no diff". Returns null when no diff
+ * can be found.
  */
 export function extractDiff(reply: string): string | null {
     const fence = /```diff\s*\n([\s\S]*?)\n?```/.exec(reply);
     if (fence) return fence[1].trim() + "\n";
+    const unclosed = /```diff\s*\n([\s\S]*)$/.exec(reply.trim());
+    if (unclosed && /^(diff --git |--- )/m.test(unclosed[1])) return unclosed[1].trim() + "\n";
     const trimmed = reply.trim();
-    if (/^(diff --git|--- ) /m.test(trimmed) || trimmed.startsWith("diff --git")) {
+    if (/^(diff --git |--- )/m.test(trimmed)) {
         return trimmed + "\n";
     }
     return null;

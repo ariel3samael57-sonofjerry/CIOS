@@ -200,6 +200,10 @@ check("extractDiff pulls a fenced diff, rejects prose-only replies", () => {
     const plain = extractDiff(diff);
     if (!plain || !plain.includes("diff --git")) throw new Error("plain diff not extracted");
     if (extractDiff("I cannot do this because reasons.") !== null) throw new Error("prose-only reply should yield null");
+    const plainUnified = "--- a/contrib/ai-lang/src/x.ts\n+++ b/contrib/ai-lang/src/x.ts\n@@ -1 +1 @@\n-old\n+new\n";
+    if (!extractDiff(plainUnified)) throw new Error("plain unified diff (--- a/...) not extracted");
+    const unclosed = extractDiff("```diff\n" + diff);
+    if (!unclosed || !unclosed.includes("diff --git")) throw new Error("unclosed fence should still yield the diff content");
 });
 
 check("bumpPatch increments the patch version", () => {
