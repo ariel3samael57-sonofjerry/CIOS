@@ -551,5 +551,105 @@ check("nested for/in loops type-check", () => {
     if (!result.ok) throw new Error("type errors: " + result.errors.join("; "));
 });
 
+// ---- aic CLI: fmt / lint / diagnostics (A2) ----
+
+const aicPath = path.join(__dirname, "..", "src", "index.js");
+
+function runAic(args: string[]): { stdout: string; stderr: string; status: number } {
+    const r = cp.spawnSync("node", [aicPath, ...args], { encoding: "utf-8", cwd: projectRoot });
+    return { stdout: r.stdout ?? "", stderr: r.stderr ?? "", status: r.status ?? -1 };
+}
+
+check("aic --help exits 0 and documents fmt and lint", () => {
+    const r = runAic(["--help"]);
+    if (r.status !== 0) throw new Error("exit " + r.status);
+    if (!r.stderr.includes("aic fmt") || !r.stderr.includes("aic lint")) {
+        throw new Error("help must mention fmt and lint: " + r.stderr);
+    }
+});
+
+check("aic with no arguments exits 1 with usage", () => {
+    const r = runAic([]);
+    if (r.status !== 1) throw new Error("expected exit 1, got " + r.status);
+    if (!r.stderr.includes("Usage:")) throw new Error("expected usage text");
+});
+
+check("aic fmt rewrites a messy file in place", () => {
+    const p = path.join(tmpDir, `fmt-inplace-${fileCounter++}.ai`);
+    fs.writeFileSync(p, "fn f(x:Int)->Int{return x;}\n");
+    const r = runAic(["fmt", p]);
+    if (r.status !== 0) throw new Error("exit " + r.status + " stderr: " + r.stderr);
+    const out = fs.readFileSync(p, "utf-8");
+    if (out !== "fn f(x: Int) -> Int {\n    return x;\n}\n") {
+        throw new Error("file not formatted in place: " + JSON.stringify(out));
+    }
+    if (!r.stdout.includes("formatted")) throw new Error("expected a 'formatted' note");
+});
+
+check("aic fmt leaves a formatted file untouched", () => {
+    const p = path.join(tmpDir, `fmt-clean-${fileCounter++}.ai`);
+    const src = "fn f(x: Int) -> Int {\n    return x;\n}\n";
+    fs.writeFileSync(p, src);
+    const r = runAic(["fmt", p]);
+    if (r.status !== 0) throw new Error("exit " + r.status);
+    if (fs.readFileSync(p, "utf-8") !== src) throw new Error("clean file must not change");
+    if (r.stdout.includes("formatted")) throw new Error("clean file must not report formatting");
+});
+
+check("aic fmt --check exits 1 on messy input, 0 on clean input", () => {
+    const messy = path.join(tmpDir, `fmt-check-messy-${fileCounter++}.ai`);
+    fs.writeFileSync(messy, "fn f(x:Int)->Int{return x;}\n");
+    const bad = runAic(["fmt", "--check", messy]);
+    if (bad.status !== 1) throw new Error("expected exit 1, got " + bad.status);
+    if (!bad.stderr.includes("needs formatting")) throw new Error("expected 'needs formatting'");
+    if (fs.readFileSync(messy, "utf-8") !== "fn f(x:Int)->Int{return x;}\n") {
+        throw new Error("--check must not modify the file");
+    }
+    const clean = path.join(tmpDir, `fmt-check-clean-${fileCounter++}.ai`);
+    fs.writeFileSync(clean, "fn f(x: Int) -> Int {\n    return x;\n}\n");
+    const good = runAic(["fmt", "--check", clean]);
+    if (good.status !== 0) throw new Error("clean file must pass --check, got " + good.status);
+});
+
+check("aic lint passes the examples and rejects the invalid fixture with a shared-shape diagnostic", () => {
+    const good = runAic(["lint", path.join(examplesDir, "hello.ai"), path.join(examplesDir, "loops.ai")]);
+    if (good.status !== 0) throw new Error("examples must lint clean, got " + good.status + ": " + good.stderr);
+    const fixture = path.join(fixturesDir, "error_demo_invalid.ai");
+    const bad = runAic(["lint", fixture]);
+    if (bad.status !== 1) throw new Error("expected exit 1, got " + bad.status);
+    if (!/error_demo_invalid\.ai:\d+:\d+: AI0013:/.test(bad.stderr)) {
+        throw new Error("expected file:line:col: AI0013: diagnostic, got: " + bad.stderr);
+    }
+});
+
+check("aic --diagnostics=text renders compiler errors in the shared shape", () => {
+    const fixture = path.join(fixturesDir, "error_demo_invalid.ai");
+    const r = runAic(["--diagnostics=text", fixture]);
+    if (r.status !== 1) throw new Error("expected exit 1, got " + r.status);
+    if (!/error_demo_invalid\.ai:\d+:\d+: AI0013:/.test(r.stderr)) {
+        throw new Error("expected file:line:col: AI0013: diagnostic, got: " + r.stderr);
+    }
+});
+
+check("aic --diagnostics=json (default) still renders compiler errors as JSON", () => {
+    const fixture = path.join(fixturesDir, "error_demo_invalid.ai");
+    const r = runAic([fixture]);
+    if (r.status !== 1) throw new Error("expected exit 1, got " + r.status);
+    const parsed = JSON.parse(r.stderr);
+    if (parsed.code !== "AI0013") throw new Error("expected JSON AI0013, got: " + r.stderr);
+});
+
+check("type-check errors render in the shared file:line:col: TSxxxx shape", () => {
+    const tsPath = transpileFile(`fn f() -> Int {
+    return foo();
+}
+`, "undef-shape");
+    const result = typeCheckGenerated(tsPath);
+    if (result.ok) throw new Error("expected type errors for undefined foo()");
+    if (!result.errors.some((e) => /:\d+:\d+: TS\d+: .*foo/.test(e))) {
+        throw new Error("expected file:line:col: TSxxxx: ...foo, got: " + result.errors.join("; "));
+    }
+});
+
 console.log(`\n${passed} passed, ${failed} failed`);
 if (failed > 0) process.exit(1);
