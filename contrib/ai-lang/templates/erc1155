@@ -1,0 +1,108 @@
+// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.20;
+
+import "@openzeppelin/contracts/token/ERC1155/ERC1155.sol";
+import "@openzeppelin/contracts/access/Ownable.sol";
+
+/**
+ * @title CIOS ERC-1155 Template
+ * @notice A minimal, documented ERC-1155 implementation for CIOS AI Lang.
+ * @dev This is a template. Do not deploy to mainnet without explicit approval.
+ *      Testnets only (Sepolia, etc.).
+ */
+contract CIOSERC1155 is ERC1155, Ownable {
+    // ------------------------------------------------------------------------
+    // Events
+    // ------------------------------------------------------------------------
+
+    event TokenURIUpdated(uint256 indexed id, string newURI);
+    event BatchMinted(address indexed to, uint256[] ids, uint256[] amounts);
+    event BatchBurned(address indexed from, uint256[] ids, uint256[] amounts);
+
+    // ------------------------------------------------------------------------
+    // Storage
+    // ------------------------------------------------------------------------
+
+    mapping(uint256 => string) private _tokenURIs;
+
+    // ------------------------------------------------------------------------
+    // Constructor
+    // ------------------------------------------------------------------------
+
+    /**
+     * @dev Initializes the contract with the base URI for token metadata.
+     * @param baseURI The base URI for all token URIs.
+     */
+    constructor(string memory baseURI) ERC1155(baseURI) Ownable(msg.sender) {}
+
+    // ------------------------------------------------------------------------
+    // ERC-1155 Overrides
+    // ------------------------------------------------------------------------
+
+    /**
+     * @dev Returns the URI for a specific token ID.
+     * @param id The token ID.
+     * @return The URI for the token.
+     */
+    function uri(uint256 id) public view virtual override returns (string memory) {
+        return _tokenURIs[id];
+    }
+
+    /**
+     * @dev Sets the URI for a token ID. Only the owner can call.
+     * @param id Token ID.
+     * @param newURI New metadata URI.
+     */
+    function setTokenURI(uint256 id, string memory newURI) external onlyOwner {
+        _tokenURIs[id] = newURI;
+        emit TokenURIUpdated(id, newURI);
+    }
+
+    /**
+     * @dev Mints a batch of tokens to a single recipient.
+     * @param to The recipient address.
+     * @param ids The array of token IDs to mint.
+     * @param amounts The array of amounts to mint for each ID.
+     */
+    function batchMint(address to, uint256[] memory ids, uint256[] memory amounts) external onlyOwner {
+        require(ids.length == amounts.length, "Length mismatch");
+        _mintBatch(to, ids, amounts);
+        emit BatchMinted(to, ids, amounts);
+    }
+
+    /**
+     * @dev Burns a batch of tokens from a single owner.
+     * @param from The owner address.
+     * @param ids The array of token IDs to burn.
+     * @param amounts The array of amounts to burn for each ID.
+     */
+    function batchBurn(address from, uint256[] memory ids, uint256[] memory amounts) external onlyOwner {
+        require(ids.length == amounts.length, "Length mismatch");
+        _burnBatch(from, ids, amounts);
+        emit BatchBurned(from, ids, amounts);
+    }
+
+    // ------------------------------------------------------------------------
+    // ERC-1155 Hooks
+    // ------------------------------------------------------------------------
+
+    /**
+     * @dev Hook that is called before any token transfer.
+     * @param operator The address that is initiating the transfer.
+     * @param from The address the tokens are being transferred from.
+     * @param to The address the tokens are being transferred to.
+     * @param ids The array of token identifiers being transferred.
+     * @param values The array of amounts being transferred for each token ID.
+     * @param data Additional data with no specified format.
+     */
+    function _beforeTokenTransfer(
+        address operator,
+        address from,
+        address to,
+        uint256[] memory ids,
+        uint256[] memory values,
+        bytes memory data
+    ) internal virtual override {
+        super._beforeTokenTransfer(operator, from, to, ids, values, data);
+    }
+}
