@@ -374,7 +374,7 @@ check("manifest records infer calls, effects, and current version", () => {
         infer_calls: { fn: string; schema: string; schema_definition: { required: string[] } }[];
         effects: string[];
     };
-    if (m.ai_version !== "0.1.1") throw new Error("version not synced: " + m.ai_version);
+    if (m.ai_version !== "1.1.0") throw new Error("version not synced: " + m.ai_version);
     if (m.infer_calls.length !== 1 || m.infer_calls[0].fn !== "greet") throw new Error("infer call not recorded");
     if (!m.infer_calls[0].schema_definition.required.includes("confidence")) throw new Error("schema definition missing");
     if (!m.effects.includes("infer") || !m.effects.includes("io")) throw new Error("effects not recorded");

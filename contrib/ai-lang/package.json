@@ -1,6 +1,6 @@
 {
   "name": "ai-lang",
-  "version": "0.1.1",
+  "version": "1.1.0",
   "description": "ai programming language prototype \u2014 parser + TypeScript transpiler",
   "main": "dist/src/index.js",
   "bin": {
@@ -8,7 +8,10 @@
   },
   "scripts": {
     "build": "tsc && cc -std=c11 -O2 -DAI_LANG_LINT_CLI -o dist/lint linter.c",
-    "test": "node dist/tests/smoke.test.js && node dist/tests/formatter.test.js && sh tests/lint",
+    "test": "node dist/tests/smoke.test.js && node dist/tests/formatter.test.js && node dist/tests/loop.test.js && sh tests/lint",
+    "ecosystem": "node dist/src/loop/ecosystem.js",
+    "evolution": "node dist/src/loop/ecosystem.js",
+    "evolve:dry-run": "node dist/src/loop/ecosystem.js --dry-run",
     "lint": "node dist/src/index.js lint examples/hello.ai examples/greeting.ai examples/error_demo.ai examples/loops.ai examples/calc_main.ai examples/calc_math.ai",
     "fmt:check": "node dist/src/index.js fmt --check examples/hello.ai examples/greeting.ai examples/error_demo.ai examples/loops.ai examples/calc_main.ai examples/calc_math.ai",
     "bench": "node dist/benchmark/run.js",

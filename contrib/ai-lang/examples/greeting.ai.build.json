@@ -1,5 +1,5 @@
 {
-  "ai_version": "0.1.1",
+  "ai_version": "1.1.0",
   "source": "examples/greeting.ai",
   "source_hash": "sha256:3d59bebcb38288a076b7f72062c4f6df4b9e8744c1ab33ad9191b9bb3c593552",
   "infer_calls": [

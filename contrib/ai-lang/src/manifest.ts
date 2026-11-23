@@ -24,7 +24,7 @@ export class ManifestGenerator {
         }
 
         return {
-            ai_version: "0.1.1",
+            ai_version: "1.1.0",
             source: this.file,
             source_hash: sourceHash,
             ...(this.modules ? { modules: this.modules } : {}),

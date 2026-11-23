@@ -1,0 +1,32 @@
+// Phase 5 — Language self-evolution sketch
+// language_evolution.ai
+
+mod language_evolution;
+
+import std::io;
+
+pub struct LanguageChange {
+  id: String,
+  description: String,
+  proposed_spec_diff: String,
+  risk: String,
+  confidence: Float,
+}
+
+prompt propose_language_change =
+  "Based on recent experience and feature candidates, propose one small, safe improvement to the ai language specification or standard library. Return a LanguageChange.";
+
+pub fn propose_change(context: String) -> Result<LanguageChange, AIInferenceError> effect(infer) {
+  let change: LanguageChange@ = infer(prompt: propose_language_change, as: LanguageChange, context: context)?;
+  return Ok(change)
+}
+
+pub fn apply_if_safe(change: LanguageChange, safety: String) -> Result<String, String> {
+  if safety == "strict" and change.risk != "low" {
+    return Err("blocked by strict safety")
+  }
+  if change.confidence < 0.6 {
+    return Err("confidence too low")
+  }
+  return Ok("change staged for next release")
+}
