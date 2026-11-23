@@ -10,6 +10,138 @@ export class Transpiler {
     private fnDecls: Map<string, AST.FnDecl> = new Map();
     private lines: string[] = [];
     private requiredEffects: Map<string, Set<string>> = new Map();
+    // Scoped type environment for the function currently being emitted.
+    // Each block (fn body, if/while/for body) pushes one scope; let/var
+    // declarations and for-loop variables are recorded so typeOf() can
+    // resolve identifiers. This is what backs the for/in List check (A1)
+    // and the Int/Float split (A3); the generated TS is still checked by
+    // tsc, which remains the final authority.
+    private scopes: Map<string, AST.TypeExpr>[] = [];
+
+    private pushScope(): void {
+        this.scopes.push(new Map());
+    }
+
+    private popScope(): void {
+        this.scopes.pop();
+    }
+
+    private declare(name: string, type: AST.TypeExpr): void {
+        this.scopes[this.scopes.length - 1].set(name, type);
+    }
+
+    private lookup(name: string): AST.TypeExpr | undefined {
+        for (let i = this.scopes.length - 1; i >= 0; i--) {
+            const t = this.scopes[i].get(name);
+            if (t) return t;
+        }
+        return undefined;
+    }
+
+    /** Human-readable form of a type, for error messages. */
+    private describeType(t: AST.TypeExpr): string {
+        if (t.name === "Unit") return "()";
+        const args = t.args.length > 0 ? `<${t.args.map((a) => this.describeType(a)).join(", ")}>` : "";
+        return t.name + args + (t.nullable ? "?" : "");
+    }
+
+    /**
+     * Infer the ai type of an expression from the current scope, or
+     * undefined when it cannot be determined statically (unknown
+     * identifiers, calls to undeclared functions, null). Callers must
+     * treat undefined as "unknown, let tsc decide" — never as an error.
+     */
+    private typeOf(e: AST.Expr): AST.TypeExpr | undefined {
+        switch (e.kind) {
+            case "number":
+                return { name: e.value.includes(".") ? "Float" : "Int", args: [], nullable: false };
+            case "string":
+                return { name: "String", args: [], nullable: false };
+            case "bool":
+                return { name: "Bool", args: [], nullable: false };
+            case "unit":
+                return { name: "Unit", args: [], nullable: false };
+            case "null":
+            case "none":
+                return undefined;
+            case "ident":
+                return this.lookup(e.name);
+            case "member": {
+                const obj = this.typeOf(e.object);
+                if (!obj) return undefined;
+                if (obj.name === "Result") {
+                    if (e.name === "ok") return { name: "Bool", args: [], nullable: false };
+                    if (e.name === "value") return obj.args[0];
+                    if (e.name === "error") return obj.args[1];
+                    return undefined;
+                }
+                const struct = this.structMap.get(obj.name);
+                if (!struct) return undefined;
+                return struct.fields.find((f) => f.name === e.name)?.type;
+            }
+            case "call": {
+                return this.fnDecls.get(e.callee)?.returnType;
+            }
+            case "qualified":
+                if (this.isIoPath(e.path)) return { name: "Unit", args: [], nullable: false };
+                return undefined;
+            case "struct_literal":
+                return { name: e.name, args: [], nullable: false };
+            case "list_literal": {
+                // List<T> when every element has the same known type; the
+                // empty literal and mixed/unknown elements are left to tsc.
+                if (e.elements.length === 0) return undefined;
+                const first = this.typeOf(e.elements[0]);
+                if (!first) return undefined;
+                for (const el of e.elements.slice(1)) {
+                    const t = this.typeOf(el);
+                    if (!t || this.describeType(t) !== this.describeType(first)) return undefined;
+                }
+                return { name: "List", args: [first], nullable: false };
+            }
+            case "infer":
+                return {
+                    name: "Result",
+                    args: [
+                        { name: e.typeName, args: [], nullable: false },
+                        { name: "AIError", args: [], nullable: false },
+                    ],
+                    nullable: false,
+                };
+            case "binary": {
+                if (e.op === "and" || e.op === "or" || e.op === "==" || e.op === "!=") {
+                    return { name: "Bool", args: [], nullable: false };
+                }
+                const lt = this.typeOf(e.left);
+                const rt = this.typeOf(e.right);
+                if (!lt || !rt) return undefined;
+                if (lt.name === rt.name && (lt.name === "Int" || lt.name === "Float")) return lt;
+                return undefined;
+            }
+            case "unary": {
+                if (e.op === "not") return { name: "Bool", args: [], nullable: false };
+                return this.typeOf(e.operand);
+            }
+            case "ok": {
+                const inner = this.typeOf(e.value);
+                if (!inner) return undefined;
+                return {
+                    name: "Result",
+                    args: [inner, { name: "AIError", args: [], nullable: false }],
+                    nullable: false,
+                };
+            }
+            case "err":
+            case "some": {
+                const inner = this.typeOf(e.value);
+                if (!inner) return undefined;
+                if (e.kind === "some") {
+                    return { name: "Option", args: [inner], nullable: false };
+                }
+                return undefined;
+            }
+        }
+    }
 
     constructor(private ast: AST.Program, private file: string) {
         for (const s of ast.structs) {
@@ -254,6 +386,10 @@ export class Transpiler {
                 this.collectEffectsInExpr(s.cond, set);
                 this.collectEffectsInStmts(s.body, set);
                 break;
+            case "for":
+                this.collectEffectsInExpr(s.iterable, set);
+                this.collectEffectsInStmts(s.body, set);
+                break;
         }
     }
 
@@ -281,6 +417,9 @@ export class Transpiler {
             }
             case "struct_literal":
                 for (const f of e.fields) this.collectEffectsInExpr(f.value, set);
+                return;
+            case "list_literal":
+                for (const el of e.elements) this.collectEffectsInExpr(el, set);
                 return;
             case "member":
                 this.collectEffectsInExpr(e.object, set);
@@ -331,7 +470,10 @@ export class Transpiler {
             .join(", ");
         const ret = this.typeToTs(f.returnType);
 
+        this.pushScope();
+        for (const p of f.params) this.declare(p.name, p.type);
         const bodyLines = this.emitStmts(f.body, 1);
+        this.popScope();
         return [
             `export async function ${f.name}(${params}): Promise<${ret}> {`,
             bodyLines,
@@ -344,10 +486,16 @@ export class Transpiler {
         return stmts
             .map((s) => {
                 switch (s.kind) {
-                    case "let":
-                        return `${indent}const ${s.name}: ${this.typeToTs(s.type)} = ${this.emitExpr(s.value)};`;
-                    case "var":
-                        return `${indent}let ${s.name}: ${this.typeToTs(s.type)} = ${this.emitExpr(s.value)};`;
+                    case "let": {
+                        const line = `${indent}const ${s.name}: ${this.typeToTs(s.type)} = ${this.emitExpr(s.value)};`;
+                        this.declare(s.name, s.type);
+                        return line;
+                    }
+                    case "var": {
+                        const line = `${indent}let ${s.name}: ${this.typeToTs(s.type)} = ${this.emitExpr(s.value)};`;
+                        this.declare(s.name, s.type);
+                        return line;
+                    }
                     case "assign": {
                         const target = this.emitExpr(s.target);
                         return `${indent}${target} = ${this.emitExpr(s.value)};`;
@@ -358,18 +506,55 @@ export class Transpiler {
                         return `${indent}${this.emitExpr(s.value)};`;
                     case "if": {
                         const head = `${indent}if (${this.emitExpr(s.cond)}) {`;
+                        this.pushScope();
                         const thenBody = this.emitStmts(s.then, depth + 1);
+                        this.popScope();
                         const lines = [head, thenBody, `${indent}}`];
                         if (s.else) {
                             lines[lines.length - 1] = `${indent}} else {`;
+                            this.pushScope();
                             lines.push(this.emitStmts(s.else, depth + 1));
+                            this.popScope();
                             lines.push(`${indent}}`);
                         }
                         return lines.join("\n");
                     }
                     case "while": {
                         const head = `${indent}while (${this.emitExpr(s.cond)}) {`;
+                        this.pushScope();
                         const body = this.emitStmts(s.body, depth + 1);
+                        this.popScope();
+                        return [head, body, `${indent}}`].join("\n");
+                    }
+                    case "for": {
+                        // The iterable must be a List<T>; the loop variable
+                        // is bound (const, like let) to T for the body only.
+                        // An unknowable iterable type is left to tsc.
+                        const iterType = this.typeOf(s.iterable);
+                        let elem: AST.TypeExpr | undefined;
+                        if (iterType !== undefined) {
+                            if (iterType.name !== "List" || !iterType.args[0]) {
+                                throw new AIError(
+                                    ErrorCodes.FOR_NOT_ITERABLE,
+                                    `for/in can only iterate over a List, got '${this.describeType(iterType)}'`,
+                                    0, 0,
+                                    "List<T>",
+                                    this.describeType(iterType),
+                                    "Iterate over a List value (a List parameter, field, or call result)"
+                                );
+                            }
+                            elem = iterType.args[0];
+                        }
+                        const head = `${indent}for (const ${s.variable} of ${this.emitExpr(s.iterable)}) {`;
+                        // NOTE: no type annotation on the loop variable —
+                        // TS forbids annotations on for-of bindings, and it
+                        // infers the element type from the iterable anyway.
+                        // The ai-side binding (elem) is still recorded in
+                        // the scope so the body type-checks against it.
+                        this.pushScope();
+                        if (elem) this.declare(s.variable, elem);
+                        const body = this.emitStmts(s.body, depth + 1);
+                        this.popScope();
                         return [head, body, `${indent}}`].join("\n");
                     }
                 }
@@ -451,6 +636,8 @@ export class Transpiler {
                     .join(", ");
                 return `{ ${fields} }`;
             }
+            case "list_literal":
+                return `[${e.elements.map((el) => this.emitExpr(el)).join(", ")}]`;
             case "infer": {
                 const struct = this.structMap.get(e.typeName);
                 if (!struct) {

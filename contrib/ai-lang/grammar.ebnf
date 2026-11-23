@@ -19,7 +19,7 @@ type_expr      = "(" , ")"                            (* unit type *)
 
 block          = "{" , { stmt } , "}" ;
 stmt           = let_stmt | var_stmt | assign_stmt | return_stmt
-               | expr_stmt | if_stmt | while_stmt ;
+               | expr_stmt | if_stmt | while_stmt | for_stmt ;
 
 let_stmt       = "let" , ident , ":" , type_expr , "=" , expr , ";" ;
 var_stmt       = "var" , ident , ":" , type_expr , "=" , expr , ";" ;
@@ -30,6 +30,7 @@ expr_stmt      = expr , ";" ;
 
 if_stmt        = "if" , "(" , expr , ")" , block , [ "else" , block ] ;
 while_stmt     = "while" , "(" , expr , ")" , block ;
+for_stmt       = "for" , "(" , ident , "in" , expr , ")" , block ;
 
 expr           = or_expr ;
 or_expr        = and_expr , { "or" , and_expr } ;
@@ -51,6 +52,7 @@ primary        = number | string | "true" | "false" | "null"
                | qualified_call
                | ident , [ "(" , [ arg_list ] , ")" ]
                | ident , "{" , [ struct_field_init , { "," , struct_field_init } , [ "," ] ] , "}"   (* struct literal *)
+               | "[" , [ expr , { "," , expr } , [ "," ] ] , "]"   (* list literal *)
                | "(" , expr , ")" ;
 
 qualified_call = ident , "::" , ident , { "::" , ident } , "(" , [ arg_list ] , ")" ;

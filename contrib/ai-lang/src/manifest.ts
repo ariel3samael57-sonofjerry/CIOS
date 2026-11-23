@@ -57,6 +57,10 @@ export class ManifestGenerator {
                 this.walkExpr(fnName, s.cond, out);
                 for (const st of s.body) this.walkStmt(fnName, st, out);
                 break;
+            case "for":
+                this.walkExpr(fnName, s.iterable, out);
+                for (const st of s.body) this.walkStmt(fnName, st, out);
+                break;
         }
     }
 
@@ -81,6 +85,10 @@ export class ManifestGenerator {
         }
         if (e.kind === "struct_literal") {
             for (const f of e.fields) this.walkExpr(fnName, f.value, out);
+            return;
+        }
+        if (e.kind === "list_literal") {
+            for (const el of e.elements) this.walkExpr(fnName, el, out);
             return;
         }
         if (e.kind === "member") {
