@@ -15,7 +15,7 @@ lang/skynet/
   STDLIB_PROC.md   subprocess stdlib (v0.1.1)
   VERSION          0.1.1
   skynet/          lexer, parser, evaluator, REPL, CLI, formatter,
-                   fs, ai, hash, and proc stdlib
+                   checker, fs, ai, hash, and proc stdlib
   examples/        hello, fizzbuzz, closures, errors
   tests/           pytest suite, including fs and ai
   jobs/            optional server jobs written in Skynet
@@ -71,6 +71,24 @@ python3 -m skynet fmt -w examples/*.sky         # rewrite in place
 Invalid input fails with the lexer's error; the formatter never silently
 mangles a file. All shipped `.sky` files are kept canonical (the test suite
 checks this).
+
+## Check code
+
+`skynet check` type-checks a program without running it, using the same
+inference core as the C backend (parameters from call sites, returns from
+`return`s, locals from initializers). It reports every issue it can find,
+one per top-level unit:
+
+```bash
+python3 -m skynet check examples/fizzbuzz.sky   # silent, exit 0
+python3 -m skynet check jobs/lang_sync.sky      # lists what it cannot prove
+```
+
+Exit `0` means clean, `1` means at least one issue (printed as
+`error: <message> at <file>:<line>:<column>`), `2` means the command line
+was wrong or a file was missing. The checker currently covers what the C
+backend can lower (the scalar core); lists, maps, closures, `Result`, and
+imports are reported as unsupported until codegen v2 lands.
 
 ## Tests
 

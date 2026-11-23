@@ -19,12 +19,13 @@ user functions become ``static`` ``sky_fn_*`` functions. Top-level ``let``
 bindings become file-scope statics so functions can read them, with their
 initializers emitted as assignments in ``sky_main`` in source order.
 
-Types are inferred (parameters from call sites and uses, returns from
-``return`` statements, locals from initializers); anything that cannot be
-given one consistent scalar type is rejected. The inference follows the
-interpreter: arithmetic needs matching operand types (no int/float mixing),
-``and``/``or``/``not`` and conditions need bools, ``==`` needs matching
-types, and assignments keep the variable's type.
+Type inference lives in ``skynet.checker`` (``TypeChecker``), shared with
+`python -m skynet check`: types are inferred (parameters from call sites
+and uses, returns from ``return`` statements, locals from initializers);
+anything that cannot be given one consistent scalar type is rejected. The
+inference follows the interpreter: arithmetic needs matching operand types
+(no int/float mixing), ``and``/``or``/``not`` and conditions need bools,
+``==`` needs matching types, and assignments keep the variable's type.
 
 Supported in v1 (anything else raises CodegenError with the location):
 
@@ -58,8 +59,6 @@ Known v1 differences from the interpreter (all documented here):
 
 from __future__ import annotations
 
-import dataclasses
-
 from skynet.ast import (
     Assign,
     Binary,
@@ -70,40 +69,29 @@ from skynet.ast import (
     Continue,
     ExprStmt,
     FloatLit,
-    FnExpr,
     FnStmt,
     For,
     If,
-    Import,
-    Index,
     IntLit,
     Let,
-    ListLit,
-    MapLit,
-    Member,
     Name,
     Node,
-    OkLit,
-    ErrLit,
     Program,
     Return,
     StrLit,
-    TryOp,
     Unary,
-    UnitLit,
     While,
 )
-from skynet.errors import SkynetError
+from skynet.checker import INT64_MAX, CheckError, TypeChecker, _Scope
 from skynet.parser import parse_source
 
 __all__ = ["CodegenError", "generate"]
 
 
-class CodegenError(SkynetError):
+class CodegenError(CheckError):
     """The program uses something the C backend cannot lower yet."""
 
 
-# Types: "i64", "f64", "bool", "str", "unit", "void" (fn return only).
 _C_TYPE = {"i64": "int64_t", "f64": "double", "bool": "bool", "str": "const char *"}
 
 _C_KEYWORDS = {
@@ -114,16 +102,6 @@ _C_KEYWORDS = {
     "unsigned", "void", "volatile", "while", "_Alignas", "_Alignof",
     "_Atomic", "_Bool", "_Generic", "_Noreturn", "_Static_assert",
     "_Thread_local",
-}
-
-_INT64_MIN = -(2**63)
-_INT64_MAX = 2**63 - 1
-
-# Builtins the interpreter provides. Only print and range are supported here.
-_BUILTINS = {
-    "print", "range", "str", "int", "float", "len", "push", "pop",
-    "keys", "has", "get", "typeof", "is_ok", "is_err", "unwrap",
-    "unwrap_err", "assert",
 }
 
 _STR_EQ = [
@@ -147,6 +125,7 @@ _STR_CMP = [
     "    return (int)(unsigned char)*a - (int)(unsigned char)*b;",
     "}",
 ]
+
 
 
 def _c_name(name: str) -> str:
@@ -176,746 +155,17 @@ def _c_str(value: str) -> str:
     return "".join(out)
 
 
-def _iter_nodes(node: Node):
-    """Yield a node and all its descendant AST nodes (depth-first)."""
-    yield node
-    if dataclasses.is_dataclass(node):
-        for field in dataclasses.fields(node):
-            value = getattr(node, field.name)
-            if isinstance(value, Node):
-                yield from _iter_nodes(value)
-            elif isinstance(value, list):
-                for item in value:
-                    if isinstance(item, Node):
-                        yield from _iter_nodes(item)
+class _CodeGenerator(TypeChecker):
+    """Emits freestanding C11. Type inference comes from TypeChecker."""
 
-
-def _has_value_return(stmt: FnStmt) -> bool:
-    """True if the function body contains a `return <expr>;` anywhere."""
-    return any(
-        isinstance(node, Return) and node.expr is not None
-        for node in _iter_nodes(stmt.body)
-    )
-
-
-class _Scope:
-    """A lexical scope chain (mirrors skynet.env.Env, types instead of values)."""
-
-    def __init__(self) -> None:
-        self.frames: list[dict[str, tuple[str | None, bool]]] = [{}]
-
-    def push(self) -> None:
-        self.frames.append({})
-
-    def pop(self) -> None:
-        self.frames.pop()
-
-    def define(
-        self, name: str, ty: str | None, mutable: bool, node: Node, filename: str
-    ) -> None:
-        frame = self.frames[-1]
-        if name in frame:
-            raise CodegenError(
-                f"name '{name}' is already defined in this scope",
-                node.line,
-                node.column,
-                filename,
-            )
-        frame[name] = (ty, mutable)
-
-    def lookup(self, name: str) -> tuple[str | None, bool] | None:
-        for frame in reversed(self.frames):
-            if name in frame:
-                return frame[name]
-        return None
-
-    def set_type(self, name: str, ty: str, node: Node, filename: str) -> bool:
-        """Constrain a local binding to a type. True if it changed."""
-        for frame in reversed(self.frames):
-            if name in frame:
-                old_ty, mutable = frame[name]
-                if old_ty is None:
-                    frame[name] = (ty, mutable)
-                    return True
-                if old_ty != ty:
-                    raise CodegenError(
-                        f"name '{name}' is used as both {old_ty} and {ty}",
-                        node.line,
-                        node.column,
-                        filename,
-                    )
-                return False
-        return False
-
-
-class _CodeGenerator:
     def __init__(self, program: Program, filename: str) -> None:
-        self.program = program
-        self.filename = filename
-        self.fns: dict[str, FnStmt] = {}
-        self.fn_order: list[str] = []
-        self.top_lets: list[Let] = []
-        self.top_types: dict[str, str | None] = {}
-        self.top_mutable: dict[str, bool] = {}
-        self.param_types: dict[tuple[str, str], str | None] = {}
-        self.ret_types: dict[str, str | None] = {}
-        self._changed = False
-        # Top-level lets visible to the current walk (all of them inside
-        # function bodies; only the ones defined so far at the top level).
-        self._top_defined: set[str] = set()
+        super().__init__(program, filename)
         self._str_eq_used = False
         self._str_cmp_used = False
         self._out: list[str] = []
         self._indent = 0
         self._scope = _Scope()
         self._loop_depth = 0
-        self._current_fn: str | None = None
-        self._collect_top_level()
-
-    # ---------- collection ----------
-
-    def _collect_top_level(self) -> None:
-        for stmt in self.program.statements:
-            if isinstance(stmt, FnStmt):
-                if stmt.name in self.fns:
-                    raise CodegenError(
-                        f"function '{stmt.name}' is already defined",
-                        stmt.line,
-                        stmt.column,
-                        self.filename,
-                    )
-                if stmt.name in self.top_types:
-                    raise CodegenError(
-                        f"name '{stmt.name}' is both a variable and a function",
-                        stmt.line,
-                        stmt.column,
-                        self.filename,
-                    )
-                self.fns[stmt.name] = stmt
-                self.fn_order.append(stmt.name)
-                self.ret_types[stmt.name] = None
-                for param in stmt.params:
-                    self.param_types[(stmt.name, param)] = None
-            elif isinstance(stmt, Let):
-                if stmt.name in self.top_types:
-                    raise CodegenError(
-                        f"name '{stmt.name}' is already defined in this scope",
-                        stmt.line,
-                        stmt.column,
-                        self.filename,
-                    )
-                if stmt.name in self.fns:
-                    raise CodegenError(
-                        f"name '{stmt.name}' is both a variable and a function",
-                        stmt.line,
-                        stmt.column,
-                        self.filename,
-                    )
-                self.top_lets.append(stmt)
-                self.top_types[stmt.name] = None
-                self.top_mutable[stmt.name] = stmt.mutable
-
-    # ---------- type inference (fixpoint) ----------
-
-    def _infer(self) -> None:
-        self._fixpoint()
-        # Anything still unknown defaults to i64 (a parameter never used in
-        # a typed context); re-run once so dependent types resolve, and so
-        # the checks below fire with concrete types.
-        for key in self.param_types:
-            if self.param_types[key] is None:
-                self.param_types[key] = "i64"
-        for name in self.fn_order:
-            if self.ret_types[name] is None:
-                self.ret_types[name] = (
-                    "void" if not _has_value_return(self.fns[name]) else "i64"
-                )
-        for name in self.top_types:
-            if self.top_types[name] is None:
-                self.top_types[name] = "i64"
-        self._fixpoint()
-
-    def _fixpoint(self) -> None:
-        for _ in range(10):
-            self._changed = False
-            for name in self.fn_order:
-                self._infer_fn(name)
-            self._infer_top_level()
-            if not self._changed:
-                return
-
-    def _infer_fn(self, name: str) -> None:
-        stmt = self.fns[name]
-        self._current_fn = name
-        self._top_defined = set(self.top_types)
-        scope = _Scope()
-        for param in stmt.params:
-            scope.define(
-                param, self.param_types[(name, param)], False, stmt, self.filename
-            )
-        self._infer_block(stmt.body, scope, name)
-
-    def _infer_top_level(self) -> None:
-        self._current_fn = None
-        self._top_defined = set()
-        scope = _Scope()
-        for stmt in self.program.statements:
-            if isinstance(stmt, FnStmt):
-                continue
-            if isinstance(stmt, Let):
-                ty = self._infer_expr(stmt.expr, scope)
-                if ty in ("void", "unit"):
-                    raise CodegenError(
-                        f"{ty} value used as an initializer",
-                        stmt.line,
-                        stmt.column,
-                        self.filename,
-                    )
-                self._set_top_type(stmt.name, ty, stmt)
-                self._top_defined.add(stmt.name)
-            else:
-                self._infer_stmt(stmt, scope, None)
-
-    def _infer_block(self, block: Block, scope: _Scope, fn: str | None) -> None:
-        scope.push()
-        try:
-            for stmt in block.statements:
-                self._infer_stmt(stmt, scope, fn)
-        finally:
-            scope.pop()
-
-    def _infer_stmt(self, stmt: Node, scope: _Scope, fn: str | None) -> None:
-        if isinstance(stmt, ExprStmt):
-            self._infer_expr(stmt.expr, scope)
-        elif isinstance(stmt, Let):
-            ty = self._infer_expr(stmt.expr, scope)
-            if ty in ("void", "unit"):
-                raise CodegenError(
-                    f"{ty} value used as an initializer",
-                    stmt.line,
-                    stmt.column,
-                    self.filename,
-                )
-            scope.define(stmt.name, ty, stmt.mutable, stmt, self.filename)
-        elif isinstance(stmt, Assign):
-            if not isinstance(stmt.target, Name):
-                raise CodegenError(
-                    "assignment target must be a plain name",
-                    stmt.line,
-                    stmt.column,
-                    self.filename,
-                )
-            found = self._lookup(stmt.target.name, scope)
-            if found is None:
-                raise CodegenError(
-                    f"undefined name '{stmt.target.name}'",
-                    stmt.line,
-                    stmt.column,
-                    self.filename,
-                )
-            _ty, mutable = found
-            if not mutable:
-                raise CodegenError(
-                    f"cannot assign to immutable binding '{stmt.target.name}'",
-                    stmt.line,
-                    stmt.column,
-                    self.filename,
-                )
-            value_ty = self._infer_expr(stmt.expr, scope)
-            if value_ty in ("void", "unit"):
-                raise CodegenError(
-                    f"{value_ty} value used in an assignment",
-                    stmt.line,
-                    stmt.column,
-                    self.filename,
-                )
-            if _ty is not None and value_ty is not None and _ty != value_ty:
-                raise CodegenError(
-                    f"cannot assign {value_ty} to '{stmt.target.name}' of type {_ty}",
-                    stmt.line,
-                    stmt.column,
-                    self.filename,
-                )
-        elif isinstance(stmt, Return):
-            if fn is None:
-                raise CodegenError(
-                    "return outside of a function",
-                    stmt.line,
-                    stmt.column,
-                    self.filename,
-                )
-            if stmt.expr is not None:
-                ty = self._infer_expr(stmt.expr, scope)
-                if ty in ("void", "unit"):
-                    raise CodegenError(
-                        f"{ty} value used as a return value",
-                        stmt.line,
-                        stmt.column,
-                        self.filename,
-                    )
-                if ty is not None:
-                    self._unify_ret(fn, ty, stmt)
-        elif isinstance(stmt, If):
-            self._infer_condition(stmt.cond, scope)
-            self._infer_block(stmt.then_branch, scope, fn)
-            if isinstance(stmt.else_branch, If):
-                self._infer_stmt(stmt.else_branch, scope, fn)
-            elif isinstance(stmt.else_branch, Block):
-                self._infer_block(stmt.else_branch, scope, fn)
-        elif isinstance(stmt, While):
-            self._infer_condition(stmt.cond, scope)
-            self._infer_block(stmt.body, scope, fn)
-        elif isinstance(stmt, For):
-            self._infer_for(stmt, scope, fn)
-        elif isinstance(stmt, (Break, Continue)):
-            pass
-        elif isinstance(stmt, Block):
-            self._infer_block(stmt, scope, fn)
-        elif isinstance(stmt, FnStmt):
-            raise CodegenError(
-                "nested functions are not supported; define functions at the top level",
-                stmt.line,
-                stmt.column,
-                self.filename,
-            )
-        elif isinstance(stmt, Import):
-            raise CodegenError(
-                "imports are not supported by the C backend yet",
-                stmt.line,
-                stmt.column,
-                self.filename,
-            )
-        else:
-            raise CodegenError(
-                f"unsupported statement {type(stmt).__name__}",
-                stmt.line,
-                stmt.column,
-                self.filename,
-            )
-
-    def _infer_condition(self, cond: Node, scope: _Scope) -> None:
-        ty = self._infer_expr(cond, scope)
-        if ty is None:
-            return
-        if ty != "bool":
-            raise CodegenError(
-                f"condition must be bool, got {ty}",
-                cond.line,
-                cond.column,
-                self.filename,
-            )
-
-    def _infer_for(self, stmt: For, scope: _Scope, fn: str | None) -> None:
-        iterable = stmt.iterable
-        if not (
-            isinstance(iterable, Call)
-            and isinstance(iterable.callee, Name)
-            and iterable.callee.name == "range"
-            and self._lookup("range", scope) is None
-        ):
-            raise CodegenError(
-                "for loops only support range() in v1",
-                stmt.line,
-                stmt.column,
-                self.filename,
-            )
-        if len(iterable.args) not in (1, 2):
-            raise CodegenError(
-                f"range() expected 1 or 2 arguments, got {len(iterable.args)}",
-                stmt.line,
-                stmt.column,
-                self.filename,
-            )
-        for arg in iterable.args:
-            ty = self._infer_expr(arg, scope)
-            if ty is not None and ty != "i64":
-                raise CodegenError(
-                    f"range() arguments must be int, got {ty}",
-                    arg.line,
-                    arg.column,
-                    self.filename,
-                )
-        scope.push()
-        try:
-            scope.define(stmt.name, "i64", False, stmt, self.filename)
-            self._infer_block(stmt.body, scope, fn)
-        finally:
-            scope.pop()
-
-    def _lookup(
-        self, name: str, scope: _Scope
-    ) -> tuple[str | None, bool] | None:
-        found = scope.lookup(name)
-        if found is not None:
-            return found
-        if name in self.top_types and name in self._top_defined:
-            return (self.top_types[name], self.top_mutable[name])
-        return None
-
-    def _constrain_name(
-        self, node: Node, ty: str, scope: _Scope
-    ) -> None:
-        """Constrain an unknown Name binding to a type (no-op if known)."""
-        if not isinstance(node, Name):
-            return
-        if self._current_fn is not None and node.name in self.fns[self._current_fn].params:
-            key = (self._current_fn, node.name)
-            old = self.param_types[key]
-            if old is None:
-                self.param_types[key] = ty
-                self._changed = True
-            elif old != ty:
-                raise CodegenError(
-                    f"name '{node.name}' is used as both {old} and {ty}",
-                    node.line,
-                    node.column,
-                    self.filename,
-                )
-            return
-        if scope.lookup(node.name) is not None:
-            scope.set_type(node.name, ty, node, self.filename)
-            return
-        if node.name in self.top_types and node.name in self._top_defined:
-            old = self.top_types[node.name]
-            if old is None:
-                self.top_types[node.name] = ty
-                self._changed = True
-            elif old != ty:
-                raise CodegenError(
-                    f"name '{node.name}' is used as both {old} and {ty}",
-                    node.line,
-                    node.column,
-                    self.filename,
-                )
-
-    def _set_top_type(self, name: str, ty: str | None, node: Node) -> None:
-        if ty is None:
-            return
-        old = self.top_types[name]
-        if old is None:
-            self.top_types[name] = ty
-            self._changed = True
-        elif old != ty:
-            raise CodegenError(
-                f"name '{name}' is used as both {old} and {ty}",
-                node.line,
-                node.column,
-                self.filename,
-            )
-
-    def _unify_ret(self, fn: str, ty: str, node: Node) -> None:
-        old = self.ret_types[fn]
-        if old is None:
-            self.ret_types[fn] = ty
-            self._changed = True
-        elif old != ty:
-            raise CodegenError(
-                f"function '{fn}' returns both {old} and {ty}",
-                node.line,
-                node.column,
-                self.filename,
-            )
-
-    def _infer_expr(self, node: Node, scope: _Scope) -> str | None:
-        if isinstance(node, IntLit):
-            if node.value > _INT64_MAX:
-                raise CodegenError(
-                    f"integer literal {node.value} is out of int64 range",
-                    node.line,
-                    node.column,
-                    self.filename,
-                )
-            return "i64"
-        if isinstance(node, FloatLit):
-            return "f64"
-        if isinstance(node, StrLit):
-            return "str"
-        if isinstance(node, BoolLit):
-            return "bool"
-        if isinstance(node, UnitLit):
-            raise CodegenError(
-                "unit values are not supported",
-                node.line,
-                node.column,
-                self.filename,
-            )
-        if isinstance(node, Name):
-            if node.name in self.fns and self._lookup(node.name, scope) is None:
-                raise CodegenError(
-                    f"function '{node.name}' used as a value",
-                    node.line,
-                    node.column,
-                    self.filename,
-                )
-            found = self._lookup(node.name, scope)
-            if found is None:
-                raise CodegenError(
-                    f"undefined name '{node.name}'",
-                    node.line,
-                    node.column,
-                    self.filename,
-                )
-            return found[0]
-        if isinstance(node, Unary):
-            if node.op == "-":
-                if isinstance(node.expr, IntLit):
-                    if node.expr.value > 2**63:
-                        raise CodegenError(
-                            f"integer literal -{node.expr.value} is out of int64 range",
-                            node.line,
-                            node.column,
-                            self.filename,
-                        )
-                    return "i64"
-                ty = self._infer_expr(node.expr, scope)
-                if ty is None:
-                    return None
-                if ty not in ("i64", "f64"):
-                    raise CodegenError(
-                        f"unary '-' expects int or float, got {ty}",
-                        node.line,
-                        node.column,
-                        self.filename,
-                    )
-                return ty
-            if node.op == "not":
-                self._constrain_name(node.expr, "bool", scope)
-                ty = self._infer_expr(node.expr, scope)
-                if ty is None:
-                    return "bool"
-                if ty != "bool":
-                    raise CodegenError(
-                        f"'not' expects bool, got {ty}",
-                        node.line,
-                        node.column,
-                        self.filename,
-                    )
-                return "bool"
-            raise CodegenError(
-                f"unsupported unary operator '{node.op}'",
-                node.line,
-                node.column,
-                self.filename,
-            )
-        if isinstance(node, Binary):
-            return self._infer_binary(node, scope)
-        if isinstance(node, Call):
-            return self._infer_call(node, scope)
-        if isinstance(node, (ListLit, MapLit, FnExpr, OkLit, ErrLit, TryOp, Index, Member)):
-            raise CodegenError(
-                f"{type(node).__name__} is not supported by the C backend yet",
-                node.line,
-                node.column,
-                self.filename,
-            )
-        raise CodegenError(
-            f"unsupported expression {type(node).__name__}",
-            node.line,
-            node.column,
-            self.filename,
-        )
-
-    def _infer_binary(self, node: Binary, scope: _Scope) -> str | None:
-        if node.op in ("and", "or"):
-            self._constrain_name(node.left, "bool", scope)
-            self._constrain_name(node.right, "bool", scope)
-            left = self._infer_expr(node.left, scope)
-            right = self._infer_expr(node.right, scope)
-            for ty, side in ((left, node.left), (right, node.right)):
-                if ty is not None and ty != "bool":
-                    raise CodegenError(
-                        f"'{node.op}' expects bool, got {ty}",
-                        side.line,
-                        side.column,
-                        self.filename,
-                    )
-            return "bool"
-        left = self._infer_expr(node.left, scope)
-        right = self._infer_expr(node.right, scope)
-        if left == "void" or right == "void":
-            raise CodegenError(
-                "void value used in an expression",
-                node.line,
-                node.column,
-                self.filename,
-            )
-        if left is None and right is not None:
-            self._constrain_name(node.left, right, scope)
-            left = right
-        elif right is None and left is not None:
-            self._constrain_name(node.right, left, scope)
-            right = left
-        if left is None or right is None:
-            return None
-        if left != right:
-            raise CodegenError(
-                f"cannot apply '{node.op}' to {left} and {right}",
-                node.line,
-                node.column,
-                self.filename,
-            )
-        if node.op in ("==", "!="):
-            if left == "unit":
-                raise CodegenError(
-                    "cannot compare unit values",
-                    node.line,
-                    node.column,
-                    self.filename,
-                )
-            return "bool"
-        if node.op in ("<", "<=", ">", ">="):
-            if left == "str":
-                raise CodegenError(
-                    "string ordering comparisons are not supported",
-                    node.line,
-                    node.column,
-                    self.filename,
-                )
-            if left not in ("i64", "f64"):
-                raise CodegenError(
-                    f"cannot apply '{node.op}' to {left}",
-                    node.line,
-                    node.column,
-                    self.filename,
-                )
-            return "bool"
-        if node.op == "+":
-            if left == "str":
-                raise CodegenError(
-                    "string concatenation is not supported (no allocator)",
-                    node.line,
-                    node.column,
-                    self.filename,
-                )
-            if left not in ("i64", "f64"):
-                raise CodegenError(
-                    f"cannot apply '+' to {left}",
-                    node.line,
-                    node.column,
-                    self.filename,
-                )
-            return left
-        if node.op in ("-", "*"):
-            if left not in ("i64", "f64"):
-                raise CodegenError(
-                    f"cannot apply '{node.op}' to {left}",
-                    node.line,
-                    node.column,
-                    self.filename,
-                )
-            return left
-        if node.op == "/":
-            if left not in ("i64", "f64"):
-                raise CodegenError(
-                    f"cannot apply '/' to {left}",
-                    node.line,
-                    node.column,
-                    self.filename,
-                )
-            return left
-        if node.op == "%":
-            if left == "f64":
-                raise CodegenError(
-                    "float '%' is not supported (no libm in freestanding C)",
-                    node.line,
-                    node.column,
-                    self.filename,
-                )
-            if left != "i64":
-                raise CodegenError(
-                    f"cannot apply '%' to {left}",
-                    node.line,
-                    node.column,
-                    self.filename,
-                )
-            return "i64"
-        raise CodegenError(
-            f"unsupported operator '{node.op}'",
-            node.line,
-            node.column,
-            self.filename,
-        )
-
-    def _infer_call(self, node: Call, scope: _Scope) -> str | None:
-        if not isinstance(node.callee, Name):
-            raise CodegenError(
-                "calling a value is not supported; call a named function",
-                node.line,
-                node.column,
-                self.filename,
-            )
-        name = node.callee.name
-        if self._lookup(name, scope) is not None:
-            raise CodegenError(
-                f"calling a value ('{name}') is not supported",
-                node.line,
-                node.column,
-                self.filename,
-            )
-        if name == "print":
-            for arg in node.args:
-                ty = self._infer_expr(arg, scope)
-                if ty is not None and ty not in ("i64", "f64", "bool", "str"):
-                    raise CodegenError(
-                        f"print argument must be a scalar, got {ty}",
-                        arg.line,
-                        arg.column,
-                        self.filename,
-                    )
-            return "unit"
-        if name == "range":
-            raise CodegenError(
-                "range() is only supported as a for-loop iterable",
-                node.line,
-                node.column,
-                self.filename,
-            )
-        if name in _BUILTINS:
-            raise CodegenError(
-                f"builtin '{name}' is not supported by the C backend yet",
-                node.line,
-                node.column,
-                self.filename,
-            )
-        if name not in self.fns:
-            raise CodegenError(
-                f"undefined function '{name}'",
-                node.line,
-                node.column,
-                self.filename,
-            )
-        stmt = self.fns[name]
-        if len(node.args) != len(stmt.params):
-            raise CodegenError(
-                f"'{name}' takes {len(stmt.params)} argument(s), got {len(node.args)}",
-                node.line,
-                node.column,
-                self.filename,
-            )
-        for arg, param in zip(node.args, stmt.params):
-            ty = self._infer_expr(arg, scope)
-            if ty is None:
-                continue
-            if ty in ("void", "unit"):
-                raise CodegenError(
-                    f"{ty} value used as an argument",
-                    arg.line,
-                    arg.column,
-                    self.filename,
-                )
-            key = (name, param)
-            old = self.param_types[key]
-            if old is None:
-                self.param_types[key] = ty
-                self._changed = True
-            elif old != ty:
-                raise CodegenError(
-                    f"parameter '{param}' of '{name}' is used as both {old} and {ty}",
-                    arg.line,
-                    arg.column,
-                    self.filename,
-                )
-        return self.ret_types[name]
 
     # ---------- emission ----------
 
@@ -1197,7 +447,7 @@ class _CodeGenerator:
 
     def _emit_expr(self, node: Node) -> str:
         if isinstance(node, IntLit):
-            if node.value > _INT64_MAX:
+            if node.value > INT64_MAX:
                 raise CodegenError(
                     f"integer literal {node.value} is out of int64 range",
                     node.line,
@@ -1270,6 +520,7 @@ class _CodeGenerator:
         return f"sky_fn_{_c_name(name)}({args})"
 
 
+
 def generate(source: str, filename: str = "<input>") -> str:
     """Compile Skynet source to freestanding C11.
 
@@ -1277,4 +528,9 @@ def generate(source: str, filename: str = "<input>") -> str:
     program uses something the v1 backend cannot lower.
     """
     program = parse_source(source, filename)
-    return _CodeGenerator(program, filename).generate()
+    try:
+        return _CodeGenerator(program, filename).generate()
+    except CheckError as err:
+        if isinstance(err, CodegenError):
+            raise
+        raise CodegenError(err.message, err.line, err.column, err.filename) from None
