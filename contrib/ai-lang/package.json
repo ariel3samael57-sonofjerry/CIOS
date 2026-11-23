@@ -8,7 +8,7 @@
   },
   "scripts": {
     "build": "tsc",
-    "test": "node dist/tests/smoke.test.js",
+    "test": "node dist/tests/smoke.test.js && node dist/tests/formatter.test.js",
     "bench": "node dist/benchmark/run.js",
     "bench:selftest": "node dist/benchmark/selftest.js"
   },
