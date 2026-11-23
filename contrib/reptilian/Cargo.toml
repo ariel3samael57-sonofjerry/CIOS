@@ -1,9 +1,9 @@
 [package]
 name = "reptilian"
-version = "1.0.0"
-edition = "2021"
-license = "MIT"
-authors = ["The Reptilian Authors"]
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
 
 [dependencies]
 rept-lexer   = { path = "crates/rept-lexer" }
@@ -38,10 +38,16 @@ members = [
     "crates/rept-elf",
     "crates/rept-cli",
     "crates/rept-lsp",
+    "crates/rept-crypto",
+    "crates/rept-chain",
+    "crates/rept-vm",
+    "crates/rept-contract",
+    "crates/rept-node",
+    "crates/rept-p2p",
 ]
 
 [workspace.package]
-version = "1.0.0"
+version = "1.6.2"
 edition = "2021"
 license = "MIT"
 authors = ["The Reptilian Authors"]
@@ -60,6 +66,10 @@ rept-tensor  = { path = "crates/rept-tensor" }
 rept-fmt     = { path = "crates/rept-fmt" }
 rept-native  = { path = "crates/rept-native" }
 rept-elf     = { path = "crates/rept-elf" }
+rept-vm      = { path = "crates/rept-vm" }
+rept-contract = { path = "crates/rept-contract" }
+rept-node = { path = "crates/rept-node" }
+rept-p2p = { path = "crates/rept-p2p" }
 thiserror    = "1"
 serde        = { version = "1", features = ["derive"] }
 serde_json   = "1"
