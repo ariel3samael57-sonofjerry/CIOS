@@ -1,0 +1,414 @@
+// CIOS language-sync planner.
+//
+// This program decides which language trees changed. It compares SHA-256
+// manifests: the wrapper ~/cios/bin/lang-sync.sh writes the manifests and
+// a tree list, then runs this file. We compare current vs last-synced
+// hashes and write a plan under ~/cios/out. The wrapper then runs tests,
+// git, and rclone from it.
+//
+// Skynet now has `hash` (sha256/sha256_file) and `proc` (run) stdlibs, so
+// the planner *could* hash trees itself (fs.walk_files + hash.sha256_file)
+// -- but it deliberately does not: the wrapper owns file enumeration and
+// its exclusion rules, and the last-synced manifest is in the wrapper's
+// format. Moving hashing in here would need a wrapper-contract change plus
+// a baseline regeneration, or every tree would diff spuriously on the
+// first run. Until that migration is planned, the planner stays a
+// manifest comparer.
+
+import "fs";
+
+let META_PATH = "/home/ec2-user/cios/out/lang-sync/current.meta";
+
+fn slice(s, start, stop) {
+    let mut out = "";
+    let mut i = start;
+    let mut n = len(s);
+    if stop < n {
+        n = stop;
+    }
+    if start < 0 {
+        return "";
+    }
+    while i < n {
+        out = out + s[i];
+        i = i + 1;
+    }
+    return out;
+}
+
+fn starts_with(s, prefix) {
+    if len(prefix) > len(s) {
+        return false;
+    }
+    return slice(s, 0, len(prefix)) == prefix;
+}
+
+fn split(s, sep) {
+    let mut parts = [];
+    let mut cur = "";
+    let n = len(s);
+    let sl = len(sep);
+    let mut i = 0;
+    while i < n {
+        if (sl > 0) and (i + sl <= n) {
+            if slice(s, i, i + sl) == sep {
+                push(parts, cur);
+                cur = "";
+                i = i + sl;
+                continue;
+            }
+        }
+        cur = cur + s[i];
+        i = i + 1;
+    }
+    push(parts, cur);
+    return parts;
+}
+
+fn trim(s) {
+    let n = len(s);
+    let mut a = 0;
+    let mut b = n;
+    while a < b {
+        let c = s[a];
+        if (c == " ") or (c == "\t") or (c == "\r") or (c == "\n") {
+            a = a + 1;
+        } else {
+            break;
+        }
+    }
+    while b > a {
+        let c = s[b - 1];
+        if (c == " ") or (c == "\t") or (c == "\r") or (c == "\n") {
+            b = b - 1;
+        } else {
+            break;
+        }
+    }
+    return slice(s, a, b);
+}
+
+fn is_blank_or_comment(line) {
+    if line == "" {
+        return true;
+    }
+    return starts_with(line, "#");
+}
+
+fn parse_kv_file(text) {
+    let mut m = {};
+    for raw in split(text, "\n") {
+        let line = trim(raw);
+        if is_blank_or_comment(line) {
+            continue;
+        }
+        let mut eq = -1;
+        let mut i = 0;
+        while i < len(line) {
+            if line[i] == "=" {
+                eq = i;
+                break;
+            }
+            i = i + 1;
+        }
+        if eq < 0 {
+            continue;
+        }
+        let k = trim(slice(line, 0, eq));
+        let v = trim(slice(line, eq + 1, len(line)));
+        m[k] = v;
+    }
+    return m;
+}
+
+fn parse_tsv_line(line) {
+    return split(line, "\t");
+}
+
+fn field(parts, i) {
+    if i < len(parts) {
+        return parts[i];
+    }
+    return "";
+}
+
+fn dash_empty(s) {
+    if (s == "-") or (s == "") {
+        return "";
+    }
+    return s;
+}
+
+fn dash_or(s) {
+    if s == "" {
+        return "-";
+    }
+    return s;
+}
+
+fn in_list(items, name) {
+    for x in items {
+        if x == name {
+            return true;
+        }
+    }
+    return false;
+}
+
+fn load_force_trees(raw) {
+    let mut out = [];
+    if raw == "" {
+        return out;
+    }
+    for part in split(raw, ",") {
+        let name = trim(part);
+        if name != "" {
+            push(out, name);
+        }
+    }
+    return out;
+}
+
+fn load_trees(text) {
+    let mut trees = [];
+    for raw in split(text, "\n") {
+        let line = trim(raw);
+        if is_blank_or_comment(line) {
+            continue;
+        }
+        let p = parse_tsv_line(line);
+        if len(p) < 1 {
+            continue;
+        }
+        let name = field(p, 0);
+        if name == "" {
+            continue;
+        }
+        let rec = {
+            "name": name,
+            "source": dash_empty(field(p, 1)),
+            "github_dest": dash_empty(field(p, 2)),
+            "drive_lang": dash_empty(field(p, 3)),
+            "version": dash_empty(field(p, 4)),
+            "tests": dash_empty(field(p, 5)),
+        };
+        push(trees, rec);
+    }
+    return trees;
+}
+
+// hashes[tree][path] = sha256
+fn load_hashes(text) {
+    let mut hashes = {};
+    for raw in split(text, "\n") {
+        let line = trim(raw);
+        if is_blank_or_comment(line) {
+            continue;
+        }
+        let p = parse_tsv_line(line);
+        let tree = field(p, 0);
+        let path = field(p, 1);
+        let digest = field(p, 3);
+        if (tree == "") or (path == "") {
+            continue;
+        }
+        if not has(hashes, tree) {
+            hashes[tree] = {};
+        }
+        hashes[tree][path] = digest;
+    }
+    return hashes;
+}
+
+fn file_map(hashes, tree) {
+    let got = get(hashes, tree);
+    if is_ok(got) {
+        return unwrap(got);
+    }
+    return {};
+}
+
+fn count_keys(m) {
+    return len(keys(m));
+}
+
+fn describe_diff(old_m, new_m) {
+    let mut added = 0;
+    let mut removed = 0;
+    let mut changed = 0;
+    for p in keys(new_m) {
+        if not has(old_m, p) {
+            added = added + 1;
+        } else if old_m[p] != new_m[p] {
+            changed = changed + 1;
+        }
+    }
+    for p in keys(old_m) {
+        if not has(new_m, p) {
+            removed = removed + 1;
+        }
+    }
+    return {
+        "added": added,
+        "removed": removed,
+        "changed": changed,
+        "same": count_keys(new_m) - added - changed,
+        "new_count": count_keys(new_m),
+        "old_count": count_keys(old_m),
+    };
+}
+
+fn has_diff(d) {
+    return (d["added"] > 0) or (d["removed"] > 0) or (d["changed"] > 0);
+}
+
+fn diff_reason(d) {
+    return str(d["changed"]) + " changed, " + str(d["added"]) + " added, " + str(d["removed"]) + " removed";
+}
+
+fn drive_dest(rec, date) {
+    let lang = rec["drive_lang"];
+    if lang == "" {
+        return "";
+    }
+    let ver = rec["version"];
+    if ver != "" {
+        return "Programming Languages/" + lang + "/" + lang + " v" + ver;
+    }
+    return "Programming Languages/" + lang + "/CIOS-sync/" + date;
+}
+
+fn truthy(s) {
+    return (s == "true") or (s == "1") or (s == "yes");
+}
+
+fn write_ok(path, content) {
+    let r = fs.write_text(path, content);
+    if is_err(r) {
+        print("error: cannot write " + path + ": " + unwrap_err(r));
+        return false;
+    }
+    return true;
+}
+
+fn main() {
+    let meta_text = fs.read_text(META_PATH)?;
+    let meta = parse_kv_file(meta_text);
+    return plan_from_meta(meta);
+}
+
+fn plan_from_meta(meta) {
+    let current_path = meta["current_hashes"];
+    let last_path = meta["last_synced"];
+    let trees_path = meta["trees"];
+    let plan_path = meta["plan_path"];
+    let decision_path = meta["decision_path"];
+    let date = meta["date"];
+    let run_id = meta["run_id"];
+    let branch = meta["branch"];
+    let first_run = truthy(meta["first_run"]);
+    let force = load_force_trees(meta["force_trees"]);
+
+    let trees_text = fs.read_text(trees_path)?;
+    let current_text = fs.read_text(current_path)?;
+    let mut last_text = "";
+    if unwrap(fs.exists(last_path)) {
+        let got = fs.read_text(last_path);
+        if is_ok(got) {
+            last_text = unwrap(got);
+        }
+    }
+
+    let trees = load_trees(trees_text);
+    let current = load_hashes(current_text);
+    let last = load_hashes(last_text);
+
+    let mut plan = "# lang-sync plan v1\n";
+    plan = plan + "RUN_ID\t" + run_id + "\n";
+    plan = plan + "BRANCH\t" + branch + "\n";
+    plan = plan + "DATE\t" + date + "\n";
+    plan = plan + "FIRST_RUN\t" + meta["first_run"] + "\n";
+    plan = plan + "# ACTION\tTREE\tSRC\tGITHUB_DEST\tDRIVE_DEST\tTESTS\tREASON\n";
+
+    let mut decisions = "# Language sync decisions\n\n";
+    decisions = decisions + "Run: " + run_id + "\n\n";
+    decisions = decisions + "Skynet compared SHA-256 manifests written by lang-sync.sh ";
+    decisions = decisions + "(the wrapper owns hashing; the planner compares manifests).\n\n";
+    if first_run {
+        decisions = decisions + "First run: only forced trees are scheduled. ";
+        decisions = decisions + "Other trees are recorded as a baseline and will sync on later changes.\n\n";
+    }
+
+    let mut scheduled = 0;
+    let mut skipped = 0;
+
+    for rec in trees {
+        let name = rec["name"];
+        let src = rec["source"];
+        let gh = rec["github_dest"];
+        let tests = rec["tests"];
+        let dest = drive_dest(rec, date);
+        let old_m = file_map(last, name);
+        let new_m = file_map(current, name);
+        let d = describe_diff(old_m, new_m);
+        let forced = in_list(force, name);
+        let changed = has_diff(d);
+        let mut action = "SKIP";
+        let mut reason = "";
+
+        if forced {
+            action = "PUSH";
+            if changed {
+                reason = "forced; " + diff_reason(d);
+            } else if first_run {
+                reason = "forced on first run (newer workspace vs repo / Drive v0.1)";
+            } else {
+                reason = "forced, even though hashes match last sync";
+            }
+        } else if first_run {
+            action = "SKIP";
+            reason = "first run baseline only; will sync on later changes";
+        } else if changed {
+            action = "PUSH";
+            reason = diff_reason(d);
+        } else {
+            action = "SKIP";
+            reason = "no change (" + str(d["new_count"]) + " files)";
+        }
+
+        if action == "PUSH" {
+            scheduled = scheduled + 1;
+            if gh != "" {
+                plan = plan + "GITHUB\t" + name + "\t" + src + "\t" + gh + "\t-\t" + dash_or(tests) + "\t" + reason + "\n";
+            }
+            if dest != "" {
+                plan = plan + "DRIVE\t" + name + "\t" + src + "\t-\t" + dest + "\t" + dash_or(tests) + "\t" + reason + "\n";
+            }
+            if (gh == "") and (dest == "") {
+                plan = plan + "SKIP\t" + name + "\t" + src + "\t-\t-\t" + dash_or(tests) + "\tchanged, but no GitHub or Drive destination\n";
+            }
+            decisions = decisions + "- **" + name + "**: PUSH. " + reason + "\n";
+        } else {
+            skipped = skipped + 1;
+            plan = plan + "SKIP\t" + name + "\t" + src + "\t" + dash_or(gh) + "\t" + dash_or(dest) + "\t" + dash_or(tests) + "\t" + reason + "\n";
+            decisions = decisions + "- **" + name + "**: SKIP. " + reason + "\n";
+        }
+    }
+
+    decisions = decisions + "\nScheduled: " + str(scheduled) + ". Skipped: " + str(skipped) + ".\n";
+
+    if not write_ok(plan_path, plan) {
+        return Err("failed to write plan");
+    }
+    if not write_ok(decision_path, decisions) {
+        return Err("failed to write decisions");
+    }
+    print("plan written: " + plan_path);
+    print("scheduled " + str(scheduled) + ", skipped " + str(skipped));
+    return Ok(scheduled);
+}
+
+let result = main();
+if is_err(result) {
+    print("lang_sync.sky failed: " + unwrap_err(result));
+}

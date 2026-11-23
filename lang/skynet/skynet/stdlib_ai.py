@@ -23,6 +23,7 @@ import os
 import subprocess
 from pathlib import Path
 
+from skynet.childenv import child_env
 from skynet.env import Binding, Env
 from skynet.errors import SkynetError
 from skynet.values import Builtin, Module, Result, type_name
@@ -32,26 +33,9 @@ DEFAULT_TIMEOUT = 180
 MAX_PROMPT_CHARS = 16 * 1024
 MAX_OUTPUT_CHARS = 32 * 1024
 
-# Do not leak tokens or keys into the child.
-_BLOCKED_ENV_PREFIXES = (
-    "AWS_",
-    "GH_",
-    "GITHUB_",
-    "RCLONE_",
-    "KRAKEN_",
-    "SSH_",
-    "OPENAI_",
-    "ANTHROPIC_",
-    "HF_",
-)
-_BLOCKED_ENV_EXACT = {
-    "AWS_SECRET_ACCESS_KEY",
-    "AWS_ACCESS_KEY_ID",
-    "AWS_SESSION_TOKEN",
-    "GITHUB_TOKEN",
-    "GH_TOKEN",
-    "CIOS_EC2_GITHUB_TOKEN",
-}
+# The llm CLI needs its own variables on top of the reduced child env
+# (see skynet.childenv); tokens stay blocked.
+_LLM_ENV_PREFIXES = ("CIOS_LLM", "CIOS_LLAMA", "SKYNET_LLM")
 
 
 def llm_bin() -> Path:
@@ -105,7 +89,7 @@ def make_ai_module() -> Module:
                 text=True,
                 capture_output=True,
                 timeout=timeout,
-                env=_child_env(),
+                env=child_env(_LLM_ENV_PREFIXES),
                 check=False,
             )
         except subprocess.TimeoutExpired:
@@ -144,30 +128,3 @@ def _timeout() -> int:
     except ValueError:
         return DEFAULT_TIMEOUT
     return max(1, min(value, 600))
-
-
-def _child_env() -> dict[str, str]:
-    allowed = {}
-    for key, value in os.environ.items():
-        if key in _BLOCKED_ENV_EXACT:
-            continue
-        if any(key.startswith(prefix) for prefix in _BLOCKED_ENV_PREFIXES):
-            continue
-        # Keep a small, safe set plus CIOS_LLM_* so the CLI can find the model.
-        if key in {
-            "PATH",
-            "HOME",
-            "USER",
-            "LOGNAME",
-            "LANG",
-            "LC_ALL",
-            "TZ",
-            "TERM",
-            "TMPDIR",
-            "LD_LIBRARY_PATH",
-        } or key.startswith("CIOS_LLM") or key.startswith("CIOS_LLAMA") or key.startswith("SKYNET_LLM"):
-            allowed[key] = value
-    # Always pass the configured binary's directory context.
-    allowed.setdefault("PATH", "/usr/bin:/bin")
-    allowed.setdefault("HOME", str(Path.home()))
-    return allowed
