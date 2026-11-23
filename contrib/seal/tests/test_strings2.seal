@@ -1,0 +1,19 @@
+// String builtins.
+fn main() -> Unit {
+    assert_eq(str_len("hello"), 5);
+    assert_eq(str_slice("hello", 1, 4), "ell");
+    assert_eq(str_upper("seal"), "SEAL");
+    assert_eq(str_lower("SEAL"), "seal");
+    assert_eq(str_trim("  pad  "), "pad");
+    assert_eq(str_replace("aaa", "a", "b"), "bbb");
+    assert(str_contains("hello", "ell"));
+    assert(str_starts_with("hello", "he"));
+    assert(str_ends_with("hello", "lo"));
+    assert_eq(str_format("n={}", "7"), "n=7");
+    assert_eq(str_byte("ABC", 1), 66);
+    let a = "foo";
+    let b = "bar";
+    assert_eq(a + b, "foobar");
+    assert_eq(str_slice(a + b, 3, 6), "bar");
+    print("strings2 ok");
+}

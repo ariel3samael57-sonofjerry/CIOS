@@ -30,7 +30,7 @@ python3 sealc.py compile hello.seal -o hello --release
   `in`, `break`, `continue`, `struct`, `enum`, `mod`, `match`, `pub`,
   `use`, `extern`, `export`, `unsafe`, `true`, `false`.
 - Integers (`42`; negatives via unary `-`); strings `"..."` with `\\`,
-  `\n`, `\t`, `\"` escapes. Unterminated strings and unsupported
+  `\n`, `\t`, `\r`, `\"` escapes. Unterminated strings and unsupported
   escapes are compile errors.
 - Braces are required for `if`/`while`/`for` bodies.
 - Note: `true` and `false` are reserved keywords but are not

@@ -33,7 +33,7 @@ have no C-backend implementation: native compilation raises a clear
 | `len(x)` | length of an array or slice (native: array literals only) |
 | `abs(x)`, `min(a, b)`, `max(a, b)` | integer math |
 | `size_of(x)`, `align_of(x)` | size/alignment of a value or type name |
-| `memcpy(dst, src, n)` | libc memcpy (also an `extern` in `std/ffi`) |
+| `memcpy(dst, src, n)` | copies `n` array ELEMENTS (not bytes) from `src` to `dst` and returns `n` — same semantics in both backends (`seal_memcpy` natively). Note: `std/ffi` also declares `memcpy` as an `extern`; declaring that extern shadows the builtin and calls raw libc memcpy (byte semantics, returns the pointer). |
 | `assert(cond)`, `assert_eq(a, b)` | test assertions — **interp-only** (`sealc test` runs the interpreter) |
 | `print(x)` | statement, not a builtin: prints `Int`/`Bool`/`String`/`()` |
 
@@ -102,7 +102,9 @@ natively.
 ### Args
 
 `args_count()`, `args_get(i)` — program arguments (excluding argv[0]),
-supported natively.
+supported natively. Pass them after the file: `sealc run prog.seal hello`
+makes `args_count()` 1 and `args_get(0)` `"hello"`; a compiled binary
+takes argv normally.
 
 ### Threads
 

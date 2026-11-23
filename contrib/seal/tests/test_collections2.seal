@@ -1,0 +1,38 @@
+// Collections: map, set, vec, buf.
+fn main() -> Unit {
+    let m = map_new();
+    map_set(m, "a", 1);
+    map_set(m, "b", 2);
+    assert_eq(map_get(m, "a"), 1);
+    assert_eq(map_get_or(m, "zz", 99), 99);
+    assert(map_has(m, "b"));
+    assert_eq(map_len(m), 2);
+    map_clear(m);
+    assert_eq(map_len(m), 0);
+
+    let s = set_new();
+    set_add(s, 5);
+    set_add(s, 6);
+    set_add(s, 5);
+    assert(set_has(s, 5));
+    assert_eq(set_len(s), 2);
+
+    let v = vec_new(2);
+    vec_push(v, 10);
+    vec_push(v, 20);
+    vec_push(v, 30);
+    assert_eq(vec_len(v), 3);
+    assert_eq(vec_get(v, 2), 30);
+
+    let b = buf_new(2);
+    buf_push(b, 1);
+    buf_push(b, 2);
+    buf_push(b, 3);
+    assert_eq(buf_len(b), 3);
+    assert_eq(buf_get(b, 1), 2);
+    buf_set(b, 1, 99);
+    assert_eq(buf_get(b, 1), 99);
+    assert(buf_cap(b) >= 3);
+    buf_free(b);
+    print("collections2 ok");
+}
