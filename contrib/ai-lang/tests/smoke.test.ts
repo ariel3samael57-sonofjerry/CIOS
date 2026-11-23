@@ -651,5 +651,48 @@ check("type-check errors render in the shared file:line:col: TSxxxx shape", () =
     }
 });
 
+// ---- sol-emit retirement (A5) ----
+
+check("sol-emit is retired: the stub emitter is gone, aigen is the only emitter", () => {
+    if (fs.existsSync(path.join(projectRoot, "sol-emit"))) {
+        throw new Error("sol-emit must be deleted (it emitted TODO stubs for every function)");
+    }
+    if (!fs.existsSync(path.join(projectRoot, "sol-emit-aigen"))) {
+        throw new Error("sol-emit-aigen must exist as the replacement emitter");
+    }
+    // No emitter in the tree may still produce the stub body.
+    // (The needle is assembled so this test file itself does not contain it.)
+    const needle = ["TODO:", " Implement function body"].join("");
+    const hits: string[] = [];
+    const walk = (dir: string) => {
+        for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+            if (entry.name === "node_modules" || entry.name === "dist" || entry.name === ".tmp-tests") continue;
+            const p = path.join(dir, entry.name);
+            if (entry.isDirectory()) walk(p);
+            else if (/\.(py|ts|js)$/.test(entry.name) || entry.name.startsWith("sol-emit")) {
+                const text = fs.readFileSync(p, "utf-8");
+                if (text.includes(needle)) hits.push(p);
+            }
+        }
+    };
+    walk(projectRoot);
+    if (hits.length > 0) throw new Error("stub-body emitter still present in: " + hits.join(", "));
+});
+
+check("sol-emit-aigen still works after the retirement (--prompt-only, no model call)", () => {
+    const dsl = path.join(tmpDir, `aigen-${fileCounter++}.dsl`);
+    fs.writeFileSync(dsl, "contract Counter {\n    uint256 public counter;\n    function increment() public {\n        counter = counter + 1;\n    }\n}\n");
+    const r = cp.spawnSync("python3", [path.join(projectRoot, "sol-emit-aigen"), "--prompt-only", dsl], {
+        encoding: "utf-8",
+    });
+    if (r.status !== 0) throw new Error("aigen --prompt-only failed: " + (r.stderr || ""));
+    if (!r.stdout.includes("Write a complete Solidity contract named Counter.")) {
+        throw new Error("prompt does not name the contract: " + r.stdout);
+    }
+    if (!r.stdout.includes("no TODO placeholders")) {
+        throw new Error("prompt must forbid TODO placeholders: " + r.stdout);
+    }
+});
+
 console.log(`\n${passed} passed, ${failed} failed`);
 if (failed > 0) process.exit(1);
