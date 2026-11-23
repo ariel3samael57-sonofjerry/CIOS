@@ -91,14 +91,13 @@ contract MultisigWallet {
         public onlyOwner returns (uint256 txId) 
     {
         txId = transactions.length;
-        transactions.push(Transaction({
-            to: to,
-            value: value,
-            data: data,
-            executed: false,
-            signatures: mapping(address => bool)(),
-            signatureCount: 0
-        }));
+        transactions.push();
+        Transaction storage newTx = transactions[txId];
+        newTx.to = to;
+        newTx.value = value;
+        newTx.data = data;
+        newTx.executed = false;
+        newTx.signatureCount = 0;
         
         emit TransactionAdded(txId, to, value);
     }

@@ -9,7 +9,7 @@ import "@openzeppelin/contracts/access/Ownable.sol";
 /// @dev This is a template only. No deployment or mainnet interaction.
 contract CIOSERC721 is ERC721, Ownable {
     uint256 private _nextTokenId;
-    string private _baseURI;
+    string private _baseTokenURI;
 
     /// @notice Emitted when a new token is minted.
     /// @param to The address receiving the token.
@@ -25,7 +25,7 @@ contract CIOSERC721 is ERC721, Ownable {
         string memory symbol_,
         string memory baseURI_
     ) ERC721(name_, symbol_) Ownable(msg.sender) {
-        _baseURI = baseURI_;
+        _baseTokenURI = baseURI_;
         _nextTokenId = 1;
     }
 
@@ -56,14 +56,14 @@ contract CIOSERC721 is ERC721, Ownable {
     /// @notice Sets the base URI for token metadata.
     /// @param newURI The new base URI.
     function setBaseURI(string memory newURI) public onlyOwner {
-        _baseURI = newURI;
+        _baseTokenURI = newURI;
         emit BaseURIUpdated(newURI);
     }
 
     /// @notice Returns the base URI for token metadata.
     /// @return The current base URI.
     function baseURI() public view returns (string memory) {
-        return _baseURI;
+        return _baseTokenURI;
     }
 
     /// @notice Returns the next token ID to be minted.
@@ -82,7 +82,7 @@ contract CIOSERC721 is ERC721, Ownable {
     /// @param tokenId The ID of the token.
     /// @return The token URI.
     function tokenURI(uint256 tokenId) public view override returns (string memory) {
-        return string(abi.encodePacked(_baseURI, tokenId.toString()));
+        return string(abi.encodePacked(_baseTokenURI, toString(tokenId)));
     }
 
     /// @dev Helper function to convert uint256 to string.

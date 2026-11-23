@@ -41,10 +41,10 @@ contract CIOSERC1155 is ERC1155, Ownable {
      * @param from The address to burn from.
      * @param id The token ID to burn.
      * @param amount The amount of tokens to burn.
-     * @param data Additional data with no specified meaning.
+     * @dev OZ v5 `_burn` takes no data parameter (unlike v4).
      */
-    function burn(address from, uint256 id, uint256 amount, bytes memory data) external onlyOwner {
-        _burn(from, id, amount, data);
+    function burn(address from, uint256 id, uint256 amount) external onlyOwner {
+        _burn(from, id, amount);
     }
 
     /**
@@ -52,9 +52,9 @@ contract CIOSERC1155 is ERC1155, Ownable {
      * @param from The address to burn from.
      * @param ids The array of token IDs to burn.
      * @param amounts The array of amounts for each token ID.
-     * @param data Additional data with no specified meaning.
+     * @dev OZ v5 `_burnBatch` takes no data parameter (unlike v4).
      */
-    function burnBatch(address from, uint256[] memory ids, uint256[] memory amounts, bytes memory data) external onlyOwner {
-        _burnBatch(from, ids, amounts, data);
+    function burnBatch(address from, uint256[] memory ids, uint256[] memory amounts) external onlyOwner {
+        _burnBatch(from, ids, amounts);
     }
 }
