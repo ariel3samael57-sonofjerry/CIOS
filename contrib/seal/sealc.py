@@ -2089,6 +2089,7 @@ class CGenerator:
         self.program = program
         self.funcs = {f.name: f for f in program.functions}
         self.structs = {s.name: s for s in program.structs}
+        self.enums = {e.name for e in program.enums}
         self.lines: list[str] = []
         self.indent = 0
         self.temp = 0
@@ -2115,6 +2116,11 @@ class CGenerator:
                     walk_stmts(s.body, prefix)
                 elif isinstance(s, For):
                     walk_stmts(s.body, prefix)
+                elif isinstance(s, Unsafe):
+                    walk_stmts(s.body, prefix)
+                elif isinstance(s, Match):
+                    for arm in s.arms:
+                        walk_stmts(arm.body, prefix)
         for f in self.program.functions:
             walk_stmts(f.body, f.name)
 
@@ -2128,6 +2134,12 @@ class CGenerator:
         # Prefer type-name Names: size_of(i32) style if Name matches a type
         if isinstance(e, Name) and (e.value in C_TYPE or e.value in self.structs or e.value.lstrip("*") in C_TYPE):
             return self._c_type(e.value)
+        if isinstance(e, Name):
+            # size_of(local): use the local's real C type when known instead
+            # of silently assuming long long (wrong for structs, buffers, ...).
+            t = self.local_types.get(e.value)
+            if t and "(*)" not in t:
+                return t
         if isinstance(e, Literal):
             if isinstance(e.value, bool): return "int"
             if isinstance(e.value, int): return "long long"
@@ -2347,6 +2359,11 @@ class CGenerator:
         self.emit("}")
         self.emit("static long long seal_str_byte(const char *s, long long i) {")
         self.emit("    if (!s || i < 0 || i >= (long long)strlen(s)) return -1; return (unsigned char)s[i];")
+        self.emit("}")
+        self.emit("static const char* seal_str_concat(const char *a, const char *b) {")
+        self.emit("    if (!a) a = \"\"; if (!b) b = \"\"; size_t na = strlen(a), nb = strlen(b);")
+        self.emit("    char *out = (char*)malloc(na + nb + 1); if (!out) return \"\";")
+        self.emit("    memcpy(out, a, na); memcpy(out + na, b, nb + 1); return out;")
         self.emit("}")
         self.emit("static const char* seal_str_upper(const char *s) {")
         self.emit("    if (!s) s = \"\"; size_t n = strlen(s); if (n > sizeof(_seal_str_buf)-1) n = sizeof(_seal_str_buf)-1;")
@@ -2583,6 +2600,7 @@ class CGenerator:
         if f.name == "main":
             self.emit("int main(int argc, char **argv) { seal_argc = argc - 1; seal_argv = argv + 1;")
             self.indent += 1
+            self.local_types = {}  # locals are per-function; never leak across fns
             self._body(f.body, is_main=True)
             self.emit("return 0;")
             self.indent -= 1
@@ -2603,6 +2621,9 @@ class CGenerator:
             prefix = ""
         self.emit(f"{prefix}{ret} {_c_ident(c_name)}({params}) {{")
         self.indent += 1
+        # Locals are per-function; seed with parameter types so print/concat
+        # of String params (and size_of of params) see the real type.
+        self.local_types = {p.name: self._c_type(p.type_name) for p in f.params}
         self._body(f.body, is_main=False, return_type=f.return_type)
         if f.return_type != "Unit":
             if f.return_type in self.structs:
@@ -2661,7 +2682,11 @@ class CGenerator:
             self.indent -= 1
             self.emit("}")
         elif isinstance(s, For):
-            # Only range-based for is straightforward in C without runtime helpers
+            # Only ranges and array literals are supported natively: C arrays
+            # carry no length, so iterating a named array cannot be done
+            # correctly. Fail loudly instead of emitting a loop that never
+            # runs (old code stubbed the length to 0 / dropped the loop
+            # behind a comment).
             if isinstance(s.iterable, Range):
                 start = self._expr(s.iterable.start)
                 end = self._expr(s.iterable.end)
@@ -2671,20 +2696,13 @@ class CGenerator:
                 self._body(s.body, is_main=is_main, return_type=return_type)
                 self.indent -= 1
                 self.emit("}")
-            elif isinstance(s.iterable, ArrayLit) or isinstance(s.iterable, Name):
-                # simple array iteration
+            elif isinstance(s.iterable, ArrayLit):
+                # simple array iteration; ArrayLit: we know the length.
                 arr = self._expr(s.iterable)
                 n = self.fresh("n")
                 i = self.fresh("i")
                 var = _c_ident(s.var)
-                # We don't have length tracking for arbitrary arrays easily;
-                # for ArrayLit we know the length.
-                if isinstance(s.iterable, ArrayLit):
-                    length = str(len(s.iterable.elements))
-                else:
-                    # fallback: assume the user also has a length nearby; emit a conservative loop
-                    # For prototype we only fully support ArrayLit and Range in native for.
-                    length = "0"  # will be empty; interpreter still works
+                length = str(len(s.iterable.elements))
                 self.emit(f"{{")
                 self.indent += 1
                 self.emit(f"long long* _arr = {arr};")
@@ -2698,7 +2716,15 @@ class CGenerator:
                 self.indent -= 1
                 self.emit("}")
             else:
-                self.emit(f"/* unsupported for-iterable in C backend */")
+                if isinstance(s.iterable, Name):
+                    what = f"array variable {s.iterable.value!r}"
+                else:
+                    what = f"{type(s.iterable).__name__} iterable"
+                raise SealError(
+                    f"C backend: for loop over {what} is not supported natively; "
+                    "only ranges (0..n) and array literals are supported. "
+                    "Run with `sealc run` (interpreter) instead."
+                )
         elif isinstance(s, Break):
             self.emit("break;")
         elif isinstance(s, Continue):
@@ -2709,6 +2735,13 @@ class CGenerator:
             self.emit("/* unsafe */")
             self._body(s.body, is_main=is_main, return_type=return_type)
         elif isinstance(s, Match):
+            for arm in s.arms:
+                if arm.variant not in ("Ok", "ok", "Err", "err"):
+                    raise SealError(
+                        f"C backend: match arm {arm.variant!r} is not supported natively; "
+                        "only Result arms (Ok/Err) are supported. "
+                        "Run with `sealc run` (interpreter) instead."
+                    )
             tmp = self.fresh("match")
             self.emit(f"seal_result {tmp} = {self._expr(s.expr)};")
             first = True
@@ -2751,6 +2784,8 @@ class CGenerator:
                     self.emit("}")
         elif isinstance(s, ExprStmt):
             self.emit(f"(void)({self._expr(s.expr)});")
+        else:
+            raise SealError(f"internal: unsupported statement {type(s).__name__} in C generator")
 
     def _print(self, e: Expr):
         if isinstance(e, Literal):
@@ -2767,7 +2802,10 @@ class CGenerator:
             if isinstance(e.args[0], ArrayLit):
                 self.emit(f"seal_print_int({len(e.args[0].elements)}LL);")
             else:
-                self.emit(f"seal_print_int(0LL); /* len() limited in C backend */")
+                raise SealError(
+                    "C backend: len() is only supported on array literals natively; "
+                    "C arrays carry no length. Run with `sealc run` (interpreter) instead."
+                )
             return
         if isinstance(e, Call) and e.name in ("file_read", "str_slice", "str_upper", "str_lower", "str_trim", "str_replace", "str_format", "map_get_str", "tcp_recv", "env_get", "json_get", "path_join"):
             self.emit(f"seal_print_str({self._expr(e)});")
@@ -2810,16 +2848,37 @@ class CGenerator:
             self.emit(f"seal_print_bool({self._expr(e)});")
             return
         if isinstance(e, Binary) and e.op == "+" and (
-            (isinstance(e.left, Literal) and isinstance(e.left.value, str)) or
-            (isinstance(e.right, Literal) and isinstance(e.right.value, str))
+            self._is_string_expr(e.left) or self._is_string_expr(e.right)
         ):
-            # very simple constant string concat
             self.emit(f"seal_print_str({self._expr(e)});")
             return
         if isinstance(e, Unary) and e.op == "!":
             self.emit(f"seal_print_bool({self._expr(e)});")
             return
+        if self._is_string_expr(e):
+            self.emit(f"seal_print_str({self._expr(e)});")
+            return
         self.emit(f"seal_print_int({self._expr(e)});")
+
+    def _is_string_expr(self, e: Expr) -> bool:
+        """Best-effort check: does this expression hold a Seal String?"""
+        if isinstance(e, Literal):
+            return isinstance(e.value, str)
+        if isinstance(e, Name):
+            return self.local_types.get(e.value) in ("const char*", "char*")
+        if isinstance(e, Binary) and e.op == "+":
+            return self._is_string_expr(e.left) or self._is_string_expr(e.right)
+        if isinstance(e, Call):
+            return self._guess_type(e) in ("const char*", "char*")
+        if isinstance(e, Field) and isinstance(e.object, Name):
+            t = self.local_types.get(e.object.value, "")
+            if t.startswith("struct "):
+                st = self.structs.get(t[len("struct "):])
+                if st is not None:
+                    for fd in st.fields:
+                        if fd.name == e.name:
+                            return self._c_type(fd.type_name) in ("const char*", "char*")
+        return False
 
     def _guess_type(self, e: Expr) -> str:
         if isinstance(e, Literal):
@@ -2831,6 +2890,10 @@ class CGenerator:
         if isinstance(e, StructLit): return f"struct {_c_ident(e.name)}"
         if isinstance(e, Name) and e.value in self.funcs:
             return "long long (*)"  # marker; special-cased in Let
+        if isinstance(e, Name):
+            # `let b = a;` keeps a's type (previously defaulted to long long,
+            # so string aliases printed as integers).
+            return self.local_types.get(e.value, "long long")
         if isinstance(e, Unary) and e.op == "&":
             return "long long*"
         if isinstance(e, Unary) and e.op == "*":
@@ -2874,8 +2937,7 @@ class CGenerator:
         if isinstance(e, Binary) and e.op in ("==", "!=", "<", "<=", ">", ">=", "&&", "||"): return "int"
         if isinstance(e, Unary) and e.op == "!": return "int"
         if isinstance(e, Binary) and e.op == "+":
-            if (isinstance(e.left, Literal) and isinstance(e.left.value, str)) or \
-               (isinstance(e.right, Literal) and isinstance(e.right.value, str)):
+            if self._is_string_expr(e.left) or self._is_string_expr(e.right):
                 return "const char*"
         return "long long"
 
@@ -2885,7 +2947,7 @@ class CGenerator:
             if isinstance(e.value, bool): return "1" if e.value else "0"
             if isinstance(e.value, int): return f"{e.value}LL"
             if isinstance(e.value, str): return f'"{_c_escape(e.value)}"'
-            return "0"
+            raise SealError(f"internal: unsupported literal value {e.value!r} in C generator")
         if isinstance(e, Name):
             # if this name is a known function, treat as function pointer value
             if e.value in self.funcs and e.value not in self.structs:
@@ -2896,12 +2958,17 @@ class CGenerator:
             if e.op == "~": return f"(~{self._expr(e.right)})"
             if e.op == "&": return f"(&{self._expr(e.right)})"
             if e.op == "*": return f"(*{self._expr(e.right)})"
-            return f"(-{self._expr(e.right)})"
+            if e.op == "-": return f"(-{self._expr(e.right)})"
+            raise SealError(f"internal: unsupported unary operator {e.op!r} in C generator")
         if isinstance(e, Binary):
             if e.op == "+":
                 if isinstance(e.left, Literal) and isinstance(e.left.value, str) and \
                    isinstance(e.right, Literal) and isinstance(e.right.value, str):
                     return f'"{_c_escape(e.left.value + e.right.value)}"'
+                if self._is_string_expr(e.left) or self._is_string_expr(e.right):
+                    # String concat (checker guarantees both sides are String
+                    # here); previously fell through to C pointer arithmetic.
+                    return f"seal_str_concat({self._expr(e.left)}, {self._expr(e.right)})"
             # string equality
             if e.op in ("==", "!="):
                 left_str = isinstance(e.left, Literal) and isinstance(e.left.value, str)
@@ -2919,13 +2986,18 @@ class CGenerator:
                 "+": "+", "-": "-", "*": "*", "/": "/", "%": "%",
                 "&": "&", "|": "|", "^": "^", "<<": "<<", ">>": ">>",
             }
-            op = op_map.get(e.op, e.op)
+            if e.op not in op_map:
+                raise SealError(f"internal: unsupported binary operator {e.op!r} in C generator")
+            op = op_map[e.op]
             return f"({self._expr(e.left)} {op} {self._expr(e.right)})"
         if isinstance(e, Call):
             if e.name == "len":
                 if isinstance(e.args[0], ArrayLit):
                     return f"{len(e.args[0].elements)}LL"
-                return "0LL"
+                raise SealError(
+                    "C backend: len() is only supported on array literals natively; "
+                    "C arrays carry no length. Run with `sealc run` (interpreter) instead."
+                )
             if e.name == "abs":
                 a = self._expr(e.args[0])
                 return f"(({a}) < 0 ? -({a}) : ({a}))"
@@ -3135,6 +3207,11 @@ class CGenerator:
             # variable holding a function pointer (Int->Int assumed)
             return f"((long long(*)(long long)){_c_ident(e.name)})({args})"
         if isinstance(e, MethodCall):
+            if isinstance(e.object, Name) and e.object.value in self.enums:
+                raise SealError(
+                    f"C backend: enum construction {e.object.value}.{e.method}(...) is not supported natively; "
+                    "enums have no C representation yet. Run with `sealc run` (interpreter) instead."
+                )
             # obj.method(args) → method(obj, args...)
             args = ", ".join([self._expr(e.object)] + [self._expr(a) for a in e.args])
             return f"{self._c_fn_name(e.method)}({args})"
@@ -3144,12 +3221,20 @@ class CGenerator:
         if isinstance(e, Index):
             return f"({self._expr(e.array)})[{self._expr(e.index)}]"
         if isinstance(e, Field):
+            if isinstance(e.object, Name) and e.object.value in self.enums:
+                raise SealError(
+                    f"C backend: enum value {e.object.value}.{e.name} is not supported natively; "
+                    "enums have no C representation yet. Run with `sealc run` (interpreter) instead."
+                )
             return f"({self._expr(e.object)}).{_c_ident(e.name)}"
         if isinstance(e, StructLit):
             parts = [f".{_c_ident(fname)} = {self._expr(fexpr)}" for fname, fexpr in e.fields]
             return f"(struct {_c_ident(e.name)}){{ {', '.join(parts)} }}"
         if isinstance(e, Range):
-            return "0"
+            raise SealError(
+                "C backend: range values are only supported as for-loop iterables; "
+                "a range cannot be used as a value natively."
+            )
         raise SealError("internal: unsupported expression in C generator")
 
 def generate_c(program: Program) -> str:
