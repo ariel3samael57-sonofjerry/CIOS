@@ -93,9 +93,14 @@ def test_analyze_falls_back_when_slither_fails(tmp_path):
 def _template_files():
     files = []
     for template_dir in TEMPLATE_DIRS:
+        if not template_dir.is_dir():
+            # The AI-lang templates live outside lang/skynet: present in a
+            # repo checkout, absent in the standalone live tree.
+            continue
         found = sorted(p for p in template_dir.iterdir() if p.is_file())
         assert found, f"no templates found in {template_dir}"
         files.extend(found)
+    assert files, "no templates found in any template dir"
     return files
 
 
