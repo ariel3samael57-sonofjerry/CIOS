@@ -63,6 +63,6 @@ fn build_os(stmts: &[rept_ast::nodes::Stmt], out: &Path, linker: Option<&Path>) 
         None    => println!("no linker script (pass -T to specify one)"),
     }
     println!("link with the freestanding runtime:");
-    println!("  ld -T <linker.ld> boot.o {} libruntime_freestanding.a -o kernel.elf", out.display());
+    println!("  ld -T <linker.ld> {} libruntime_freestanding.a -o kernel.elf", out.display());
     Ok(())
 }

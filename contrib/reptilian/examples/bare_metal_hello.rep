@@ -1,7 +1,8 @@
-# NOTE: the freestanding backend is not implemented yet, so `rept build
-# --os` currently fails. Once it lands, this compiles into an object file
-# that talks to the serial port at COM1. Link it into a kernel with the
-# freestanding runtime to actually run it.
+# Boot with: `rept kernel examples/bare_metal_hello.rep -o kernel.elf
+# --linker examples/kernel_hello.ld`, then:
+# qemu-system-x86_64 -kernel kernel.elf -serial stdio -display none
+#
+# Output on COM1: "hello from reptilian". Verified 2026-11-23.
 fn kernel_main() -> Int {
     serial_print_init()
     print("hello from reptilian")

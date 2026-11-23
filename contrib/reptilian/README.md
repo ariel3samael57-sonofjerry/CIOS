@@ -4,10 +4,11 @@ A programming language for concurrent software with a low learning curve
 and a clear path to native performance.
 
 Status: **v1.6.2**. The v1.0 "First Breath" milestone — the kernel entry
-point is a Reptilian function that boots in QEMU — is **planned, not yet
-landed**: the freestanding backend is not implemented yet, so
-`rept build --os` and `rept kernel` currently fail. See
-`docs/12-os-roadmap.md`.
+point is a Reptilian function that boots in QEMU — is **landed**:
+`rept build --os` emits a freestanding object and `rept kernel` produces
+a bootable ELF. Verified 2026-11-23: `examples/kernel_hello.rep` boots
+in QEMU and prints `hello from reptilian` plus the usable-memory byte
+count on COM1. See `docs/12-os-roadmap.md`.
 
 ## Build
 
@@ -19,8 +20,8 @@ landed**: the freestanding backend is not implemented yet, so
     rept run    --jit <file.rep>       # JIT typed functions
     rept run    --connect <addr> <file.rep>
     rept build  <file.rep> -o out      # native executable
-    rept build  --os <file.rep> -o out.o [-T linker.ld]   # freestanding object (planned)
-    rept kernel <file.rep> -o kernel.elf [--linker linker.ld]   # bootable ELF (planned)
+    rept build  --os <file.rep> -o out.o [-T linker.ld]   # freestanding object
+    rept kernel <file.rep> -o kernel.elf [--linker linker.ld]   # bootable ELF (QEMU -kernel)
     rept check  [--strict] <file.rep>  # types + borrow + manual + arena + tensor
     rept fmt    [-w] <file.rep>        # canonical formatter
     rept serve  <port>                 # supervisor
@@ -28,22 +29,26 @@ landed**: the freestanding backend is not implemented yet, so
 
 ## What works
 
-- Everything from v0.9 except the freestanding build: bare-metal
-  primitives, arena memory, tensor primitives
-- The `rept-elf` crate: ELF loader, boot interface, `MemoryMap` types
-  (the types exist; no bootloader fills them yet because nothing boots)
+- Everything from v0.9: bare-metal primitives, arena memory, tensor
+  primitives, plus the freestanding build
+- The `rept-elf` crate: ELF loader, boot interface, `MemoryMap` types;
+  the boot entry in the C runtime fills `MemoryMap` from the multiboot
+  memory map before calling `kernel_main`
 
-## Planned: v1.0 "First Breath" (not yet implemented)
+## v1.0 "First Breath" (landed 2026-11-23)
 
-- `rept build --os` emitting a freestanding object from a Reptilian
+- `rept build --os` emits a freestanding object from a Reptilian
   `kernel_main`
-- `rept kernel` producing a bootable ELF in one command
+- `rept kernel` produces a bootable ELF in one command (the 64-bit
+  kernel is wrapped in a 32-bit multiboot image, because QEMU's
+  `-kernel` loader only accepts 32-bit ELFs)
 - Serial console as the default `print` in `--os` mode
-- A Reptilian `kernel_main` booting in QEMU when linked with `rept-elf`
+- A Reptilian `kernel_main` booting in QEMU, with `MemoryMap`
+  (`usable_bytes` / `total_bytes`) filled from the multiboot map
 
-`FreestandingCompiler::new()` currently returns
-`"freestanding backend is not implemented yet"`, so the commands above
-fail until the backend lands.
+Limit: `mmap.entries` works in the interpreter only; the native
+backend rejects it with a clear error (a `List` of `MemoryRegion` is
+not yet representable in freestanding code).
 
 ## Docs
 
