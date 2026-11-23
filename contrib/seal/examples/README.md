@@ -1,4 +1,4 @@
-# SEAL 2.0 examples
+# SEAL 3.5.0 examples
 
 - `hello.seal` — minimal
 - `process_env.seal` — CLI-style OS APIs

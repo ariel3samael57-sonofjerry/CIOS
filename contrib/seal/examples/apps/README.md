@@ -1,4 +1,4 @@
-# SEAL 2.8 reference applications
+# SEAL 3.5.0 reference applications
 
 ## http_server.seal
 Minimal TCP HTTP/1.0 echo server on port 8080.

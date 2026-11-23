@@ -1,4 +1,4 @@
-# SEAL 1.8 — Result discipline
+# Result discipline (since 1.8)
 
 Prefer **fallibility over abort**:
 

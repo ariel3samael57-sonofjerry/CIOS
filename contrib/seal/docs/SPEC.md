@@ -1,6 +1,6 @@
-# SEAL 2.0 Language Spec (core subset)
+# SEAL 3.5.0 Language Spec (core subset)
 
-**Status:** Stable production core for 3.0. Extensions outside this document may evolve.
+**Status:** Stable production core for 3.5. Extensions outside this document may evolve.
 
 ## 1. Lexical
 - Comments: `//` line comments
@@ -42,7 +42,7 @@ use "path.seal";
 
 ## 6. Memory
 - Manual ownership for buffers: `buf_new` / `buf_free`
-- No GC in 2.0 core; see `docs/MEMORY.md`
+- No GC in the 3.5 core; see `docs/MEMORY.md`
 
 ## 7. FFI / ABI
 - C backend emits C11; `export`/`extern` for link interop
