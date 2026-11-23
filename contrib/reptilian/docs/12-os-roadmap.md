@@ -2,24 +2,34 @@
 
 This document tracks the path from v1.0 to a booting AI OS.
 
-## v1.0 — "First Breath" — LANDED
+## v1.0 — "First Breath" — LANDED (verified 2026-11-23)
 
 **Goal: the kernel entry point is a Reptilian function.**
+
+> History: this milestone was marked LANDED before the freestanding
+> backend existed; the claim was corrected to PLANNED, and the backend
+> has now been implemented and verified by booting in QEMU.
 
 What landed:
 
 - `rept build --os -T linker.ld` emits a freestanding object.
-- `rept kernel <file> -o kernel.elf` links it into a bootable ELF.
-- `MemoryMap` primitive filled by the bootloader.
+- `rept kernel <file> -o kernel.elf` links it into a bootable ELF in
+  one command. The 64-bit kernel is wrapped in a 32-bit multiboot
+  image (see `rept-cli/src/kernel.rs`) because QEMU's `-kernel`
+  loader only accepts 32-bit ELFs.
+- `MemoryMap` filled by the boot entry from the multiboot memory map
+  (`usable_bytes` / `total_bytes`; `entries` is interpreter-only).
 - `print` routes to the serial console in `--os` mode.
-- `rept-elf` crate: ELF loader, boot interface, memory map types.
+- Multiboot header + 32-bit to 64-bit trampoline in the C runtime
+  (`crates/rept-native/csrc/boot.S`, `boot.c`).
 
-What you can do today:
+What it looks like:
 
     rept kernel examples/kernel_hello.rep -o kernel.elf
     qemu-system-x86_64 -kernel kernel.elf -serial stdio -display none
 
-You will see `hello from reptilian` on COM1.
+You see `hello from reptilian` followed by the usable-memory byte
+count on COM1 (133688320 with `-m 128`), then the kernel halts.
 
 ## v1.1 — "First Interrupt"
 
