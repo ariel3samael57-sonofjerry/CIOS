@@ -30,3 +30,20 @@ Docs:
 - `docs/MEMORY.md` — memory ownership
 
 Examples live in `examples/`; the test suite in `tests/`.
+
+Editor tooling (all Python, all using the real lexer/parser/checker):
+
+- `sealc lsp` — language server over stdio: `publishDiagnostics` from
+  the parser/checker on open/change/save (project-aware: `use` imports
+  and Seal.toml sources/deps resolve from disk; the open document is
+  checked from its buffer text) plus `textDocument/formatting`.
+- `sealc fmt` — token-based formatter (see `seal_format.py`): canonical
+  spacing + 4-space indent, preserves `//` comments, refuses broken
+  code, idempotent. `sealc fmt --check` for CI.
+- `seal_linter.py` — AST-based linter: unused lets/params/bindings,
+  unused private functions, empty bodies, unreachable code, plus
+  trailing-whitespace/tab/long-line style warnings. Exit 1 on errors.
+- `editors/vscode-seal/` — VS Code extension (3.5.0): syntax
+  highlighting, `sealc check` diagnostics on open/save, and the
+  `language-configuration.json` (comments, brackets, indentation).
+
