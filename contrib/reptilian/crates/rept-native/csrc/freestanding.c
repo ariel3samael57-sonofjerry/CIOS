@@ -68,22 +68,45 @@ static void serial_write_str(const char *s, int64_t len) {
     for (int64_t i = 0; i < len; i++) { rept_serial_putc(s[i]); }
 }
 
+/* Format an i64 into buf (at least 32 bytes); returns the length. */
+static int format_i64(int64_t v, char *buf) {
+    int n = 0;
+    if (v == 0) { buf[n++] = '0'; return n; }
+    int neg = 0;
+    uint64_t u;
+    if (v < 0) { neg = 1; u = (uint64_t)(-(v + 1)) + 1; }
+    else       { u = (uint64_t)v; }
+    char tmp[32];
+    int m = 0;
+    while (u > 0) { tmp[m++] = '0' + (u % 10); u /= 10; }
+    if (neg) { buf[n++] = '-'; }
+    for (int i = m - 1; i >= 0; i--) { buf[n++] = tmp[i]; }
+    return n;
+}
+
+/* Format an f64 like "%f" (6 fractional digits) into buf (at least 64
+ * bytes); returns the length. No trailing newline. */
+static int format_f64(double v, char *buf) {
+    int n = 0;
+    if (v != v) { buf[n++] = 'n'; buf[n++] = 'a'; buf[n++] = 'n'; return n; }
+    if (v < 0) { buf[n++] = '-'; v = -v; }
+    if (v > 9.0e18) { buf[n++] = 'i'; buf[n++] = 'n'; buf[n++] = 'f'; return n; }
+    int64_t ip = (int64_t)v;
+    n += format_i64(ip, buf + n);
+    buf[n++] = '.';
+    double frac = v - (double)ip;
+    for (int i = 0; i < 6; i++) {
+        frac *= 10.0;
+        int digit = (int)frac;
+        buf[n++] = '0' + digit;
+        frac -= digit;
+    }
+    return n;
+}
+
 static void serial_write_i64(int64_t v) {
     char buf[32];
-    int n = 0;
-    if (v == 0) { buf[n++] = '0'; }
-    else {
-        int neg = 0;
-        uint64_t u;
-        if (v < 0) { neg = 1; u = (uint64_t)(-(v + 1)) + 1; }
-        else       { u = (uint64_t)v; }
-        char tmp[32];
-        int m = 0;
-        while (u > 0) { tmp[m++] = '0' + (u % 10); u /= 10; }
-        if (neg) { buf[n++] = '-'; }
-        for (int i = m - 1; i >= 0; i--) { buf[n++] = tmp[i]; }
-    }
-    serial_write_str(buf, n);
+    serial_write_str(buf, format_i64(v, buf));
 }
 
 void rept_serial_print_str(const char *s, int64_t len) {
@@ -97,19 +120,8 @@ void rept_serial_print_i64(int64_t v) {
 }
 
 void rept_serial_print_f64(double v) {
-    if (v != v) { rept_serial_print_str("nan", 3); return; }
-    if (v < 0) { rept_serial_putc('-'); v = -v; }
-    if (v > 9.0e18) { rept_serial_print_str("inf", 3); return; }
-    int64_t ip = (int64_t)v;
-    serial_write_i64(ip);
-    rept_serial_putc('.');
-    double frac = v - (double)ip;
-    for (int i = 0; i < 6; i++) {
-        frac *= 10.0;
-        int digit = (int)frac;
-        rept_serial_putc('0' + digit);
-        frac -= digit;
-    }
+    char buf[64];
+    serial_write_str(buf, format_f64(v, buf));
     rept_serial_putc('\n');
 }
 
@@ -175,4 +187,62 @@ void rept_panic(const char *msg, int64_t len) {
     rept_serial_print_str(msg, len);
     rept_hlt();
     __builtin_unreachable();
+}
+
+// ---------- String helpers ----------
+// Same ReptStr ABI as the host runtime (runtime.c): {ptr, len}.
+// Allocations use the bump heap (rept_alloc); there is no libc here.
+
+typedef struct {
+    const char *ptr;
+    int64_t     len;
+} ReptStr;
+
+int64_t rept_str_len(ReptStr s) {
+    int64_t n = 0;
+    for (int64_t i = 0; i < s.len; i++) {
+        if (((unsigned char)s.ptr[i] & 0xC0) != 0x80) n++;
+    }
+    return n;
+}
+
+int8_t rept_str_eq(ReptStr a, ReptStr b) {
+    if (a.len != b.len) return 0;
+    for (int64_t i = 0; i < a.len; i++) {
+        if (a.ptr[i] != b.ptr[i]) return 0;
+    }
+    return 1;
+}
+
+ReptStr rept_str_concat(ReptStr a, ReptStr b) {
+    int64_t total = a.len + b.len;
+    char *buf = (char *)rept_alloc(total);
+    for (int64_t i = 0; i < a.len; i++) buf[i] = a.ptr[i];
+    for (int64_t i = 0; i < b.len; i++) buf[a.len + i] = b.ptr[i];
+    ReptStr r = { buf, total };
+    return r;
+}
+
+ReptStr rept_int_to_str(int64_t v) {
+    char tmp[32];
+    int n = format_i64(v, tmp);
+    char *buf = (char *)rept_alloc(n);
+    for (int i = 0; i < n; i++) buf[i] = tmp[i];
+    ReptStr r = { buf, n };
+    return r;
+}
+
+ReptStr rept_float_to_str(double v) {
+    char tmp[64];
+    int n = format_f64(v, tmp);
+    char *buf = (char *)rept_alloc(n);
+    for (int i = 0; i < n; i++) buf[i] = tmp[i];
+    ReptStr r = { buf, n };
+    return r;
+}
+
+ReptStr rept_bool_to_str(int8_t v) {
+    if (v) { ReptStr r = { "true", 4 }; return r; }
+    ReptStr r = { "false", 5 };
+    return r;
 }
