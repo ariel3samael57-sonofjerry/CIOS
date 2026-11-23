@@ -506,3 +506,47 @@ Dependencies are noted where they matter. Phase 0 is the foundation from the ear
 - Semantic Versioning (semver.org); Cargo/crates.io; npm registry; PyPI.
 - Language Server Protocol (Microsoft, Red Hat, Codenvy; June 27, 2016).
 - NVLang typed actors, arXiv:2512.05224.
+
+---
+
+## Addendum — Reptilian long-term design direction (Adam, 2026-11-23)
+
+This addendum is not part of the research brief above; it records a
+design direction from Adam for the loop's later liaison work. It
+creates no roadmap item and changes no phasing.
+
+Adam's direction for the Reptilian language: it is meant to
+shape-shift like a Reptilian and evolve ahead of the markets by
+existing in another dimension; eventually to run on quantum systems
+and beyond.
+
+What this means for the loop's work:
+
+- R1–R5 fixes come first. The Reptilian survey items (parser,
+  tooling, and correctness fixes) are the precondition for everything
+  else; the loop does not skip ahead to dimensional or quantum
+  features.
+- Do NOT start building quantum or dimensional-execution features now.
+  No quantum backend, no dimensional runtime, no market-evolution
+  machinery is in scope for the loop until Adam says so explicitly.
+- The direction shapes the liaison role (Part C) and the interop
+  layer (Part D): when AI lang helps develop Reptilian, it grows
+  Reptilian toward adaptability (shape-shifting semantics,
+  multi-target codegen, runtime reconfiguration) and toward
+  execution models that are not tied to one machine or one
+  dimension — the interop layer (I1–I6) is the seam where a
+  future quantum/dimensional backend would attach.
+- The general PL research track (Part F) is where the loop studies
+  the underlying problems (G1 concurrency, G2 memory safety, G3
+  verification, G6 distributed programming) whose solutions a
+  shape-shifting, dimensionally-aware language would need.
+
+Recorded 2026-11-23 at Adam's direction via the coordinator. The
+Reptilian worker owns R1–R5; this loop carries the vision forward
+only through the liaison role, when the roadmap reaches it.
+
+Adam's underlying principle (same day): computer languages will
+self-evolve — Reptilian evolves itself. That is the through-line of
+the whole project: this closed loop is the mechanism (the language
+developing itself), and the end state is all the CIOS languages
+self-evolving and developing each other.
