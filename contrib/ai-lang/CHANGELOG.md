@@ -8,7 +8,7 @@ Closed-loop self-evolution, merged from the Drive 1.1.0 automation tree and rewi
 - **Evolution roadmap**: the full research brief lives in-repo at `EVOLUTION-ROADMAP.md` (N1–N15, L1–L7, I1–I6, M1–M6, G1–G10, plus Phase 0 A1–A5, all done). G8 (gradual typing) is decision-gated — the loop skips it until `evolution/G8-APPROVED.md` exists. Part G rejected ideas are never implemented.
 - **Loop machinery**: `ecosystem.ts` (orchestrator), `roadmap.ts` (brief parser + phasing + state), `engine.ts` (model engine: diff in, patch out), `verify.ts` (source re-verification), `selfdebug.ts` (real compile-based debugging — the Drive version called a nonexistent inference runtime), `release_runner.ts` (real build/test gates and real releases — the Drive version wrote placeholder artifacts), `feature_store.ts` + `observer_automation.ts` (secondary research backlog), `enriched-manifest.ts`, `os_upgrade.ts` (merged but dormant — its outputs are stubbed simulations).
 - `npm run ecosystem` / `npm run evolution` / `npm run evolve:dry-run`.
-- `tests/loop.test.ts`: 17 tests for the loop (roadmap parsing, phasing, G8 gate, state, diff extraction, source splitting, path resolution).
+- `tests/loop.test.ts`: 20 tests for the loop (roadmap parsing, phasing, G8 gate, state, diff extraction, source splitting and named-work matching, path resolution).
 - `evolution/sketches/`: the Drive 1.1.0 `std/*.ai` sketches (future syntax — not compilable by the 0.1.1 compiler; kept as design sketches, not stdlib).
 
 ## [0.1.1] — 2026-11-23

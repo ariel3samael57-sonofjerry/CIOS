@@ -10,8 +10,13 @@
  *   - URLs — fetch, require HTTP 200. Also a hard gate.
  *   - Named works (books, older papers, tools with no identifier) —
  *     checked against the Crossref API (free, no key) and, failing
- *     that, the Open Library search API (free, no key). A match
- *     verifies the work exists; no match records it as unverifiable.
+ *     that, the Open Library search API (free, no key). A match only
+ *     counts when the returned work's title actually names the cited
+ *     work (see titleMatchesName) — a bare relevance score is not
+ *     enough, because a bibliographic query over the whole citation
+ *     text matches on incidental words (the first dry-run "verified"
+ *     Microsoft Guidance against a 1983 paper about jet selects).
+ *     No match records the work as unverifiable.
  *
  * Verdict rule (documented, deliberate): an item proceeds when every
  * fetchable source verifies AND at least one source verifies overall.
@@ -52,12 +57,62 @@ async function fetchText(url: string, timeoutMs = FETCH_TIMEOUT_MS): Promise<{ s
     }
 }
 
-/** Split a "Research/source:" line into individual citations. */
+/** Split a "Research/source:" line into individual citations.
+ *  Semicolons inside parentheses do not split — the brief nests
+ *  several works inside one parenthetical (e.g. "structured
+ *  concurrency (Sústrik, 2016; Smith, ...; Trio nurseries)"). */
 export function splitCitations(research: string): string[] {
-    return research
-        .split(/;\s*/)
-        .map((s) => s.trim())
-        .filter((s) => s.length > 0);
+    const parts: string[] = [];
+    let depth = 0;
+    let current = "";
+    for (const ch of research) {
+        if (ch === "(") depth++;
+        if (ch === ")") depth = Math.max(0, depth - 1);
+        if (ch === ";" && depth === 0) {
+            if (current.trim().length > 0) parts.push(current.trim());
+            current = "";
+        } else {
+            current += ch;
+        }
+    }
+    if (current.trim().length > 0) parts.push(current.trim());
+    return parts;
+}
+
+/**
+ * The work's name: the citation's leading segment before any
+ * parenthetical, dash, or comma — e.g. "Guidance" from
+ * "Guidance (Microsoft) — token-level control ...", or
+ * "Communicating Sequential Processes" from "Communicating Sequential
+ * Processes (Hoare, 1978, CACM)".
+ */
+export function workNameOf(citation: string): string {
+    return citation
+        .split(/[(—–,]/)[0]
+        .replace(/["“”]/g, "")
+        .trim();
+}
+
+const STOPWORDS = new Set(["the", "a", "an", "of", "and", "for", "to", "in", "on", "with", "by", "its", "as", "or", "is"]);
+
+/**
+ * Relevance check for a named-work match: the returned title must
+ * contain at least one distinctive word from the work's name (whole
+ * word, case-insensitive), or the full name as a substring. This is
+ * what stops a query for "Guidance" matching a paper about jet
+ * selects: the title has to be about the cited work.
+ */
+export function titleMatchesName(title: string, name: string): boolean {
+    const lowerTitle = title.toLowerCase();
+    const lowerName = name.toLowerCase();
+    if (lowerName.length > 0 && lowerTitle.includes(lowerName)) return true;
+    const titleWords = new Set(lowerTitle.split(/[^a-z0-9+]+/).filter(Boolean));
+    const tokens = lowerName.split(/[^a-z0-9+]+/).filter((t) => t.length >= 3 && !STOPWORDS.has(t));
+    if (tokens.length === 0) {
+        // Single short name (e.g. "Go"): require the whole word.
+        return titleWords.has(lowerName);
+    }
+    return tokens.some((t) => titleWords.has(t));
 }
 
 function arxivIdOf(citation: string): string | null {
@@ -97,24 +152,29 @@ async function checkUrl(url: string): Promise<SourceCheck> {
 }
 
 async function checkNamed(citation: string): Promise<SourceCheck> {
-    // Crossref bibliographic search (free, no key).
+    const name = workNameOf(citation) || citation.slice(0, 80);
+    // Crossref bibliographic search (free, no key), queried on the
+    // work's name. The top hits are scanned for one whose title
+    // actually names the work (relevance score alone is not enough).
     try {
-        const q = encodeURIComponent(citation.slice(0, 200));
+        const q = encodeURIComponent(name);
         const { status, text } = await fetchText(
-            `https://api.crossref.org/works?query.bibliographic=${q}&rows=1&select=DOI,title,score`
+            `https://api.crossref.org/works?query.bibliographic=${q}&rows=3&select=DOI,title,score`
         );
         if (status === 200) {
             const data = JSON.parse(text) as {
                 message?: { items?: { DOI?: string; title?: string[]; score?: number }[] };
             };
-            const item = data.message?.items?.[0];
-            if (item && (item.score || 0) > 20) {
-                return {
-                    citation,
-                    kind: "named",
-                    verified: true,
-                    detail: `Crossref match: ${(item.title || ["(untitled)"])[0]} (${item.DOI || "no DOI"}, score ${item.score})`,
-                };
+            for (const item of data.message?.items || []) {
+                const title = (item.title || ["(untitled)"])[0];
+                if ((item.score || 0) > 20 && titleMatchesName(title, name)) {
+                    return {
+                        citation,
+                        kind: "named",
+                        verified: true,
+                        detail: `Crossref match: ${title} (${item.DOI || "no DOI"}, score ${item.score})`,
+                    };
+                }
             }
         }
     } catch {
@@ -122,17 +182,20 @@ async function checkNamed(citation: string): Promise<SourceCheck> {
     }
     // Open Library title search (free, no key) — mainly for books.
     try {
-        const q = encodeURIComponent(citation.slice(0, 120));
-        const { status, text } = await fetchText(`https://openlibrary.org/search.json?title=${q}&limit=1`);
+        const q = encodeURIComponent(name);
+        const { status, text } = await fetchText(`https://openlibrary.org/search.json?title=${q}&limit=3`);
         if (status === 200) {
             const data = JSON.parse(text) as { numFound?: number; docs?: { title?: string }[] };
-            if ((data.numFound || 0) > 0) {
-                return {
-                    citation,
-                    kind: "named",
-                    verified: true,
-                    detail: `Open Library match: ${data.docs?.[0]?.title || "(untitled)"} (${data.numFound} result(s))`,
-                };
+            for (const doc of data.docs || []) {
+                const title = doc.title || "(untitled)";
+                if (titleMatchesName(title, name)) {
+                    return {
+                        citation,
+                        kind: "named",
+                        verified: true,
+                        detail: `Open Library match: ${title} (${data.numFound} result(s))`,
+                    };
+                }
             }
         }
     } catch {

@@ -8,7 +8,7 @@ import {
     parseRoadmap, pickNext, loadState, saveState, isDecisionGated,
     orderedIds, EvolutionState, RoadmapItem,
 } from "../src/loop/roadmap";
-import { splitCitations } from "../src/loop/verify";
+import { splitCitations, workNameOf, titleMatchesName } from "../src/loop/verify";
 import { extractDiff } from "../src/loop/engine";
 import { bumpPatch } from "../src/loop/release_runner";
 import { packageRoot } from "../src/loop/ecosystem";
@@ -150,6 +150,39 @@ check("splitCitations splits on semicolons, keeps arXiv ids", () => {
     const parts = splitCitations("LMQL (arXiv:2212.06094, PLDI '23); Guidance (Microsoft); Outlines (arXiv:2307.09702)");
     if (parts.length !== 3) throw new Error(`expected 3 citations, got ${parts.length}: ${JSON.stringify(parts)}`);
     if (!parts[0].includes("arXiv:2212.06094")) throw new Error("first citation lost its arXiv id");
+});
+
+check("splitCitations does not split on semicolons inside parens", () => {
+    const parts = splitCitations("structured concurrency (Sústrik, 2016; Smith, 2018; Trio nurseries); Pony reference capabilities (Clebsch et al., 2015)");
+    if (parts.length !== 2) throw new Error(`expected 2 citations, got ${parts.length}: ${JSON.stringify(parts)}`);
+    if (!parts[0].includes("Trio nurseries")) throw new Error("parenthetical content was split apart");
+});
+
+check("workNameOf extracts the cited work's name", () => {
+    if (workNameOf("Guidance (Microsoft) — token-level control with `select`/`gen` constraints") !== "Guidance") {
+        throw new Error("Guidance name extraction failed: " + workNameOf("Guidance (Microsoft) — token-level control"));
+    }
+    if (workNameOf("Communicating Sequential Processes (Hoare, 1978, CACM)") !== "Communicating Sequential Processes") {
+        throw new Error("CSP name extraction failed");
+    }
+    if (workNameOf("TypeScript — gradual typing at scale") !== "TypeScript") throw new Error("TypeScript name extraction failed");
+});
+
+check("titleMatchesName rejects incidental-word matches (jet-select regression)", () => {
+    // The first dry-run "verified" Microsoft Guidance against this
+    // 1983 paper because the query matched on the word "select".
+    if (titleMatchesName("Accommodation of practical constraints by a linear programming jet select", "Guidance")) {
+        throw new Error("jet-select paper must not match Guidance");
+    }
+    if (!titleMatchesName("Communicating sequential processes", "Communicating Sequential Processes")) {
+        throw new Error("Hoare's paper must match its own name");
+    }
+    if (!titleMatchesName("Prompting Is Programming: A Query Language for Large Language Models", "Prompting Is Programming")) {
+        throw new Error("full-name substring must match");
+    }
+    if (titleMatchesName("Prompting Is Programming: A Query Language for Large Language Models", "LMQL")) {
+        throw new Error("LMQL is not in the title and must not match by name");
+    }
 });
 
 check("extractDiff pulls a fenced diff, rejects prose-only replies", () => {

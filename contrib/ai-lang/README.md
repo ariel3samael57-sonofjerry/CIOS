@@ -2,7 +2,7 @@
 
 A statically-typed, C-syntax programming language where LLM inference is a checked primitive (`infer<T>`), side effects are declared and enforced, and every program ships an auditable build manifest.
 
-**Status:** v1.1.0 — parser + TypeScript transpiler + type checker + closed-loop self-evolution. All examples compile, pass type checking, and run; 87 conformance tests + 18 formatter tests + 17 loop tests + linter self-tests pass.
+**Status:** v1.1.0 — parser + TypeScript transpiler + type checker + closed-loop self-evolution. All examples compile, pass type checking, and run; 87 conformance tests + 18 formatter tests + 20 loop tests + linter self-tests pass.
 
 ## Naming Convention
 
