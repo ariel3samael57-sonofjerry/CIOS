@@ -1,0 +1,106 @@
+// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.20;
+
+/// @title CIOS Escrow Template
+/// @notice A minimal, documented escrow for a payer, a payee, and an arbiter.
+/// @dev This is a template only. No deployment or mainnet interaction.
+contract CIOSEscrow {
+    /// @notice The lifecycle states of the escrow.
+    enum State { AwaitingDeposit, AwaitingRelease, Released, Refunded, Disputed }
+
+    /// @notice Emitted when the payer deposits funds.
+    event Deposited(address indexed payer, uint256 amount);
+    /// @notice Emitted when funds are released to the payee.
+    event Released(address indexed payee, uint256 amount);
+    /// @notice Emitted when funds are refunded to the payer.
+    event Refunded(address indexed payer, uint256 amount);
+    /// @notice Emitted when a dispute is opened.
+    event Disputed(address indexed by);
+    /// @notice Emitted when the arbiter resolves a dispute.
+    event Resolved(address indexed arbiter, bool releasedToPayee);
+
+    address public payer;
+    address public payee;
+    address public arbiter;
+    uint256 public amount;
+    State public state;
+
+    modifier onlyPayer() {
+        require(msg.sender == payer, "CIOS: not the payer");
+        _;
+    }
+
+    modifier onlyArbiter() {
+        require(msg.sender == arbiter, "CIOS: not the arbiter");
+        _;
+    }
+
+    modifier inState(State _state) {
+        require(state == _state, "CIOS: invalid state");
+        _;
+    }
+
+    /// @notice Deploys the escrow for a payer, payee, and arbiter.
+    /// @param _payer The address funding the escrow.
+    /// @param _payee The address receiving funds on release.
+    /// @param _arbiter The address resolving disputes.
+    /// @param _amount The exact escrow amount in wei.
+    constructor(address _payer, address _payee, address _arbiter, uint256 _amount) {
+        require(_payer != address(0), "CIOS: invalid payer");
+        require(_payee != address(0), "CIOS: invalid payee");
+        require(_arbiter != address(0), "CIOS: invalid arbiter");
+        require(_amount > 0, "CIOS: amount must be > 0");
+        payer = _payer;
+        payee = _payee;
+        arbiter = _arbiter;
+        amount = _amount;
+        state = State.AwaitingDeposit;
+    }
+
+    /// @notice Deposits the escrow amount. Callable once, by the payer.
+    function deposit() public payable onlyPayer inState(State.AwaitingDeposit) {
+        require(msg.value == amount, "CIOS: must deposit the exact amount");
+        state = State.AwaitingRelease;
+        emit Deposited(payer, msg.value);
+    }
+
+    /// @notice Releases the funds to the payee.
+    function release() public onlyPayer inState(State.AwaitingRelease) {
+        state = State.Released;
+        (bool success, ) = payee.call{value: amount}("");
+        require(success, "CIOS: release failed");
+        emit Released(payee, amount);
+    }
+
+    /// @notice Refunds the funds to the payer before release.
+    function refund() public onlyPayer inState(State.AwaitingRelease) {
+        state = State.Refunded;
+        (bool success, ) = payer.call{value: amount}("");
+        require(success, "CIOS: refund failed");
+        emit Refunded(payer, amount);
+    }
+
+    /// @notice Opens a dispute. Either payer or payee may dispute.
+    function dispute() public inState(State.AwaitingRelease) {
+        require(msg.sender == payer || msg.sender == payee, "CIOS: not a party");
+        state = State.Disputed;
+        emit Disputed(msg.sender);
+    }
+
+    /// @notice Resolves a dispute. The arbiter sends funds to the payee or back to the payer.
+    /// @param _releaseToPayee True to release to the payee, false to refund the payer.
+    function resolve(bool _releaseToPayee) public onlyArbiter inState(State.Disputed) {
+        if (_releaseToPayee) {
+            state = State.Released;
+            (bool success, ) = payee.call{value: amount}("");
+            require(success, "CIOS: release failed");
+            emit Released(payee, amount);
+        } else {
+            state = State.Refunded;
+            (bool success, ) = payer.call{value: amount}("");
+            require(success, "CIOS: refund failed");
+            emit Refunded(payer, amount);
+        }
+        emit Resolved(msg.sender, _releaseToPayee);
+    }
+}
