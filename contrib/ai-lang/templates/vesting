@@ -67,7 +67,7 @@ contract VestingTemplate {
         require(_cliffPeriod < _vestingPeriod, "Cliff must be less than vesting period");
         require(_totalAmount > 0, "Total amount must be greater than 0");
 
-        [REDACTED]
+        token = _token;
         beneficiary = _beneficiary;
         startTime = _startTime;
         vestingPeriod = _vestingPeriod;

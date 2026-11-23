@@ -31,7 +31,6 @@ contract NFTDrop is ERC721, AccessControl {
     error MaxSupplyReached();
     error MaxPerWalletExceeded();
     error NotAllowlisted();
-    error Paused();
 
     constructor(
         string memory name_,
@@ -69,7 +68,7 @@ contract NFTDrop is ERC721, AccessControl {
         mintedCount[msg.sender] += quantity;
 
         for (uint256 i = 0; i < quantity; i++) {
-            _safeMint(msg.sender, totalMinted);
+            _safeMint(msg.sender, totalMinted - quantity + 1 + i);
         }
 
         emit Minted(msg.sender, totalMinted - quantity + 1, quantity);
@@ -94,15 +93,7 @@ contract NFTDrop is ERC721, AccessControl {
         return "ipfs://";
     }
 
-    function _beforeTokenTransfer(
-        address from,
-        address to,
-        uint256 tokenId,
-        uint256 batchSize
-    ) internal override {
-        super._beforeTokenTransfer(from, to, tokenId, batchSize);
-        if (from == address(0)) {
-            // Minting logic is handled in mint()
-        }
+    function supportsInterface(bytes4 interfaceId) public view override(ERC721, AccessControl) returns (bool) {
+        return super.supportsInterface(interfaceId);
     }
 }
