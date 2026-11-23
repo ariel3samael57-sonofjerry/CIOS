@@ -6,7 +6,7 @@ use cranelift::prelude::*;
 use cranelift_codegen::ir::UserFuncName;
 use cranelift_frontend::{FunctionBuilder, FunctionBuilderContext};
 use cranelift_jit::{JITBuilder, JITModule};
-use cranelift_module::{default_libcall_names, FuncId, Linkage, Module};
+use cranelift_module::{default_libcall_names, DataDescription, DataId, FuncId, Linkage, Module};
 use cranelift_object::{ObjectBuilder, ObjectModule};
 
 use rept_ast::nodes::{BinOp, Expr, Stmt, TypeAnn, UnOp};
@@ -36,6 +36,13 @@ pub struct Compiler {
     pub(crate) backend: Backend,
     pub(crate) funcs:   HashMap<String, FnInfo>,
     layouts:   LayoutTable,
+    /// Freestanding (--os) mode: `print` routes to the serial console,
+    /// bare-metal builtins (`hlt`, ...) are available, and `MemoryMap`
+    /// member access lowers to the `rept_mmap_*` helpers.
+    freestanding: bool,
+    /// Interned string literals -> emitted data objects.
+    str_data: HashMap<String, DataId>,
+    str_counter: usize,
 }
 
 fn block_filled(fb: &FunctionBuilder, block: Block) -> bool {
@@ -57,6 +64,9 @@ impl Compiler {
             backend: Backend::Jit(module),
             funcs: HashMap::new(),
             layouts: LayoutTable::default(),
+            freestanding: false,
+            str_data: HashMap::new(),
+            str_counter: 0,
         })
     }
 
@@ -71,6 +81,29 @@ impl Compiler {
             backend: Backend::Object(ObjectModule::new(obj)),
             funcs: HashMap::new(),
             layouts: LayoutTable::default(),
+            freestanding: false,
+            str_data: HashMap::new(),
+            str_counter: 0,
+        })
+    }
+
+    /// Object backend for freestanding kernels: non-PIC (the kernel is
+    /// linked at a fixed address by the linker script) with serial
+    /// printing and bare-metal builtins enabled.
+    pub fn new_freestanding() -> Result<Self, String> {
+        let mut flags = settings::builder();
+        flags.set("is_pic", "false").map_err(|e| e.to_string())?;
+        let isa_builder = cranelift_native::builder().map_err(|e| e.to_string())?;
+        let isa = isa_builder.finish(settings::Flags::new(flags)).map_err(|e| e.to_string())?;
+        let obj = ObjectBuilder::new(isa, "rept_kernel", default_libcall_names())
+            .map_err(|e| e.to_string())?;
+        Ok(Self {
+            backend: Backend::Object(ObjectModule::new(obj)),
+            funcs: HashMap::new(),
+            layouts: LayoutTable::default(),
+            freestanding: true,
+            str_data: HashMap::new(),
+            str_counter: 0,
         })
     }
 
@@ -97,6 +130,7 @@ impl Compiler {
                 (AbiParam::new(types::I64), types::I64)
             }
             LayoutTy::Struct(_) => (AbiParam::new(types::I64), types::I64), // pointer
+            LayoutTy::Ptr       => (AbiParam::new(types::I64), types::I64),
             LayoutTy::Unit      => (AbiParam::new(types::I64), types::I64),
         }
     }
@@ -109,16 +143,29 @@ impl Compiler {
     }
 
     pub fn compile_program(&mut self, stmts: &[Stmt]) -> Result<CompiledProgram, String> {
+        self.compile_program_inner(stmts, None)
+    }
+
+    /// Like `compile_program`, but the entry function must be `entry`
+    /// (used by the freestanding backend for `kernel_main`).
+    pub fn compile_program_as(&mut self, stmts: &[Stmt], entry: &str) -> Result<CompiledProgram, String> {
+        self.compile_program_inner(stmts, Some(entry))
+    }
+
+    fn compile_program_inner(&mut self, stmts: &[Stmt], entry_pref: Option<&str>) -> Result<CompiledProgram, String> {
         self.layouts = LayoutTable::build(stmts)?;
 
-        // Pass 1: declare.
+        // Pass 1: declare. The required entry (explicit, else `main`)
+        // must be native-eligible; other ineligible functions are
+        // skipped (callers get "unknown fn" if they reference one).
+        let required = entry_pref.unwrap_or("main");
         let mut to_compile: Vec<&Stmt> = Vec::new();
         for s in stmts {
             if let Stmt::Fn { name, params, ret, body, .. } = s {
                 if is_native_eligible(params, ret, body) {
                     to_compile.push(s);
-                } else if name == "main" {
-                    return Err("main is not native-eligible".into());
+                } else if name == required {
+                    return Err(format!("{} is not native-eligible", name));
                 }
             }
         }
@@ -163,10 +210,18 @@ impl Compiler {
         // Pass 2: lower each function.
         for f in &to_compile { self.lower_one(f)?; }
 
-        let entry = if self.funcs.contains_key("main") { "main".to_string() } else {
-            to_compile.last()
-                .map(|f| if let Stmt::Fn { name, .. } = f { name.clone() } else { unreachable!() })
-                .unwrap_or_else(|| "main".to_string())
+        let entry = match entry_pref {
+            Some(want) => {
+                if !self.funcs.contains_key(want) {
+                    return Err(format!("entry function `{}` not found or not native-eligible", want));
+                }
+                want.to_string()
+            }
+            None => if self.funcs.contains_key("main") { "main".to_string() } else {
+                to_compile.last()
+                    .map(|f| if let Stmt::Fn { name, .. } = f { name.clone() } else { unreachable!() })
+                    .unwrap_or_else(|| "main".to_string())
+            },
         };
         let entry_ret = self.funcs.get(&entry).unwrap().ret;
 
@@ -291,6 +346,20 @@ impl Compiler {
                     .map(|a| ann_layout(&Some(a.clone()), &self.layouts))
                     .transpose()?
                     .unwrap_or(t);
+                if matches!(ann, LayoutTy::Str) {
+                    match value {
+                        Expr::Str(lit) => {
+                            let len = b.ins().iconst(types::I64, lit.len() as i64);
+                            locals.insert(format!("{}__len", name), (len, LayoutTy::Scalar(ScalarTy::Int)));
+                        }
+                        Expr::Ident(m) => {
+                            if let Some((lv, lt)) = locals.get(&format!("{}__len", m)).cloned() {
+                                locals.insert(format!("{}__len", name), (lv, lt));
+                            }
+                        }
+                        _ => {}
+                    }
+                }
                 locals.insert(name.clone(), (v, ann));
                 Ok(())
             }
@@ -372,18 +441,16 @@ impl Compiler {
             Expr::Float(f) => Ok((b.ins().f64const(*f), LayoutTy::Scalar(ScalarTy::Float))),
             Expr::Bool(v)  => Ok((b.ins().iconst(types::I8, if *v { 1 } else { 0 }), LayoutTy::Scalar(ScalarTy::Bool))),
             Expr::Str(s)   => {
-                // Emit a static string constant. In Cranelift, we use
-                // a `data` object and take its address. Simplification:
-                // allocate once via malloc in the runtime; for v0.8 we
-                // hard-fail on non-empty string literals in native code
-                // unless they are direct arguments to `print`.
+                // String literals are emitted as static data objects
+                // (interned by content); the value is the data address.
+                // The length travels separately: `print` resolves it
+                // from the literal, `let` stores it as `name__len`.
                 if s.is_empty() {
                     let ptr = b.ins().iconst(types::I64, 0);
-                    let len = b.ins().iconst(types::I64, 0);
-                    let _ = (ptr, len);
                     Ok((ptr, LayoutTy::Str))
                 } else {
-                    Err("native: non-empty Str literals not supported (use print with a variable)".into())
+                    let ptr = self.str_literal_addr(b, s)?;
+                    Ok((ptr, LayoutTy::Str))
                 }
             }
             Expr::Ident(n) => {
@@ -443,30 +510,54 @@ impl Compiler {
                     "print" => {
                         if args.len() != 1 { return Err("print expects 1 arg".into()); }
                         let (v, t) = self.lower_expr(b, &args[0], locals)?;
+                        // Freestanding kernels have no stdout: print
+                        // goes to the COM1 serial console instead.
+                        let fs = self.freestanding;
                         let call = match t {
                             LayoutTy::Scalar(ScalarTy::Int) => {
-                                let ext = self.declare_ext("rept_print_i64", &[types::I64], &[]);
+                                let sym = if fs { "rept_serial_print_i64" } else { "rept_print_i64" };
+                                let ext = self.declare_ext(sym, &[types::I64], &[]);
                                 let f = self.module().declare_func_in_func(ext, b.func);
                                 b.ins().call(f, &[v])
                             }
                             LayoutTy::Scalar(ScalarTy::Float) => {
-                                let ext = self.declare_ext("rept_print_f64", &[types::F64], &[]);
+                                let sym = if fs { "rept_serial_print_f64" } else { "rept_print_f64" };
+                                let ext = self.declare_ext(sym, &[types::F64], &[]);
                                 let f = self.module().declare_func_in_func(ext, b.func);
                                 b.ins().call(f, &[v])
                             }
                             LayoutTy::Scalar(ScalarTy::Bool) => {
-                                let ext = self.declare_ext("rept_print_bool", &[types::I8], &[]);
+                                let sym = if fs { "rept_serial_print_bool" } else { "rept_print_bool" };
+                                let ext = self.declare_ext(sym, &[types::I8], &[]);
                                 let f = self.module().declare_func_in_func(ext, b.func);
                                 b.ins().call(f, &[v])
                             }
                             LayoutTy::Str => {
-                                let ext = self.declare_ext("rept_print_str", &[types::I64, types::I64], &[]);
+                                let len = Self::str_arg_len(b, &args[0], locals)?;
+                                let sym = if fs { "rept_serial_print_str" } else { "rept_print_str" };
+                                let ext = self.declare_ext(sym, &[types::I64, types::I64], &[]);
                                 let f = self.module().declare_func_in_func(ext, b.func);
-                                b.ins().call(f, &[v, v])
+                                b.ins().call(f, &[v, len])
                             }
                             _ => return Err("print: unsupported type".into()),
                         };
                         let _ = call;
+                        Ok((b.ins().iconst(types::I64, 0), LayoutTy::Unit))
+                    }
+                    "hlt" | "cli" | "sti" | "serial_init" => {
+                        if !self.freestanding {
+                            return Err(format!("`{}` is only available in freestanding (--os) mode", fname));
+                        }
+                        if !args.is_empty() { return Err(format!("{} expects 0 args", fname)); }
+                        let sym = match fname.as_str() {
+                            "hlt" => "rept_hlt",
+                            "cli" => "rept_cli",
+                            "sti" => "rept_sti",
+                            _ => "rept_serial_init",
+                        };
+                        let ext = self.declare_ext(sym, &[], &[]);
+                        let f = self.module().declare_func_in_func(ext, b.func);
+                        b.ins().call(f, &[]);
                         Ok((b.ins().iconst(types::I64, 0), LayoutTy::Unit))
                     }
                     "alloc" => {
@@ -509,8 +600,27 @@ impl Compiler {
                     return Err("native: member access on non-identifier".into());
                 };
                 let key = format!("{}.{}", root, name);
-                locals.get(&key).cloned()
-                    .ok_or_else(|| format!("native: unknown field {}", key))
+                if let Some(v) = locals.get(&key).cloned() { return Ok(v); }
+                // A `MemoryMap` parameter is a raw pointer; its computed
+                // fields lower to freestanding runtime helpers that walk
+                // the bootloader's region array (same semantics as the
+                // interpreter: usable_bytes sums kind==1 lengths).
+                if let Some((ptr, LayoutTy::Ptr)) = locals.get(root).cloned() {
+                    if !self.freestanding {
+                        return Err("MemoryMap fields are only available in freestanding (--os) mode".into());
+                    }
+                    let sym = match name.as_str() {
+                        "usable_bytes" => "rept_mmap_usable_bytes",
+                        "total_bytes" => "rept_mmap_total_bytes",
+                        _ => return Err(format!("MemoryMap has no native field `{}` (entries is a list and is not supported natively)", name)),
+                    };
+                    let ext = self.declare_ext(sym, &[types::I64], &[types::I64]);
+                    let f = self.module().declare_func_in_func(ext, b.func);
+                    let call = b.ins().call(f, &[ptr]);
+                    let r = b.inst_results(call)[0];
+                    return Ok((r, LayoutTy::Scalar(ScalarTy::Int)));
+                }
+                Err(format!("native: unknown field {}", key))
             }
             Expr::ManualBlock { body } => {
                 let mut local = locals.clone();
@@ -520,6 +630,44 @@ impl Compiler {
             Expr::ArenaBlock { .. } =>
                 Err("native: arena blocks are interpreted in v0.9".into()),
             _ => Err("native: unsupported expression".into()),
+        }
+    }
+
+    /// Emit a string literal as a static data object (interned by
+    /// content) and return its address.
+    fn str_literal_addr(&mut self, b: &mut FunctionBuilder, s: &str) -> Result<Value, String> {
+        let id = match self.str_data.get(s) {
+            Some(id) => *id,
+            None => {
+                let name = format!("rept_str_{}", self.str_counter);
+                self.str_counter += 1;
+                let id = self.module()
+                    .declare_data(&name, Linkage::Local, false, false)
+                    .map_err(|e| e.to_string())?;
+                let mut ctx = DataDescription::new();
+                ctx.define(s.as_bytes().to_vec().into_boxed_slice());
+                self.module().define_data(id, &ctx).map_err(|e| e.to_string())?;
+                self.str_data.insert(s.to_string(), id);
+                id
+            }
+        };
+        let gv = self.module().declare_data_in_func(id, b.func);
+        Ok(b.ins().global_value(types::I64, gv))
+    }
+
+    /// Resolve the length of a string argument to `print`: literals
+    /// carry it directly; variables read their `name__len` local
+    /// (recorded for parameters and `let` bindings).
+    fn str_arg_len(
+        b: &mut FunctionBuilder,
+        arg: &Expr,
+        locals: &HashMap<String, (Value, LayoutTy)>,
+    ) -> Result<Value, String> {
+        match arg {
+            Expr::Str(s) => Ok(b.ins().iconst(types::I64, s.len() as i64)),
+            Expr::Ident(n) => locals.get(&format!("{}__len", n)).map(|(v, _)| *v)
+                .ok_or_else(|| format!("print: string length unknown for `{}`", n)),
+            _ => Err("print: can only print string literals and string variables".into()),
         }
     }
 
@@ -540,6 +688,7 @@ fn ann_layout(t: &Option<TypeAnn>, layouts: &LayoutTable) -> Result<LayoutTy, St
         Some(TypeAnn::Float) => Ok(LayoutTy::Scalar(ScalarTy::Float)),
         Some(TypeAnn::Bool)  => Ok(LayoutTy::Scalar(ScalarTy::Bool)),
         Some(TypeAnn::Str)   => Ok(LayoutTy::Str),
+        Some(TypeAnn::Struct { name, .. }) if name == "MemoryMap" => Ok(LayoutTy::Ptr),
         Some(TypeAnn::Struct { name, .. }) => {
             layouts.lookup(name)
                 .map(|s| LayoutTy::Struct(usize::MAX - s.size)) // mark by size

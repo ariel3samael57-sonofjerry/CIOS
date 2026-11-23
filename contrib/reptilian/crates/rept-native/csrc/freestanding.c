@@ -64,19 +64,18 @@ void rept_serial_putc(char c) {
     outb(COM1, (uint8_t)c);
 }
 
-void rept_serial_print_str(const char *s, int64_t len) {
+static void serial_write_str(const char *s, int64_t len) {
     for (int64_t i = 0; i < len; i++) { rept_serial_putc(s[i]); }
-    rept_serial_putc('\n');
 }
 
-void rept_serial_print_i64(int64_t v) {
+static void serial_write_i64(int64_t v) {
     char buf[32];
     int n = 0;
     if (v == 0) { buf[n++] = '0'; }
     else {
         int neg = 0;
         uint64_t u;
-        if (v < 0) { neg = 1; u = (uint64_t)(-v); }
+        if (v < 0) { neg = 1; u = (uint64_t)(-(v + 1)) + 1; }
         else       { u = (uint64_t)v; }
         char tmp[32];
         int m = 0;
@@ -84,12 +83,66 @@ void rept_serial_print_i64(int64_t v) {
         if (neg) { buf[n++] = '-'; }
         for (int i = m - 1; i >= 0; i--) { buf[n++] = tmp[i]; }
     }
-    rept_serial_print_str(buf, n);
+    serial_write_str(buf, n);
+}
+
+void rept_serial_print_str(const char *s, int64_t len) {
+    serial_write_str(s, len);
+    rept_serial_putc('\n');
+}
+
+void rept_serial_print_i64(int64_t v) {
+    serial_write_i64(v);
+    rept_serial_putc('\n');
+}
+
+void rept_serial_print_f64(double v) {
+    if (v != v) { rept_serial_print_str("nan", 3); return; }
+    if (v < 0) { rept_serial_putc('-'); v = -v; }
+    if (v > 9.0e18) { rept_serial_print_str("inf", 3); return; }
+    int64_t ip = (int64_t)v;
+    serial_write_i64(ip);
+    rept_serial_putc('.');
+    double frac = v - (double)ip;
+    for (int i = 0; i < 6; i++) {
+        frac *= 10.0;
+        int digit = (int)frac;
+        rept_serial_putc('0' + digit);
+        frac -= digit;
+    }
+    rept_serial_putc('\n');
 }
 
 void rept_serial_print_bool(int8_t v) {
     if (v) { rept_serial_print_str("true", 4); }
     else   { rept_serial_print_str("false", 5); }
+}
+
+// ---------- MemoryMap fields ----------
+// Same semantics as the interpreter (eval.rs read_field): usable_bytes
+// sums lengths of kind==1 (usable) regions; total_bytes sums all lengths.
+// Layout mirrors rept-elf MemoryMap/MemoryRegion (repr(C)): MemoryMap
+// { entries: *mut MemoryRegion, count: u64 }, MemoryRegion
+// { base: u64, length: u64, kind: u32 } (stride 24).
+typedef struct { uint64_t base; uint64_t length; uint32_t kind; uint32_t _pad; } ReptMemoryRegion;
+typedef struct { ReptMemoryRegion *entries; uint64_t count; } ReptMemoryMap;
+
+int64_t rept_mmap_usable_bytes(ReptMemoryMap *m) {
+    int64_t total = 0;
+    if (!m) return 0;
+    for (uint64_t i = 0; i < m->count; i++) {
+        if (m->entries[i].kind == 1) total += (int64_t)m->entries[i].length;
+    }
+    return total;
+}
+
+int64_t rept_mmap_total_bytes(ReptMemoryMap *m) {
+    int64_t total = 0;
+    if (!m) return 0;
+    for (uint64_t i = 0; i < m->count; i++) {
+        total += (int64_t)m->entries[i].length;
+    }
+    return total;
 }
 
 // ---------- Bump allocator ----------

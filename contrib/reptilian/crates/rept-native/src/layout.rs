@@ -22,6 +22,10 @@ pub enum LayoutTy {
     Str,
     Struct(usize), // index into the program's struct table
     Unit,
+    /// Raw pointer (i64). Currently only produced for the `MemoryMap`
+    /// kernel parameter; member access on it lowers to the
+    /// `rept_mmap_*` freestanding helpers.
+    Ptr,
 }
 
 impl LayoutTy {
@@ -33,6 +37,7 @@ impl LayoutTy {
             LayoutTy::Str                     => 16,
             LayoutTy::Struct(_)               => 0, // filled by LayoutTable
             LayoutTy::Unit                    => 0,
+            LayoutTy::Ptr                     => 8,
         }
     }
 }
@@ -111,6 +116,7 @@ impl LayoutTable {
                 Ok((s.size, s.align))
             }
             LayoutTy::Unit => Ok((0, 1)),
+            LayoutTy::Ptr => Ok((8, 8)),
         }
     }
 }

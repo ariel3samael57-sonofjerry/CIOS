@@ -1,7 +1,9 @@
-# Boot with `rept kernel examples/kernel_hello.rep -o kernel.elf`.
-# Then: qemu-system-x86_64 -kernel kernel.elf -serial stdio -display none
+# Boot with: `rept kernel examples/kernel_hello.rep -o kernel.elf`,
+# then: qemu-system-x86_64 -kernel kernel.elf -serial stdio -display none
 #
-# Output: "hello from reptilian" on COM1.
+# Output on COM1: "hello from reptilian" followed by the usable-memory
+# byte count (133688320 with -m 128), then the kernel halts.
+# Verified 2026-11-23.
 
 fn kernel_main(mmap: MemoryMap) -> Int {
     print("hello from reptilian")
