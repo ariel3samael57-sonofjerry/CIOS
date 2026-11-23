@@ -1,0 +1,27 @@
+// Reptilian 1.4 contract DSL example.
+// Contract functions are deterministic RVM instruction sequences.
+contract Counter {
+    state count: i64 = 0;
+
+    public fn increment() -> i64 {
+        load count;
+        push 1;
+        add;
+        store count;
+        load count;
+        emit "CounterIncremented";
+        halt;
+    }
+
+    public fn get() -> i64 {
+        load count;
+        halt;
+    }
+
+    private fn reset() -> i64 {
+        push 0;
+        store count;
+        load count;
+        halt;
+    }
+}
