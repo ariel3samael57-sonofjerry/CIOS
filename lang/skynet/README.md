@@ -12,7 +12,8 @@ lang/skynet/
   STDLIB_FS.md     sandboxed fs stdlib (v0.1.1)
   STDLIB_AI.md     optional local-llm ai stdlib (v0.1.1)
   VERSION          0.1.1
-  skynet/          lexer, parser, evaluator, REPL, CLI, fs and ai stdlib
+  skynet/          lexer, parser, evaluator, REPL, CLI, formatter,
+                   fs and ai stdlib
   examples/        hello, fizzbuzz, closures, errors
   tests/           pytest suite, including fs and ai
   jobs/            optional server jobs written in Skynet
@@ -54,6 +55,21 @@ fn divide(a, b) {
 `examples/errors.sky` are the short tours of output, loops, closures, and
 `Result`.
 
+## Format code
+
+`skynet fmt` is a token-based canonical formatter (4-space indent, one
+statement per line, `} else {` together, comments preserved):
+
+```bash
+python3 -m skynet fmt examples/hello.sky        # print formatted source
+python3 -m skynet fmt --check jobs/lang_sync.sky  # exit 1 if unformatted
+python3 -m skynet fmt -w examples/*.sky         # rewrite in place
+```
+
+Invalid input fails with the lexer's error; the formatter never silently
+mangles a file. All shipped `.sky` files are kept canonical (the test suite
+checks this).
+
 ## Tests
 
 pytest is only the test runner. The interpreter does not import it.
@@ -63,9 +79,9 @@ python3 -m pip install pytest
 cd lang/skynet && python3 -m pytest -q
 ```
 
-The suite covers the lexer, the parser, the evaluator, the `fs` and `ai`
-stdlibs, and a CLI run of every file in `examples/`. CI runs the same command
-in the `static` job.
+The suite covers the lexer, the parser, the evaluator, the formatter, the
+`fs` and `ai` stdlibs, and a CLI run of every file in `examples/`. CI runs
+the same command in the `static` job.
 
 ## Roadmap
 
