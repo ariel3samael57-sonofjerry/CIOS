@@ -15,20 +15,23 @@ def test_load_guard_thresholds(monkeypatch):
     monkeypatch.setattr(g, "disk_used_pct", lambda *a: 20.0)
     ok, msg = g.evaluate()
     assert ok and msg.startswith("ok")
-    assert "target=25-45%" in msg
-    monkeypatch.setattr(g, "load1", lambda: 3.0)  # well above 45%
+    assert "backoff=20%" in msg
+    assert "parallel=ok" not in msg
+    cap = g.capacity(parallel=True)
+    assert cap["allow_parallel"] is False
+    monkeypatch.setattr(g, "load1", lambda: 3.0)  # well above 20%
     ok, msg = g.evaluate()
     assert not ok and msg.startswith("skip")
-    # 47.5% of 2 vCPU (load 0.95) should back off
-    monkeypatch.setattr(g, "load1", lambda: 0.95)
+    # 21% of 2 vCPU (load 0.42) should back off
+    monkeypatch.setattr(g, "load1", lambda: 0.42)
     ok, msg = g.evaluate()
     assert not ok and "cpu" in msg
-    # Low credits taper the high watermark toward 10%
-    monkeypatch.setattr(g, "cpu_credit_balance", lambda: 0.0)
-    monkeypatch.setattr(g, "load1", lambda: 0.30)  # 15% > 10%
+    # 15% is under the 20% backoff and must still be allowed (no fill)
+    monkeypatch.setattr(g, "load1", lambda: 0.30)
     ok, msg = g.evaluate()
-    assert not ok and "target=10-10%" in msg
-    monkeypatch.setattr(g, "load1", lambda: 0.10)  # 5% < 10%
+    assert ok and "backoff=20%" in msg
+    # Credit logging still works; low credits no longer change the cap
+    monkeypatch.setattr(g, "cpu_credit_balance", lambda: 0.0)
     ok, msg = g.evaluate()
     assert ok and "cpu-credits=0.0" in msg
     # RAM/swap limits are unchanged

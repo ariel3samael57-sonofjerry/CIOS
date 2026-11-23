@@ -1158,22 +1158,10 @@ def main():
     ran = 0
     outcomes = []
     chores_ran = 0
-    fill_proc = None
     try:
         chores_ran += int(bool(chores.requeue_rate_limit_jobs(c, cq, log)))
     except Exception:
         pass
-    cap0 = load_capacity(parallel=True)
-    if cap0.get("allow_parallel") and force_job is None:
-        try:
-            fill_proc = subprocess.Popen(
-                ["nice", "-n", "15", "python3", "-m", "compileall", "-q",
-                 str(HOME / "cios/bin"), str(HOME / "cios/queue")],
-                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-            )
-            log("chore: compileall started in parallel (cpu fill, target 25-45%)")
-        except Exception:
-            fill_proc = None
     while ran < (1 if force_job is not None else 3):
         if ran > 0:
             elapsed = time.time() - cycle_t0
@@ -1280,25 +1268,6 @@ def main():
         if float(cq.meta_get(c, "next_cycle_at", "0") or 0) > time.time():
             log("global backoff set; stopping after %d job(s)" % ran)
             break
-    if fill_proc is not None:
-        try:
-            fill_proc.wait(timeout=60)
-            log("chore: parallel compileall rc=%s" % fill_proc.returncode)
-        except Exception:
-            try:
-                fill_proc.kill()
-            except Exception:
-                pass
-    # If CPU is still below the low watermark, run one more cheap chore.
-    cap_end = load_capacity(parallel=True)
-    if cap_end.get("allow_parallel") and force_job is None:
-        try:
-            name = chores.pick_chore("docs-index")
-            chores.run_chore(name, log, c, cq)
-            chores_ran += 1
-            outcomes.append("chore:%s" % name)
-        except Exception:
-            pass
     if ran or chores_ran:
         cq.meta_set(c, "last_cycle", f"{STAMP} " + ", ".join(outcomes)); c.commit()
         log("cycle finished %d job(s) %d chore(s) in %.0fs: %s" % (ran, chores_ran, time.time() - cycle_t0, ", ".join(outcomes)))

@@ -15,12 +15,9 @@ def test_rate_limit_only_and_difficulty():
     assert [j["id"] for j in ranked] == [1]
 
 
-def test_load_guard_cpu_bands_and_taper():
+def test_load_guard_no_cpu_fill():
     g = load_script("cios_load_guard_taper", BIN / "cios-load-guard")
-    assert g.credit_cpu_bands(None) == (25.0, 45.0)
-    assert g.credit_cpu_bands(30) == (25.0, 45.0)
-    assert g.credit_cpu_bands(100) == (25.0, 45.0)
-    low, high = g.credit_cpu_bands(0)
-    assert low == 10.0 and high == 10.0
-    low, high = g.credit_cpu_bands(15)
-    assert 16 <= low <= 18 and 26 <= high <= 29
+    assert g.CPU_HIGH_PCT == 20.0
+    assert g.CPU_BASELINE_PCT == 10.0
+    assert not hasattr(g, "credit_cpu_bands")
+    assert not hasattr(g, "CPU_LOW_PCT")
