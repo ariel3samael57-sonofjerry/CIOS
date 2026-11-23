@@ -2,7 +2,13 @@
 
 from pathlib import Path
 
-from skynet.web3.pattern_lint import lint_file, lint_source
+from skynet.web3.pattern_lint import (
+    Finding,
+    code_for_rule,
+    format_findings,
+    lint_file,
+    lint_source,
+)
 
 SKYNET_ROOT = Path(__file__).resolve().parents[1]  # lang/skynet
 REPO_ROOT = Path(__file__).resolve().parents[3]  # repo root
@@ -116,3 +122,38 @@ def test_linter_finds_known_medium_patterns_in_templates():
     assert "block-timestamp" in rules(lint_file(vesting))
     escrow = SKYNET_ROOT / "web3" / "templates" / "escrow"
     assert "call-value-no-guard" in rules(lint_file(escrow))
+
+
+def test_finding_format_uses_shared_diagnostic_shape():
+    finding = Finding("tx-origin", "high", 11,
+                      "tx.origin used for authorization; use msg.sender")
+    assert finding.format("c.sol") == (
+        "c.sol:11:1: SOL1101: "
+        "tx.origin used for authorization; use msg.sender"
+    )
+
+
+def test_code_for_rule_covers_all_rules():
+    expected = {
+        "tx-origin": "SOL1101",
+        "selfdestruct": "SOL1102",
+        "delegatecall": "SOL1103",
+        "block-timestamp": "SOL1201",
+        "unchecked-block": "SOL1202",
+        "call-value-no-guard": "SOL1203",
+        "missing-spdx": "SOL1301",
+        "missing-pragma": "SOL1302",
+        "todo-marker": "SOL1303",
+        "slither:reentrancy-eth": "SOL1400",
+        "no-such-rule": "SOL1000",
+    }
+    for rule, code in expected.items():
+        assert code_for_rule(rule) == code
+
+
+def test_format_findings_renders_each_finding():
+    findings = lint_source("contract C {}\n")
+    lines = format_findings(findings, "c.sol")
+    assert lines == [f.format("c.sol") for f in findings]
+    assert any(line.startswith("c.sol:1:1: SOL1301: ") for line in lines)
+    assert any(line.startswith("c.sol:1:1: SOL1302: ") for line in lines)

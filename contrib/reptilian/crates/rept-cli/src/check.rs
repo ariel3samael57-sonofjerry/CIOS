@@ -38,19 +38,22 @@ pub fn check_file(path: &Path, strict: bool) -> Result<(), String> {
     println!("tensor ops: {}, errors: {}",
              tensor.tensors_seen, tensor.errors.len());
 
+    // Checker errors in the shared CIOS diagnostic shape
+    // (see parity/DIAGNOSTICS.md). The checkers carry no source
+    // positions, so the position-less `file: CODE: message` form is used.
     let mut failed = false;
-    for e in &types.errors  { eprintln!("type error:   {}", e); failed = true; }
-    for e in &own.errors    { eprintln!("own error:    {}", e); failed = true; }
-    for e in &manual.errors { eprintln!("manual error: {}", e); failed = true; }
-    for e in &arena.errors  { eprintln!("arena error:  {}", e); failed = true; }
-    for e in &tensor.errors { eprintln!("tensor error: {}", e); failed = true; }
+    for e in &types.errors  { eprintln!("{}: REP2001: {}", path.display(), e); failed = true; }
+    for e in &own.errors    { eprintln!("{}: REP2002: {}", path.display(), e); failed = true; }
+    for e in &manual.errors { eprintln!("{}: REP2003: {}", path.display(), e); failed = true; }
+    for e in &arena.errors  { eprintln!("{}: REP2004: {}", path.display(), e); failed = true; }
+    for e in &tensor.errors { eprintln!("{}: REP2005: {}", path.display(), e); failed = true; }
 
-    if strict && !types.is_strict_ok()         { eprintln!("strict: type coverage below 100%"); failed = true; }
-    if strict && !types.errors.is_empty()      { eprintln!("strict: type errors present"); failed = true; }
-    if strict && !own.errors.is_empty()        { eprintln!("strict: ownership errors present"); failed = true; }
-    if strict && !manual.errors.is_empty()     { eprintln!("strict: manual-memory errors present"); failed = true; }
-    if strict && !arena.errors.is_empty()      { eprintln!("strict: arena errors present"); failed = true; }
-    if strict && !tensor.errors.is_empty()     { eprintln!("strict: tensor errors present"); failed = true; }
+    if strict && !types.is_strict_ok()         { eprintln!("{}: REP2010: strict: type coverage below 100%", path.display()); failed = true; }
+    if strict && !types.errors.is_empty()      { eprintln!("{}: REP2010: strict: type errors present", path.display()); failed = true; }
+    if strict && !own.errors.is_empty()        { eprintln!("{}: REP2010: strict: ownership errors present", path.display()); failed = true; }
+    if strict && !manual.errors.is_empty()     { eprintln!("{}: REP2010: strict: manual-memory errors present", path.display()); failed = true; }
+    if strict && !arena.errors.is_empty()      { eprintln!("{}: REP2010: strict: arena errors present", path.display()); failed = true; }
+    if strict && !tensor.errors.is_empty()     { eprintln!("{}: REP2010: strict: tensor errors present", path.display()); failed = true; }
 
     if failed { Err("check failed".into()) } else { Ok(()) }
 }
