@@ -183,6 +183,14 @@ check("titleMatchesName rejects incidental-word matches (jet-select regression)"
     if (titleMatchesName("Prompting Is Programming: A Query Language for Large Language Models", "LMQL")) {
         throw new Error("LMQL is not in the title and must not match by name");
     }
+    // Second dry-run false positive: Open Library matched Guidance
+    // against a counseling textbook that merely contains the word.
+    if (titleMatchesName("Introduction to counseling and guidance", "Guidance")) {
+        throw new Error("counseling textbook must not match Microsoft Guidance");
+    }
+    if (!titleMatchesName("TypeScript: A Practical Guide", "TypeScript")) {
+        throw new Error("a title starting with the single-word name must match");
+    }
 });
 
 check("extractDiff pulls a fenced diff, rejects prose-only replies", () => {

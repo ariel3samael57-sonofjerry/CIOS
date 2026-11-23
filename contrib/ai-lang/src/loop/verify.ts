@@ -96,22 +96,33 @@ export function workNameOf(citation: string): string {
 const STOPWORDS = new Set(["the", "a", "an", "of", "and", "for", "to", "in", "on", "with", "by", "its", "as", "or", "is"]);
 
 /**
- * Relevance check for a named-work match: the returned title must
- * contain at least one distinctive word from the work's name (whole
- * word, case-insensitive), or the full name as a substring. This is
- * what stops a query for "Guidance" matching a paper about jet
- * selects: the title has to be about the cited work.
+ * Relevance check for a named-work match. Multi-word names match when
+ * the title contains the full name or any distinctive word from it.
+ * Single-word names must EQUAL the title or START it (possibly with
+ * a subtitle separator): a bare substring match is too weak for a
+ * generic word — "Guidance" matched both a 1983 jet-select paper
+ * (Crossref) and a counseling textbook ("Introduction to counseling
+ * and guidance", Open Library). A tool with a generic one-word name
+ * that no database titles a work after is recorded as unverifiable,
+ * which is the honest outcome — and non-blocking by the verdict rule.
  */
 export function titleMatchesName(title: string, name: string): boolean {
-    const lowerTitle = title.toLowerCase();
-    const lowerName = name.toLowerCase();
-    if (lowerName.length > 0 && lowerTitle.includes(lowerName)) return true;
-    const titleWords = new Set(lowerTitle.split(/[^a-z0-9+]+/).filter(Boolean));
+    const lowerTitle = title.toLowerCase().trim();
+    const lowerName = name.toLowerCase().trim();
+    if (!lowerName) return false;
+    if (lowerTitle === lowerName) return true;
     const tokens = lowerName.split(/[^a-z0-9+]+/).filter((t) => t.length >= 3 && !STOPWORDS.has(t));
-    if (tokens.length === 0) {
-        // Single short name (e.g. "Go"): require the whole word.
-        return titleWords.has(lowerName);
+    if (tokens.length <= 1) {
+        const token = tokens[0] || lowerName;
+        return (
+            lowerTitle.startsWith(token + ":") ||
+            lowerTitle.startsWith(token + " -") ||
+            lowerTitle.startsWith(token + " \u2014") ||
+            lowerTitle.startsWith(token + " (")
+        );
     }
+    if (lowerTitle.includes(lowerName)) return true;
+    const titleWords = new Set(lowerTitle.split(/[^a-z0-9+]+/).filter(Boolean));
     return tokens.some((t) => titleWords.has(t));
 }
 
