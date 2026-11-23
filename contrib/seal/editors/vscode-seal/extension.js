@@ -2,11 +2,12 @@ const vscode = require('vscode');
 const { spawn } = require('child_process');
 
 function activate(context) {
-  // Minimal: on open .seal file, run sealc check and show diagnostics
+  // Minimal: on open/save of a .seal file, run sealc check and show diagnostics.
+  // (Full diagnostics + formatting are available over LSP: `sealc lsp`.)
   const diag = vscode.languages.createDiagnosticCollection('seal');
   context.subscriptions.push(diag);
 
-  vscode.workspace.onDidOpenTextDocument(doc => {
+  function checkDoc(doc) {
     if (doc.languageId !== 'seal') return;
     const sealc = vscode.workspace.getConfiguration('seal').get('sealcPath') || 'sealc';
     const proc = spawn(sealc, ['check', doc.fileName]);
@@ -20,6 +21,9 @@ function activate(context) {
         diag.delete(doc.uri);
       }
     });
-  });
+  }
+
+  vscode.workspace.onDidOpenTextDocument(checkDoc);
+  vscode.workspace.onDidSaveTextDocument(checkDoc);
 }
 exports.activate = activate;

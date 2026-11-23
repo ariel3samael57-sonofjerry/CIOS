@@ -1,4 +1,4 @@
-# SEAL VS Code Extension (2.6)
+# SEAL VS Code Extension (3.5.0)
 
 Basic syntax highlighting for `.seal` files and diagnostics via `sealc check`.
 
