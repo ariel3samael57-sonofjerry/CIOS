@@ -23,6 +23,7 @@ count on COM1. See `docs/12-os-roadmap.md`.
     rept build  --os <file.rep> -o out.o [-T linker.ld]   # freestanding object
     rept kernel <file.rep> -o kernel.elf [--linker linker.ld]   # bootable ELF (QEMU -kernel)
     rept check  [--strict] <file.rep>  # types + borrow + manual + arena + tensor
+    rept lint   [--strict] [--deny-warnings] <file.rep>  # linter (see below)
     rept fmt    [-w] <file.rep>        # canonical formatter
     rept serve  <port>                 # supervisor
     rept repl
@@ -49,6 +50,22 @@ count on COM1. See `docs/12-os-roadmap.md`.
 Limit: `mmap.entries` works in the interpreter only; the native
 backend rejects it with a clear error (a `List` of `MemoryRegion` is
 not yet representable in freestanding code).
+
+## Linting
+
+`rept lint` runs the AST linter (`crates/rept-lint`) plus the `rept
+check` diagnostics, surfaced as error-severity findings. It exits 1
+when any error is found; warnings alone pass unless
+`--deny-warnings` is given.
+
+Default rules: `unused-let`, `unused-param`, `unused-loop-var`
+(names starting with `_`, the `self` parameter, and agent handler
+params are exempt), `shadowed-binding`, `empty-fn`,
+`empty-handler`, `unreachable-after-return`, `constant-condition`,
+`unused-fn` (`main` and `kernel_main` are exempt). `--strict` adds
+`untyped-fn` (missing return-type or parameter annotation). The AST
+carries no source spans, so findings name the enclosing scope
+instead of a line number.
 
 ## Docs
 
