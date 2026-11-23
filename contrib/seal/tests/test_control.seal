@@ -1,0 +1,58 @@
+// Control flow: loops, break/continue, nested fns, recursion, match.
+fn fib(n: Int) -> Int {
+    if n < 2 {
+        return n;
+    }
+    return fib(n - 1) + fib(n - 2);
+}
+
+fn main() -> Unit {
+    let mut total = 0;
+    for i in 0..10 {
+        total = total + i;
+    }
+    assert_eq(total, 45);
+
+    let mut total2 = 0;
+    for x in [1, 2, 3] {
+        total2 = total2 + x;
+    }
+    assert_eq(total2, 6);
+
+    let mut n = 0;
+    while n < 100 {
+        n = n + 1;
+        if n == 5 {
+            break;
+        }
+    }
+    assert_eq(n, 5);
+
+    let mut odds = 0;
+    let mut i = 0;
+    while i < 10 {
+        i = i + 1;
+        if i % 2 == 0 {
+            continue;
+        }
+        odds = odds + 1;
+    }
+    assert_eq(odds, 5);
+
+    fn double(x: Int) -> Int {
+        return x * 2;
+    }
+    assert_eq(double(21), 42);
+    assert_eq(fib(10), 55);
+
+    let r = try_read_to_string("/tmp/seal_no_such_file_control.txt");
+    match r {
+        Ok(data) => {
+            assert(0 == 1);
+        }
+        Err(e) => {
+            assert(1 == 1);
+        }
+    }
+    print("control ok");
+}

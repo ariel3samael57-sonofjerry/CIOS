@@ -714,10 +714,14 @@ def main(argv=None):
                 print(t)
             return 0
         program = load_and_resolve(path)
+        program_argv: list[str] = []
         for extra in getattr(args, "extra", []) or []:
             ep = pathlib.Path(extra)
             if ep.suffix == ".seal":
                 program = merge_programs(program, load_and_resolve(ep))
+            elif args.command in ("run", "debug"):
+                # Non-.seal extras are the program's argv (e.g. cli_tool hello).
+                program_argv.append(extra)
         check_program(program)
         if args.command == "check":
             print(f"OK: {args.file} passed SEAL {SEAL_VERSION} checks")
@@ -726,7 +730,7 @@ def main(argv=None):
             path = pathlib.Path(args.file)
             program = load_and_resolve(path)
             check_program(program)
-            interp = Interpreter(program, str(path))
+            interp = Interpreter(program, str(path), argv=program_argv)
             interp.trace = True
             try:
                 interp.run()
@@ -735,7 +739,7 @@ def main(argv=None):
                 return 1
             return 0
         if args.command == "run":
-            Interpreter(program, str(path)).run()
+            Interpreter(program, str(path), argv=program_argv).run()
             return 0
         if args.command == "compile":
             if args.emit_obj:

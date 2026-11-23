@@ -69,7 +69,7 @@ class Lexer:
                         if self.i >= len(self.source):
                             raise SealError("unterminated escape", line=line, col=col)
                         esc = self._advance()
-                        table = {"n": "\n", "t": "\t", '"': '"', "\\": "\\"}
+                        table = {"n": "\n", "t": "\t", "r": "\r", '"': '"', "\\": "\\"}
                         if esc not in table:
                             raise SealError(f"unsupported escape \\{esc}", line=self.line, col=self.col)
                         s += table[esc]

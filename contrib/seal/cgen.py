@@ -81,7 +81,13 @@ def _c_escape(s: str) -> str:
         elif ch == '"': out.append('\\"')
         elif ch == "\n": out.append("\\n")
         elif ch == "\t": out.append("\\t")
-        elif ord(ch) < 32: out.append(f"\\x{ord(ch):02x}")
+        elif ch == "\r": out.append("\\r")
+        # Octal, not \xNN: a C hex escape eats every following hex digit,
+        # so "\x0d" before "b" silently became "\x0db" (0xdb). Octal
+        # escapes take at most 3 digits, so they cannot swallow the next
+        # character. (Seal literals cannot express these chars today, but
+        # the generic branch must still be safe.)
+        elif ord(ch) < 32: out.append(f"\\{ord(ch):03o}")
         else: out.append(ch)
     return "".join(out)
 
@@ -102,6 +108,18 @@ class CGenerator:
         self.funcs = {f.name: f for f in program.functions}
         self.structs = {s.name: s for s in program.structs}
         self.enums = {e.name for e in program.enums}
+        # Flatten modules like the checker/interpreter: mod foo { fn bar }
+        # becomes foo_bar; pub members are also callable by short name.
+        self.module_funcs: list[tuple[str, Function]] = []
+        self.module_short: dict[str, str] = {}  # short name -> mangled C name
+        for m in program.modules:
+            for mf in m.functions:
+                mangled = f"{m.name}_{mf.name}"
+                self.funcs[mangled] = mf
+                self.module_funcs.append((mangled, mf))
+                if getattr(mf, "public", False) and mf.name not in self.funcs:
+                    self.funcs[mf.name] = mf
+                    self.module_short[mf.name] = mangled
         self.lines: list[str] = []
         self.indent = 0
         self.temp = 0
@@ -109,6 +127,7 @@ class CGenerator:
         self.nested: list[tuple[str, Function]] = []
         self.nested_map: dict[str, str] = {}  # short name → mangled C name
         self.local_types: dict[str, str] = {}  # C local name → rough type
+        self.array_vars: set[str] = set()  # locals holding arrays (not pointers)
         self._collect_nested()
 
     def _collect_nested(self):
@@ -135,11 +154,15 @@ class CGenerator:
                         walk_stmts(arm.body, prefix)
         for f in self.program.functions:
             walk_stmts(f.body, f.name)
+        for mangled, mf in self.module_funcs:
+            walk_stmts(mf.body, mangled)
 
     def _c_fn_name(self, name: str) -> str:
         """Resolve short or nested function name to C symbol."""
         if name in self.nested_map:
             return _c_ident(self.nested_map[name])
+        if name in self.module_short:
+            return _c_ident(self.module_short[name])
         return _c_ident(name)
 
     def _c_sizeof_type_from_expr(self, e: Expr) -> str:
@@ -199,12 +222,18 @@ class CGenerator:
             ret = self._c_type(nf.return_type)
             params = ", ".join(f"{self._c_type(p.type_name)} {_c_ident(p.name)}" for p in nf.params) or "void"
             self.emit(f"static {ret} {_c_ident(mangled)}({params});")
+        for mangled, mf in self.module_funcs:
+            ret = self._c_type(mf.return_type)
+            params = ", ".join(f"{self._c_type(p.type_name)} {_c_ident(p.name)}" for p in mf.params) or "void"
+            self.emit(f"{ret} {_c_ident(mangled)}({params});")
         self.emit()
         # definitions: nested first, then top-level
         for mangled, nf in self.nested:
             self._emit_function(nf, c_name=mangled, static=True)
         for f in self.program.functions:
             self._function(f)
+        for mangled, mf in self.module_funcs:
+            self._emit_function(mf, c_name=mangled, static=False)
         return "\n".join(self.lines) + "\n"
 
     def _c_type(self, t: str) -> str:
@@ -371,6 +400,10 @@ class CGenerator:
         self.emit("}")
         self.emit("static long long seal_str_byte(const char *s, long long i) {")
         self.emit("    if (!s || i < 0 || i >= (long long)strlen(s)) return -1; return (unsigned char)s[i];")
+        self.emit("}")
+        self.emit("static long long seal_memcpy(long long *dst, long long *src, long long n) {")
+        self.emit("    if (dst && src && n > 0) memcpy(dst, src, (size_t)n * sizeof(long long));")
+        self.emit("    return n;")
         self.emit("}")
         self.emit("static const char* seal_str_concat(const char *a, const char *b) {")
         self.emit("    if (!a) a = \"\"; if (!b) b = \"\"; size_t na = strlen(a), nb = strlen(b);")
@@ -613,6 +646,7 @@ class CGenerator:
             self.emit("int main(int argc, char **argv) { seal_argc = argc - 1; seal_argv = argv + 1;")
             self.indent += 1
             self.local_types = {}  # locals are per-function; never leak across fns
+            self.array_vars = set()
             self._body(f.body, is_main=True)
             self.emit("return 0;")
             self.indent -= 1
@@ -636,6 +670,7 @@ class CGenerator:
         # Locals are per-function; seed with parameter types so print/concat
         # of String params (and size_of of params) see the real type.
         self.local_types = {p.name: self._c_type(p.type_name) for p in f.params}
+        self.array_vars = {p.name for p in f.params if p.type_name == "Array"}
         self._body(f.body, is_main=False, return_type=f.return_type)
         if f.return_type != "Unit":
             if f.return_type in self.structs:
@@ -654,6 +689,14 @@ class CGenerator:
         if isinstance(s, Let):
             ctype = self._guess_type(s.expr)
             self.local_types[s.name] = ctype
+            if isinstance(s.expr, ArrayLit):
+                self.array_vars.add(s.name)
+            elif isinstance(s.expr, Name) and s.expr.value in self.array_vars:
+                self.array_vars.add(s.name)
+            elif isinstance(s.expr, Call):
+                _f = self.funcs.get(s.expr.name)
+                if _f is not None and _f.return_type == "Array":
+                    self.array_vars.add(s.name)
             if ctype == "long long (*)":
                 self.emit(f"long long (*{_c_ident(s.name)})(long long) = {self._expr(s.expr)};")
             else:
@@ -822,8 +865,19 @@ class CGenerator:
         if isinstance(e, Call) and e.name in ("file_read", "str_slice", "str_upper", "str_lower", "str_trim", "str_replace", "str_format", "map_get_str", "tcp_recv", "env_get", "json_get", "path_join"):
             self.emit(f"seal_print_str({self._expr(e)});")
             return
-        if isinstance(e, Call) and e.name == "file_exists":
+        if isinstance(e, Call) and e.name in (
+            "file_exists", "path_exists", "map_has", "set_has",
+            "str_contains", "str_starts_with", "str_ends_with",
+            "json_has", "regex_match", "dir_create", "file_remove",
+            "env_set",
+        ):
+            # Bool-returning builtins: the interpreter prints true/false.
             self.emit(f"seal_print_bool({self._expr(e)});")
+            return
+        if isinstance(e, Call) and e.name == "args_count":
+            # A count, not a bool (kept separate from the int-typed
+            # bool builtins below).
+            self.emit(f"seal_print_int({self._expr(e)});")
             return
         if isinstance(e, Call) and e.name in ("str_len", "str_ptr"):
             if e.name == "str_len":
@@ -832,6 +886,12 @@ class CGenerator:
                 self.emit(f"seal_print_int((long long)(uintptr_t){self._expr(e)});")
             return
         if isinstance(e, Name):
+            if e.value in self.array_vars:
+                raise SealError(
+                    f"C backend: cannot print array variable {e.value!r} natively; "
+                    "printing an array would print its address. "
+                    "Print elements instead, or run with `sealc run` (interpreter)."
+                )
             t = self.local_types.get(e.value, "long long")
             if t in ("const char*", "char*"):
                 self.emit(f"seal_print_str({_c_ident(e.value)});")
@@ -844,6 +904,12 @@ class CGenerator:
             f = self.funcs.get(e.name)
             if f:
                 rt = f.return_type
+                if rt == "Array":
+                    raise SealError(
+                        "C backend: cannot print an array value natively; "
+                        "printing an array would print its address. "
+                        "Print elements instead, or run with `sealc run` (interpreter)."
+                    )
                 if rt == "Bool":
                     self.emit(f"seal_print_bool({self._expr(e)});")
                 elif rt == "String":
@@ -867,9 +933,21 @@ class CGenerator:
         if isinstance(e, Unary) and e.op == "!":
             self.emit(f"seal_print_bool({self._expr(e)});")
             return
+        if self._guess_type(e) == "int":
+            # Any other int-typed (i.e. Bool) expression: method calls
+            # returning Bool, bool-typed names the earlier branches
+            # missed, etc.
+            self.emit(f"seal_print_bool({self._expr(e)});")
+            return
         if self._is_string_expr(e):
             self.emit(f"seal_print_str({self._expr(e)});")
             return
+        if isinstance(e, ArrayLit):
+            raise SealError(
+                "C backend: cannot print an array literal natively; "
+                "printing an array would print its address. "
+                "Print elements instead, or run with `sealc run` (interpreter)."
+            )
         self.emit(f"seal_print_int({self._expr(e)});")
 
     def _is_string_expr(self, e: Expr) -> bool:
@@ -933,7 +1011,9 @@ class CGenerator:
             if e.name in ("json_get", "path_join", "dir_list", "args_get", "regex_find"): return "const char*"
             if e.name in ("json_has", "regex_match"): return "int"
             if e.name == "hash_fnv": return "long long"
-            if e.name in ("regex_match", "args_count"): return "int"
+            if e.name == "regex_match": return "int"
+            if e.name == "args_count": return "long long"
+            if e.name in ("dir_create", "file_remove", "env_set"): return "int"
             if e.name == "path_exists": return "int"
             if e.name == "file_exists": return "int"
             if e.name in ("len", "abs", "min", "max", "buf_len", "buf_cap", "buf_push", "buf_get", "buf_set", "buf_free", "file_write", "file_close"):
@@ -1221,7 +1301,10 @@ class CGenerator:
             if e.name in self.funcs:
                 return f"{self._c_fn_name(e.name)}({args})"
             if e.name == "memcpy":
-                return f"((long long)(uintptr_t)memcpy({args}))"
+                # Seal memcpy copies n array ELEMENTS and returns n (see
+                # the interpreter); raw libc memcpy takes bytes and
+                # returns the pointer, so use the helper instead.
+                return f"seal_memcpy({args})"
             # variable holding a function pointer (Int->Int assumed)
             return f"((long long(*)(long long)){_c_ident(e.name)})({args})"
         if isinstance(e, MethodCall):
@@ -1279,6 +1362,13 @@ def generate_header(program: Program, header_guard: str = "SEAL_EXPORTS_H") -> s
         ret = cg._c_type(f.return_type)
         params = ", ".join(f"{cg._c_type(p.type_name)} {_c_ident(p.name)}" for p in f.params) or "void"
         lines.append(f"{ret} {_c_ident(f.name)}({params});")
+    for m in program.modules:
+        for f in m.functions:
+            if not getattr(f, "exported", False):
+                continue
+            ret = cg._c_type(f.return_type)
+            params = ", ".join(f"{cg._c_type(p.type_name)} {_c_ident(p.name)}" for p in f.params) or "void"
+            lines.append(f"{ret} {_c_ident(m.name + '_' + f.name)}({params});")
     lines += [
         "",
         "#ifdef __cplusplus",
