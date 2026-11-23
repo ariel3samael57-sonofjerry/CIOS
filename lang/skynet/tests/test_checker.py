@@ -34,8 +34,114 @@ def test_clean_scalar_program():
 
 
 def test_clean_examples():
-    for name in ("hello.sky", "fizzbuzz.sky"):
+    for name in ("hello.sky", "fizzbuzz.sky", "closures.sky", "errors.sky"):
         assert check_file(EXAMPLES / name).ok, name
+
+
+def test_clean_list_map_result_program():
+    result = check_source(
+        "fn get(r) {\n"
+        "    return r?;\n"
+        "}\n"
+        "let xs = [1, 2];\n"
+        'let m = {"a": 1};\n'
+        "print(xs[0] + m[\"a\"]);\n"
+        "print(get(Ok(3)));\n"
+        "print(get(Err(\"x\")));\n"
+    )
+    assert result.ok
+    assert result.issues == []
+
+
+def test_result_propagation_through_call():
+    # A function whose body uses `?` may return a Result even when its
+    # value returns are not Results; applying `?` to its call is fine.
+    result = check_source(
+        "fn get(r) {\n"
+        "    return r?;\n"
+        "}\n"
+        "fn chain() {\n"
+        '    let y = get(Err("no"))?;\n'
+        "    return y;\n"
+        "}\n"
+        "print(chain());\n"
+    )
+    assert result.ok
+    assert result.issues == []
+
+
+def test_try_on_non_result():
+    result = check_source("fn f() {\n    return (5)?;\n}\nprint(f());\n")
+    assert _messages(result) == ["'?' expects a result, got i64"]
+
+
+def test_err_requires_str_payload():
+    result = check_source("print(Err(1));\n")
+    assert _messages(result) == ["Err() expects a str, got i64"]
+
+
+def test_index_type_errors():
+    result = check_source('let xs = [1];\nprint(xs["a"]);\n')
+    assert _messages(result) == ["list index must be int, got str"]
+    result = check_source('let m = {"a": 1};\nprint(m[[1]]);\n')
+    assert _messages(result) == ["map key must be int, bool, or str, got list"]
+    result = check_source("print((5)[0]);\n")
+    assert _messages(result) == ["cannot index i64"]
+
+
+def test_builtin_type_errors():
+    result = check_source("print(len(1));\n")
+    assert _messages(result) == ["len() expects str, list, or map, got i64"]
+    result = check_source('print(range("a"));\n')
+    assert _messages(result) == ["range() arguments must be int, got str"]
+    result = check_source("print(unwrap(1));\n")
+    assert _messages(result) == ["unwrap() expects a result, got i64"]
+
+
+def test_closure_and_nested_fn_clean():
+    result = check_source(
+        "fn outer() {\n"
+        "    let x = 1;\n"
+        "    fn inner() {\n"
+        "        return x + 1;\n"
+        "    }\n"
+        "    return inner();\n"
+        "}\n"
+        "let add1 = fn(n) {\n"
+        "    return n + 1;\n"
+        "};\n"
+        "print(outer());\n"
+        "print(add1(1));\n"
+    )
+    assert result.ok
+    assert result.issues == []
+
+
+def test_import_clean(tmp_path):
+    lib = tmp_path / "lib.sky"
+    lib.write_text("fn one() {\n    return 1;\n}\nlet base = 10;\n")
+    main = tmp_path / "main.sky"
+    main.write_text(
+        'import "lib.sky";\nprint(lib.one() + lib.base);\n'
+    )
+    assert check_file(main).ok
+
+
+def test_import_missing_member(tmp_path):
+    lib = tmp_path / "lib.sky"
+    lib.write_text("fn one() {\n    return 1;\n}\n")
+    main = tmp_path / "main.sky"
+    main.write_text('import "lib.sky";\nprint(lib.two());\n')
+    result = check_file(main)
+    assert _messages(result) == ["module 'lib' has no binding 'two'"]
+
+
+def test_import_stdlib_rejected():
+    result = check_source('import "hash";\n')
+    assert _messages(result) == [
+        "stdlib module 'hash' is not supported by the static backend "
+        "(interpreter-only)"
+    ]
 
 
 def test_assignment_type_mismatch():
@@ -143,6 +249,13 @@ def test_checker_agrees_with_codegen():
         "let mut x = 1;\nx = true;\n",
         "print(nope);\n",
         "fn f(a) {\n    return a;\n}\nprint(f(1, 2));\n",
+        'let xs = [1, 2];\nprint(xs[0]);\n',
+        'let m = {"a": 1};\nprint(m["a"]);\n',
+        "fn g(r) {\n    return r?;\n}\nprint(g(Ok(1)));\n",
+        "let f = fn(x) {\n    return x + 1;\n};\nprint(f(1));\n",
+        "print(Err(1));\n",
+        "print(len(1));\n",
+        'import "fs";\n',
     ]
     for source in programs:
         checked = check_source(source)

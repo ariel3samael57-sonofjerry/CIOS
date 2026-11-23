@@ -86,9 +86,40 @@ python3 -m skynet check jobs/lang_sync.sky      # lists what it cannot prove
 
 Exit `0` means clean, `1` means at least one issue (printed as
 `error: <message> at <file>:<line>:<column>`), `2` means the command line
-was wrong or a file was missing. The checker currently covers what the C
-backend can lower (the scalar core); lists, maps, closures, `Result`, and
-imports are reported as unsupported until codegen v2 lands.
+was wrong or a file was missing. The checker covers the full language the
+C backend lowers: lists, maps, closures, `Result`, and file imports, with
+opaque types for containers (element types are checked at run time).
+`skynet check` on `jobs/lang_sync.sky` still reports the `fs` import,
+which the static backend rejects (interpreter-only).
+
+## C codegen (v2)
+
+`skynet.codegen.generate(source, filename, base_dir)` lowers a program to
+freestanding C11 for the CIOS kernel: no libc, no `malloc`, only
+`<stdint.h>`, `<stddef.h>`, `<stdbool.h>`. Values are boxed (`sky_value`,
+a tagged union); lists, maps, results, and closures are arena objects
+(4 MiB bump allocator, overridable with `-DSKY_ARENA_SIZE`); strings
+carry a length, so embedded NULs survive. Every expression evaluates in
+interpreter order (callee, then arguments left to right), and every
+runtime fault traps through `sky_trap(msg, file, line, col)` with the
+interpreter's exact error text — including division by zero, which
+traps instead of raising SIGFPE. The host provides the print hooks, the
+trap, and two float helpers (`sky_format_f64`, `sky_parse_f64`); the
+test harness in `tests/test_codegen.py` shows the contract.
+
+Covered: lists, maps, `Result` (`Ok`/`Err`/`?`), indexing and member
+access, closures (captured variables are shared cells), file imports
+(initializers run dependencies-first), and the full builtin set except
+the stdlib modules. Interpreter-only stdlib imports (`fs`, `ai`, `hash`,
+`proc`) are rejected with a clear error, not silently miscompiled.
+
+Documented divergences from the interpreter, all asserted in the tests:
+`INT64_MIN / -1` and `-INT64_MIN` trap "integer overflow" (the
+interpreter returns 2**63, which does not fit in int64), and signed
+`+`/`-`/`*` overflow wraps mod 2**64 (the interpreter has big ints).
+Float `%` may differ from `fmod` in the last bit at large magnitudes
+(it is computed without libm). Recursion is capped at 1000 call frames
+and 256 nesting levels, both trapping "recursion limit exceeded".
 
 ## Tests
 
@@ -108,9 +139,10 @@ the same command in the `static` job.
 1. **Bytecode VM.** Compile the AST to a small stack bytecode and interpret
    that, still in process, so the operational semantics are pinned down before
    any native backend.
-2. **C codegen for the CIOS kernel.** Lower that program to C that can build
-   freestanding: explicit `Result`, no implicit null, and integer overflow as
-   a fault. The generated code targets the kernel, not a hosted libc program.
+2. **C codegen for the CIOS kernel.** Done (v2): the full language lowers
+   to freestanding C, with explicit `Result`, no implicit null, and
+   integer overflow as a fault. The generated code targets the kernel,
+   not a hosted libc program.
 3. **Self-hosting.** Rewrite the compiler in Skynet and build it with the C
    backend, so it can run as a CIOS userland tool.
 

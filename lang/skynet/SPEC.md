@@ -435,7 +435,10 @@ that unwind. There is no `null`.
 ## Toward C
 
 The same rules are what a C backend can lower without a hidden runtime
-convention: unboxed `int`, `float`, and `bool`; strings, lists, maps,
-functions, and results as explicit values; `Result` as a struct instead of
-`setjmp`; imports as files. The planned path is a bytecode VM, then C codegen
-for the freestanding kernel, then a self-hosted compiler. See `README.md`.
+convention: `int`, `float`, and `bool` as boxed values in a tagged union;
+strings, lists, maps, functions, and results as explicit values; `Result`
+as a struct instead of `setjmp`; imports as files. The C backend (v2)
+already lowers the full language this way for the freestanding kernel,
+with runtime faults trapping through a host hook instead of raising.
+The planned path from here is a bytecode VM, then a self-hosted
+compiler. See `README.md`.

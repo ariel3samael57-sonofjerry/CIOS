@@ -1,10 +1,18 @@
-"""Tests for the Skynet C backend (skynet.codegen).
+"""Tests for the Skynet C backend (skynet.codegen), v2.
 
 Cross-checks: a program is run through the interpreter and through the
-generated C, and the outputs must match. The C harness below defines the
-runtime print hooks with printf; it is test scaffolding, not generated
-code, so it may use libc. Floats are printed the way Python repr does
-(shortest string that round-trips, with ".0" for whole values).
+generated C, and the outputs must match. Trap cross-checks compare the
+error text too: the generated C traps with the interpreter's exact
+`error: <msg> at <file>:<line>:<col>` message. The C harness below
+defines the runtime print hooks with printf and the float/format hooks
+with strtod; it is test scaffolding, not generated code, so it may use
+libc. Floats are printed the way Python repr does (shortest string that
+round-trips, fixed notation for -4 <= exp < 16, ".0" for whole values).
+
+Documented divergences from the interpreter (asserted, not cross-checked):
+- INT64_MIN / -1 and -INT64_MIN trap "integer overflow" (the interpreter
+  returns 2**63, which does not fit in int64).
+- Signed +,-,* overflow wraps mod 2**64 (the interpreter has big ints).
 """
 
 from __future__ import annotations
@@ -31,48 +39,127 @@ void sky_main(void);
 
 void sky_print_i64(int64_t v) { printf("%lld", (long long)v); }
 
-void sky_print_f64(double v) {
-    char buf[64];
+static void sky_fmt_f64(double v, char *buf, size_t size) {
     buf[0] = '\0';
     for (int prec = 1; prec <= 17; prec++) {
-        snprintf(buf, sizeof buf, "%.*g", prec, v);
+        snprintf(buf, size, "%.*g", prec, v);
         if (strtod(buf, NULL) == v) {
             break;
         }
     }
-    printf("%s", buf);
+    /* Python repr uses fixed notation for -4 <= exp < 16; %g switches
+     * to scientific whenever exp >= prec. Rebuild in fixed form when
+     * Python would. */
+    char *e = strchr(buf, 'e');
+    if (e != NULL) {
+        int exp = atoi(e + 1);
+        if (exp >= -4 && exp < 16) {
+            char digits[32];
+            int nd = 0;
+            int neg = buf[0] == '-';
+            for (char *p = buf + neg; p < e; p++) {
+                if (*p != '.') digits[nd++] = *p;
+            }
+            digits[nd] = '\0';
+            char fixed[64];
+            int at = 0;
+            if (neg) fixed[at++] = '-';
+            if (exp + 1 >= nd) {
+                for (int i = 0; i < nd; i++) fixed[at++] = digits[i];
+                for (int i = nd; i < exp + 1; i++) fixed[at++] = '0';
+                fixed[at++] = '.';
+                fixed[at++] = '0';
+            } else if (exp + 1 <= 0) {
+                fixed[at++] = '0';
+                fixed[at++] = '.';
+                for (int i = 0; i < -(exp + 1); i++) fixed[at++] = '0';
+                for (int i = 0; i < nd; i++) fixed[at++] = digits[i];
+            } else {
+                for (int i = 0; i < exp + 1; i++) fixed[at++] = digits[i];
+                fixed[at++] = '.';
+                for (int i = exp + 1; i < nd; i++) fixed[at++] = digits[i];
+            }
+            fixed[at] = '\0';
+            snprintf(buf, size, "%s", fixed);
+        }
+    }
     if (strchr(buf, '.') == NULL && strchr(buf, 'e') == NULL
         && strchr(buf, 'n') == NULL && strchr(buf, 'i') == NULL) {
-        printf(".0");
+        strncat(buf, ".0", size - strlen(buf) - 1);
     }
 }
 
-void sky_print_str(const char *v) { printf("%s", v); }
+void sky_print_f64(double v) {
+    char buf[64];
+    sky_fmt_f64(v, buf, sizeof buf);
+    printf("%s", buf);
+}
+
+void sky_format_f64(double v, char *buf, int64_t size) {
+    sky_fmt_f64(v, buf, (size_t)size);
+}
+
+bool sky_parse_f64(const char *s, int64_t len, double *out) {
+    char buf[512];
+    if (len < 0 || len >= (int64_t)sizeof buf) return false;
+    memcpy(buf, s, (size_t)len);
+    buf[len] = '\0';
+    char *end = NULL;
+    double v = strtod(buf, &end);
+    if (end != buf + len) return false;
+    if (!(v == v && v <= 1.7976931348623157e308 && v >= -1.7976931348623157e308)) return false;
+    *out = v;
+    return true;
+}
+
+void sky_print_str(const char *v, int64_t len) { fwrite(v, 1, (size_t)len, stdout); }
 void sky_print_bool(bool v) { printf(v ? "true" : "false"); }
 void sky_print_space(void) { printf(" "); }
 void sky_print_newline(void) { printf("\n"); }
+
+void sky_trap(const char *msg, const char *file, int line, int col) {
+    if (file != NULL && line > 0) {
+        fprintf(stderr, "error: %s at %s:%d:%d\n", msg, file, line, col);
+    } else if (file != NULL) {
+        fprintf(stderr, "error: %s at %s\n", msg, file);
+    } else {
+        fprintf(stderr, "error: %s\n", msg);
+    }
+    exit(1);
+}
 
 int main(void) { sky_main(); return 0; }
 """
 
 
-def _run_interpreter(source: str, tmp_path: Path) -> str:
-    path = tmp_path / "prog.sky"
+def _write(source: str, tmp_path: Path, name: str = "prog.sky") -> Path:
+    path = tmp_path / name
     path.write_text(source)
-    result = subprocess.run(
+    return path
+
+
+def _interp_result(path: Path) -> subprocess.CompletedProcess:
+    return subprocess.run(
         [sys.executable, "-m", "skynet", str(path)],
         cwd=ROOT,
         capture_output=True,
         text=True,
         check=False,
     )
-    assert result.returncode == 0, result.stderr
-    assert result.stderr == ""
-    return result.stdout
 
 
-def _compile_and_run(source: str, tmp_path: Path) -> str:
-    c_source = generate(source)
+def _compile(
+    source: str,
+    tmp_path: Path,
+    filename: str | None = None,
+    base_dir: str | Path | None = None,
+) -> Path:
+    """Generate C for `source` and compile it with the harness.
+
+    Returns the executable path. The compile must succeed with no
+    warnings (the generated code is held to -Wall -Wextra clean).
+    """
+    c_source = generate(source, filename=filename, base_dir=base_dir)
     c_path = tmp_path / "prog.c"
     h_path = tmp_path / "harness.c"
     c_path.write_text(c_source)
@@ -85,15 +172,38 @@ def _compile_and_run(source: str, tmp_path: Path) -> str:
     )
     assert compiled.returncode == 0, compiled.stderr
     assert compiled.stderr == ""
-    run = subprocess.run([str(exe)], capture_output=True, text=True)
+    return exe
+
+
+def _run_c(exe: Path) -> subprocess.CompletedProcess:
+    return subprocess.run([str(exe)], capture_output=True, text=True)
+
+
+def _compile_and_run(source: str, tmp_path: Path) -> str:
+    path = _write(source, tmp_path)
+    exe = _compile(source, tmp_path, filename=str(path))
+    run = _run_c(exe)
     assert run.returncode == 0, run.stderr
     assert run.stderr == ""
     return run.stdout
 
 
-def _freestanding_compiles(source: str, tmp_path: Path) -> None:
+def _run_interpreter(source: str, tmp_path: Path) -> str:
+    path = _write(source, tmp_path)
+    result = _interp_result(path)
+    assert result.returncode == 0, result.stderr
+    assert result.stderr == ""
+    return result.stdout
+
+
+def _freestanding_compiles(
+    source: str,
+    tmp_path: Path,
+    filename: str | None = None,
+    base_dir: str | Path | None = None,
+) -> None:
     c_path = tmp_path / "prog.c"
-    c_path.write_text(generate(source))
+    c_path.write_text(generate(source, filename=filename, base_dir=base_dir))
     result = subprocess.run(
         [
             "cc", "-std=c11", "-ffreestanding", "-c", "-Wall", "-Wextra",
@@ -107,7 +217,41 @@ def _freestanding_compiles(source: str, tmp_path: Path) -> None:
 
 
 def _cross_check(source: str, tmp_path: Path) -> None:
-    assert _compile_and_run(source, tmp_path) == _run_interpreter(source, tmp_path)
+    path = _write(source, tmp_path)
+    interp = _interp_result(path)
+    assert interp.returncode == 0, interp.stderr
+    assert interp.stderr == ""
+    exe = _compile(source, tmp_path, filename=str(path))
+    run = _run_c(exe)
+    assert run.returncode == 0, run.stderr
+    assert run.stderr == ""
+    assert run.stdout == interp.stdout
+
+
+def _cross_check_trap(source: str, tmp_path: Path) -> None:
+    """Both sides must trap, with the same stdout and stderr."""
+    path = _write(source, tmp_path)
+    interp = _interp_result(path)
+    assert interp.returncode != 0, "interpreter unexpectedly succeeded"
+    exe = _compile(source, tmp_path, filename=str(path))
+    run = _run_c(exe)
+    assert run.returncode != 0, "compiled program unexpectedly succeeded"
+    assert run.stdout == interp.stdout
+    assert run.stderr == interp.stderr
+
+
+def _cross_check_files(files: dict[str, str], tmp_path: Path) -> None:
+    for rel, src in files.items():
+        path = tmp_path / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(src)
+    main = tmp_path / "main.sky"
+    interp = _interp_result(main)
+    assert interp.returncode == 0, interp.stderr
+    exe = _compile(main.read_text(), tmp_path, filename=str(main))
+    run = _run_c(exe)
+    assert run.returncode == 0, run.stderr
+    assert run.stdout == interp.stdout
 
 
 _ARITHMETIC = """
@@ -148,6 +292,173 @@ print(-7 / 2);
 print(-7 % 3);
 """
 
+_LISTS = """
+let xs = [1, 2, 3];
+print(xs);
+print(len(xs));
+push(xs, 4);
+print(xs);
+print(pop(xs));
+print(xs);
+print(xs[0] + xs[2]);
+xs[1] = 99;
+print(xs);
+print([1, 2] + [3]);
+print(xs == [1, 99, 3]);
+print(xs != [1]);
+"""
+
+_MAPS = """
+let m = {"a": 1, "b": 2};
+print(m);
+print(len(m));
+print(m["a"]);
+m["c"] = 3;
+print(m);
+print(keys(m));
+print(has(m, "a"));
+print(has(m, "z"));
+print(get(m, "b"));
+print(get(m, "z"));
+let n = {1: "one", true: "yes"};
+print(n[1]);
+print(n[true]);
+print(n);
+"""
+
+_RESULTS = """
+fn get(r) { return r?; }
+fn fail() { return Err("boom"); }
+fn chain() {
+    let x = get(Ok(10));
+    let y = get(Err("no"))?;
+    return x + y;
+}
+print(Ok(1));
+print(Err("e"));
+print(is_ok(Ok(1)));
+print(is_err(Err("e")));
+print(unwrap(Ok(7)));
+print(unwrap_err(Err("bad")));
+print(get(Ok(3)));
+print(chain());
+print(fail());
+"""
+
+_STRINGS = """
+print("a" + "b");
+print("abc"[1]);
+print(len("héllo"));
+print("héllo"[1]);
+for c in "ab" { print(c); }
+print("a" < "b");
+print("b" >= "a");
+print(str(42));
+print(str([1, "x"]));
+print(str({"k": true}));
+print(int("42"));
+print(int("-7"));
+print(float("2.5"));
+print(float(3));
+print(int(2.9));
+print(typeof(1));
+print(typeof("s"));
+print(typeof([1]));
+print(typeof(print));
+"""
+
+_FLOATS = """
+print(2.5);
+print(2.5 * 2.0);
+print(7 / 2);
+print(7 % 3);
+print(-7 / 2);
+print(-7 % 3);
+print(5.5 % 2.0);
+print(-5.5 % 2.0);
+print(1.0);
+print(0.1 + 0.2);
+print(1e3);
+print(2.5 > 2.0);
+"""
+
+_EQUALITY = """
+print([1, [2, 3]] == [1, [2, 3]]);
+print({"a": [1]} == {"a": [1]});
+print({"a": 1, "b": 2} == {"b": 2, "a": 1});
+print(Ok([1]) == Ok([1]));
+print(Ok(1) == Err("x"));
+print(() == ());
+print(1 == 1);
+print("a" == "a");
+fn f() { return 1; }
+print(f == f);
+let g = f;
+print(g == f);
+"""
+
+_CYCLES = """
+let xs = [1];
+push(xs, xs);
+print(xs);
+let m = {"self": 0};
+m["self"] = m;
+print(m);
+let r = Ok([]);
+push(unwrap(r), r);
+print(r);
+print(xs == xs);
+"""
+
+_FORLOOPS = """
+let mut s = 0;
+for i in range(1, 11) { s = s + i; }
+print(s);
+for x in [10, 20, 30] { print(x); }
+let m = {"a": 1, "b": 2};
+for k in m { print(k); }
+let xs = [1, 2, 3];
+for x in xs { push(xs, 99); print(x); }
+print(len(xs));
+for i in range(5) { print(i); }
+"""
+
+_CLOSURES = """
+fn make_adder(n) {
+    return fn(x) { return x + n; };
+}
+let add5 = make_adder(5);
+print(add5(10));
+let mut count = 0;
+let inc = fn() { count = count + 1; return count; };
+print(inc());
+print(inc());
+print(count);
+fn outer() {
+    let x = 1;
+    fn inner() { return x + 1; }
+    return inner();
+}
+print(outer());
+let f = fn() { return f; };
+print(f == f);
+"""
+
+_BUILTINS = """
+print(len("abc"));
+print(len([1, 2]));
+print(len({"a": 1}));
+print(range(3));
+print(range(1, 4));
+print(str(1.5));
+print(int("0"));
+print(float("0.5"));
+print(typeof(Ok(1)));
+print(typeof({}));
+print(is_ok(get({"a": 1}, "a")));
+print(is_err(get({}, "a")));
+"""
+
 
 def test_hello_emits_freestanding_c():
     c_source = generate((EXAMPLES / "hello.sky").read_text())
@@ -165,12 +476,15 @@ def test_fizzbuzz_emits_freestanding_c():
     c_source = generate((EXAMPLES / "fizzbuzz.sky").read_text())
     assert "sky_main" in c_source
     assert "stdio" not in c_source
-    assert "for (int64_t i = 1LL; i < 101LL; i++)" in c_source
+    assert "stdlib" not in c_source
+    assert "string.h" not in c_source
+    assert "malloc" not in c_source
 
 
 def test_generate_is_deterministic():
     source = (EXAMPLES / "fizzbuzz.sky").read_text()
     assert generate(source) == generate(source)
+    assert generate(_LISTS) == generate(_LISTS)
 
 
 def test_freestanding_compile(tmp_path):
@@ -178,6 +492,10 @@ def test_freestanding_compile(tmp_path):
     _freestanding_compiles((EXAMPLES / "fizzbuzz.sky").read_text(), tmp_path)
     _freestanding_compiles(_ARITHMETIC, tmp_path)
     _freestanding_compiles(_FLOAT_BOOL_STRING, tmp_path)
+    _freestanding_compiles(_LISTS, tmp_path)
+    _freestanding_compiles(_MAPS, tmp_path)
+    _freestanding_compiles(_RESULTS, tmp_path)
+    _freestanding_compiles(_CLOSURES, tmp_path)
 
 
 def test_hello_cross_check(tmp_path):
@@ -188,6 +506,14 @@ def test_fizzbuzz_cross_check(tmp_path):
     _cross_check((EXAMPLES / "fizzbuzz.sky").read_text(), tmp_path)
 
 
+def test_closures_example_cross_check(tmp_path):
+    _cross_check((EXAMPLES / "closures.sky").read_text(), tmp_path)
+
+
+def test_errors_example_cross_check(tmp_path):
+    _cross_check((EXAMPLES / "errors.sky").read_text(), tmp_path)
+
+
 def test_arithmetic_cross_check(tmp_path):
     _cross_check(_ARITHMETIC, tmp_path)
 
@@ -196,8 +522,53 @@ def test_float_bool_string_cross_check(tmp_path):
     _cross_check(_FLOAT_BOOL_STRING, tmp_path)
 
 
+def test_lists_cross_check(tmp_path):
+    _cross_check(_LISTS, tmp_path)
+
+
+def test_maps_cross_check(tmp_path):
+    _cross_check(_MAPS, tmp_path)
+
+
+def test_results_cross_check(tmp_path):
+    _cross_check(_RESULTS, tmp_path)
+
+
+def test_strings_cross_check(tmp_path):
+    _cross_check(_STRINGS, tmp_path)
+
+
+def test_floats_cross_check(tmp_path):
+    _cross_check(_FLOATS, tmp_path)
+
+
+def test_equality_cross_check(tmp_path):
+    _cross_check(_EQUALITY, tmp_path)
+
+
+def test_cycles_cross_check(tmp_path):
+    _cross_check(_CYCLES, tmp_path)
+
+
+def test_forloops_cross_check(tmp_path):
+    _cross_check(_FORLOOPS, tmp_path)
+
+
+def test_closures_cross_check(tmp_path):
+    _cross_check(_CLOSURES, tmp_path)
+
+
+def test_builtins_cross_check(tmp_path):
+    _cross_check(_BUILTINS, tmp_path)
+
+
 def test_int64_min_cross_check(tmp_path):
     _cross_check("print(-9223372036854775808);\n", tmp_path)
+
+
+def test_int64_min_mod_cross_check(tmp_path):
+    # INT64_MIN % -1 is 0 in both the interpreter and the C (unlike /).
+    _cross_check("print(-9223372036854775808 % -1);\n", tmp_path)
 
 
 def test_recursion_cross_check(tmp_path):
@@ -263,27 +634,260 @@ def test_forward_fn_reference_compiles(tmp_path):
     assert _compile_and_run("print(f());\nfn f() { return 7; }\n", tmp_path) == "7\n"
 
 
+def test_fn_as_value_cross_check(tmp_path):
+    _cross_check(
+        """
+        fn add(a, b) { return a + b; }
+        let op = add;
+        print(op(3, 4));
+        print(add);
+        print(print);
+        """,
+        tmp_path,
+    )
+
+
+def test_nested_fn_recursion_cross_check(tmp_path):
+    _cross_check(
+        """
+        fn outer(n) {
+            fn count(k) {
+                if k <= 0 { return 0; }
+                return 1 + count(k - 1);
+            }
+            return count(n);
+        }
+        print(outer(5));
+        """,
+        tmp_path,
+    )
+
+
+def test_closure_loop_var_cross_check(tmp_path):
+    # Each iteration gets a fresh cell, like the interpreter's per-iteration env.
+    _cross_check(
+        """
+        let fs = [];
+        for i in range(0, 3) {
+            push(fs, fn() { return i; });
+        }
+        print(fs[0]());
+        print(fs[1]());
+        print(fs[2]());
+        """,
+        tmp_path,
+    )
+
+
+def test_shadow_builtin_cross_check(tmp_path):
+    # A user fn may shadow a builtin; the unused parameter must not warn.
+    _cross_check(
+        """
+        fn len(x) { return 99; }
+        print(len("abc"));
+        """,
+        tmp_path,
+    )
+
+
+def test_deep_nest_cross_check(tmp_path):
+    _cross_check(
+        """
+        let x = [[[[[[[[[[1]]]]]]]]]];
+        print(x);
+        print(x == x);
+        """,
+        tmp_path,
+    )
+
+
+def test_print_unit_cross_check(tmp_path):
+    _cross_check("let x = print(1); print(x);\nprint();\n", tmp_path)
+
+
+def test_import_basic_cross_check(tmp_path):
+    _cross_check_files(
+        {
+            "lib/math.sky": """
+                let base = 10;
+                fn add(a, b) { return a + b; }
+                fn scaled(x) { return x * base; }
+            """,
+            "main.sky": """
+                import "lib/math.sky";
+                print(math.add(1, 2));
+                print(math.scaled(3));
+                print(math.base);
+            """,
+        },
+        tmp_path,
+    )
+
+
+def test_import_alias_cross_check(tmp_path):
+    _cross_check_files(
+        {
+            "lib/util.sky": 'fn greet(n) { return "hi " + n; }\n',
+            "main.sky": """
+                import "lib/util.sky" as u;
+                print(u.greet("sky"));
+            """,
+        },
+        tmp_path,
+    )
+
+
+def test_import_nested_cross_check(tmp_path):
+    _cross_check_files(
+        {
+            "lib/inner.sky": "fn one() { return 1; }\n",
+            "lib/outer.sky": """
+                import "inner.sky";
+                fn two() { return inner.one() + 1; }
+            """,
+            "main.sky": """
+                import "lib/outer.sky";
+                print(outer.two());
+                print(outer.inner.one());
+            """,
+        },
+        tmp_path,
+    )
+
+
+def test_import_init_order_cross_check(tmp_path):
+    # Module initializers run dependencies-first; a module's mutable
+    # binding is shared state, visible through any alias.
+    _cross_check_files(
+        {
+            "lib/a.sky": """
+                let mut v = 1;
+                fn get() { return v; }
+                fn bump() { v = v + 1; }
+            """,
+            "lib/b.sky": """
+                import "a.sky";
+                let start = a.get();
+                fn report() { return start; }
+            """,
+            "main.sky": """
+                import "lib/b.sky";
+                print(b.report());
+                b.a.bump();
+                print(b.a.get());
+            """,
+        },
+        tmp_path,
+    )
+
+
+def test_import_result_cross_check(tmp_path):
+    _cross_check_files(
+        {
+            "lib/maybe.sky": """
+                fn try_div(a, b) {
+                    if b == 0 { return Err("no"); }
+                    return Ok(a / b);
+                }
+                fn call(a, b) { return try_div(a, b)?; }
+            """,
+            "main.sky": """
+                import "lib/maybe.sky";
+                print(maybe.call(10, 2));
+                let r = maybe.try_div(1, 0);
+                if is_err(r) { print(unwrap_err(r)); }
+            """,
+        },
+        tmp_path,
+    )
+
+
+def test_import_freestanding_compile(tmp_path):
+    lib = tmp_path / "lib.sky"
+    lib.write_text("fn one() { return 1; }\n")
+    _freestanding_compiles(
+        'import "lib.sky";\nprint(lib.one());\n',
+        tmp_path,
+        filename=str(tmp_path / "main.sky"),
+        base_dir=tmp_path,
+    )
+
+
 @pytest.mark.parametrize(
     "source",
     [
-        pytest.param("let xs = [1, 2];", id="list"),
-        pytest.param('let m = {"a": 1};', id="map"),
-        pytest.param("let f = fn(x) { return x; };", id="closure"),
-        pytest.param("let r = Ok(1);", id="ok"),
-        pytest.param('let r = Err("boom");', id="err"),
-        pytest.param('fn f() { let r = Ok(1); return r?; }', id="try"),
-        pytest.param("let xs = [1]; print(xs[0]);", id="index"),
-        pytest.param('import "other.sky" as other;', id="import"),
-        pytest.param('print("a" + "b");', id="string-concat"),
-        pytest.param("print(5.5 % 2.0);", id="float-mod"),
-        pytest.param('print("a" < "b");', id="string-ordering"),
+        pytest.param("print(1 / 0);", id="div-zero"),
+        pytest.param("print(1 % 0);", id="mod-zero"),
+        pytest.param("print(1.0 / 0.0);", id="float-div-zero"),
+        pytest.param(
+            """
+            fn read_x() { return x; }
+            print(read_x());
+            let x = 5;
+            """,
+            id="top-level-init",
+        ),
+        pytest.param("let xs = [1]; print(xs[5]);", id="index-oob"),
+        pytest.param("let xs = [1]; print(xs[-1]);", id="index-negative"),
+        pytest.param('print("ab"[2]);', id="string-index-oob"),
+        pytest.param('let m = {"a": 1}; print(m["b"]);', id="missing-key"),
+        pytest.param('print(unwrap(Err("boom")));', id="unwrap-err"),
+        pytest.param("print(unwrap_err(Ok(1)));", id="unwrap-err-ok"),
+        pytest.param("assert(false);", id="assert-fail"),
+        pytest.param('assert(1 == 2, "numbers differ");', id="assert-message"),
+        pytest.param("let xs = []; print(pop(xs));", id="pop-empty"),
+        pytest.param('print([1] == ["a"]);', id="nested-eq-mismatch"),
+        pytest.param('print(int("12x"));', id="int-invalid"),
+        pytest.param('print(float("1.5.2"));', id="float-invalid"),
+        pytest.param("print(range(0, 2000000));", id="range-too-big"),
+        pytest.param(
+            """
+            fn boom(n) { return boom(n + 1); }
+            print(boom(0));
+            """,
+            id="recursion-limit",
+        ),
+    ],
+)
+def test_trap_cross_check(source, tmp_path):
+    _cross_check_trap(source, tmp_path)
+
+
+def test_int64_min_div_traps(tmp_path):
+    # Documented divergence: the interpreter returns 2**63; int64 cannot
+    # hold it, so the C traps "integer overflow".
+    path = _write("print(-9223372036854775808 / -1);\n", tmp_path)
+    exe = _compile("print(-9223372036854775808 / -1);\n", tmp_path, filename=str(path))
+    run = _run_c(exe)
+    assert run.returncode == 1
+    assert run.stderr == f"error: integer overflow at {path}:1:28\n"
+
+
+def test_int64_min_neg_traps(tmp_path):
+    path = _write("let x = -9223372036854775808; print(-x);\n", tmp_path)
+    exe = _compile(
+        "let x = -9223372036854775808; print(-x);\n", tmp_path, filename=str(path)
+    )
+    run = _run_c(exe)
+    assert run.returncode == 1
+    assert run.stderr == f"error: integer overflow at {path}:1:37\n"
+
+
+def test_int_overflow_wraps(tmp_path):
+    # Documented divergence: the interpreter returns 2**63; the C wraps.
+    assert (
+        _compile_and_run("print(9223372036854775807 + 1);\n", tmp_path)
+        == "-9223372036854775808\n"
+    )
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
         pytest.param('let mut x = 1; x = "s";', id="type-changing-assign"),
         pytest.param("let x = 1; x = 2;", id="immutable-assign"),
         pytest.param("print(nope);", id="undefined-name"),
         pytest.param("fn f(a) { return a; } print(f(1, 2));", id="arity"),
-        pytest.param('print(len("abc"));', id="len-builtin"),
-        pytest.param("let x = print(1);", id="print-as-expression"),
-        pytest.param('for c in "abc" { print(c); }', id="for-over-string"),
         pytest.param("let x = 1; let x = 2;", id="redefinition"),
         pytest.param(
             'fn f(c) { if c { return 1; } return "s"; }', id="inconsistent-returns"
@@ -292,23 +896,80 @@ def test_forward_fn_reference_compiles(tmp_path):
         pytest.param(
             'fn f(x) { return x + 1; } print(f("s"));', id="param-type-conflict"
         ),
-        pytest.param(
-            "fn outer() { fn inner() { return 1; } return inner(); }",
-            id="nested-fn",
-        ),
         pytest.param("print(x); let x = 1;", id="use-before-def"),
         pytest.param("let x = x;", id="self-reference"),
         pytest.param("print(9223372036854775808);", id="int-out-of-range"),
         pytest.param("print(-9223372036854775809);", id="int-min-out-of-range"),
-        pytest.param('fn f(a) { a = 2; return a; }', id="assign-to-param"),
+        pytest.param("fn f(a) { a = 2; return a; }", id="assign-to-param"),
         pytest.param("if 1 { print(1); }", id="non-bool-condition"),
-        pytest.param('print(1 and true);', id="and-on-int"),
-        pytest.param("print(range(3));", id="range-as-value"),
+        pytest.param("print(1 and true);", id="and-on-int"),
+        pytest.param("print(1 + true);", id="type-mismatch"),
+        pytest.param('print(1 == "a");', id="eq-mismatch"),
+        pytest.param("let x = 1; print(x(2));", id="call-non-fn"),
+        pytest.param("print(len(1));", id="len-bad-arg"),
+        pytest.param('let s = "ab"; s[0] = "x";', id="string-immutable"),
+        pytest.param("print((5)[0]);", id="cannot-index"),
+        pytest.param("let x = 5; print(x.y);", id="member-non-module"),
+        pytest.param("print(not 1);", id="not-on-int"),
+        pytest.param("for x in 5 { print(x); }", id="for-over-int"),
+        pytest.param("fn f() { return (5)?; } print(f());", id="try-non-result"),
+        pytest.param("print(Err(1));", id="err-non-str"),
+        pytest.param('print(range("a"));', id="range-bad-arg"),
+        pytest.param('import "fs";', id="stdlib-fs"),
+        pytest.param('import "ai";', id="stdlib-ai"),
+        pytest.param('import "hash";', id="stdlib-hash"),
+        pytest.param('import "proc";', id="stdlib-proc"),
     ],
 )
 def test_unsupported_constructs_raise(source):
     with pytest.raises(CodegenError):
         generate(source)
+
+
+def test_missing_import_raises(tmp_path):
+    with pytest.raises(CodegenError, match="file not found"):
+        generate(
+            'import "missing.sky";\nprint(1);\n',
+            filename=str(tmp_path / "main.sky"),
+        )
+
+
+def test_non_identifier_import_stem_raises(tmp_path):
+    # The default alias is the file stem; a stem that is not an
+    # identifier needs an explicit `as` alias.
+    with pytest.raises(CodegenError, match="not an identifier"):
+        generate(
+            'import "no-such-file.sky";\nprint(1);\n',
+            filename=str(tmp_path / "main.sky"),
+        )
+
+
+def test_circular_import_raises(tmp_path):
+    (tmp_path / "a.sky").write_text('import "b.sky";\nfn fa() { return 1; }\n')
+    (tmp_path / "b.sky").write_text('import "a.sky";\nfn fb() { return 2; }\n')
+    with pytest.raises(CodegenError, match="circular"):
+        generate(
+            'import "a.sky";\nprint(a.fa());\n',
+            filename=str(tmp_path / "main.sky"),
+        )
+
+
+def test_missing_module_member_raises(tmp_path):
+    (tmp_path / "lib.sky").write_text("fn one() { return 1; }\n")
+    with pytest.raises(CodegenError, match="has no binding"):
+        generate(
+            'import "lib.sky";\nprint(lib.two());\n',
+            filename=str(tmp_path / "main.sky"),
+        )
+
+
+def test_module_fn_arity_raises(tmp_path):
+    (tmp_path / "lib.sky").write_text("fn one() { return 1; }\n")
+    with pytest.raises(CodegenError):
+        generate(
+            'import "lib.sky";\nprint(lib.one(1));\n',
+            filename=str(tmp_path / "main.sky"),
+        )
 
 
 @pytest.mark.parametrize(
