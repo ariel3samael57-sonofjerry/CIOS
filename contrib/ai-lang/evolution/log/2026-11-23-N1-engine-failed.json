@@ -1,10 +1,10 @@
 {
-  "date": "2026-11-23T17:55:06.751Z",
+  "date": "2026-11-23T18:08:31.629Z",
   "item": "N1",
   "title": "Constrained / structured generation — `infer<T>` must guarantee typed output",
   "phase": 1,
   "outcome": "engine-failed",
-  "reason": "the reply contained no unified diff",
+  "reason": "Error: model engine exited 1: cios-model: backoff groq HTTP 429 3s cios-model: backoff speka HTTP 503 131s cios-model: all backends failed: gemini: backing off until epoch 1795457513; groq: 429 backoff 3s; cloudflare: HTTP 200; electronhub: budget reached (left 0 neutrinos); openrouter: HTTP 404; pollinations: HTTP 400; speka: 503 backoff 131s; local: prompt exceeds 16384 characters",
   "research": "LMQL (Beurer-Kellner et al., arXiv:2212.06094, PLDI '23) — a query language for LLMs with constrained decoding and follow maps that prune the token search space; Guidance (Microsoft) — token-level control with `select`/`gen` constraints and handlebars-style templates; Outlines (Willard & Louf, arXiv:2307.09702) — regex/CFG-constrained generation via finite-state index; SGLang (Zheng et al., arXiv:2312.07104, NeurIPS 2024) — compressed finite-state machines for structured output.",
   "verification": {
     "checks": [
@@ -44,13 +44,45 @@
   "engineReplies": [
     {
       "attempt": 1,
-      "length": 403,
-      "excerpt": "I'll start by exploring the repository structure to understand the existing code before implementing the feature.\n\n<tool_call>\n<function=list_files>\n<parameter=path>\ncontrib/ai-lang\n</parameter>\n</function>\n</tool_call>\n<tool_call>\n<function=read_file>\n<parameter=limit>\n200\n</parameter>\n<parameter=offset>\n1\n</parameter>\n<parameter=path>\ncontrib/ai-lang/src/ast.ts\n</parameter>\n</function>\n</tool_call>"
-    },
-    {
-      "attempt": 2,
-      "length": 634,
-      "excerpt": "I need to inspect the actual repo files before producing a diff that will apply cleanly.\n\n```bash\nls contrib/ai-lang\n```\n\n```bash\ncat contrib/ai-lang/src/ast.ts\n```\n\n```bash\ncat contrib/ai-lang/src/parser.ts\n```\n\n```bash\ncat contrib/ai-lang/src/transpiler.ts\n```\n\n```bash\ncat contrib/ai-lang/src/schema.ts\n```\n\n```bash\ncat contrib/ai-lang/src/errors.ts\n```\n\n```bash\ncat contrib/ai-lang/tests/smoke.test.ts\n```\n\n```bash\ncat contrib/ai-lang/grammar.ebnf\n```\n\n```bash\ncat contrib/ai-lang/SPEC.md\n```\n\n```bash\ncat contrib/ai-lang/README.md\n```\n\n```bash\ncat contrib/ai-lang/src/lexer.ts\n```\n\n```bash\ncat contrib/ai-lang/src/manifest.ts\n```"
+      "length": 6094,
+      "excerpt": "```diff\ndiff --git a/contrib/ai-lang/src/ast.ts b/contrib/ai-lang/src/ast.ts\nindex 1234567..89abcde 100644\n--- a/contrib/ai-lang/src/ast.ts\n+++ b/contrib/ai-lang/src/ast.ts\n@@ -1,6 +1,10 @@\n export interface Program {\n     imports: ImportDecl[];\n     structs: StructDecl[];\n     functions: FnDecl[];\n+    inferConstraints: InferConstraint[];\n }\n \n+export interface InferConstraint {\n+    typeName: string;\n+    maxRetries: number;\n+}\n+\n export interface ImportDecl {\n     path: string[];\n }\ndiff --git a/contrib/ai-lang/src/parser.ts b/contrib/ai-lang/src/parser.ts\nindex 1234567..89abcde 100644\n--- a/contrib/ai-lang/src/parser.ts\n+++ b/contrib/ai-lang/src/parser.ts\n@@ -1,5 +1,6 @@\n import { AIError, ErrorCodes } from \"./errors\";\n import * as AST from \"./ast\";\n \n export class Parser {\n     private pos = 0;\n     private tokens: Token[];\n+    private inferConstraints: AST.InferConstraint[] = [];\n \n     constructor(tokens: Token[]) {\n         this.tokens = tokens;\n@@ -10,6 +11,7 @@ export class Parser {\n         const imports = this.parseImports();\n         const structs = this.parseStructs();\n         const functions = this.parseFunctions();\n-        return { imports, structs, functions };\n+        return { imports, structs, functions, inferConstraints: this.inferConstraints };\n     }\n \n     private parseImports(): AST.ImportDecl[] {\n@@ -50,6 +52,10 @@ export class Parser {\n         const fields: AST.FieldDecl[] = [];\n         while (this.peek().type !== \"RBRACE\") {\n             const name = this.expect(\"IDENT\", \"field name\").value;\n             this.expect(\"COLON\", \"field type separator\");\n             const type = this.parseType();\n             fields.push({ name, type });\n             if (this.peek().type === \"COMMA\") this.next();\n         }\n         this.expect(\"RBRACE\", \"end of struct\");\n         return { name, fields };\n     }\n \n+    private parseInferConstraint(): AST.InferConstraint {\n+        this.expect(\"IDENT\", \"infer constraint keyword\");\n+        const typeName "
     }
-  ]
+  ],
+  "context": {
+    "files": [
+      {
+        "file": "src/ast.ts",
+        "mode": "full"
+      },
+      {
+        "file": "src/errors.ts",
+        "mode": "full"
+      },
+      {
+        "file": "src/schema.ts",
+        "mode": "full"
+      },
+      {
+        "file": "tests/smoke.test.ts",
+        "mode": "excerpt"
+      },
+      {
+        "file": "src/transpiler.ts",
+        "mode": "abridged"
+      },
+      {
+        "file": "grammar.ebnf",
+        "mode": "full"
+      },
+      {
+        "file": "src/parser.ts",
+        "mode": "abridged"
+      },
+      {
+        "file": "src/manifest.ts",
+        "mode": "full"
+      }
+    ],
+    "chars": 45645
+  }
 }

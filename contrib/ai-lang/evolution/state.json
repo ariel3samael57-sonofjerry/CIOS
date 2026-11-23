@@ -1,5 +1,5 @@
 {
-  "cycles": 2,
+  "cycles": 3,
   "items": {
     "A1": {
       "attempts": 1,
@@ -27,13 +27,13 @@
       "status": "done"
     },
     "N1": {
-      "status": "pending",
-      "attempts": 2,
-      "lastAttempt": "2026-11-23T17:55:06.751Z",
-      "lastReason": "the reply contained no unified diff"
+      "status": "blocked",
+      "attempts": 3,
+      "lastAttempt": "2026-11-23T18:08:31.629Z",
+      "lastReason": "Error: model engine exited 1: cios-model: backoff groq HTTP 429 3s cios-model: backoff speka HTTP 503 131s cios-model: all backends failed: gemini: backing off until epoch 1795457513; groq: 429 backoff 3s; cloudflare: HTTP 200; electronhub: budget reached (left 0 neutrinos); openrouter: HTTP 404; pollinations: HTTP 400; speka: 503 backoff 131s; local: prompt exceeds 16384 characters"
     }
   },
   "version": 1,
-  "lastCycle": "2026-11-23T17:55:06.751Z",
+  "lastCycle": "2026-11-23T18:08:31.629Z",
   "lastItem": "N1"
 }
