@@ -69,7 +69,7 @@ export interface EcosystemState {
 }
 
 export function packageRoot(): string {
-    return process.env.AI_LOOP_ROOT || path.join(__dirname, "..", "..");
+    return process.env.AI_LOOP_ROOT || path.join(__dirname, "..", "..", "..");
 }
 
 export function evolutionDir(): string {

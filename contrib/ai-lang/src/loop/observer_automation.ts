@@ -23,7 +23,7 @@ export async function runObserverCycle(notes: string, sourceLang: string) {
     const top = ranked[0];
     if (top) {
         const proposal = generateProposal(top);
-        const dir = path.join(__dirname, "..", "..", "evolution", "proposals");
+        const dir = path.join(__dirname, "..", "..", "..", "evolution", "proposals");
         fs.mkdirSync(dir, { recursive: true });
         fs.writeFileSync(path.join(dir, `${top.id}.md`), proposal);
         console.log("Top proposal written:", top.feature_name);

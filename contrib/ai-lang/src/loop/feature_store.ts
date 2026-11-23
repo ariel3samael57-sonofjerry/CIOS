@@ -25,7 +25,7 @@ export interface FeatureCandidate {
 }
 
 export function defaultStorePath(): string {
-    return path.join(__dirname, "..", "..", "evolution", "features.jsonl");
+    return path.join(__dirname, "..", "..", "..", "evolution", "features.jsonl");
 }
 
 export function saveCandidate(c: FeatureCandidate, storePath = defaultStorePath()) {

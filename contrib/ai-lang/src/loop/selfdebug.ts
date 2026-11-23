@@ -41,7 +41,7 @@ Given the failing code, exact error, and context, produce a minimal corrected so
 Return ONLY the full corrected source file content, with no explanation and no fences.`;
 
 export function defaultExperienceLogPath(): string {
-    return path.join(__dirname, "..", "..", "evolution", "experience.jsonl");
+    return path.join(__dirname, "..", "..", "..", "evolution", "experience.jsonl");
 }
 
 /** Compile .ai source with the real compiler; true iff it type-checks. */

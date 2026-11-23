@@ -41,7 +41,7 @@ export interface ReleaseResult {
 }
 
 export function packageRoot(): string {
-    return path.join(__dirname, "..", "..");
+    return path.join(__dirname, "..", "..", "..");
 }
 
 export function bumpPatch(v: string): string {

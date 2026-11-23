@@ -11,6 +11,9 @@ import {
 import { splitCitations } from "../src/loop/verify";
 import { extractDiff } from "../src/loop/engine";
 import { bumpPatch } from "../src/loop/release_runner";
+import { packageRoot } from "../src/loop/ecosystem";
+import { defaultStorePath } from "../src/loop/feature_store";
+import { defaultExperienceLogPath } from "../src/loop/selfdebug";
 
 let passed = 0;
 let failed = 0;
@@ -161,6 +164,14 @@ check("extractDiff pulls a fenced diff, rejects prose-only replies", () => {
 check("bumpPatch increments the patch version", () => {
     if (bumpPatch("1.1.0") !== "1.1.1") throw new Error("1.1.0 -> " + bumpPatch("1.1.0"));
     if (bumpPatch("0.1.1") !== "0.1.2") throw new Error("0.1.1 -> " + bumpPatch("0.1.1"));
+});
+
+check("loop path helpers resolve to the package root (not dist/)", () => {
+    const root = packageRoot();
+    if (!fs.existsSync(path.join(root, "package.json"))) throw new Error("packageRoot() has no package.json: " + root);
+    if (!fs.existsSync(path.join(root, "EVOLUTION-ROADMAP.md"))) throw new Error("packageRoot() has no EVOLUTION-ROADMAP.md: " + root);
+    if (!defaultStorePath().startsWith(root)) throw new Error("feature store path outside package root: " + defaultStorePath());
+    if (!defaultExperienceLogPath().startsWith(root)) throw new Error("experience log path outside package root: " + defaultExperienceLogPath());
 });
 
 check("N1 research cites LMQL, Outlines, SGLang arXiv ids", () => {
