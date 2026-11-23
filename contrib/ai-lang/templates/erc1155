@@ -1,0 +1,92 @@
+// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.20;
+
+import "@openzeppelin/contracts/token/ERC1155/ERC1155.sol";
+import "@openzeppelin/contracts/access/Ownable.sol";
+
+/**
+ * @title CIOS ERC-1155 Template
+ * @notice A minimal, documented ERC-1155 multi-token implementation for CIOS AI Lang.
+ * @dev This is a template for the emitter. It does not deploy automatically.
+ *      - No mainnet deployment.
+ *      - No real wallet interaction.
+ *      - Testnets only (Sepolia).
+ *      - Ephemeral test keys must be chmod 600 and never committed.
+ *      - Faucet funding is manual (ask Ariel).
+ */
+contract CIOSERC1155 is ERC1155, Ownable {
+    /// @notice Emitted when new tokens are minted.
+    event TokensMinted(address indexed to, uint256 indexed id, uint256 amount);
+    /// @notice Emitted when a batch of tokens is minted.
+    event TokensMintedBatch(address indexed to, uint256[] ids, uint256[] amounts);
+    /// @notice Emitted when the base URI is updated.
+    event URIUpdated(string newURI);
+
+    /**
+     * @notice Initializes the ERC-1155 contract.
+     * @param uri_ The base URI for token metadata. Use "{id}" as the token-id placeholder.
+     */
+    constructor(string memory uri_) ERC1155(uri_) Ownable(msg.sender) {}
+
+    /**
+     * @notice Mints tokens of a single id to the specified address.
+     * @dev Only the owner can mint tokens.
+     * @param to The address to mint the tokens to.
+     * @param id The token id to mint.
+     * @param amount The number of tokens to mint.
+     * @param data Extra data for the receiver hook.
+     */
+    function mint(address to, uint256 id, uint256 amount, bytes memory data) public onlyOwner {
+        require(to != address(0), "CIOS: mint to zero address");
+        require(amount > 0, "CIOS: amount must be > 0");
+        _mint(to, id, amount, data);
+        emit TokensMinted(to, id, amount);
+    }
+
+    /**
+     * @notice Mints batches of tokens to the specified address.
+     * @dev Only the owner can mint tokens.
+     * @param to The address to mint the tokens to.
+     * @param ids The token ids to mint.
+     * @param amounts The number of tokens to mint per id.
+     * @param data Extra data for the receiver hook.
+     */
+    function mintBatch(address to, uint256[] memory ids, uint256[] memory amounts, bytes memory data) public onlyOwner {
+        require(to != address(0), "CIOS: mint to zero address");
+        require(ids.length == amounts.length, "CIOS: ids and amounts length mismatch");
+        require(ids.length > 0, "CIOS: nothing to mint");
+        _mintBatch(to, ids, amounts, data);
+        emit TokensMintedBatch(to, ids, amounts);
+    }
+
+    /**
+     * @notice Burns tokens of a single id from the caller's balance.
+     * @param id The token id to burn.
+     * @param amount The number of tokens to burn.
+     */
+    function burn(uint256 id, uint256 amount) public {
+        require(amount > 0, "CIOS: amount must be > 0");
+        _burn(msg.sender, id, amount);
+    }
+
+    /**
+     * @notice Burns batches of tokens from the caller's balance.
+     * @param ids The token ids to burn.
+     * @param amounts The number of tokens to burn per id.
+     */
+    function burnBatch(uint256[] memory ids, uint256[] memory amounts) public {
+        require(ids.length == amounts.length, "CIOS: ids and amounts length mismatch");
+        require(ids.length > 0, "CIOS: nothing to burn");
+        _burnBatch(msg.sender, ids, amounts);
+    }
+
+    /**
+     * @notice Sets the base URI for token metadata.
+     * @dev Only the owner can update the URI.
+     * @param newURI The new base URI.
+     */
+    function setURI(string memory newURI) public onlyOwner {
+        _setURI(newURI);
+        emit URIUpdated(newURI);
+    }
+}
