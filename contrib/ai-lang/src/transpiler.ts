@@ -61,9 +61,11 @@ export class Transpiler {
                 return { name: "Bool", args: [], nullable: false };
             case "unit":
                 return { name: "Unit", args: [], nullable: false };
+            // Null is its own type: assignable only to nullable types and
+            // Option<T> (see isAssignable). None is the Option null.
             case "null":
             case "none":
-                return undefined;
+                return { name: "Null", args: [], nullable: false };
             case "ident":
                 return this.lookup(e.name);
             case "member": {
@@ -122,24 +124,299 @@ export class Transpiler {
                 if (e.op === "not") return { name: "Bool", args: [], nullable: false };
                 return this.typeOf(e.operand);
             }
+            // Ok/Err/Some leave the unknown side as "Unknown", which is
+            // compatible with anything (see typesCompatible): Ok(()) in a
+            // main returning Result<(), Error> must not be flagged just
+            // because the error type is not spelled out here.
             case "ok": {
                 const inner = this.typeOf(e.value);
-                if (!inner) return undefined;
                 return {
                     name: "Result",
-                    args: [inner, { name: "AIError", args: [], nullable: false }],
+                    args: [inner ?? { name: "Unknown", args: [], nullable: false },
+                           { name: "Unknown", args: [], nullable: false }],
                     nullable: false,
                 };
             }
-            case "err":
+            case "err": {
+                const inner = this.typeOf(e.value);
+                return {
+                    name: "Result",
+                    args: [{ name: "Unknown", args: [], nullable: false },
+                           inner ?? { name: "Unknown", args: [], nullable: false }],
+                    nullable: false,
+                };
+            }
             case "some": {
                 const inner = this.typeOf(e.value);
-                if (!inner) return undefined;
-                if (e.kind === "some") {
-                    return { name: "Option", args: [inner], nullable: false };
-                }
-                return undefined;
+                return {
+                    name: "Option",
+                    args: [inner ?? { name: "Unknown", args: [], nullable: false }],
+                    nullable: false,
+                };
             }
+        }
+    }
+
+    /**
+     * Structural type equality, except "Unknown" matches anything (it
+     * stands for a type the inference could not pin down, e.g. the error
+     * side of Ok(v)). Nullability is significant: Int is not Int?.
+     */
+    private typesCompatible(a: AST.TypeExpr, b: AST.TypeExpr): boolean {
+        if (a.name === "Unknown" || b.name === "Unknown") return true;
+        if (a.name !== b.name || a.nullable !== b.nullable) return false;
+        if (a.args.length !== b.args.length) return false;
+        return a.args.every((arg, i) => this.typesCompatible(arg, b.args[i]));
+    }
+
+    /**
+     * Whether a value of type `value` may flow into a slot of type
+     * `target`. No implicit conversions: Int is not Float and Float is
+     * not Int. The only widenings are T into T?, T into Option<T>, and
+     * Null into any nullable/Option type. An unknown value type (from
+     * typeOf returning undefined) is always allowed — tsc is the backstop.
+     */
+    private isAssignable(value: AST.TypeExpr | undefined, target: AST.TypeExpr): boolean {
+        if (!value) return true;
+        if (value.name === "Null") return target.nullable || target.name === "Option";
+        if (this.typesCompatible(value, target)) return true;
+        if (target.nullable) {
+            const base: AST.TypeExpr = { name: target.name, args: target.args, nullable: false };
+            if (this.typesCompatible(value, base)) return true;
+        }
+        if (target.name === "Option" && target.args[0] && this.typesCompatible(value, target.args[0])) return true;
+        return false;
+    }
+
+    private mismatch(what: string, expected: AST.TypeExpr, got: AST.TypeExpr): AIError {
+        return new AIError(
+            ErrorCodes.TYPE_MISMATCH,
+            `${what}: expected ${this.describeType(expected)}, got ${this.describeType(got)}`,
+            0, 0,
+            this.describeType(expected),
+            this.describeType(got),
+            "ai has no implicit conversions — Int and Float (and every other pair) must match exactly"
+        );
+    }
+
+    // ---- static type checking (A3) ----
+    //
+    // Runs per function, after the effect validation in emitFn (so effect
+    // errors keep their existing precedence) and before emission. It walks
+    // the body with its own scope stack — balanced push/pop, independent
+    // of the emission scopes. Anything it cannot determine statically is
+    // left to tsc; it only rejects what it can prove is wrong.
+
+    private checkFn(f: AST.FnDecl): void {
+        this.pushScope();
+        for (const p of f.params) this.declare(p.name, p.type);
+        this.checkStmts(f.body, f);
+        this.popScope();
+    }
+
+    private checkStmts(stmts: AST.Stmt[], f: AST.FnDecl): void {
+        for (const s of stmts) this.checkStmt(s, f);
+    }
+
+    private checkStmt(s: AST.Stmt, f: AST.FnDecl): void {
+        switch (s.kind) {
+            case "let":
+            case "var": {
+                this.checkExpr(s.value, f);
+                const got = this.typeOf(s.value);
+                if (got && !this.isAssignable(got, s.type)) {
+                    throw this.mismatch(`initializer for '${s.name}'`, s.type, got);
+                }
+                this.declare(s.name, s.type);
+                break;
+            }
+            case "assign": {
+                this.checkExpr(s.target, f);
+                this.checkExpr(s.value, f);
+                const targetType = this.typeOf(s.target);
+                const got = this.typeOf(s.value);
+                if (targetType && got && !this.isAssignable(got, targetType)) {
+                    throw this.mismatch(`assignment to '${this.describeTarget(s.target)}'`, targetType, got);
+                }
+                break;
+            }
+            case "return": {
+                this.checkExpr(s.value, f);
+                const got = this.typeOf(s.value);
+                if (got && !this.isAssignable(got, f.returnType)) {
+                    throw this.mismatch(`return from '${f.name}'`, f.returnType, got);
+                }
+                break;
+            }
+            case "expr":
+                this.checkExpr(s.value, f);
+                break;
+            case "if": {
+                this.checkCond(s.cond, f);
+                this.pushScope();
+                this.checkStmts(s.then, f);
+                this.popScope();
+                if (s.else) {
+                    this.pushScope();
+                    this.checkStmts(s.else, f);
+                    this.popScope();
+                }
+                break;
+            }
+            case "while": {
+                this.checkCond(s.cond, f);
+                this.pushScope();
+                this.checkStmts(s.body, f);
+                this.popScope();
+                break;
+            }
+            case "for": {
+                this.checkExpr(s.iterable, f);
+                this.pushScope();
+                const iterType = this.typeOf(s.iterable);
+                if (iterType && iterType.name === "List" && iterType.args[0]) {
+                    this.declare(s.variable, iterType.args[0]);
+                }
+                this.checkStmts(s.body, f);
+                this.popScope();
+                break;
+            }
+        }
+    }
+
+    private describeTarget(t: AST.Expr): string {
+        if (t.kind === "ident") return t.name;
+        if (t.kind === "member") return `${this.describeTarget(t.object)}.${t.name}`;
+        return "?";
+    }
+
+    private checkCond(cond: AST.Expr, f: AST.FnDecl): void {
+        this.checkExpr(cond, f);
+        const t = this.typeOf(cond);
+        if (t && t.name !== "Bool" && t.name !== "Unknown") {
+            throw this.mismatch("condition", { name: "Bool", args: [], nullable: false }, t);
+        }
+    }
+
+    private checkExpr(e: AST.Expr, f: AST.FnDecl): void {
+        switch (e.kind) {
+            case "binary": {
+                this.checkExpr(e.left, f);
+                this.checkExpr(e.right, f);
+                const lt = this.typeOf(e.left);
+                const rt = this.typeOf(e.right);
+                if (!lt || !rt) return;
+                if (e.op === "and" || e.op === "or") {
+                    if (lt.name !== "Bool" && lt.name !== "Unknown") {
+                        throw this.mismatch(`left operand of '${e.op}'`, { name: "Bool", args: [], nullable: false }, lt);
+                    }
+                    if (rt.name !== "Bool" && rt.name !== "Unknown") {
+                        throw this.mismatch(`right operand of '${e.op}'`, { name: "Bool", args: [], nullable: false }, rt);
+                    }
+                    return;
+                }
+                if (e.op === "==" || e.op === "!=") {
+                    // Null may be compared with anything (nullable checks).
+                    if (lt.name === "Null" || rt.name === "Null") return;
+                    if (!this.typesCompatible(lt, rt)) {
+                        throw this.mismatch(`operands of '${e.op}' must have the same type`, lt, rt);
+                    }
+                    return;
+                }
+                // Arithmetic: Int/Int, Float/Float, or String + String.
+                if (e.op === "+" && lt.name === "String" && rt.name === "String") return;
+                const numeric = (t: AST.TypeExpr) => t.name === "Int" || t.name === "Float";
+                if (numeric(lt) && numeric(rt)) {
+                    if (lt.name !== rt.name) {
+                        throw this.mismatch(`operands of '${e.op}'`, lt, rt);
+                    }
+                    return;
+                }
+                if (lt.name !== "Unknown" && rt.name !== "Unknown") {
+                    throw this.mismatch(`operands of '${e.op}'`, lt, rt);
+                }
+                return;
+            }
+            case "unary": {
+                this.checkExpr(e.operand, f);
+                const t = this.typeOf(e.operand);
+                if (!t || t.name === "Unknown") return;
+                if (e.op === "not") {
+                    if (t.name !== "Bool") {
+                        throw this.mismatch("operand of 'not'", { name: "Bool", args: [], nullable: false }, t);
+                    }
+                } else if (t.name !== "Int" && t.name !== "Float") {
+                    throw this.mismatch("operand of unary '-'", { name: "Int", args: [], nullable: false }, t);
+                }
+                return;
+            }
+            case "call": {
+                for (const a of e.args) this.checkExpr(a.value, f);
+                const decl = this.fnDecls.get(e.callee);
+                if (!decl) return;
+                decl.params.forEach((p, i) => {
+                    const arg = e.args[i];
+                    if (!arg) return;
+                    const got = this.typeOf(arg.value);
+                    if (got && !this.isAssignable(got, p.type)) {
+                        throw this.mismatch(`argument '${p.name}' of '${e.callee}'`, p.type, got);
+                    }
+                });
+                return;
+            }
+            case "qualified":
+                for (const a of e.args) this.checkExpr(a.value, f);
+                return;
+            case "struct_literal": {
+                for (const field of e.fields) this.checkExpr(field.value, f);
+                const struct = this.structMap.get(e.name);
+                if (!struct) return;
+                for (const field of e.fields) {
+                    const decl = struct.fields.find((d) => d.name === field.name);
+                    if (!decl) continue; // unknown field: AI0024 at emit time
+                    const got = this.typeOf(field.value);
+                    if (got && !this.isAssignable(got, decl.type)) {
+                        throw this.mismatch(`field '${field.name}' of '${e.name}'`, decl.type, got);
+                    }
+                }
+                return;
+            }
+            case "list_literal": {
+                for (const el of e.elements) this.checkExpr(el, f);
+                // Mixed known element types are a mismatch (Int vs Float
+                // included); tsc is the backstop for anything subtler.
+                const first = e.elements.length > 0 ? this.typeOf(e.elements[0]) : undefined;
+                if (first) {
+                    for (const el of e.elements.slice(1)) {
+                        const t = this.typeOf(el);
+                        if (t && !this.typesCompatible(first, t)) {
+                            throw this.mismatch("list literal elements must have the same type", first, t);
+                        }
+                    }
+                }
+                return;
+            }
+            case "infer": {
+                for (const a of e.args) this.checkExpr(a.value, f);
+                const promptArg = e.args.find((a) => a.name === "prompt");
+                if (promptArg) {
+                    const t = this.typeOf(promptArg.value);
+                    if (t && t.name !== "String" && t.name !== "Unknown") {
+                        throw this.mismatch("infer prompt", { name: "String", args: [], nullable: false }, t);
+                    }
+                }
+                return;
+            }
+            case "member":
+                this.checkExpr(e.object, f);
+                return;
+            case "ok":
+            case "err":
+            case "some":
+                this.checkExpr(e.value, f);
+                return;
+            default:
+                return;
         }
     }
 
@@ -465,6 +742,10 @@ export class Transpiler {
             );
         }
 
+        // Static type checks (A3): Int/Float split, no implicit conversions.
+        // Runs after effect validation so effect errors keep precedence.
+        this.checkFn(f);
+
         const params = f.params
             .map((p) => `${p.name}: ${this.typeToTs(p.type)}`)
             .join(", ");
@@ -660,6 +941,16 @@ export class Transpiler {
             case "binary": {
                 // Keyword operators are lowered to their TS equivalents.
                 const op = e.op === "and" ? "&&" : e.op === "or" ? "||" : e.op;
+                // Int / Int is integer division (truncates toward zero);
+                // JS `/` would produce a float, so wrap it. Float / Float
+                // and unknown-typed division keep the plain operator.
+                if (e.op === "/") {
+                    const lt = this.typeOf(e.left);
+                    const rt = this.typeOf(e.right);
+                    if (lt?.name === "Int" && rt?.name === "Int") {
+                        return `Math.trunc(${this.emitExpr(e.left)} / ${this.emitExpr(e.right)})`;
+                    }
+                }
                 return `(${this.emitExpr(e.left)} ${op} ${this.emitExpr(e.right)})`;
             }
             case "unary":
