@@ -1,0 +1,216 @@
+#!/usr/bin/env python3
+"""
+AI Lang Solidity Emitter with ai.gen integration.
+
+Extends sol-emit (templates only) with AI generation through the Skynet
+ai.gen loop: the DSL spec is turned into a prompt, the prompt is sent to
+the on-demand llm CLI (the same backend Skynet ai.gen shells out to), and
+the reply is reviewed before anything is written. Review failures refuse
+to write output: review output before any compile.
+
+Usage:
+    python3 sol-emit-aigen <dsl_file> [output_file] [--prompt-only]
+    python3 sol-emit-aigen contract.dsl output.sol
+    python3 sol-emit-aigen --prompt-only contract.dsl
+
+Generation quality depends on the model configured for the llm CLI
+(CIOS_LLM_MODEL); use a mid/large model for real work. No keys, no
+deploy: this script only writes a .sol file (or stdout) after review
+passes. The review uses the shared pattern linter when it can be
+imported from the Skynet tree, and falls back to inline high-severity
+pattern checks otherwise.
+"""
+
+import argparse
+import importlib.machinery
+import importlib.util
+import os
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+DEFAULT_LLM_BIN = Path(os.environ.get("SKYNET_LLM_BIN", str(Path.home() / "cios" / "bin" / "llm")))
+DEFAULT_TIMEOUT = 600
+DEFAULT_MAX_TOKENS = 1024
+
+_CONTRACT_RE = re.compile(r"\bcontract\s+(\w+)\b")
+_FENCE_RE = re.compile(r"```(?:solidity|sol)?\s*\n(.*?)\n?```", re.S)
+_HIGH_PATTERNS = [
+    (re.compile(r"\btx\.origin\b"), "tx.origin used for authorization; use msg.sender"),
+    (re.compile(r"\b(selfdestruct|suicide)\b"), "selfdestruct/suicide destroys the contract"),
+    (re.compile(r"\bdelegatecall\b"), "delegatecall runs foreign code in this contract's storage context"),
+]
+
+_BLOCKED_ENV_PREFIXES = ("AWS_", "GH_", "GITHUB_", "RCLONE_", "KRAKEN_", "SSH_", "OPENAI_", "ANTHROPIC_", "HF_")
+_BLOCKED_ENV_EXACT = {"AWS_SECRET_ACCESS_KEY", "AWS_ACCESS_KEY_ID", "AWS_SESSION_TOKEN",
+                      "GITHUB_TOKEN", "GH_TOKEN", "CIOS_EC2_GITHUB_TOKEN"}
+
+
+def load_sol_emit():
+    """Load the sibling sol-emit module (extensionless file)."""
+    loader = importlib.machinery.SourceFileLoader("sol_emit", str(HERE / "sol-emit"))
+    spec = importlib.util.spec_from_loader("sol_emit", loader)
+    module = importlib.util.module_from_spec(spec)
+    loader.exec_module(module)
+    return module
+
+
+def build_prompt(parsed, dsl_text):
+    """Build the ai.gen prompt for a parsed DSL spec."""
+    lines = [
+        "Write a complete Solidity contract named %s." % parsed["name"],
+        "Rules: start with // SPDX-License-Identifier: MIT, then pragma solidity ^0.8.0;",
+        "implement every function fully (no TODO placeholders, no empty bodies);",
+        "use msg.sender for authorization (never tx.origin);",
+        "check the return value of every low-level call;",
+        "output only the Solidity code, no explanations.",
+        "",
+        "Contract specification (AI Lang DSL):",
+        dsl_text.strip(),
+    ]
+    return "\n".join(lines) + "\n"
+
+
+def _child_env():
+    """Reduced environment for the llm child (no tokens or keys)."""
+    env = {}
+    for key, value in os.environ.items():
+        if key in _BLOCKED_ENV_EXACT:
+            continue
+        if any(key.startswith(prefix) for prefix in _BLOCKED_ENV_PREFIXES):
+            continue
+        env[key] = value
+    env.setdefault("PATH", "/usr/bin:/bin")
+    env.setdefault("HOME", str(Path.home()))
+    return env
+
+
+def call_llm(prompt, llm_bin, timeout, max_tokens):
+    """Send the prompt to the llm CLI; returns stdout (RuntimeError on failure)."""
+    if not os.access(llm_bin, os.X_OK):
+        raise RuntimeError("llm binary not found or not executable: %s" % llm_bin)
+    try:
+        proc = subprocess.run(
+            [str(llm_bin), "-n", str(max_tokens)],
+            input=prompt, text=True, capture_output=True,
+            timeout=timeout, env=_child_env())
+    except subprocess.TimeoutExpired:
+        raise RuntimeError("llm timed out after %ds" % timeout)
+    except OSError as exc:
+        raise RuntimeError("could not run llm: %s" % (exc.strerror or exc))
+    if proc.returncode != 0:
+        err = (proc.stderr or proc.stdout or "llm exited with an error").strip()
+        raise RuntimeError("llm exited %d: %s" % (proc.returncode, err[-300:]))
+    return proc.stdout or ""
+
+
+def extract_solidity(text):
+    """Pull the Solidity code out of model output (fences/prose tolerated)."""
+    match = _FENCE_RE.search(text or "")
+    if match:
+        return match.group(1).strip() + "\n"
+    start = None
+    for marker in ("// SPDX-License-Identifier", "pragma solidity", "contract "):
+        pos = (text or "").find(marker)
+        if pos != -1:
+            start = pos if start is None else min(start, pos)
+    if start is None:
+        return (text or "").strip() + "\n"
+    return text[start:].strip() + "\n"
+
+
+def _shared_linter_highs(source):
+    """High-severity findings via the shared pattern linter, or None."""
+    try:
+        repo_root = HERE.parents[1]  # HERE is contrib/ai-lang; its parent is the repo root
+        sys.path.insert(0, str(repo_root / "lang" / "skynet"))
+        from skynet.web3.pattern_lint import lint_source
+        return [f for f in lint_source(source) if f.severity == "high"]
+    except Exception:
+        return None
+
+
+def review(source, name):
+    """Review generated output; returns a list of issues (empty = pass)."""
+    if not (source or "").strip():
+        return ["empty output"]
+    issues = []
+    if "SPDX-License-Identifier" not in source:
+        issues.append("missing SPDX-License-Identifier")
+    if not re.search(r"^\s*pragma\s+solidity\b", source, re.M):
+        issues.append("missing pragma solidity")
+    found = _CONTRACT_RE.search(source)
+    if not found:
+        issues.append("no contract declaration found")
+    elif found.group(1) != name:
+        issues.append("contract name is %s, expected %s" % (found.group(1), name))
+    for opener, closer, label in (("{", "}", "braces"), ("(", ")", "parentheses"), ("[", "]", "brackets")):
+        if source.count(opener) != source.count(closer):
+            issues.append("unbalanced %s" % label)
+    if re.search(r"\b(TODO|FIXME|XXX)\b", source):
+        issues.append("placeholder marker (TODO/FIXME/XXX) left in output")
+    highs = _shared_linter_highs(source)
+    if highs is None:
+        for pattern, message in _HIGH_PATTERNS:
+            if pattern.search(source):
+                issues.append("high-severity pattern: " + message)
+    else:
+        for finding in highs:
+            issues.append("high-severity pattern: %s (line %d)" % (finding.message, finding.line))
+    return issues
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(
+        prog="sol-emit-aigen",
+        description="Generate Solidity from an AI Lang DSL file via the ai.gen loop (llm CLI), with a review gate.")
+    parser.add_argument("dsl_file", help="AI Lang DSL file describing the contract")
+    parser.add_argument("output_file", nargs="?", help="where to write the Solidity (default: stdout)")
+    parser.add_argument("--prompt-only", action="store_true",
+                        help="print the generation prompt and exit (no model call)")
+    parser.add_argument("--llm-bin", default=str(DEFAULT_LLM_BIN),
+                        help="llm CLI to call (default: $SKYNET_LLM_BIN or ~/cios/bin/llm)")
+    parser.add_argument("--max-tokens", type=int, default=DEFAULT_MAX_TOKENS,
+                        help="model token limit (default: 1024)")
+    parser.add_argument("--timeout", type=int, default=DEFAULT_TIMEOUT,
+                        help="llm timeout in seconds (default: 600)")
+    args = parser.parse_args(argv)
+
+    try:
+        dsl_text = Path(args.dsl_file).read_text()
+    except OSError as exc:
+        print("sol-emit-aigen: cannot read %s: %s" % (args.dsl_file, exc), file=sys.stderr)
+        return 1
+    sol_emit = load_sol_emit()
+    parsed = sol_emit.parse_dsl(dsl_text)
+    if parsed["name"] == "Unknown":
+        print("sol-emit-aigen: no contract declaration found in %s" % args.dsl_file, file=sys.stderr)
+        return 1
+    prompt = build_prompt(parsed, dsl_text)
+    if args.prompt_only:
+        print(prompt, end="")
+        return 0
+    try:
+        reply = call_llm(prompt, args.llm_bin, args.timeout, args.max_tokens)
+    except RuntimeError as exc:
+        print("sol-emit-aigen: %s" % exc, file=sys.stderr)
+        return 3
+    source = extract_solidity(reply)
+    issues = review(source, parsed["name"])
+    if issues:
+        print("sol-emit-aigen: generated output failed review; nothing written:", file=sys.stderr)
+        for issue in issues:
+            print("  - %s" % issue, file=sys.stderr)
+        return 2
+    if args.output_file:
+        Path(args.output_file).write_text(source)
+        print("sol-emit-aigen: review passed; wrote %s" % args.output_file, file=sys.stderr)
+    else:
+        print(source, end="")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
