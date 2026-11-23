@@ -1,0 +1,20 @@
+// loops.ai — for/in over lists, with list literals.
+import std::io;
+
+fn sum(xs: List<Int>) -> Int {
+    var total: Int = 0;
+    for (x in xs) {
+        total = total + x;
+    }
+    return total;
+}
+
+fn main() -> Result<(), Error> effect(io) {
+    let xs: List<Int> = [1, 2, 3, 4, 5];
+    io::println(sum(xs));
+    let words: List<String> = ["hi", "there"];
+    for (w in words) {
+        io::println(w);
+    }
+    return Ok(());
+}

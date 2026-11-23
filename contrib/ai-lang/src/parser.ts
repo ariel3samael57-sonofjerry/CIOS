@@ -199,6 +199,16 @@ export class Parser {
             const body = this.parseBlock();
             return { kind: "while", cond, body };
         }
+        if (t.type === "FOR") {
+            this.next();
+            this.expect("LPAREN", "open for header");
+            const variable = this.expect("IDENT", "loop variable name").value;
+            this.expect("IN", "'in' separates the loop variable from the iterable");
+            const iterable = this.parseExpr();
+            this.expect("RPAREN", "close for header");
+            const body = this.parseBlock();
+            return { kind: "for", variable, iterable, body };
+        }
         // Expression statement, or assignment statement (x = expr; / p.x = expr;)
         const target = this.parseExpr();
         if (this.peek().type === "ASSIGN") {
@@ -400,6 +410,18 @@ export class Parser {
             const e = this.parseExpr();
             this.expect("RPAREN", ")");
             return this.parsePostfix(e);
+        }
+
+        // List literal: [1, 2, 3] (also [] — element type from context)
+        if (t.type === "LBRACKET") {
+            this.next();
+            const elements: AST.Expr[] = [];
+            while (this.peek().type !== "RBRACKET") {
+                elements.push(this.parseExpr());
+                if (this.peek().type === "COMMA") this.next();
+            }
+            this.expect("RBRACKET", "]");
+            return this.parsePostfix({ kind: "list_literal", elements });
         }
 
         throw new AIError(
