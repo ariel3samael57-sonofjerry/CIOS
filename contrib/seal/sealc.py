@@ -2084,6 +2084,17 @@ def _c_escape(s: str) -> str:
         else: out.append(ch)
     return "".join(out)
 
+# Builtins the interpreter implements but the C backend does not.
+# Calling one natively raises a clean SealError (below) instead of
+# emitting a call to an undeclared C function, which used to fail
+# confusingly inside gcc.
+INTERP_ONLY_BUILTINS = frozenset({
+    "assert", "assert_eq", "dir_list", "map_keys", "mem_leaks",
+    "mem_stats", "mem_track", "set_items", "slice", "str_join",
+    "str_split", "try_file_open",
+})
+
+
 class CGenerator:
     def __init__(self, program: Program):
         self.program = program
@@ -3198,6 +3209,12 @@ class CGenerator:
                 return f"seal_try_process_wait({pid})"
             if e.name == "map_get_or":
                 return f"seal_map_get_or({self._expr(e.args[0])}, {self._expr(e.args[1])}, {self._expr(e.args[2])})"
+            if e.name in INTERP_ONLY_BUILTINS:
+                raise SealError(
+                    f"C backend: builtin {e.name}() is interpreter-only; "
+                    "it has no native implementation yet. "
+                    "Run with `sealc run` (interpreter) instead."
+                )
             # Prefer declared/extern symbols (including libc memcpy)
             args = ", ".join(self._expr(a) for a in e.args)
             if e.name in self.funcs:

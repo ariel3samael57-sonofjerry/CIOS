@@ -191,5 +191,32 @@ class CliFailLoud(unittest.TestCase):
             self.assertNotIn("Traceback", r.stderr)
 
 
+class InterpOnlyBuiltins(unittest.TestCase):
+    def test_each_interp_only_builtin_raises(self):
+        cases = {
+            "assert": "fn main() -> Unit { assert(1 == 1); }",  # NB: bare true/false literals are not parseable expressions in Seal
+            "assert_eq": "fn main() -> Unit { assert_eq(1, 1); }",
+            "dir_list": 'fn main() -> Unit { print(dir_list(".")); }',
+            "map_keys": "fn main() -> Unit { let m = map_new(); print(map_keys(m)); }",
+            "mem_track": "fn main() -> Unit { mem_track(1); }",
+            "mem_stats": "fn main() -> Unit { print(mem_stats()); }",
+            "mem_leaks": "fn main() -> Unit { print(mem_leaks()); }",
+            "set_items": "fn main() -> Unit { let s = set_new(); print(set_items(s)); }",
+            "slice": "fn main() -> Unit { let a = [1, 2]; print(slice(a, 0)); }",
+            "str_join": 'fn main() -> Unit { print(str_join([1], ",")); }',
+            "str_split": 'fn main() -> Unit { print(str_split("a-b", "-")); }',
+            "try_file_open": 'fn main() -> Unit { let r = try_file_open("x", "r"); print(1); }',
+        }
+        for name, prog in cases.items():
+            with self.subTest(builtin=name):
+                with self.assertRaisesRegex(sealc.SealError, "interpreter-only"):
+                    gen(prog)
+
+    def test_http_get_is_native(self):
+        # Guards the FEATURE_MATRIX.md claim: http_get works natively.
+        c = gen('fn main() -> Unit { let r = http_get("http://example.com/"); print(1); }')
+        self.assertIn("seal_http_get", c)
+
+
 if __name__ == "__main__":
     unittest.main()
