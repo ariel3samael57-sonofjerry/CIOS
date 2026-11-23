@@ -12,11 +12,16 @@ class SkynetError(Exception):
         line: int | None = None,
         column: int | None = None,
         filename: str | None = None,
+        *,
+        code: str | None = None,
     ) -> None:
         self.message = message
         self.line = line
         self.column = column
         self.filename = filename
+        # Shared-diagnostic code (see parity/DIAGNOSTICS.md), when the
+        # raiser knows one. The checker reports SKY1000 when unset.
+        self.code = code
         super().__init__(self.format())
 
     def attach(

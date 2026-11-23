@@ -1,0 +1,85 @@
+// Roadmap expander for the CIOS queue planner.
+// Reads a prompt from current.meta, calls ai.gen via cios-model
+// (gemini, then groq, then openrouter, then local), writes the reply.
+// Does not touch git, the queue, or Drive. The planner Python does that.
+
+import "fs";
+import "ai";
+
+let META = "/home/ec2-user/cios/queue/planner-runs/current.meta";
+
+fn slice(s, start, stop) {
+    let mut out = "";
+    let mut i = start;
+    let mut n = len(s);
+    if stop < n {
+        n = stop;
+    }
+    while i < n {
+        out = out + s[i];
+        i = i + 1;
+    }
+    return out;
+}
+
+fn split(s, sep) {
+    let mut parts = [];
+    let mut cur = "";
+    let mut i = 0;
+    let n = len(s);
+    while i < n {
+        if s[i] == sep {
+            push(parts, cur);
+            cur = "";
+        } else {
+            cur = cur + s[i];
+        }
+        i = i + 1;
+    }
+    push(parts, cur);
+    return parts;
+}
+
+fn trim(s) {
+    let mut a = 0;
+    let mut b = len(s);
+    while (a < b) and ((s[a] == " ") or (s[a] == "\n") or (s[a] == "\r") or (s[a] == "\t")) {
+        a = a + 1;
+    }
+    while (b > a) and ((s[b - 1] == " ") or (s[b - 1] == "\n") or (s[b - 1] == "\r") or (s[b - 1] == "\t")) {
+        b = b - 1;
+    }
+    return slice(s, a, b);
+}
+
+fn kv(text) {
+    let mut m = {};
+    for raw in split(text, "\n") {
+        let line = trim(raw);
+        if (line == "") or (line[0] == "#") {
+            continue;
+        }
+        let mut i = 0;
+        while (i < len(line)) and (line[i] != "=") {
+            i = i + 1;
+        }
+        if i < len(line) {
+            m[trim(slice(line, 0, i))] = trim(slice(line, i + 1, len(line)));
+        }
+    }
+    return m;
+}
+
+let meta = kv(unwrap(fs.read_text(META)));
+let p = unwrap(fs.read_text(meta["prompt_path"]));
+let mut n = 4096;
+if meta["n_tokens"] != "" {
+    n = 4096;
+}
+let r = ai.gen(p, n);
+if is_err(r) {
+    unwrap(fs.write_text(meta["out_path"], "ERROR " + unwrap_err(r) + "\n"));
+} else {
+    unwrap(fs.write_text(meta["out_path"], unwrap(r)));
+}
+print("roadmap proposal written: " + meta["out_path"]);

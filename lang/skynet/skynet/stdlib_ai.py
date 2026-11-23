@@ -23,35 +23,30 @@ import os
 import subprocess
 from pathlib import Path
 
+from skynet.childenv import child_env
 from skynet.env import Binding, Env
 from skynet.errors import SkynetError
 from skynet.values import Builtin, Module, Result, type_name
 
 DEFAULT_LLM_BIN = Path.home() / "cios" / "bin" / "llm"
 DEFAULT_TIMEOUT = 180
-MAX_PROMPT_CHARS = 16 * 1024
+MAX_PROMPT_CHARS_LOCAL = 16 * 1024
+MAX_PROMPT_CHARS_REMOTE = 60 * 1024
+MAX_PROMPT_CHARS = MAX_PROMPT_CHARS_LOCAL  # default / local CLI
 MAX_OUTPUT_CHARS = 32 * 1024
+REMOTE_BINS = ("cios-model",)
+REMOTE_BACKENDS = ("gemini", "groq", "openrouter", "xai")
 
-# Do not leak tokens or keys into the child.
-_BLOCKED_ENV_PREFIXES = (
-    "AWS_",
-    "GH_",
-    "GITHUB_",
-    "RCLONE_",
-    "KRAKEN_",
-    "SSH_",
-    "OPENAI_",
-    "ANTHROPIC_",
-    "HF_",
+# The llm CLI needs its own variables on top of the reduced child env
+# (see skynet.childenv); tokens stay blocked.
+_LLM_ENV_PREFIXES = ("CIOS_LLM", "CIOS_LLAMA", "SKYNET_LLM")
+_LLM_ENV_EXACT = frozenset(
+    {"CIOS_QUEUE_CONFIG", "CIOS_MODEL_USAGE", "CIOS_BACKEND_CHAIN"}
 )
-_BLOCKED_ENV_EXACT = {
-    "AWS_SECRET_ACCESS_KEY",
-    "AWS_ACCESS_KEY_ID",
-    "AWS_SESSION_TOKEN",
-    "GITHUB_TOKEN",
-    "GH_TOKEN",
-    "CIOS_EC2_GITHUB_TOKEN",
-}
+
+
+def _llm_env() -> dict[str, str]:
+    return child_env(_LLM_ENV_PREFIXES, _LLM_ENV_EXACT)
 
 
 def llm_bin() -> Path:
@@ -83,11 +78,12 @@ def make_ai_module() -> Module:
                 raise SkynetError(f"gen() token limit must be int, got {type_name(args[1])}")
             if args[1] <= 0:
                 return Result(False, "token limit must be positive")
-            n_predict = min(args[1], 1024)
+            n_predict = min(args[1], 4096)
         if prompt == "":
             return Result(False, "empty prompt")
-        if len(prompt) > MAX_PROMPT_CHARS:
-            return Result(False, f"prompt exceeds {MAX_PROMPT_CHARS} characters")
+        cap = _prompt_char_limit()
+        if len(prompt) > cap:
+            return Result(False, f"prompt exceeds {cap} characters")
 
         binary = llm_bin()
         if not binary.is_file() or not os.access(binary, os.X_OK):
@@ -105,7 +101,7 @@ def make_ai_module() -> Module:
                 text=True,
                 capture_output=True,
                 timeout=timeout,
-                env=_child_env(),
+                env=_llm_env(),
                 check=False,
             )
         except subprocess.TimeoutExpired:
@@ -131,6 +127,35 @@ def make_ai_module() -> Module:
     return module
 
 
+def _prompt_char_limit() -> int:
+    """Prompt cap for the configured binary.
+
+    Remotes (gemini/groq/openrouter/xai) have large contexts, so a
+    cios-model binary with a remote backend gets 60k; a local binary
+    (or cios-model currently on a local backend) stays at 16k. A
+    --backend probe that fails on a cios-model binary still gets 60k:
+    cios-model skips local when the prompt is over 16k.
+    """
+    binary = llm_bin()
+    if binary.name not in REMOTE_BINS and "cios-model" not in binary.name:
+        return MAX_PROMPT_CHARS_LOCAL
+    try:
+        completed = subprocess.run(
+            [str(binary), "--backend"],
+            text=True,
+            capture_output=True,
+            timeout=15,
+            env=_llm_env(),
+            check=False,
+        )
+        backend = (completed.stdout or "").strip()
+    except Exception:
+        backend = ""
+    if backend in ("local", "llama-server"):
+        return MAX_PROMPT_CHARS_LOCAL
+    return MAX_PROMPT_CHARS_REMOTE
+
+
 def _arity(name: str, args: list, expected: int) -> None:
     if len(args) != expected:
         word = "argument" if expected == 1 else "arguments"
@@ -144,30 +169,3 @@ def _timeout() -> int:
     except ValueError:
         return DEFAULT_TIMEOUT
     return max(1, min(value, 600))
-
-
-def _child_env() -> dict[str, str]:
-    allowed = {}
-    for key, value in os.environ.items():
-        if key in _BLOCKED_ENV_EXACT:
-            continue
-        if any(key.startswith(prefix) for prefix in _BLOCKED_ENV_PREFIXES):
-            continue
-        # Keep a small, safe set plus CIOS_LLM_* so the CLI can find the model.
-        if key in {
-            "PATH",
-            "HOME",
-            "USER",
-            "LOGNAME",
-            "LANG",
-            "LC_ALL",
-            "TZ",
-            "TERM",
-            "TMPDIR",
-            "LD_LIBRARY_PATH",
-        } or key.startswith("CIOS_LLM") or key.startswith("CIOS_LLAMA") or key.startswith("SKYNET_LLM"):
-            allowed[key] = value
-    # Always pass the configured binary's directory context.
-    allowed.setdefault("PATH", "/usr/bin:/bin")
-    allowed.setdefault("HOME", str(Path.home()))
-    return allowed
