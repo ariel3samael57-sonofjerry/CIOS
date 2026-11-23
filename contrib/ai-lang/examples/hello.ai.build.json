@@ -1,5 +1,5 @@
 {
-  "ai_version": "0.1.1",
+  "ai_version": "1.1.0",
   "source": "examples/hello.ai",
   "source_hash": "sha256:c6aff866e632a42fb862d1dd620b2f111dfacc63056ec0858528e0b55e26e707",
   "infer_calls": [],

@@ -2,7 +2,7 @@ import * as AST from "./ast";
 import { AIError, ErrorCodes } from "./errors";
 import { deriveJsonSchema } from "./schema";
 
-const AI_VERSION = "0.1.1";
+const AI_VERSION = "1.1.0";
 
 export class Transpiler {
     private structMap: Map<string, AST.StructDecl> = new Map();

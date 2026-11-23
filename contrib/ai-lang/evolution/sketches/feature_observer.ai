@@ -1,0 +1,29 @@
+// Phase 2 — Feature Candidate type and observer sketch
+// feature_observer.ai
+
+mod feature_observer;
+
+import std::io;
+import std::list;
+
+pub struct FeatureCandidate {
+  source_language: String,
+  feature_name: String,
+  description: String,
+  relevance_score: Float,
+  proposed_syntax: String?,
+  risks: List<String>,
+}
+
+prompt extract_feature =
+  "From the following release note or RFC, extract a FeatureCandidate if it is relevant to a systems language with typed inference. Return JSON.";
+
+pub fn observe_language(lang: String, notes: String) -> Result<List<FeatureCandidate>, AIInferenceError> effect(infer) {
+  let c: FeatureCandidate@ = infer(prompt: extract_feature, as: FeatureCandidate, notes: notes)?;
+  return Ok(list::of(c))
+}
+
+pub fn rank_candidates(candidates: List<FeatureCandidate>) -> List<FeatureCandidate> {
+  // sort by relevance_score descending
+  return candidates
+}

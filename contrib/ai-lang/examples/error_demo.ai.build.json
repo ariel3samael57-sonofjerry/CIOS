@@ -1,5 +1,5 @@
 {
-  "ai_version": "0.1.1",
+  "ai_version": "1.1.0",
   "source": "examples/error_demo.ai",
   "source_hash": "sha256:4fd9a6f8ef4eec2c1778b1185b08aa485355880b0123b8a4a2a0a9ba9e980d0a",
   "infer_calls": [],

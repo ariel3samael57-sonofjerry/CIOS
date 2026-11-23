@@ -3,9 +3,20 @@ dist/
 run/
 *.ts
 !src/*.ts
+!src/loop/*.ts
 !tests/*.ts
 examples/*.ts
 examples/*.build.json
 .tmp-typecheck.ts
 .tmp-tests/
 .bench/
+# Closed-loop working files (legacy Drive-era outputs the loop no
+# longer writes; ignored defensively so they never get committed).
+slots/
+os-upgrades-deep/
+proposals/
+ecosystem-runs/
+.ai-features.jsonl
+.ai-experience.jsonl
+.ai-ecosystem.json
+evolution/.cycle-*.diff

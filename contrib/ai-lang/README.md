@@ -1,8 +1,8 @@
-# ai (v0.1.1)
+# ai (v1.1.0)
 
 A statically-typed, C-syntax programming language where LLM inference is a checked primitive (`infer<T>`), side effects are declared and enforced, and every program ships an auditable build manifest.
 
-**Status:** v0.1.1 — parser + TypeScript transpiler + type checker. All examples compile, pass type checking, and run; 87 conformance tests + 18 formatter tests + linter self-tests pass.
+**Status:** v1.1.0 — parser + TypeScript transpiler + type checker + closed-loop self-evolution. All examples compile, pass type checking, and run; 87 conformance tests + 18 formatter tests + 30 loop tests + linter self-tests pass.
 
 ## Naming Convention
 
@@ -52,7 +52,7 @@ Diagnostics come in two shapes: JSON (default) and the shared CIOS one-line form
 - Structured, machine-readable error codes.
 - Unit type `()`; qualified stdlib calls `io::println(...)` / `std::io::print(...)`.
 
-## v0.1.1 Scope
+## v1.1.0 Scope
 
 - Lexer with keyword operators and symbol-banning rules
 - Recursive-descent parser (unit type, assignment statements, struct literals, member access, qualified calls)
@@ -66,6 +66,33 @@ Diagnostics come in two shapes: JSON (default) and the shared CIOS one-line form
 - 87-test conformance suite + 18 formatter tests + linter self-tests (`npm test`); examples double as tests; negative cases live in `tests/fixtures/`
 - Project builds: `aic build <entry.ai>` resolves `import`s transitively and checks all files together (one namespace; see SPEC.md §10)
 - `aic fmt` / `aic lint` developer tools (formatter is token-based; linter is a small C binary built by `npm run build`)
+- Closed-loop self-evolution: `npm run evolution` runs one cycle from the roadmap in `EVOLUTION-ROADMAP.md` (see below); every step is gated, recorded, and committed separately
+
+## Closed loop (self-evolution)
+
+The language develops itself. The loop (`src/loop/`, merged from the Drive 1.1.0 automation tree and rewired) runs one cycle per invocation:
+
+1. **Read** `EVOLUTION-ROADMAP.md` — the research brief, in-repo — and pick the next highest-priority pending item per its Part H phasing (Phase 0 foundation is done; the loop starts at N1).
+2. **Re-verify** the item's cited sources (arXiv IDs, URLs, named works) before implementing. Unverifiable sources → the step is recorded and skipped.
+3. **Implement** via the model engine (`~/cios/bin/cios-model`, falling back to `~/cios/bin/llm`): the model returns a unified diff, validated (contrib/ai-lang only; never the roadmap or the loop's own state) and applied with `git apply`. The prompt includes the relevant source code (the engine is one-shot — the model cannot read files itself), budgeted under cios-model's 60,000-character prompt cap; patches apply with `--recount` (hunk counts recomputed) plus a fuzzy fallback for near-miss context, and a failed apply is retried once with the exact file excerpts fed back.
+4. **Gate**: `npm run build` + `npm test` (+ the Skynet pytest suite) must pass, with one repair retry. A failing step is reverted, recorded, and skipped — never landed.
+5. **Release**: patch version bump + CHANGELOG entry + release manifest in `releases/`.
+6. **Record**: a per-step record in `evolution/log/` (what changed, why, which research motivated it, verification + test evidence) and a state update in `evolution/state.json`.
+7. **Commit**: one commit per landed step. The loop never runs `git push`.
+
+```bash
+npm run evolve:dry-run          # pick the next item, verify sources, change nothing
+npm run evolution               # run one live cycle (needs a clean worktree)
+npm run evolution -- --item=N3  # attempt a specific roadmap item
+```
+
+**Guardrails (baked in, not a human gate):** every step must keep the test suite green and the compiler building, or it does not land; every step is recorded; every step is a separate commit (reversible with `git revert`); a step that cannot satisfy the above is skipped and recorded, then the loop moves on. An item gets 3 attempts before it is marked `blocked`.
+
+**Decision gates:** G8 (gradual typing) needs Adam's explicit decision before implementation — the loop records a decision-gated skip and moves on unless `evolution/G8-APPROVED.md` exists. Part G of the brief (rejected ideas) is never implemented.
+
+**No human gate by design:** the automation runs with `human_gate: false` and no safety governor — Adam's explicit, informed choice (2026-11-23). The OS upgrader from the Drive tree is merged but **dormant** — its outputs are stubbed simulations, and the cycle does not call it.
+
+**How to stop it:** remove the cron entry (weekly, Sunday 05:00 ET; see the loop worktree) — or just leave the loop worktree dirty and the cycle refuses to run. Nothing the loop does is irreversible: every step is its own commit on the loop branch.
 
 ## Projects (multi-file)
 
