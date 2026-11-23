@@ -90,12 +90,18 @@ class CheckError(SkynetError):
 
 @dataclass(frozen=True, slots=True)
 class CheckIssue:
-    """One reported problem, with its source location."""
+    """One reported problem, with its source location.
+
+    `code` is the shared-diagnostic code (see parity/DIAGNOSTICS.md);
+    the checker reports SKY1000 (generic static-check failure) when
+    the underlying error carries no finer-grained code.
+    """
 
     message: str
     line: int
     column: int
     filename: str
+    code: str = "SKY1000"
 
     @classmethod
     def from_error(cls, err: SkynetError, filename: str) -> "CheckIssue":
@@ -104,10 +110,12 @@ class CheckIssue:
             line=err.line if err.line is not None else 1,
             column=err.column if err.column is not None else 1,
             filename=err.filename or filename,
+            code=getattr(err, "code", None) or "SKY1000",
         )
 
     def format(self) -> str:
-        return f"error: {self.message} at {self.filename}:{self.line}:{self.column}"
+        """Shared CIOS diagnostic shape: file:line:col: CODE: message."""
+        return f"{self.filename}:{self.line}:{self.column}: {self.code}: {self.message}"
 
 
 @dataclass(slots=True)
@@ -1602,9 +1610,10 @@ def check_file(path: str | Path) -> CheckResult:
 def main(argv: list[str] | None = None) -> int:
     """`python -m skynet check <file.sky>...`.
 
-    Prints one `error: <message> at <file>:<line>:<column>` line per
-    issue (to stderr) and exits 1 when any file has issues, 0 when all
-    are clean. Silent on success.
+    Prints one shared-shape diagnostic line (`file:line:col: CODE:
+    message`, see parity/DIAGNOSTICS.md) per issue (to stderr) and
+    exits 1 when any file has issues, 0 when all are clean. Silent
+    on success.
     """
     if argv is None:
         args = sys.argv[1:]
@@ -1618,12 +1627,12 @@ def main(argv: list[str] | None = None) -> int:
     for f in files:
         path = Path(f)
         if not path.is_file():
-            sys.stderr.write(f"error: file not found: {f}\n")
+            sys.stderr.write(f"{f}: SKY1001: file not found\n")
             return 2
         try:
             result = check_file(path)
         except OSError as err:
-            sys.stderr.write(f"error: cannot read {f}: {err}\n")
+            sys.stderr.write(f"{f}: SKY1001: cannot read file: {err}\n")
             return 2
         for issue in result.issues:
             sys.stderr.write(issue.format() + "\n")

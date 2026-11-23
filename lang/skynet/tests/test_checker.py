@@ -149,8 +149,9 @@ def test_assignment_type_mismatch():
     assert _messages(result) == ["cannot assign str to 'x' of type i64"]
     issue = result.issues[0]
     assert (issue.line, issue.column, issue.filename) == (2, 1, "t.sky")
+    assert issue.code == "SKY1000"
     assert issue.format() == (
-        "error: cannot assign str to 'x' of type i64 at t.sky:2:1"
+        "t.sky:2:1: SKY1000: cannot assign str to 'x' of type i64"
     )
 
 
