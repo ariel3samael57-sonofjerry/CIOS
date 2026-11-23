@@ -103,6 +103,28 @@ class World:
         self.modules[key] = module
         return module
 
+    def load_stdlib_hash(self) -> Module:
+        key = "<stdlib:hash>"
+        cached = self.modules.get(key)
+        if cached is not None:
+            return cached
+        from skynet.stdlib_hash import make_hash_module
+
+        module = make_hash_module()
+        self.modules[key] = module
+        return module
+
+    def load_stdlib_proc(self) -> Module:
+        key = "<stdlib:proc>"
+        cached = self.modules.get(key)
+        if cached is not None:
+            return cached
+        from skynet.stdlib_proc import make_proc_module
+
+        module = make_proc_module()
+        self.modules[key] = module
+        return module
+
     def load(self, path: Path) -> Module:
         key = str(path)
         cached = self.modules.get(key)
@@ -344,6 +366,22 @@ class Interpreter:
         if stmt.path == "ai":
             try:
                 module = self.world.load_stdlib_ai()
+            except SkynetError as err:
+                err.attach(stmt.line, stmt.column, self.filename)
+                raise
+            self.env.define(alias, module, False, stmt.line, stmt.column, self.filename)
+            return
+        if stmt.path == "hash":
+            try:
+                module = self.world.load_stdlib_hash()
+            except SkynetError as err:
+                err.attach(stmt.line, stmt.column, self.filename)
+                raise
+            self.env.define(alias, module, False, stmt.line, stmt.column, self.filename)
+            return
+        if stmt.path == "proc":
+            try:
+                module = self.world.load_stdlib_proc()
             except SkynetError as err:
                 err.attach(stmt.line, stmt.column, self.filename)
                 raise
