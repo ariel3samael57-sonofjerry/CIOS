@@ -1,0 +1,108 @@
+// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.20;
+
+import "@openzeppelin/contracts/token/ERC20/IERC20.sol";
+
+/// @title CIOS Vesting Template
+/// @notice A minimal, documented token vesting schedule with cliff and revocation.
+/// @dev This is a template only. No deployment or mainnet interaction.
+/// @dev Vesting is linear between the start and the end of the schedule, with
+/// @dev nothing releasable before the cliff. Fund this contract with
+/// @dev totalAmount of the token before the schedule starts.
+contract CIOSVesting {
+    /// @notice Emitted when vested tokens are released.
+    event Released(uint256 amount);
+    /// @notice Emitted when the schedule is revoked.
+    event Revoked();
+
+    IERC20 public token;
+    address public beneficiary;
+    address public owner;
+    uint256 public start;
+    uint256 public cliff;
+    uint256 public duration;
+    uint256 public totalAmount;
+    uint256 public released;
+    bool public revocable;
+    bool public revoked;
+    uint256 public revokedAt;
+
+    modifier onlyOwner() {
+        require(msg.sender == owner, "CIOS: not the owner");
+        _;
+    }
+
+    modifier onlyBeneficiary() {
+        require(msg.sender == beneficiary, "CIOS: not the beneficiary");
+        _;
+    }
+
+    /// @notice Deploys a vesting schedule.
+    /// @param _token The ERC-20 token being vested.
+    /// @param _beneficiary The address receiving vested tokens.
+    /// @param _start The schedule start timestamp.
+    /// @param _cliffDuration Seconds from start until the cliff.
+    /// @param _duration Total schedule length in seconds.
+    /// @param _revocable Whether the owner may revoke the schedule.
+    /// @param _totalAmount The total amount vesting over the schedule.
+    constructor(
+        address _token,
+        address _beneficiary,
+        uint256 _start,
+        uint256 _cliffDuration,
+        uint256 _duration,
+        bool _revocable,
+        uint256 _totalAmount
+    ) {
+        require(_token != address(0), "CIOS: invalid token");
+        require(_beneficiary != address(0), "CIOS: invalid beneficiary");
+        require(_cliffDuration <= _duration, "CIOS: cliff longer than duration");
+        require(_duration > 0, "CIOS: duration must be > 0");
+        require(_totalAmount > 0, "CIOS: amount must be > 0");
+        token = IERC20(_token);
+        beneficiary = _beneficiary;
+        owner = msg.sender;
+        start = _start;
+        cliff = _start + _cliffDuration;
+        duration = _duration;
+        revocable = _revocable;
+        totalAmount = _totalAmount;
+    }
+
+    /// @notice Returns the amount vested so far (including already released).
+    /// @return The vested amount.
+    function vestedAmount() public view returns (uint256) {
+        uint256 current = revoked ? revokedAt : block.timestamp;
+        if (current < cliff) {
+            return 0;
+        }
+        if (current >= start + duration) {
+            return totalAmount;
+        }
+        return (totalAmount * (current - start)) / duration;
+    }
+
+    /// @notice Returns the amount available to release now.
+    /// @return The releasable amount.
+    function releasableAmount() public view returns (uint256) {
+        return vestedAmount() - released;
+    }
+
+    /// @notice Releases the currently vested tokens to the beneficiary.
+    function release() public onlyBeneficiary {
+        uint256 amount = releasableAmount();
+        require(amount > 0, "CIOS: nothing to release");
+        released += amount;
+        require(token.transfer(beneficiary, amount), "CIOS: transfer failed");
+        emit Released(amount);
+    }
+
+    /// @notice Revokes the schedule, if revocable. Vesting stops at this point.
+    function revoke() public onlyOwner {
+        require(revocable, "CIOS: not revocable");
+        require(!revoked, "CIOS: already revoked");
+        revoked = true;
+        revokedAt = block.timestamp;
+        emit Revoked();
+    }
+}
