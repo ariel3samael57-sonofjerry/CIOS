@@ -10,4 +10,4 @@
 /boot/reptilian.bin
 /boot/kernel.elf
 *.iso
-*.imgtarget/
+*.img
