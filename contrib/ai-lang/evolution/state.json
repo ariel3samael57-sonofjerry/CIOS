@@ -27,10 +27,10 @@
       "status": "done"
     },
     "N1": {
-      "status": "blocked",
-      "attempts": 3,
+      "status": "pending",
+      "attempts": 0,
       "lastAttempt": "2026-11-23T18:08:31.629Z",
-      "lastReason": "Error: model engine exited 1: cios-model: backoff groq HTTP 429 3s cios-model: backoff speka HTTP 503 131s cios-model: all backends failed: gemini: backing off until epoch 1795457513; groq: 429 backoff 3s; cloudflare: HTTP 200; electronhub: budget reached (left 0 neutrinos); openrouter: HTTP 404; pollinations: HTTP 400; speka: 503 backoff 131s; local: prompt exceeds 16384 characters"
+      "lastReason": "RESET by operator 2026-11-23: attempts 1-2 used the pre-context prompt (the model could not see the code, so no diff was possible); attempt 3 produced a diff but the repair call was killed by a backend outage (groq 429, all cios-model backends failed). N1 retries fresh with the full machinery (context + recount + fuzzy + apply-repair)."
     }
   },
   "version": 1,

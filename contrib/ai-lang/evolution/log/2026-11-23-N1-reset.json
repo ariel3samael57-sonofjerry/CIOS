@@ -1,0 +1,6 @@
+{
+  "date": "2026-11-23T18:15:00Z",
+  "item": "N1",
+  "outcome": "operator-reset",
+  "reason": "N1 reached 3/3 attempts and was marked blocked, but the attempts do not reflect the current machinery: attempts 1-2 ran before the prompt-context builder existed (the model replied with tool calls / cat commands because it could not see the code), and attempt 3 repair call was killed by a cios-model backend outage (groq HTTP 429, gemini in backoff, all backends failed). Reset to pending/0 attempts so the loop retries N1 with the full machinery. Record commits: de2238c (cycle 1), 33bed01 (cycle 2), b71a488 (cycle 3)."
+}
