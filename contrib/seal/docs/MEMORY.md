@@ -1,6 +1,6 @@
-# SEAL 1.4 — Memory ownership
+# Memory ownership (since 1.4)
 
-SEAL is **manual** (C-like). There is no GC in 1.x.
+SEAL is **manual** (C-like). There is no GC in SEAL.
 
 ## Rules
 1. **Who allocates frees.** `buf_new` → matching `buf_free`.
