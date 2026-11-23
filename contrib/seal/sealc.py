@@ -263,50 +263,16 @@ def run_repl() -> int:
     return 0
 
 def format_seal_source(src: str) -> str:
-    """Lightweight formatter: normalize indentation and spacing around braces/semicolons."""
-    lines = src.replace("\r\n", "\n").replace("\r", "\n").split("\n")
-    out: list[str] = []
-    indent = 0
-    for raw in lines:
-        line = raw.strip()
-        if not line:
-            out.append("")
-            continue
-        # decrease before closing braces
-        closes = 0
-        i = 0
-        while i < len(line) and line[i] == "}":
-            closes += 1
-            i += 1
-        indent = max(0, indent - closes)
-        # simple spacing: " )" -> ")", "( " -> "("
-        spaced = line
-        for a, b in [("( ", "("), (" )", ")"), (" ,", ","), (",  ", ", "), ("  ", " ")]:
-            while a in spaced:
-                spaced = spaced.replace(a, b)
-        out.append(("    " * indent) + spaced)
-        # increase after lines ending with {
-        if spaced.endswith("{"):
-            indent += 1
-        # account for } only lines already handled; trailing } on same line
-        if spaced.endswith("}") and not spaced.startswith("}"):
-            # e.g. } else {
-            pass
-        elif "}" in spaced and not spaced.startswith("}"):
-            # mid-line closes already counted poorly; keep simple
-            pass
-    text = "\n".join(out)
-    if not text.endswith("\n"):
-        text += "\n"
-    return text
+    """Format Seal source (token-based; see seal_format.py)."""
+    import seal_format
+
+    return seal_format.format_seal_source(src)
 
 
 def format_seal_file(path: pathlib.Path, write: bool = True) -> str:
-    src = path.read_text(encoding="utf-8")
-    formatted = format_seal_source(src)
-    if write and formatted != src:
-        path.write_text(formatted, encoding="utf-8")
-    return formatted
+    import seal_format
+
+    return seal_format.format_seal_file(path, write=write)
 
 
 def project_init(root: pathlib.Path, name: str | None = None) -> pathlib.Path:
@@ -488,6 +454,29 @@ def load_project(root: pathlib.Path) -> tuple[Program, dict]:
     return program, cfg
 
 
+def load_program_for_file(path: pathlib.Path) -> Program:
+    """Load the program a file belongs to: the whole Seal.toml project
+    (entry + sources + deps) when the file is part of one, else the
+    file with its `use` imports resolved. Editor tooling (linter, LSP)
+    uses this so project files do not get false 'undefined function'
+    errors for names that come from another project file.
+    """
+    path = path.resolve()
+    for parent in [path.parent, *path.parents]:
+        if (parent / "Seal.toml").is_file():
+            try:
+                program, _cfg = load_project(parent)
+            except SealError:
+                break
+            origins = {f.origin for f in program.functions}
+            origins |= {mf.origin for m in program.modules
+                        for mf in m.functions}
+            if str(path) in origins:
+                return program
+            break
+    return load_and_resolve(path)
+
+
 def build_project(root: pathlib.Path, out: pathlib.Path | None = None) -> pathlib.Path:
     program, cfg = load_project(root)
     check_program(program)
@@ -567,42 +556,11 @@ def main(argv=None):
             print(VERSION)
             return 0
         if args.command == "lsp":
-            # Improved LSP 2.6: basic initialize + publishDiagnostics for a file if given
-            import json, os
-            print("SEAL LSP 2.6 ready (stdio).", file=sys.stderr)
-            # Simple loop for a few messages
-            for _ in range(5):
-                line = sys.stdin.readline()
-                if not line:
-                    break
-                if line.startswith("Content-Length:"):
-                    length = int(line.split(":")[1].strip())
-                    sys.stdin.readline()  # blank
-                    body = sys.stdin.read(length)
-                    try:
-                        msg = json.loads(body)
-                        if msg.get("method") == "initialize":
-                            resp = {"jsonrpc":"2.0","id":msg.get("id"),"result":{"capabilities":{"textDocumentSync":1,"diagnosticProvider":{"interFileDependencies":False,"workspaceDiagnostics":False}}}}
-                            out = json.dumps(resp)
-                            sys.stdout.write(f"Content-Length: {len(out)}\r\n\r\n{out}")
-                            sys.stdout.flush()
-                        elif msg.get("method") == "textDocument/didOpen":
-                            uri = msg.get("params",{}).get("textDocument",{}).get("uri","")
-                            path = uri.replace("file://","") if uri.startswith("file://") else None
-                            diags = []
-                            if path and pathlib.Path(path).is_file():
-                                try:
-                                    prog = load_and_resolve(pathlib.Path(path))
-                                    check_program(prog)
-                                except SealError as e:
-                                    diags.append({"range":{"start":{"line":0,"character":0},"end":{"line":0,"character":1}},"message":str(e),"severity":1})
-                            notif = {"jsonrpc":"2.0","method":"textDocument/publishDiagnostics","params":{"uri":uri,"diagnostics":diags}}
-                            out = json.dumps(notif)
-                            sys.stdout.write(f"Content-Length: {len(out)}\r\n\r\n{out}")
-                            sys.stdout.flush()
-                    except Exception as ex:
-                        print(f"lsp error: {ex}", file=sys.stderr)
-            return 0
+            # Full language server (diagnostics + formatting); see lsp.py.
+            import lsp as _lsp
+
+            print(f"SEAL LSP {SEAL_VERSION} ready (stdio).", file=sys.stderr)
+            return _lsp.main()
         if args.command == "repl":
             return run_repl()
         if args.command == "test":
