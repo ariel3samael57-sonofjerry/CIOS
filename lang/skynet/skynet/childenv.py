@@ -48,11 +48,16 @@ _BASE_ALLOWED = {
 }
 
 
-def child_env(allow_prefixes: tuple[str, ...] = ()) -> dict[str, str]:
+def child_env(
+    allow_prefixes: tuple[str, ...] = (),
+    allow_exact: frozenset[str] = frozenset(),
+) -> dict[str, str]:
     """Build the reduced environment for a child process.
 
     `allow_prefixes` admits extra variable families (for example the
-    `CIOS_LLM_*` variables the llm CLI needs) on top of the base allowlist.
+    `CIOS_LLM_*` variables the llm CLI needs) on top of the base allowlist,
+    and `allow_exact` admits single variables by name (for example the
+    `CIOS_MODEL_USAGE` config the cios-model CLI reads).
     """
     allowed: dict[str, str] = {}
     for key, value in os.environ.items():
@@ -62,6 +67,7 @@ def child_env(allow_prefixes: tuple[str, ...] = ()) -> dict[str, str]:
             continue
         if (
             key in _BASE_ALLOWED
+            or key in allow_exact
             or any(key.startswith(prefix) for prefix in allow_prefixes)
         ):
             allowed[key] = value
