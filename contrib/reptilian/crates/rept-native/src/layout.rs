@@ -88,6 +88,12 @@ impl LayoutTable {
         self.by_name.get(name).and_then(|i| self.structs.get(*i))
     }
 
+    /// Index of a struct in the table (used for the `__struct`
+    /// marker the emitter stores for struct locals).
+    pub fn index_of(&self, name: &str) -> Option<usize> {
+        self.by_name.get(name).copied()
+    }
+
     fn ann_to_layout(&self, t: &TypeAnn, table: &LayoutTable) -> Result<LayoutTy, String> {
         match t {
             TypeAnn::Int   => Ok(LayoutTy::Scalar(ScalarTy::Int)),
@@ -101,7 +107,10 @@ impl LayoutTable {
                     Err(format!("layout: unknown struct {}", name))
                 }
             }
-            other => Err(format!("layout: unsupported type {:?}", other)),
+            other => Err(format!(
+                "layout: struct fields of type {:?} are not supported natively (only Int, Float, Bool, Str, and structs)",
+                other
+            )),
         }
     }
 

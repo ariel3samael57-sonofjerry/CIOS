@@ -1,4 +1,15 @@
-//! General Cranelift codegen for the v0.8 subset.
+//! General Cranelift codegen for the native subset (see `lower.rs`
+//! for what is eligible).
+//!
+//! Values: scalars are single SSA values; `Str` is a (pointer,
+//! byte-length) pair, and the length travels with the value (see
+//! `Val`), so string-returning calls, `let` bindings, `print`,
+//! `length`, and calls with `Str` parameters never lose it. Structs
+//! are stored as individual locals keyed `name.field` (plus a
+//! `name__struct` marker carrying the layout index); there is no
+//! struct value, so structs cannot be passed to functions or
+//! returned yet. The last expression of a function body is its
+//! return value, as in the interpreter.
 
 use std::collections::HashMap;
 
@@ -27,6 +38,31 @@ pub(crate) struct FnInfo {
     pub(crate) has_sig: bool,
 }
 
+/// A lowered value: the Cranelift value, its layout type, and — for
+/// `Str` values — the byte-length value. Literals, variables, and
+/// calls that return `Str` all carry a length; a `Str` without one
+/// is a compile error at the use site, never a silent wrong length.
+#[derive(Clone, Copy)]
+pub(crate) struct Val {
+    v: Value,
+    ty: LayoutTy,
+    len: Option<Value>,
+}
+
+impl Val {
+    fn new(v: Value, ty: LayoutTy) -> Self {
+        Val { v, ty, len: None }
+    }
+
+    fn str(v: Value, len: Value) -> Self {
+        Val { v, ty: LayoutTy::Str, len: Some(len) }
+    }
+
+    fn unit(v: Value) -> Self {
+        Val { v, ty: LayoutTy::Unit, len: None }
+    }
+}
+
 pub struct CompiledProgram {
     pub entry_name: String,
     pub entry_ret:  LayoutTy,
@@ -52,6 +88,32 @@ fn block_filled(fb: &FunctionBuilder, block: Block) -> bool {
     }
 }
 
+/// Host C runtime (csrc/runtime.c), declared so the JIT can
+/// register the symbols by address. Taking their address also forces
+/// the linker to pull the archive members in: nothing else in Rust
+/// references them, so without this the linker drops them and the JIT
+/// fails to resolve them at runtime.
+#[repr(C)]
+struct CReptStr {
+    ptr: *const u8,
+    len: i64,
+}
+
+extern "C" {
+    fn rept_print_i64(v: i64);
+    fn rept_print_f64(v: f64);
+    fn rept_print_bool(v: i8);
+    fn rept_print_str(s: CReptStr);
+    fn rept_str_len(s: CReptStr) -> i64;
+    fn rept_str_eq(a: CReptStr, b: CReptStr) -> i8;
+    fn rept_str_concat(a: CReptStr, b: CReptStr) -> CReptStr;
+    fn rept_int_to_str(v: i64) -> CReptStr;
+    fn rept_float_to_str(v: f64) -> CReptStr;
+    fn rept_bool_to_str(v: i8) -> CReptStr;
+    fn rept_alloc(n: i64) -> *mut u8;
+    fn rept_free(p: *mut u8);
+}
+
 impl Compiler {
     pub fn new_jit() -> Result<Self, String> {
         let mut flags = settings::builder();
@@ -59,7 +121,22 @@ impl Compiler {
         flags.set("is_pic", "false").map_err(|e| e.to_string())?;
         let isa_builder = cranelift_native::builder().map_err(|e| e.to_string())?;
         let isa = isa_builder.finish(settings::Flags::new(flags)).map_err(|e| e.to_string())?;
-        let module = JITModule::new(JITBuilder::with_isa(isa, default_libcall_names()));
+        let mut jit_builder = JITBuilder::with_isa(isa, default_libcall_names());
+        // The JIT resolves imported runtime symbols by name; register
+        // them by address (see the extern block above).
+        jit_builder.symbol("rept_print_i64", rept_print_i64 as *const u8);
+        jit_builder.symbol("rept_print_f64", rept_print_f64 as *const u8);
+        jit_builder.symbol("rept_print_bool", rept_print_bool as *const u8);
+        jit_builder.symbol("rept_print_str", rept_print_str as *const u8);
+        jit_builder.symbol("rept_str_len", rept_str_len as *const u8);
+        jit_builder.symbol("rept_str_eq", rept_str_eq as *const u8);
+        jit_builder.symbol("rept_str_concat", rept_str_concat as *const u8);
+        jit_builder.symbol("rept_int_to_str", rept_int_to_str as *const u8);
+        jit_builder.symbol("rept_float_to_str", rept_float_to_str as *const u8);
+        jit_builder.symbol("rept_bool_to_str", rept_bool_to_str as *const u8);
+        jit_builder.symbol("rept_alloc", rept_alloc as *const u8);
+        jit_builder.symbol("rept_free", rept_free as *const u8);
+        let module = JITModule::new(jit_builder);
         Ok(Self {
             backend: Backend::Jit(module),
             funcs: HashMap::new(),
@@ -132,6 +209,16 @@ impl Compiler {
             LayoutTy::Struct(_) => (AbiParam::new(types::I64), types::I64), // pointer
             LayoutTy::Ptr       => (AbiParam::new(types::I64), types::I64),
             LayoutTy::Unit      => (AbiParam::new(types::I64), types::I64),
+        }
+    }
+
+    /// Cranelift type of a layout type, for block parameters.
+    fn cl_type(l: LayoutTy) -> Type {
+        match l {
+            LayoutTy::Scalar(ScalarTy::Int)   => types::I64,
+            LayoutTy::Scalar(ScalarTy::Float) => types::F64,
+            LayoutTy::Scalar(ScalarTy::Bool)  => types::I8,
+            _ => types::I64, // Str pointer, Ptr, Struct pointer, Unit
         }
     }
 
@@ -285,7 +372,10 @@ impl Compiler {
             }
 
             let ret_lt = info.ret;
-            self.lower_block(&mut builder, body, &mut locals, ret_lt)?;
+            // The last expression of the body is the return value, as
+            // in the interpreter; anything else falls through to the
+            // zero return below.
+            self.lower_block_tail(&mut builder, body, &mut locals, ret_lt)?;
             if !block_filled(&builder, builder.current_block().unwrap()) {
                 let zero = builder.ins().iconst(types::I64, 0);
                 if matches!(ret_lt, LayoutTy::Str) {
@@ -304,6 +394,8 @@ impl Compiler {
         Ok(())
     }
 
+}
+impl Compiler {
     fn lower_block(
         &mut self,
         b: &mut FunctionBuilder,
@@ -312,6 +404,229 @@ impl Compiler {
         ret_ty: LayoutTy,
     ) -> Result<(), String> {
         for s in body { self.lower_stmt(b, s, locals, ret_ty)?; }
+        Ok(())
+    }
+
+    /// Lower a block in tail position: all statements but the last
+    /// normally, the last as a tail statement (an expression becomes
+    /// the return value, an `if` returns from its branches).
+    fn lower_block_tail(
+        &mut self,
+        b: &mut FunctionBuilder,
+        body: &[Stmt],
+        locals: &mut HashMap<String, (Value, LayoutTy)>,
+        ret_ty: LayoutTy,
+    ) -> Result<(), String> {
+        if body.is_empty() { return Ok(()); }
+        let (init, last) = body.split_at(body.len() - 1);
+        for s in init { self.lower_stmt(b, s, locals, ret_ty)?; }
+        self.lower_tail_stmt(b, &last[0], locals, ret_ty)
+    }
+
+    fn lower_tail_stmt(
+        &mut self,
+        b: &mut FunctionBuilder,
+        s: &Stmt,
+        locals: &mut HashMap<String, (Value, LayoutTy)>,
+        ret_ty: LayoutTy,
+    ) -> Result<(), String> {
+        match s {
+            Stmt::Expr(e) => {
+                let val = self.lower_expr(b, e, locals)?;
+                self.emit_return(b, val, ret_ty)
+            }
+            Stmt::If { cond, then, els } => {
+                self.lower_if(b, cond, then, els, locals, ret_ty, true)
+            }
+            _ => self.lower_stmt(b, s, locals, ret_ty),
+        }
+    }
+
+    /// Emit `return` for a lowered value: `Str` returns (ptr, len),
+    /// `Unit` returns zero(s), everything else returns the value.
+    fn emit_return(
+        &mut self,
+        b: &mut FunctionBuilder,
+        val: Val,
+        ret_ty: LayoutTy,
+    ) -> Result<(), String> {
+        match val.ty {
+            LayoutTy::Str => {
+                if !matches!(ret_ty, LayoutTy::Str) {
+                    return Err("native: return type mismatch: function does not return Str".into());
+                }
+                let len = val.len
+                    .ok_or("native: cannot return a string without a known length")?;
+                b.ins().return_(&[val.v, len]);
+                Ok(())
+            }
+            LayoutTy::Unit => {
+                let zero = b.ins().iconst(types::I64, 0);
+                if matches!(ret_ty, LayoutTy::Str) {
+                    let z2 = b.ins().iconst(types::I64, 0);
+                    b.ins().return_(&[zero, z2]);
+                } else {
+                    b.ins().return_(&[zero]);
+                }
+                Ok(())
+            }
+            _ => {
+                if matches!(ret_ty, LayoutTy::Str) {
+                    return Err("native: return type mismatch: function returns Str".into());
+                }
+                b.ins().return_(&[val.v]);
+                Ok(())
+            }
+        }
+    }
+
+    fn lower_if(
+        &mut self,
+        b: &mut FunctionBuilder,
+        cond: &Expr,
+        then: &[Stmt],
+        els: &Option<Vec<Stmt>>,
+        locals: &mut HashMap<String, (Value, LayoutTy)>,
+        ret_ty: LayoutTy,
+        tail: bool,
+    ) -> Result<(), String> {
+        let cv = self.lower_expr(b, cond, locals)?.v;
+        let then_blk = b.create_block();
+        let else_blk = b.create_block();
+        let merge = b.create_block();
+        b.ins().brif(cv, then_blk, &[], else_blk, &[]);
+        b.switch_to_block(then_blk);
+        if tail { self.lower_block_tail(b, then, locals, ret_ty)?; }
+        else { self.lower_block(b, then, locals, ret_ty)?; }
+        if !block_filled(b, b.current_block().unwrap()) { b.ins().jump(merge, &[]); }
+        b.switch_to_block(else_blk);
+        if let Some(e) = els {
+            if tail { self.lower_block_tail(b, e, locals, ret_ty)?; }
+            else { self.lower_block(b, e, locals, ret_ty)?; }
+        }
+        if !block_filled(b, b.current_block().unwrap()) { b.ins().jump(merge, &[]); }
+        b.switch_to_block(merge);
+        Ok(())
+    }
+
+    /// Lower a `while` loop with loop-carried variables.
+    ///
+    /// The head block takes one block parameter per local assigned in
+    /// the body (plus their `__len` companions for strings), so the
+    /// condition sees each iteration's values and assignments are
+    /// visible after the loop. Without this, `while i < 10 { i = i+1 }`
+    /// would loop forever on the pre-loop value of `i`.
+    fn lower_while(
+        &mut self,
+        b: &mut FunctionBuilder,
+        cond: &Expr,
+        body: &[Stmt],
+        locals: &mut HashMap<String, (Value, LayoutTy)>,
+        ret_ty: LayoutTy,
+    ) -> Result<(), String> {
+        let carried = carried_locals(body, locals);
+        let head = b.create_block();
+        let body_blk = b.create_block();
+        let exit = b.create_block();
+        for k in &carried {
+            b.append_block_param(head, Self::cl_type(locals[k].1));
+        }
+        let entry_vals: Vec<Value> = carried.iter().map(|k| locals[k].0).collect();
+        b.ins().jump(head, &entry_vals);
+        b.switch_to_block(head);
+        for (i, k) in carried.iter().enumerate() {
+            let v = b.block_params(head)[i];
+            let ty = locals[k].1;
+            locals.insert(k.clone(), (v, ty));
+        }
+        let cv = self.lower_expr(b, cond, locals)?.v;
+        b.ins().brif(cv, body_blk, &[], exit, &[]);
+        b.switch_to_block(body_blk);
+        self.lower_block(b, body, locals, ret_ty)?;
+        if !block_filled(b, b.current_block().unwrap()) {
+            let back: Vec<Value> = carried.iter().map(|k| locals[k].0).collect();
+            b.ins().jump(head, &back);
+        }
+        b.switch_to_block(exit);
+        // After the loop, carried locals hold the head's
+        // (last-iteration) values; the body's values do not dominate
+        // the exit block.
+        for (i, k) in carried.iter().enumerate() {
+            let v = b.block_params(head)[i];
+            let ty = locals[k].1;
+            locals.insert(k.clone(), (v, ty));
+        }
+        Ok(())
+    }
+
+    /// Lower `for var in start..end` (or `start..=end`) as a counter
+    /// loop. Only ranges are supported; other iterables are lists,
+    /// which the native backend cannot represent.
+    fn lower_for(
+        &mut self,
+        b: &mut FunctionBuilder,
+        var: &str,
+        iter: &Expr,
+        body: &[Stmt],
+        locals: &mut HashMap<String, (Value, LayoutTy)>,
+        ret_ty: LayoutTy,
+    ) -> Result<(), String> {
+        let Expr::Range { start, end, inclusive } = iter else {
+            return Err("native: for loops only support ranges (start..end)".into());
+        };
+        let start_v = self.lower_expr(b, start, locals)?;
+        let end_v = self.lower_expr(b, end, locals)?;
+        if !matches!(start_v.ty, LayoutTy::Scalar(ScalarTy::Int))
+            || !matches!(end_v.ty, LayoutTy::Scalar(ScalarTy::Int)) {
+            return Err("native: for range bounds must be Int".into());
+        }
+        // Carried locals, excluding the loop variable itself: the
+        // interpreter re-binds it each iteration, so an assignment to
+        // it inside the body does not affect the next iteration.
+        let mut carried = carried_locals(body, locals);
+        carried.retain(|k| k != var);
+
+        let head = b.create_block();
+        let body_blk = b.create_block();
+        let exit = b.create_block();
+        // Block params: loop counter first, then carried locals.
+        b.append_block_param(head, types::I64);
+        for k in &carried {
+            b.append_block_param(head, Self::cl_type(locals[k].1));
+        }
+        let mut entry_vals = vec![start_v.v];
+        entry_vals.extend(carried.iter().map(|k| locals[k].0));
+        b.ins().jump(head, &entry_vals);
+        b.switch_to_block(head);
+        let counter = b.block_params(head)[0];
+        let saved_var = locals.insert(var.to_string(), (counter, LayoutTy::Scalar(ScalarTy::Int)));
+        for (i, k) in carried.iter().enumerate() {
+            let v = b.block_params(head)[i + 1];
+            let ty = locals[k].1;
+            locals.insert(k.clone(), (v, ty));
+        }
+        let cc = if *inclusive { IntCC::SignedLessThanOrEqual } else { IntCC::SignedLessThan };
+        let cv = b.ins().icmp(cc, counter, end_v.v);
+        b.ins().brif(cv, body_blk, &[], exit, &[]);
+        b.switch_to_block(body_blk);
+        self.lower_block(b, body, locals, ret_ty)?;
+        if !block_filled(b, b.current_block().unwrap()) {
+            let one = b.ins().iconst(types::I64, 1);
+            let next = b.ins().iadd(counter, one);
+            let mut back = vec![next];
+            back.extend(carried.iter().map(|k| locals[k].0));
+            b.ins().jump(head, &back);
+        }
+        b.switch_to_block(exit);
+        for (i, k) in carried.iter().enumerate() {
+            let v = b.block_params(head)[i + 1];
+            let ty = locals[k].1;
+            locals.insert(k.clone(), (v, ty));
+        }
+        match saved_var {
+            Some(old) => { locals.insert(var.to_string(), old); }
+            None => { locals.remove(var); }
+        }
         Ok(())
     }
 
@@ -327,65 +642,86 @@ impl Compiler {
                 if let Expr::StructLit { name: sname, fields, .. } = value {
                     let layout = self.layouts.lookup(sname).cloned()
                         .ok_or_else(|| format!("layout: unknown struct {}", sname))?;
+                    let idx = self.layouts.index_of(sname)
+                        .ok_or_else(|| format!("layout: unknown struct {}", sname))?;
                     let mut field_vals = Vec::new();
                     for (fname, fty) in &layout.fields {
                         let init = fields.iter().find(|(n, _)| n == fname)
                             .ok_or_else(|| format!("missing field {}", fname))?;
-                        let (v, _) = self.lower_expr(b, &init.1, locals)?;
-                        field_vals.push((fname.clone(), v, *fty));
+                        let fv = self.lower_expr(b, &init.1, locals)?;
+                        field_vals.push((fname.clone(), fv, *fty));
                     }
-                    // Store struct fields as individual locals keyed `name.field`.
-                    for (fname, v, fty) in field_vals {
-                        locals.insert(format!("{}.{}", name, fname), (v, fty));
+                    // Store struct fields as individual locals keyed `name.field`
+                    // (plus `name.field__len` for string fields). The
+                    // `name__struct` marker carries the layout index so
+                    // `print(name)` can find the field list.
+                    for (fname, fv, fty) in field_vals {
+                        let key = format!("{}.{}", name, fname);
+                        if let Some(len) = fv.len {
+                            locals.insert(format!("{}__len", key), (len, LayoutTy::Scalar(ScalarTy::Int)));
+                        }
+                        locals.insert(key, (fv.v, fty));
                     }
-                    locals.insert(format!("{}__struct", name), (b.ins().iconst(types::I64, 0), LayoutTy::Unit));
+                    locals.insert(format!("{}__struct", name), (b.ins().iconst(types::I64, 0), LayoutTy::Struct(idx)));
                     return Ok(());
                 }
-                let (v, t) = self.lower_expr(b, value, locals)?;
-                let ann = ty.as_ref()
-                    .map(|a| ann_layout(&Some(a.clone()), &self.layouts))
-                    .transpose()?
-                    .unwrap_or(t);
+                let val = self.lower_expr(b, value, locals)?;
+                // The parser marks unannotated lets `Some(Inferred)`;
+                // those take the value's type.
+                let ann = match ty.as_ref() {
+                    Some(TypeAnn::Inferred) | None => val.ty,
+                    Some(a) => ann_layout(&Some(a.clone()), &self.layouts)?,
+                };
                 if matches!(ann, LayoutTy::Str) {
-                    match value {
-                        Expr::Str(lit) => {
-                            let len = b.ins().iconst(types::I64, lit.len() as i64);
-                            locals.insert(format!("{}__len", name), (len, LayoutTy::Scalar(ScalarTy::Int)));
-                        }
-                        Expr::Ident(m) => {
-                            if let Some((lv, lt)) = locals.get(&format!("{}__len", m)).cloned() {
-                                locals.insert(format!("{}__len", name), (lv, lt));
-                            }
-                        }
-                        _ => {}
+                    if let Some(len) = val.len {
+                        locals.insert(format!("{}__len", name), (len, LayoutTy::Scalar(ScalarTy::Int)));
                     }
                 }
-                locals.insert(name.clone(), (v, ann));
+                locals.insert(name.clone(), (val.v, ann));
                 Ok(())
             }
             Stmt::Expr(Expr::Assign { target, value }) => {
                 if let Expr::Ident(n) = &**target {
-                    let (v, t) = self.lower_expr(b, value, locals)?;
-                    if let Some((slot, _)) = locals.get_mut(n) { *slot = v; }
-                    let _ = t;
+                    let val = self.lower_expr(b, value, locals)?;
+                    if locals.contains_key(&format!("{}__ptr", n)) {
+                        // Assigning to a Str parameter: update pointer + length.
+                        locals.insert(format!("{}__ptr", n), (val.v, LayoutTy::Scalar(ScalarTy::Int)));
+                        if let Some(len) = val.len {
+                            locals.insert(format!("{}__len", n), (len, LayoutTy::Scalar(ScalarTy::Int)));
+                        }
+                        return Ok(());
+                    }
+                    if !locals.contains_key(n) {
+                        return Err(format!("native: assignment to undefined {}", n));
+                    }
+                    if let Some((slot, _)) = locals.get_mut(n) { *slot = val.v; }
+                    if matches!(val.ty, LayoutTy::Str) {
+                        if let Some(len) = val.len {
+                            locals.insert(format!("{}__len", n), (len, LayoutTy::Scalar(ScalarTy::Int)));
+                        }
+                    }
                     Ok(())
                 } else if let Expr::Member { obj, name } = &**target {
                     if let Expr::Ident(root) = &**obj {
-                        let (v, t) = self.lower_expr(b, value, locals)?;
+                        let val = self.lower_expr(b, value, locals)?;
                         let key = format!("{}.{}", root, name);
-                        locals.insert(key, (v, t));
+                        locals.insert(key.clone(), (val.v, val.ty));
+                        if matches!(val.ty, LayoutTy::Str) {
+                            if let Some(len) = val.len {
+                                locals.insert(format!("{}__len", key), (len, LayoutTy::Scalar(ScalarTy::Int)));
+                            }
+                        }
                         return Ok(());
                     }
-                    Err("native assign: complex target".into())
+                    Err("native assign: complex target (only `x` and `p.field` are supported)".into())
                 } else {
-                    Err("native assign: unsupported target".into())
+                    Err("native assign: unsupported target (only `x` and `p.field` are supported; `*p` needs a borrow representation)".into())
                 }
             }
             Stmt::Expr(e) => { let _ = self.lower_expr(b, e, locals)?; Ok(()) }
             Stmt::Return(Some(e)) => {
-                let (v, _) = self.lower_expr(b, e, locals)?;
-                b.ins().return_(&[v]);
-                Ok(())
+                let val = self.lower_expr(b, e, locals)?;
+                self.emit_return(b, val, ret_ty)
             }
             Stmt::Return(None) => {
                 let zero = b.ins().iconst(types::I64, 0);
@@ -398,151 +734,221 @@ impl Compiler {
                 Ok(())
             }
             Stmt::If { cond, then, els } => {
-                let (cv, _) = self.lower_expr(b, cond, locals)?;
-                let then_blk = b.create_block();
-                let else_blk = b.create_block();
-                let merge = b.create_block();
-                b.ins().brif(cv, then_blk, &[], else_blk, &[]);
-                b.switch_to_block(then_blk);
-                self.lower_block(b, then, locals, ret_ty)?;
-                if !block_filled(&b, b.current_block().unwrap()) { b.ins().jump(merge, &[]); }
-                b.switch_to_block(else_blk);
-                if let Some(e) = els { self.lower_block(b, e, locals, ret_ty)?; }
-                if !block_filled(&b, b.current_block().unwrap()) { b.ins().jump(merge, &[]); }
-                b.switch_to_block(merge);
-                Ok(())
+                self.lower_if(b, cond, then, els, locals, ret_ty, false)
             }
             Stmt::While { cond, body } => {
-                let head = b.create_block();
-                let body_blk = b.create_block();
-                let exit = b.create_block();
-                b.ins().jump(head, &[]);
-                b.switch_to_block(head);
-                let (cv, _) = self.lower_expr(b, cond, locals)?;
-                b.ins().brif(cv, body_blk, &[], exit, &[]);
-                b.switch_to_block(body_blk);
-                self.lower_block(b, body, locals, ret_ty)?;
-                if !block_filled(&b, b.current_block().unwrap()) { b.ins().jump(head, &[]); }
-                b.switch_to_block(exit);
-                Ok(())
+                self.lower_while(b, cond, body, locals, ret_ty)
             }
-            _ => Err("native: unsupported statement".into()),
+            Stmt::For { var, iter, body } => {
+                self.lower_for(b, var, iter, body, locals, ret_ty)
+            }
+            Stmt::Fn { name, .. } => {
+                Err(format!("native: nested fn '{}' is not supported (no closure conversion)", name))
+            }
+            Stmt::Agent { name, .. } => {
+                Err(format!("native: agent '{}' must be top-level (agents are interpreted)", name))
+            }
+            Stmt::Struct { name, .. } => {
+                Err(format!("native: struct '{}' must be top-level", name))
+            }
         }
     }
+}
 
+/// Local keys assigned anywhere inside `body` (recursively): `x` for
+/// `x = ...`, `p.f` for `p.f = ...`. Loops carry these as block
+/// parameters so assignments inside the loop are visible to the next
+/// iteration's condition. Only keys that exist at loop entry are
+/// carried; a name assigned but never defined is reported when the
+/// body is lowered. String locals also carry their `__len`.
+fn carried_locals(body: &[Stmt], locals: &HashMap<String, (Value, LayoutTy)>) -> Vec<String> {
+    fn scan(body: &[Stmt], out: &mut Vec<String>) {
+        for s in body {
+            match s {
+                Stmt::Expr(Expr::Assign { target, .. }) => match &**target {
+                    Expr::Ident(n) => out.push(n.clone()),
+                    Expr::Member { obj, name } => {
+                        if let Expr::Ident(root) = &**obj {
+                            out.push(format!("{}.{}", root, name));
+                        }
+                    }
+                    _ => {}
+                },
+                Stmt::If { then, els, .. } => {
+                    scan(then, out);
+                    if let Some(els) = els { scan(els, out); }
+                }
+                Stmt::While { body, .. } | Stmt::For { body, .. } => scan(body, out),
+                Stmt::Expr(Expr::ManualBlock { body })
+                | Stmt::Expr(Expr::ArenaBlock { body }) => scan(body, out),
+                _ => {}
+            }
+        }
+    }
+    let mut keys = Vec::new();
+    scan(body, &mut keys);
+    keys.sort();
+    keys.dedup();
+    keys.retain(|k| locals.contains_key(k.as_str()));
+    let mut lens = Vec::new();
+    for k in &keys {
+        let lk = format!("{}__len", k);
+        if locals.contains_key(&lk) { lens.push(lk); }
+    }
+    keys.extend(lens);
+    keys
+}
+
+impl Compiler {
     fn lower_expr(
         &mut self,
         b: &mut FunctionBuilder,
         e: &Expr,
         locals: &HashMap<String, (Value, LayoutTy)>,
-    ) -> Result<(Value, LayoutTy), String> {
+    ) -> Result<Val, String> {
         match e {
-            Expr::Int(i)   => Ok((b.ins().iconst(types::I64, *i), LayoutTy::Scalar(ScalarTy::Int))),
-            Expr::Float(f) => Ok((b.ins().f64const(*f), LayoutTy::Scalar(ScalarTy::Float))),
-            Expr::Bool(v)  => Ok((b.ins().iconst(types::I8, if *v { 1 } else { 0 }), LayoutTy::Scalar(ScalarTy::Bool))),
+            Expr::Int(i)   => Ok(Val::new(b.ins().iconst(types::I64, *i), LayoutTy::Scalar(ScalarTy::Int))),
+            Expr::Float(f) => Ok(Val::new(b.ins().f64const(*f), LayoutTy::Scalar(ScalarTy::Float))),
+            Expr::Bool(v)  => Ok(Val::new(b.ins().iconst(types::I8, if *v { 1 } else { 0 }), LayoutTy::Scalar(ScalarTy::Bool))),
+            Expr::Nil      => Ok(Val::unit(b.ins().iconst(types::I64, 0))),
             Expr::Str(s)   => {
                 // String literals are emitted as static data objects
-                // (interned by content); the value is the data address.
-                // The length travels separately: `print` resolves it
-                // from the literal, `let` stores it as `name__len`.
+                // (interned by content); the value is the data address
+                // and the length is the literal's byte length.
                 if s.is_empty() {
                     let ptr = b.ins().iconst(types::I64, 0);
-                    Ok((ptr, LayoutTy::Str))
+                    let len = b.ins().iconst(types::I64, 0);
+                    Ok(Val::str(ptr, len))
                 } else {
                     let ptr = self.str_literal_addr(b, s)?;
-                    Ok((ptr, LayoutTy::Str))
+                    let len = b.ins().iconst(types::I64, s.len() as i64);
+                    Ok(Val::str(ptr, len))
                 }
             }
             Expr::Ident(n) => {
                 if let Some((v, t)) = locals.get(n) {
-                    return Ok((*v, *t));
+                    let len = if matches!(t, LayoutTy::Str) {
+                        locals.get(&format!("{}__len", n)).map(|(v, _)| *v)
+                    } else { None };
+                    return Ok(Val { v: *v, ty: *t, len });
+                }
+                // String parameters are stored as `name__ptr`/`name__len`.
+                if let Some((ptr, _)) = locals.get(&format!("{}__ptr", n)) {
+                    let len = locals.get(&format!("{}__len", n)).map(|(v, _)| *v);
+                    return Ok(Val { v: *ptr, ty: LayoutTy::Str, len });
+                }
+                if locals.contains_key(&format!("{}__struct", n)) {
+                    return Err(format!("native: struct '{}' has no single value (structs cannot be passed or returned yet)", n));
                 }
                 Err(format!("native: undefined {}", n))
             }
             Expr::Unary { op, rhs } => {
-                let (v, t) = self.lower_expr(b, rhs, locals)?;
+                let r = self.lower_expr(b, rhs, locals)?;
                 match op {
-                    UnOp::Neg => match t {
-                        LayoutTy::Scalar(ScalarTy::Int)   => Ok((b.ins().ineg(v), t)),
-                        LayoutTy::Scalar(ScalarTy::Float) => Ok((b.ins().fneg(v), t)),
+                    UnOp::Neg => match r.ty {
+                        LayoutTy::Scalar(ScalarTy::Int)   => Ok(Val::new(b.ins().ineg(r.v), r.ty)),
+                        LayoutTy::Scalar(ScalarTy::Float) => Ok(Val::new(b.ins().fneg(r.v), r.ty)),
                         _ => Err("native: cannot negate".into()),
                     },
-                    UnOp::Not => Ok((b.ins().bxor_imm(v, 1), LayoutTy::Scalar(ScalarTy::Bool))),
-                    UnOp::Deref => Err("native: deref not supported".into()),
+                    UnOp::Not => Ok(Val::new(b.ins().bxor_imm(r.v, 1), LayoutTy::Scalar(ScalarTy::Bool))),
+                    UnOp::Deref => Err("native: deref is not supported (it needs a borrow representation; use the interpreter for &x / *p)".into()),
                 }
             }
             Expr::Binary { op, lhs, rhs } => {
-                let (a, at) = self.lower_expr(b, lhs, locals)?;
-                let (bv, _bt) = self.lower_expr(b, rhs, locals)?;
-                let v = match (op, at) {
-                    (BinOp::Add, LayoutTy::Scalar(ScalarTy::Int))   => b.ins().iadd(a, bv),
-                    (BinOp::Sub, LayoutTy::Scalar(ScalarTy::Int))   => b.ins().isub(a, bv),
-                    (BinOp::Mul, LayoutTy::Scalar(ScalarTy::Int))   => b.ins().imul(a, bv),
-                    (BinOp::Div, LayoutTy::Scalar(ScalarTy::Int))   => b.ins().sdiv(a, bv),
-                    (BinOp::Add, LayoutTy::Scalar(ScalarTy::Float)) => b.ins().fadd(a, bv),
-                    (BinOp::Sub, LayoutTy::Scalar(ScalarTy::Float)) => b.ins().fsub(a, bv),
-                    (BinOp::Mul, LayoutTy::Scalar(ScalarTy::Float)) => b.ins().fmul(a, bv),
-                    (BinOp::Div, LayoutTy::Scalar(ScalarTy::Float)) => b.ins().fdiv(a, bv),
-                    (BinOp::Lt,  LayoutTy::Scalar(ScalarTy::Int))   => b.ins().icmp(IntCC::SignedLessThan, a, bv),
-                    (BinOp::Gt,  LayoutTy::Scalar(ScalarTy::Int))   => b.ins().icmp(IntCC::SignedGreaterThan, a, bv),
-                    (BinOp::Le,  LayoutTy::Scalar(ScalarTy::Int))   => b.ins().icmp(IntCC::SignedLessThanOrEqual, a, bv),
-                    (BinOp::Ge,  LayoutTy::Scalar(ScalarTy::Int))   => b.ins().icmp(IntCC::SignedGreaterThanOrEqual, a, bv),
-                    (BinOp::Eq,  LayoutTy::Scalar(ScalarTy::Int))   => b.ins().icmp(IntCC::Equal, a, bv),
-                    (BinOp::Ne,  LayoutTy::Scalar(ScalarTy::Int))   => b.ins().icmp(IntCC::NotEqual, a, bv),
-                    (BinOp::And, LayoutTy::Scalar(ScalarTy::Bool))  => b.ins().band(a, bv),
-                    (BinOp::Or,  LayoutTy::Scalar(ScalarTy::Bool))  => b.ins().bor(a, bv),
+                let a = self.lower_expr(b, lhs, locals)?;
+                let bv = self.lower_expr(b, rhs, locals)?;
+                // String equality compares contents via the runtime helper.
+                if matches!(a.ty, LayoutTy::Str) {
+                    return match op {
+                        BinOp::Eq | BinOp::Ne => {
+                            let alen = a.len.ok_or("native: string comparison needs a string with a known length")?;
+                            let blen = bv.len.ok_or("native: string comparison needs a string with a known length")?;
+                            let ext = self.declare_ext("rept_str_eq", &[types::I64, types::I64, types::I64, types::I64], &[types::I8]);
+                            let f = self.module().declare_func_in_func(ext, b.func);
+                            let call = b.ins().call(f, &[a.v, alen, bv.v, blen]);
+                            let eq = b.inst_results(call)[0];
+                            let v = if matches!(op, BinOp::Eq) { eq } else { b.ins().bxor_imm(eq, 1) };
+                            Ok(Val::new(v, LayoutTy::Scalar(ScalarTy::Bool)))
+                        }
+                        _ => Err(format!("native: unsupported {:?} on Str", op)),
+                    };
+                }
+                let v = match (op, a.ty) {
+                    (BinOp::Add, LayoutTy::Scalar(ScalarTy::Int))   => b.ins().iadd(a.v, bv.v),
+                    (BinOp::Sub, LayoutTy::Scalar(ScalarTy::Int))   => b.ins().isub(a.v, bv.v),
+                    (BinOp::Mul, LayoutTy::Scalar(ScalarTy::Int))   => b.ins().imul(a.v, bv.v),
+                    (BinOp::Div, LayoutTy::Scalar(ScalarTy::Int))   => b.ins().sdiv(a.v, bv.v),
+                    (BinOp::Add, LayoutTy::Scalar(ScalarTy::Float)) => b.ins().fadd(a.v, bv.v),
+                    (BinOp::Sub, LayoutTy::Scalar(ScalarTy::Float)) => b.ins().fsub(a.v, bv.v),
+                    (BinOp::Mul, LayoutTy::Scalar(ScalarTy::Float)) => b.ins().fmul(a.v, bv.v),
+                    (BinOp::Div, LayoutTy::Scalar(ScalarTy::Float)) => b.ins().fdiv(a.v, bv.v),
+                    (BinOp::Lt,  LayoutTy::Scalar(ScalarTy::Int))   => b.ins().icmp(IntCC::SignedLessThan, a.v, bv.v),
+                    (BinOp::Gt,  LayoutTy::Scalar(ScalarTy::Int))   => b.ins().icmp(IntCC::SignedGreaterThan, a.v, bv.v),
+                    (BinOp::Le,  LayoutTy::Scalar(ScalarTy::Int))   => b.ins().icmp(IntCC::SignedLessThanOrEqual, a.v, bv.v),
+                    (BinOp::Ge,  LayoutTy::Scalar(ScalarTy::Int))   => b.ins().icmp(IntCC::SignedGreaterThanOrEqual, a.v, bv.v),
+                    (BinOp::Eq,  LayoutTy::Scalar(ScalarTy::Int))   => b.ins().icmp(IntCC::Equal, a.v, bv.v),
+                    (BinOp::Ne,  LayoutTy::Scalar(ScalarTy::Int))   => b.ins().icmp(IntCC::NotEqual, a.v, bv.v),
+                    (BinOp::Lt,  LayoutTy::Scalar(ScalarTy::Float)) => b.ins().fcmp(FloatCC::LessThan, a.v, bv.v),
+                    (BinOp::Gt,  LayoutTy::Scalar(ScalarTy::Float)) => b.ins().fcmp(FloatCC::GreaterThan, a.v, bv.v),
+                    (BinOp::Le,  LayoutTy::Scalar(ScalarTy::Float)) => b.ins().fcmp(FloatCC::LessThanOrEqual, a.v, bv.v),
+                    (BinOp::Ge,  LayoutTy::Scalar(ScalarTy::Float)) => b.ins().fcmp(FloatCC::GreaterThanOrEqual, a.v, bv.v),
+                    (BinOp::Eq,  LayoutTy::Scalar(ScalarTy::Float)) => b.ins().fcmp(FloatCC::Equal, a.v, bv.v),
+                    (BinOp::Ne,  LayoutTy::Scalar(ScalarTy::Float)) => b.ins().fcmp(FloatCC::NotEqual, a.v, bv.v),
+                    (BinOp::Eq,  LayoutTy::Scalar(ScalarTy::Bool))  => b.ins().icmp(IntCC::Equal, a.v, bv.v),
+                    (BinOp::Ne,  LayoutTy::Scalar(ScalarTy::Bool))  => b.ins().icmp(IntCC::NotEqual, a.v, bv.v),
+                    (BinOp::And, LayoutTy::Scalar(ScalarTy::Bool))  => b.ins().band(a.v, bv.v),
+                    (BinOp::Or,  LayoutTy::Scalar(ScalarTy::Bool))  => b.ins().bor(a.v, bv.v),
                     (op, t) => return Err(format!("native: unsupported {:?} on {:?}", op, t)),
                 };
                 let rt = match op {
                     BinOp::Lt | BinOp::Gt | BinOp::Le | BinOp::Ge
                     | BinOp::Eq | BinOp::Ne
                     | BinOp::And | BinOp::Or => LayoutTy::Scalar(ScalarTy::Bool),
-                    _ => at,
+                    _ => a.ty,
                 };
-                Ok((v, rt))
+                Ok(Val::new(v, rt))
             }
             Expr::Call { callee, args, .. } => {
                 let Expr::Ident(fname) = &**callee else {
-                    return Err("native: only direct calls supported".into());
+                    return Err("native: only direct calls are supported (method calls need struct-by-value passing)".into());
                 };
                 // Builtins first.
                 match fname.as_str() {
                     "print" => {
                         if args.len() != 1 { return Err("print expects 1 arg".into()); }
-                        let (v, t) = self.lower_expr(b, &args[0], locals)?;
-                        // Freestanding kernels have no stdout: print
-                        // goes to the COM1 serial console instead.
-                        let fs = self.freestanding;
-                        let call = match t {
-                            LayoutTy::Scalar(ScalarTy::Int) => {
-                                let sym = if fs { "rept_serial_print_i64" } else { "rept_print_i64" };
-                                let ext = self.declare_ext(sym, &[types::I64], &[]);
-                                let f = self.module().declare_func_in_func(ext, b.func);
-                                b.ins().call(f, &[v])
+                        // Struct values print field by field.
+                        if let Expr::Ident(n) = &args[0] {
+                            if let Some((_, LayoutTy::Struct(idx))) = locals.get(&format!("{}__struct", n)) {
+                                return self.print_struct(b, n, *idx, locals);
                             }
-                            LayoutTy::Scalar(ScalarTy::Float) => {
-                                let sym = if fs { "rept_serial_print_f64" } else { "rept_print_f64" };
-                                let ext = self.declare_ext(sym, &[types::F64], &[]);
-                                let f = self.module().declare_func_in_func(ext, b.func);
-                                b.ins().call(f, &[v])
-                            }
-                            LayoutTy::Scalar(ScalarTy::Bool) => {
-                                let sym = if fs { "rept_serial_print_bool" } else { "rept_print_bool" };
-                                let ext = self.declare_ext(sym, &[types::I8], &[]);
-                                let f = self.module().declare_func_in_func(ext, b.func);
-                                b.ins().call(f, &[v])
-                            }
-                            LayoutTy::Str => {
-                                let len = Self::str_arg_len(b, &args[0], locals)?;
-                                let sym = if fs { "rept_serial_print_str" } else { "rept_print_str" };
-                                let ext = self.declare_ext(sym, &[types::I64, types::I64], &[]);
-                                let f = self.module().declare_func_in_func(ext, b.func);
-                                b.ins().call(f, &[v, len])
-                            }
-                            _ => return Err("print: unsupported type".into()),
-                        };
-                        let _ = call;
-                        Ok((b.ins().iconst(types::I64, 0), LayoutTy::Unit))
+                        }
+                        let arg = self.lower_expr(b, &args[0], locals)?;
+                        self.print_value(b, arg)?;
+                        Ok(Val::unit(b.ins().iconst(types::I64, 0)))
+                    }
+                    "length" => {
+                        if args.len() != 1 { return Err("length expects 1 arg".into()); }
+                        let arg = self.lower_expr(b, &args[0], locals)?;
+                        if !matches!(arg.ty, LayoutTy::Str) {
+                            return Err("native: length only supports Str (lists are not supported yet)".into());
+                        }
+                        let len = arg.len.ok_or("native: length needs a string with a known length")?;
+                        let ext = self.declare_ext("rept_str_len", &[types::I64, types::I64], &[types::I64]);
+                        let f = self.module().declare_func_in_func(ext, b.func);
+                        let call = b.ins().call(f, &[arg.v, len]);
+                        let r = b.inst_results(call)[0];
+                        Ok(Val::new(r, LayoutTy::Scalar(ScalarTy::Int)))
+                    }
+                    "str_concat" => {
+                        if args.len() != 2 { return Err("str_concat expects 2 args".into()); }
+                        let a = self.lower_expr(b, &args[0], locals)?;
+                        let bv = self.lower_expr(b, &args[1], locals)?;
+                        self.concat_vals(b, a, bv)
+                    }
+                    "int_to_str" => {
+                        if args.len() != 1 { return Err("int_to_str expects 1 arg".into()); }
+                        let arg = self.lower_expr(b, &args[0], locals)?;
+                        self.int_to_str_val(b, arg)
                     }
                     "hlt" | "cli" | "sti" | "serial_init" => {
                         if !self.freestanding {
@@ -558,37 +964,50 @@ impl Compiler {
                         let ext = self.declare_ext(sym, &[], &[]);
                         let f = self.module().declare_func_in_func(ext, b.func);
                         b.ins().call(f, &[]);
-                        Ok((b.ins().iconst(types::I64, 0), LayoutTy::Unit))
+                        Ok(Val::unit(b.ins().iconst(types::I64, 0)))
                     }
                     "alloc" => {
                         if args.len() != 1 { return Err("alloc expects 1 arg".into()); }
-                        let (v, _) = self.lower_expr(b, &args[0], locals)?;
+                        let arg = self.lower_expr(b, &args[0], locals)?;
                         let ext = self.declare_ext("rept_alloc", &[types::I64], &[types::I64]);
                         let f = self.module().declare_func_in_func(ext, b.func);
-                        let call = b.ins().call(f, &[v]);
+                        let call = b.ins().call(f, &[arg.v]);
                         let r = b.inst_results(call)[0];
-                        Ok((r, LayoutTy::Scalar(ScalarTy::Int)))
+                        Ok(Val::new(r, LayoutTy::Scalar(ScalarTy::Int)))
                     }
                     "free" => {
                         if args.len() != 1 { return Err("free expects 1 arg".into()); }
-                        let (v, _) = self.lower_expr(b, &args[0], locals)?;
+                        let arg = self.lower_expr(b, &args[0], locals)?;
                         let ext = self.declare_ext("rept_free", &[types::I64], &[]);
                         let f = self.module().declare_func_in_func(ext, b.func);
-                        b.ins().call(f, &[v]);
-                        Ok((b.ins().iconst(types::I64, 0), LayoutTy::Unit))
+                        b.ins().call(f, &[arg.v]);
+                        Ok(Val::unit(b.ins().iconst(types::I64, 0)))
                     }
                     _ => {
                         let info = self.funcs.get(fname.as_str()).cloned()
                             .ok_or_else(|| format!("native: unknown fn {}", fname))?;
+                        if args.len() != info.params.len() {
+                            return Err(format!("native: {} expects {} args, got {}", fname, info.params.len(), args.len()));
+                        }
                         let mut vals = Vec::new();
-                        for a in args {
-                            let (v, _) = self.lower_expr(b, a, locals)?;
-                            vals.push(v);
+                        for (a, pty) in args.iter().zip(info.params.iter()) {
+                            let v = self.lower_expr(b, a, locals)?;
+                            vals.push(v.v);
+                            if matches!(pty, LayoutTy::Str) {
+                                let len = v.len.ok_or_else(|| format!("native: cannot pass a string without a known length to {}", fname))?;
+                                vals.push(len);
+                            }
                         }
                         let fref = self.module().declare_func_in_func(info.id, b.func);
                         let call = b.ins().call(fref, &vals);
-                        let result = b.inst_results(call)[0];
-                        Ok((result, info.ret))
+                        if matches!(info.ret, LayoutTy::Str) {
+                            let ptr = b.inst_results(call)[0];
+                            let len = b.inst_results(call)[1];
+                            Ok(Val::str(ptr, len))
+                        } else {
+                            let result = b.inst_results(call)[0];
+                            Ok(Val::new(result, info.ret))
+                        }
                     }
                 }
             }
@@ -600,7 +1019,12 @@ impl Compiler {
                     return Err("native: member access on non-identifier".into());
                 };
                 let key = format!("{}.{}", root, name);
-                if let Some(v) = locals.get(&key).cloned() { return Ok(v); }
+                if let Some((v, t)) = locals.get(&key).cloned() {
+                    let len = if matches!(t, LayoutTy::Str) {
+                        locals.get(&format!("{}__len", key)).map(|(v, _)| *v)
+                    } else { None };
+                    return Ok(Val { v, ty: t, len });
+                }
                 // A `MemoryMap` parameter is a raw pointer; its computed
                 // fields lower to freestanding runtime helpers that walk
                 // the bootloader's region array (same semantics as the
@@ -618,18 +1042,38 @@ impl Compiler {
                     let f = self.module().declare_func_in_func(ext, b.func);
                     let call = b.ins().call(f, &[ptr]);
                     let r = b.inst_results(call)[0];
-                    return Ok((r, LayoutTy::Scalar(ScalarTy::Int)));
+                    return Ok(Val::new(r, LayoutTy::Scalar(ScalarTy::Int)));
+                }
+                if let Some((_, LayoutTy::Struct(_))) = locals.get(root) {
+                    return Err(format!("native: cannot access fields of struct parameter '{}' (struct parameters are not supported yet)", root));
                 }
                 Err(format!("native: unknown field {}", key))
             }
             Expr::ManualBlock { body } => {
                 let mut local = locals.clone();
                 self.lower_block(b, body, &mut local, LayoutTy::Unit)?;
-                Ok((b.ins().iconst(types::I64, 0), LayoutTy::Unit))
+                Ok(Val::unit(b.ins().iconst(types::I64, 0)))
             }
             Expr::ArenaBlock { .. } =>
-                Err("native: arena blocks are interpreted in v0.9".into()),
-            _ => Err("native: unsupported expression".into()),
+                Err("native: arena blocks are not supported (they need the arena allocator and arena.alloc member calls)".into()),
+            Expr::List(_) =>
+                Err("native: lists are not supported (no heap collection type)".into()),
+            Expr::Map(_) =>
+                Err("native: maps are not supported (no heap collection type)".into()),
+            Expr::Range { .. } =>
+                Err("native: ranges are only supported as `for` iterators".into()),
+            Expr::Index { .. } =>
+                Err("native: indexing is not supported (lists are not supported yet)".into()),
+            Expr::Send { .. } | Expr::Spawn { .. } | Expr::SpawnOn { .. } =>
+                Err("native: agents and messaging are interpreted (no native agent runtime)".into()),
+            Expr::FnLit { .. } =>
+                Err("native: closures are not supported (no closure conversion)".into()),
+            Expr::Borrow { .. } | Expr::Move { .. } | Expr::SharedOf { .. } =>
+                Err("native: borrows, moves, and shared references are not supported (they need a borrow representation)".into()),
+            Expr::Deref { .. } =>
+                Err("native: deref is not supported (it needs a borrow representation; use the interpreter for &x / *p)".into()),
+            Expr::Assign { .. } =>
+                Err("native: assignment is only supported as a statement, not as a nested expression".into()),
         }
     }
 
@@ -655,20 +1099,158 @@ impl Compiler {
         Ok(b.ins().global_value(types::I64, gv))
     }
 
-    /// Resolve the length of a string argument to `print`: literals
-    /// carry it directly; variables read their `name__len` local
-    /// (recorded for parameters and `let` bindings).
-    fn str_arg_len(
-        b: &mut FunctionBuilder,
-        arg: &Expr,
-        locals: &HashMap<String, (Value, LayoutTy)>,
-    ) -> Result<Value, String> {
-        match arg {
-            Expr::Str(s) => Ok(b.ins().iconst(types::I64, s.len() as i64)),
-            Expr::Ident(n) => locals.get(&format!("{}__len", n)).map(|(v, _)| *v)
-                .ok_or_else(|| format!("print: string length unknown for `{}`", n)),
-            _ => Err("print: can only print string literals and string variables".into()),
+    /// A string literal as a `Val` (address + byte length).
+    fn str_lit_val(&mut self, b: &mut FunctionBuilder, s: &str) -> Result<Val, String> {
+        if s.is_empty() {
+            let ptr = b.ins().iconst(types::I64, 0);
+            let len = b.ins().iconst(types::I64, 0);
+            Ok(Val::str(ptr, len))
+        } else {
+            let ptr = self.str_literal_addr(b, s)?;
+            let len = b.ins().iconst(types::I64, s.len() as i64);
+            Ok(Val::str(ptr, len))
         }
+    }
+
+    /// Concatenate two string values via `rept_str_concat`.
+    fn concat_vals(&mut self, b: &mut FunctionBuilder, a: Val, bv: Val) -> Result<Val, String> {
+        if !matches!(a.ty, LayoutTy::Str) || !matches!(bv.ty, LayoutTy::Str) {
+            return Err("native: str_concat expects Str arguments".into());
+        }
+        let alen = a.len.ok_or("native: str_concat needs strings with known lengths")?;
+        let blen = bv.len.ok_or("native: str_concat needs strings with known lengths")?;
+        let ext = self.declare_ext("rept_str_concat", &[types::I64, types::I64, types::I64, types::I64], &[types::I64, types::I64]);
+        let f = self.module().declare_func_in_func(ext, b.func);
+        let call = b.ins().call(f, &[a.v, alen, bv.v, blen]);
+        let ptr = b.inst_results(call)[0];
+        let len = b.inst_results(call)[1];
+        Ok(Val::str(ptr, len))
+    }
+
+    /// Convert an Int value to a string via `rept_int_to_str`.
+    fn int_to_str_val(&mut self, b: &mut FunctionBuilder, arg: Val) -> Result<Val, String> {
+        if !matches!(arg.ty, LayoutTy::Scalar(ScalarTy::Int)) {
+            return Err("native: int_to_str expects an Int".into());
+        }
+        let ext = self.declare_ext("rept_int_to_str", &[types::I64], &[types::I64, types::I64]);
+        let f = self.module().declare_func_in_func(ext, b.func);
+        let call = b.ins().call(f, &[arg.v]);
+        let ptr = b.inst_results(call)[0];
+        let len = b.inst_results(call)[1];
+        Ok(Val::str(ptr, len))
+    }
+
+    /// Convert a Float value to a string via `rept_float_to_str`.
+    fn float_to_str_val(&mut self, b: &mut FunctionBuilder, arg: Val) -> Result<Val, String> {
+        if !matches!(arg.ty, LayoutTy::Scalar(ScalarTy::Float)) {
+            return Err("native: float_to_str expects a Float".into());
+        }
+        let ext = self.declare_ext("rept_float_to_str", &[types::F64], &[types::I64, types::I64]);
+        let f = self.module().declare_func_in_func(ext, b.func);
+        let call = b.ins().call(f, &[arg.v]);
+        let ptr = b.inst_results(call)[0];
+        let len = b.inst_results(call)[1];
+        Ok(Val::str(ptr, len))
+    }
+
+    /// Convert a Bool value to a string via `rept_bool_to_str`.
+    fn bool_to_str_val(&mut self, b: &mut FunctionBuilder, arg: Val) -> Result<Val, String> {
+        if !matches!(arg.ty, LayoutTy::Scalar(ScalarTy::Bool)) {
+            return Err("native: bool_to_str expects a Bool".into());
+        }
+        let ext = self.declare_ext("rept_bool_to_str", &[types::I8], &[types::I64, types::I64]);
+        let f = self.module().declare_func_in_func(ext, b.func);
+        let call = b.ins().call(f, &[arg.v]);
+        let ptr = b.inst_results(call)[0];
+        let len = b.inst_results(call)[1];
+        Ok(Val::str(ptr, len))
+    }
+
+    /// Emit a `print` call for an already-lowered value.
+    fn print_value(&mut self, b: &mut FunctionBuilder, arg: Val) -> Result<(), String> {
+        // Freestanding kernels have no stdout: print goes to the
+        // COM1 serial console instead.
+        let fs = self.freestanding;
+        match arg.ty {
+            LayoutTy::Scalar(ScalarTy::Int) => {
+                let sym = if fs { "rept_serial_print_i64" } else { "rept_print_i64" };
+                let ext = self.declare_ext(sym, &[types::I64], &[]);
+                let f = self.module().declare_func_in_func(ext, b.func);
+                b.ins().call(f, &[arg.v]);
+                Ok(())
+            }
+            LayoutTy::Scalar(ScalarTy::Float) => {
+                let sym = if fs { "rept_serial_print_f64" } else { "rept_print_f64" };
+                let ext = self.declare_ext(sym, &[types::F64], &[]);
+                let f = self.module().declare_func_in_func(ext, b.func);
+                b.ins().call(f, &[arg.v]);
+                Ok(())
+            }
+            LayoutTy::Scalar(ScalarTy::Bool) => {
+                let sym = if fs { "rept_serial_print_bool" } else { "rept_print_bool" };
+                let ext = self.declare_ext(sym, &[types::I8], &[]);
+                let f = self.module().declare_func_in_func(ext, b.func);
+                b.ins().call(f, &[arg.v]);
+                Ok(())
+            }
+            LayoutTy::Str => {
+                let len = arg.len.ok_or("print: string length unknown")?;
+                let sym = if fs { "rept_serial_print_str" } else { "rept_print_str" };
+                let ext = self.declare_ext(sym, &[types::I64, types::I64], &[]);
+                let f = self.module().declare_func_in_func(ext, b.func);
+                b.ins().call(f, &[arg.v, len]);
+                Ok(())
+            }
+            LayoutTy::Unit => Err("print: cannot print a Unit value".into()),
+            LayoutTy::Struct(_) => Err("print: struct values can only be printed by name".into()),
+            LayoutTy::Ptr => Err("print: cannot print a raw pointer".into()),
+        }
+    }
+
+    /// Print a struct local as `Name { field: value, ... }` in
+    /// declaration order, on one line. The line is built with
+    /// `str_concat` (plus the scalar-to-string helpers) and printed
+    /// once, because each `print` call adds a newline. (The
+    /// interpreter prints the Debug form with hash-map field order;
+    /// the native form is deterministic.)
+    fn print_struct(
+        &mut self,
+        b: &mut FunctionBuilder,
+        name: &str,
+        idx: usize,
+        locals: &HashMap<String, (Value, LayoutTy)>,
+    ) -> Result<Val, String> {
+        let layout = self.layouts.structs.get(idx).cloned()
+            .ok_or_else(|| format!("print: unknown struct layout {}", idx))?;
+        let mut acc = self.str_lit_val(b, &format!("{} {{ ", layout.name))?;
+        for (i, (fname, _)) in layout.fields.iter().enumerate() {
+            if i > 0 {
+                let sep = self.str_lit_val(b, ", ")?;
+                acc = self.concat_vals(b, acc, sep)?;
+            }
+            let label = self.str_lit_val(b, &format!("{}: ", fname))?;
+            acc = self.concat_vals(b, acc, label)?;
+            let key = format!("{}.{}", name, fname);
+            let (v, t) = locals.get(&key).cloned()
+                .ok_or_else(|| format!("print: missing field {}", key))?;
+            let len = if matches!(t, LayoutTy::Str) {
+                locals.get(&format!("{}__len", key)).map(|(v, _)| *v)
+            } else { None };
+            let field = Val { v, ty: t, len };
+            let piece = match t {
+                LayoutTy::Str => field,
+                LayoutTy::Scalar(ScalarTy::Int) => self.int_to_str_val(b, field)?,
+                LayoutTy::Scalar(ScalarTy::Float) => self.float_to_str_val(b, field)?,
+                LayoutTy::Scalar(ScalarTy::Bool) => self.bool_to_str_val(b, field)?,
+                LayoutTy::Struct(_) => return Err("print: nested structs are not supported".into()),
+                _ => return Err(format!("print: cannot print struct field '{}' of this type", fname)),
+            };
+            acc = self.concat_vals(b, acc, piece)?;
+        }
+        let close = self.str_lit_val(b, " }")?;
+        acc = self.concat_vals(b, acc, close)?;
+        self.print_value(b, acc)?;
+        Ok(Val::unit(b.ins().iconst(types::I64, 0)))
     }
 
     fn declare_ext(&mut self, name: &str, params: &[Type], rets: &[Type]) -> FuncId {
@@ -688,16 +1270,16 @@ fn ann_layout(t: &Option<TypeAnn>, layouts: &LayoutTable) -> Result<LayoutTy, St
         Some(TypeAnn::Float) => Ok(LayoutTy::Scalar(ScalarTy::Float)),
         Some(TypeAnn::Bool)  => Ok(LayoutTy::Scalar(ScalarTy::Bool)),
         Some(TypeAnn::Str)   => Ok(LayoutTy::Str),
+        Some(TypeAnn::Nil)   => Ok(LayoutTy::Unit),
         Some(TypeAnn::Struct { name, .. }) if name == "MemoryMap" => Ok(LayoutTy::Ptr),
         Some(TypeAnn::Struct { name, .. }) => {
             layouts.lookup(name)
                 .map(|s| LayoutTy::Struct(usize::MAX - s.size)) // mark by size
                 .ok_or_else(|| format!("unknown struct {}", name))
         }
-        other => Err(format!("unsupported type {:?}", other)),
+        other => Err(format!("unsupported type {:?} (native signatures support Int, Float, Bool, Str, and struct params only)", other)),
     }
 }
 
 #[allow(dead_code)]
 fn _unused(s: ScalarTy) -> ScalarTy { let _ = ty_to_scalar; s }
-
