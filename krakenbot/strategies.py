@@ -4,6 +4,8 @@ Grid trading strategy for ranging markets.
 Paper-only implementation. No live orders.
 """
 
+from __future__ import annotations
+
 from dataclasses import dataclass, field
 from typing import List, Optional
 import math
@@ -292,3 +294,136 @@ class SignalConfluenceFilter:
 
 # Default instance for use in the bot
 confluence_filter = SignalConfluenceFilter(min_signals=2, min_adx=20.0)
+
+
+# --- appended from PR #203 (KRAKEN F4) ---
+"""
+krakenbot.strategies
+=====================
+
+Smart DCA (Dollar‑Cost Averaging) strategy with a hard cap on the number of
+adds.  The implementation is deliberately lightweight and pure‑Python so that
+it can be exercised in the paper‑only test harness without any external
+dependencies.
+
+The core entry point is :func:`smart_dca` which, given the current position,
+historical price data and a set of risk parameters, returns a list of order
+instructions for the next execution cycle.
+
+The strategy follows the rules described in the CIOS “KRAKEN F4” specification:
+
+* **Add cap** – at most ``max_adds`` additional buy orders may be placed during
+  the life of the position.
+* **Exposure limit** – the total notional exposure per coin must not exceed
+  ``max_exposure_per_coin`` (expressed as a fraction of the total portfolio).
+* **Catastrophic stop** – if the unrealised loss exceeds ``catastrophic_stop``
+  (fraction of the entry price) no further adds are placed.
+* **Exit rule** – positions are only exited when the realised profit exceeds the
+  accumulated fees (``fees``) plus a breakeven buffer.
+
+The function returns a list of dictionaries that can be fed directly to the
+order‑placement layer of the bot.  Each dictionary contains the keys
+``symbol``, ``side`` (``'buy'`` or ``'sell'``), ``quantity`` and ``price``.
+"""
+
+
+from dataclasses import dataclass
+from typing import List, Dict, Sequence
+
+@dataclass(frozen=True)
+class Position:
+    """Current position for a single asset."""
+    symbol: str
+    entry_price: float          # Weighted average entry price
+    quantity: float            # Positive for long, negative for short
+    adds_placed: int            # Number of DCA adds already placed
+    realised_fees: float        # Accumulated fees paid on this position
+
+def _unrealised_loss_pct(position: Position, current_price: float) -> float:
+    """Return the unrealised loss as a fraction of the entry price."""
+    if position.quantity == 0:
+        return 0.0
+    direction = 1 if position.quantity > 0 else -1
+    pnl = direction * (current_price - position.entry_price) * abs(position.quantity)
+    return -pnl / (position.entry_price * abs(position.quantity))
+
+def smart_dca(
+    position: Position,
+    price_history: Sequence[float],
+    *,
+    max_adds: int = 5,
+    max_exposure_per_coin: float = 0.20,
+    catastrophic_stop: float = 0.30,
+    fees: float = 0.0015,
+    portfolio_value: float = 100_000.0,
+    add_fraction: float = 0.02,
+) -> List[Dict[str, object]]:
+    """
+    Generate order instructions for a Smart DCA strategy.
+
+    Parameters
+    ----------
+    position: Position
+        Current position for the asset.
+    price_history: Sequence[float]
+        Recent price points (most recent last).  Used to compute the current price.
+    max_adds: int
+        Hard cap on the number of additional buy orders.
+    max_exposure_per_coin: float
+        Maximum allowed exposure as a fraction of the total portfolio.
+    catastrophic_stop: float
+        Loss fraction beyond which no further adds are placed.
+    fees: float
+        Per‑trade fee fraction (e.g., 0.0015 for 0.15%).
+    portfolio_value: float
+        Total portfolio value used to compute exposure limits.
+    add_fraction: float
+        Fraction of the portfolio to use for each DCA add.
+
+    Returns
+    -------
+    List[Dict[str, object]]
+        Order dictionaries ready for submission.
+    """
+    if not price_history:
+        return []
+
+    current_price = price_history[-1]
+    orders: List[Dict[str, object]] = []
+
+    # 1. Check catastrophic stop – stop adding if loss exceeds threshold.
+    loss_pct = _unrealised_loss_pct(position, current_price)
+    if loss_pct >= catastrophic_stop:
+        # No further adds; consider exiting if loss is too large.
+        return orders
+
+    # 2. Determine if we can add more based on the hard cap.
+    if position.adds_placed >= max_adds:
+        return orders
+
+    # 3. Compute current exposure and ensure we stay under the per‑coin limit.
+    current_exposure = abs(position.quantity) * current_price
+    max_exposure = max_exposure_per_coin * portfolio_value
+    if current_exposure >= max_exposure:
+        return orders
+
+    # 4. Determine add size – a fixed fraction of the portfolio, capped by the
+    #    remaining exposure allowance.
+    target_add_notional = add_fraction * portfolio_value
+    remaining_exposure = max_exposure - current_exposure
+    add_notional = min(target_add_notional, remaining_exposure)
+    if add_notional <= 0:
+        return orders
+
+    add_quantity = add_notional / current_price
+    # Round to 8 decimal places (typical for crypto) to avoid excessive precision.
+    add_quantity = round(add_quantity, 8)
+
+    if add_quantity <= 0:
+        return orders
+
+    orders.append({
+        "symbol": position.symbol,
+        "side": "buy",
+        "quantity": add_quantity,
+        "price":
