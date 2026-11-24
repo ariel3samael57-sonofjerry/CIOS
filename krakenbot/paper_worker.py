@@ -146,3 +146,154 @@ class PaperWorker:
                 logger.info(f"Cancelled order {order_id}")
                 return True
         return False
+
+
+# --- appended from PR #206 (KRAKEN F7) ---
+"""
+Paper trading worker for Kraken AI Spot Bot.
+Implements volatility-adjusted position sizing (F7).
+"""
+
+import math
+from dataclasses import dataclass
+from typing import Optional
+
+
+@dataclass
+class SizingConfig:
+    """Configuration for volatility-adjusted position sizing."""
+    paper_equity: float = 100_000.0  # $100k paper equity
+    risk_per_trade: float = 0.01     # 1% risk per trade
+    atr_period: int = 14             # ATR calculation period
+    min_order_size: float = 0.001    # Kraken min order size (base currency)
+    max_exposure_per_coin: float = 0.10  # 10% max exposure per coin
+    fee_rate: float = 0.0026         # Kraken taker fee (0.26%)
+
+
+def calculate_atr(highs: list[float], lows: list[float], closes: list[float], period: int = 14) -> float:
+    """
+    Calculate Average True Range (ATR).
+    
+    Args:
+        highs: List of high prices
+        lows: List of low prices
+        closes: List of close prices
+        period: ATR period
+    
+    Returns:
+        ATR value
+    """
+    if len(highs) < period or len(lows) < period or len(closes) < period:
+        return 0.0
+    true_ranges = []
+    for i in range(1, len(closes)):
+        tr1 = abs(highs[i] - lows[i])
+        tr2 = abs(highs[i] - closes[i-1])
+        tr3 = abs(lows[i] - closes[i-1])
+        true_ranges.append(max(tr1, tr2, tr3))
+    
+    if len(true_ranges) < period:
+        return 0.0
+    # Use the last `period` true ranges
+    recent_trs = true_ranges[-period:]
+    return sum(recent_trs) / period
+
+
+def calculate_position_size(
+    current_price: float,
+    atr_value: float,
+    config: SizingConfig
+) -> float:
+    """
+    Calculate volatility-adjusted position size.
+    
+    Position size = (Equity * Risk Per Trade) / (ATR * Multiplier)
+    Capped by max exposure per coin and min order size.
+    
+    Args:
+        current_price: Current market price
+        atr_value: Average True Range value
+        config: Sizing configuration
+    
+    Returns:
+        Position size in base currency units
+    """
+    if current_price <= 0 or atr_value <= 0:
+        return 0.0
+    # Base position size based on risk
+    risk_amount = config.paper_equity * config.risk_per_trade
+    
+    # ATR multiplier: assume 2x ATR as stop distance
+    stop_distance = atr_value * 2.0
+    
+    if stop_distance <= 0:
+        return 0.0
+    # Position size in base currency
+    position_size = risk_amount / stop_distance
+    
+    # Cap by max exposure per coin
+    max_exposure_value = config.paper_equity * config.max_exposure_per_coin
+    max_position_size = max_exposure_value / current_price
+    
+    if position_size > max_position_size:
+        position_size = max_position_size
+    
+    # Check min order size
+    if position_size < config.min_order_size:
+        return 0.0
+    # Round to 8 decimal places for Kraken
+    return round(position_size, 8)
+
+
+def calculate_order_value(
+    position_size: float,
+    current_price: float,
+    config: SizingConfig
+) -> float:
+    """
+    Calculate order value in quote currency (USD) including fees.
+    
+    Args:
+        position_size: Position size in base currency
+        current_price: Current market price
+        config: Sizing configuration
+    
+    Returns:
+        Order value in USD
+    """
+    if position_size <= 0 or current_price <= 0:
+        return 0.0
+    base_value = position_size * current_price
+    fee = base_value * config.fee_rate
+    return base_value + fee
+
+
+def validate_position(
+    position_size: float,
+    current_price: float,
+    config: SizingConfig
+) -> tuple[bool, str]:
+    """
+    Validate position size against constraints.
+    
+    Args:
+        position_size: Position size in base currency
+        current_price: Current market price
+        config: Sizing configuration
+    
+    Returns:
+        Tuple of (is_valid, error_message)
+    """
+    if position_size <= 0:
+        return False, "Position size must be positive"
+    
+    if position_size < config.min_order_size:
+        return False, f"Position size {position_size} below min {config.min_order_size}"
+    
+    order_value = position_size * current_price
+    max_exposure = config.paper_equity * config.max_exposure_per_coin
+    
+    if order_value > max_exposure:
+        return False, f"Order value {order_value:.2f} exceeds max exposure {max_exposure:.2f}"
+    
+    return True, ""
