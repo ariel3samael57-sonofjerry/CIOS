@@ -146,3 +146,149 @@ def create_grid_strategy(
         fee_rate=fee_rate
     )
     return GridStrategy(config)
+
+
+# --- appended from PR #201 (KRAKEN F2) ---
+"""
+Kraken Bot Strategies: Signal Confluence and Chop/Regime Filter
+
+Paper-only module. No live trading.
+Requires >=2 agreeing signals for entry.
+Skips entries in low-ADX/choppy regimes.
+"""
+
+from dataclasses import dataclass, field
+from typing import List, Optional, Dict, Any
+import math
+
+
+@dataclass
+class Signal:
+    """Represents a single trading signal."""
+    name: str
+    direction: int  # 1 for long, -1 for short, 0 for neutral
+    strength: float = 1.0  # 0.0 to 1.0
+    metadata: Dict[str, Any] = field(default_factory=dict)
+
+
+@dataclass
+class RegimeState:
+    """Represents the current market regime."""
+    adx: float
+    is_choppy: bool
+    trend_strength: float  # 0.0 to 1.0
+
+
+class SignalConfluenceFilter:
+    """
+    Filters signals based on confluence and market regime.
+    
+    Requirements:
+    - At least 2 agreeing signals required for entry
+    - Skip entries in low-ADX/choppy regimes
+    - Measure false-positive rate before/after per signal
+    """
+    
+    def __init__(self, min_signals: int = 2, min_adx: float = 20.0):
+        """
+        Initialize the confluence filter.
+        
+        Args:
+            min_signals: Minimum number of agreeing signals required (default: 2)
+            min_adx: Minimum ADX value to consider regime non-choppy (default: 20.0)
+        """
+        self.min_signals = min_signals
+        self.min_adx = min_adx
+        self._signal_stats: Dict[str, Dict[str, int]] = {}
+    
+    def _update_signal_stats(self, signal_name: str, was_correct: bool):
+        """Update statistics for a signal's performance."""
+        if signal_name not in self._signal_stats:
+            self._signal_stats[signal_name] = {'total': 0, 'correct': 0}
+        
+        self._signal_stats[signal_name]['total'] += 1
+        if was_correct:
+            self._signal_stats[signal_name]['correct'] += 1
+    
+    def get_false_positive_rate(self, signal_name: str) -> float:
+        """
+        Get the false positive rate for a specific signal.
+        
+        Args:
+            signal_name: Name of the signal
+            
+        Returns:
+            False positive rate (0.0 to 1.0), or 0.0 if no data
+        """
+        stats = self._signal_stats.get(signal_name)
+        if not stats or stats['total'] == 0:
+            return 0.0
+        
+        false_positives = stats['total'] - stats['correct']
+        return false_positives / stats['total']
+    
+    def assess_regime(self, adx: float) -> RegimeState:
+        """
+        Assess the current market regime based on ADX.
+        
+        Args:
+            adx: Average Directional Index value
+            
+        Returns:
+            RegimeState object describing the regime
+        """
+        is_choppy = adx < self.min_adx
+        trend_strength = min(1.0, max(0.0, (adx - self.min_adx) / (50.0 - self.min_adx))) if adx >= self.min_adx else 0.0
+        
+        return RegimeState(
+            adx=adx,
+            is_choppy=is_choppy,
+            trend_strength=trend_strength
+        )
+    
+    def filter_signals(self, signals: List[Signal], adx: float) -> Optional[int]:
+        """
+        Filter signals based on confluence and regime.
+        
+        Args:
+            signals: List of signals to evaluate
+            adx: Current ADX value
+            
+        Returns:
+            Direction (1 for long, -1 for short) if entry is allowed, None otherwise
+        """
+        # Assess regime
+        regime = self.assess_regime(adx)
+        
+        # Skip entries in choppy regimes
+        if regime.is_choppy:
+            return None
+        
+        # Count agreeing signals by direction
+        long_signals = [s for s in signals if s.direction == 1]
+        short_signals = [s for s in signals if s.direction == -1]
+        
+        # Require minimum number of agreeing signals
+        if len(long_signals) >= self.min_signals:
+            return 1
+        elif len(short_signals) >= self.min_signals:
+            return -1
+        
+        return None
+    
+    def record_outcome(self, signals: List[Signal], direction: int, was_correct: bool):
+        """
+        Record the outcome of a trade for signal performance tracking.
+        
+        Args:
+            signals: List of signals that were used
+            direction: Direction of the trade (1 or -1)
+            was_correct: Whether the trade was profitable
+        """
+        for signal in signals:
+            if signal.direction == direction:
+                self._update_signal_stats(signal.name, was_correct)
+
+
+# Default instance for use in the bot
+confluence_filter = SignalConfluenceFilter(min_signals=2, min_adx=20.0)
