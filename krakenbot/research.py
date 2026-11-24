@@ -295,6 +295,60 @@ def create_sentiment_filter(min_score: float = 0.3, max_score: float = 0.7) -> S
     """
     return SentimentFilter(min_sentiment_score=min_score, max_sentiment_score=max_score)
 
+
+# --- appended from PR #214 (time-of-day gene) ---
+"""
+Research module for Kraken AI Spot Bot.
+
+Contains research genes and validation logic.
+"""
+
+from datetime import datetime, timezone
+from zoneinfo import ZoneInfo
+
+ET = ZoneInfo("America/New_York")
+
+# Research gene: Time-of-day false positive rates
+# Data: Nov 16-23 week
+# 16:00-20:00 ET: 87% false positive rate
+# 04:00-08:00 ET: 59% false positive rate
+TIME_OF_DAY_FP_RATES = {
+    "16_20_ET": 0.87,
+    "04_08_ET": 0.59,
+}
+
+# Validation state
+# Requires at least 3 more weeks of data before promotion
+TIME_OF_DAY_WEEKS_COLLECTED = 1  # Nov 16-23 week
+TIME_OF_DAY_MIN_WEEKS_REQUIRED = 4  # 1 + 3 more weeks
+
+
+def get_time_of_day_fp_rate(hour_et: int) -> float | None:
+    """
+    Get the false positive rate for a given hour in ET.
+    
+    Args:
+        hour_et: Hour in Eastern Time (0-23)
+        
+    Returns:
+        False positive rate as float, or None if no data available
+    """
+    if 16 <= hour_et < 20:
+        return TIME_OF_DAY_FP_RATES["16_20_ET"]
+    elif 4 <= hour_et < 8:
+        return TIME_OF_DAY_FP_RATES["04_08_ET"]
+    return None
+
+
+def is_time_of_day_gene_validated() -> bool:
+    """
+    Check if the time-of-day gene has enough data for promotion.
+    
+    Returns:
+        True if at least 3 more weeks of data have been collected
+    """
+    return TIME_OF_DAY_WEEKS_COLLECTED >= TIME_OF_DAY_MIN_WEEKS_REQUIRED
+
 if __name__ == "__main__":
     # Simple test
     filter_instance = create_sentiment_filter()
