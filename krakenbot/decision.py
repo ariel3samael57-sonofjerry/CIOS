@@ -145,3 +145,180 @@ if __name__ == '__main__':
     print(f"Regime: {regime}")
     print(f"Strategy: {strategy}")
     print(f"Should trade: {should_trade(regime)}")
+
+
+# --- appended from PR #208 (KRAKEN D1) ---
+"""
+Ensemble decision engine with signal scoring.
+
+Combines multiple signals into a single weighted score.
+Weights are learned from precision/false-positive history.
+Entry is triggered only when the expected edge exceeds fees.
+"""
+
+import json
+import logging
+from dataclasses import dataclass, field
+from typing import Dict, List, Optional
+
+logger = logging.getLogger(__name__)
+
+
+@dataclass
+class SignalResult:
+    """Result of a single signal evaluation."""
+    name: str
+    value: float  # -1.0 to 1.0 (negative = bearish, positive = bullish)
+    confidence: float  # 0.0 to 1.0
+
+
+@dataclass
+class Decision:
+    """Final ensemble decision."""
+    action: str  # "buy", "sell", "hold"
+    score: float  # Weighted ensemble score
+    expected_edge: float  # Expected edge after fees
+    signals: List[SignalResult] = field(default_factory=list)
+    weights: Dict[str, float] = field(default_factory=dict)
+
+
+class EnsembleDecisionEngine:
+    """
+    Ensemble decision engine that combines multiple signals.
+    
+    Weights are learned from historical precision and false-positive rates.
+    Entry threshold is set to beat transaction fees.
+    """
+    
+    def __init__(self, fee_rate: float = 0.0026, min_edge: float = 0.001):
+        """
+        Initialize the decision engine.
+        
+        Args:
+            fee_rate: Transaction fee rate (e.g., 0.0026 for 0.26%)
+            min_edge: Minimum expected edge required to enter (must beat fees)
+        """
+        self.fee_rate = fee_rate
+        self.min_edge = min_edge
+        self.weights: Dict[str, float] = {}
+        self.signal_history: Dict[str, List[Dict]] = {}
+        
+    def update_weights(self, signal_name: str, was_correct: bool, was_false_positive: bool):
+        """
+        Update weights based on signal performance.
+        
+        Args:
+            signal_name: Name of the signal
+            was_correct: Whether the signal led to a profitable trade
+            was_false_positive: Whether the signal was a false positive
+        """
+        if signal_name not in self.signal_history:
+            self.signal_history[signal_name] = []
+        
+        self.signal_history[signal_name].append({
+            "correct": was_correct,
+            "false_positive": was_false_positive
+        })
+        
+        self._recalculate_weights()
+    
+    def _recalculate_weights(self):
+        """Recalculate weights based on precision and false-positive rates."""
+        for signal_name, history in self.signal_history.items():
+            if not history:
+                continue
+            
+            total = len(history)
+            correct = sum(1 for h in history if h["correct"])
+            false_positives = sum(1 for h in history if h["false_positive"])
+            
+            precision = correct / total if total > 0 else 0.5
+            false_positive_rate = false_positives / total if total > 0 else 0.5
+            
+            # Weight is proportional to precision and inversely proportional to false positives
+            weight = precision * (1 - false_positive_rate)
+            self.weights[signal_name] = weight
+        
+        # Normalize weights
+        total_weight = sum(self.weights.values())
+        if total_weight > 0:
+            for name in self.weights:
+                self.weights[name] /= total_weight
+    
+    def evaluate(self, signals: List[SignalResult]) -> Decision:
+        """
+        Evaluate ensemble decision from multiple signals.
+        
+        Args:
+            signals: List of SignalResult objects
+        
+        Returns:
+            Decision object with action, score, and expected edge
+        """
+        if not signals:
+            return Decision(
+                action="hold",
+                score=0.0,
+                expected_edge=0.0,
+                signals=[],
+                weights=dict(self.weights)
+            )
+        
+        # Calculate weighted score
+        weighted_score = 0.0
+        for signal in signals:
+            weight = self.weights.get(signal.name, 1.0 / len(signals))
+            weighted_score += signal.value * signal.confidence * weight
+        
+        # Calculate expected edge
+        # Expected edge is the weighted score minus fees
+        expected_edge = abs(weighted_score) - self.fee_rate
+        
+        # Determine action
+        if weighted_score > self.min_edge and expected_edge > 0:
+            action = "buy"
+        elif weighted_score < -self.min_edge and expected_edge > 0:
+            action = "sell"
+        else:
+            action = "hold"
+        
+        return Decision(
+            action=action,
+            score=weighted_score,
+            expected_edge=expected_edge,
+            signals=signals,
+            weights=dict(self.weights)
+        )
+    
+    def load_weights(self, weights_file: str):
+        """Load pre-trained weights from a JSON file."""
+        try:
+            with open(weights_file, 'r') as f:
+                data = json.load(f)
+                self.weights = data.get("weights", {})
+                self.signal_history = data.get("signal_history", {})
+        except (FileNotFoundError, json.JSONDecodeError) as e:
+            logger.warning(f"Failed to load weights from {weights_file}: {e}")
+    
+    def save_weights(self, weights_file: str):
+        """Save current weights and history to a JSON file."""
+        data = {
+            "weights": self.weights,
+            "signal_history": self.signal_history
+        }
+        with open(weights_file, 'w') as f:
+            json.dump(data, f, indent=2)
+
+
+def create_default_engine(fee_rate: float = 0.0026, min_edge: float = 0.001) -> EnsembleDecisionEngine:
+    """
+    Create a default ensemble decision engine.
+    
+    Args:
+        fee_rate: Transaction fee rate
+        min_edge: Minimum expected edge to enter
+    
+    Returns:
+        Configured EnsembleDecisionEngine
+    """
+    return EnsembleDecisionEngine(fee_rate=fee_rate, min_edge=min_edge)
