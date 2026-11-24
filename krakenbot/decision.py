@@ -322,3 +322,161 @@ def create_default_engine(fee_rate: float = 0.0026, min_edge: float = 0.001) -> 
         Configured EnsembleDecisionEngine
     """
     return EnsembleDecisionEngine(fee_rate=fee_rate, min_edge=min_edge)
+
+
+# --- appended from PR #211 (KRAKEN D4) ---
+"""
+Online learning of signal weights for Kraken bot.
+Paper only. No live trading.
+"""
+
+import json
+import os
+import time
+from typing import Dict, List, Optional
+
+STATE_DIR = os.path.expanduser("~/cios/state")
+STATE_FILE = os.path.join(STATE_DIR, "signal_weights.json")
+
+# Bounded update parameters
+MAX_WEIGHT = 1.0
+MIN_WEIGHT = 0.0
+LEARNING_RATE = 0.01
+DECAY_FACTOR = 0.99
+MIN_TRADES_FOR_UPDATE = 5
+MAX_WEIGHT_CHANGE = 0.05
+
+
+class SignalWeightLearner:
+    """
+    Online learner for signal weights with bounded updates and decay.
+    Persists state to disk.
+    """
+
+    def __init__(self, state_file: str = STATE_FILE):
+        self.state_file = state_file
+        self.weights: Dict[str, float] = {}
+        self.trade_count: int = 0
+        self.last_update_time: float = 0.0
+        self._load_state()
+
+    def _load_state(self) -> None:
+        """Load weights from disk if exists."""
+        if os.path.exists(self.state_file):
+            try:
+                with open(self.state_file, 'r') as f:
+                    data = json.load(f)
+                    self.weights = data.get('weights', {})
+                    self.trade_count = data.get('trade_count', 0)
+                    self.last_update_time = data.get('last_update_time', 0.0)
+            except (json.JSONDecodeError, IOError):
+                # Start fresh if corrupted
+                self.weights = {}
+                self.trade_count = 0
+                self.last_update_time = 0.0
+
+    def _save_state(self) -> None:
+        """Persist weights to disk."""
+        os.makedirs(os.path.dirname(self.state_file), exist_ok=True)
+        data = {
+            'weights': self.weights,
+            'trade_count': self.trade_count,
+            'last_update_time': self.last_update_time
+        }
+        with open(self.state_file, 'w') as f:
+            json.dump(data, f, indent=2)
+
+    def update_weights(self, signals: Dict[str, float], outcome: float) -> None:
+        """
+        Update signal weights based on trade outcome.
+        
+        Args:
+            signals: Dictionary of signal names to their values at trade time
+            outcome: Profit/loss of the trade (positive for profit, negative for loss)
+        """
+        # Apply decay to all weights
+        for key in self.weights:
+            self.weights[key] *= DECAY_FACTOR
+
+        # Update weights for signals present in this trade
+        for signal_name, signal_value in signals.items():
+            if signal_name not in self.weights:
+                self.weights[signal_name] = 0.5  # Initialize to neutral
+
+            # Bounded update: limit change per step
+            delta = LEARNING_RATE * signal_value * outcome
+            delta = max(-MAX_WEIGHT_CHANGE, min(MAX_WEIGHT_CHANGE, delta))
+
+            new_weight = self.weights[signal_name] + delta
+            # Clamp to valid range
+            self.weights[signal_name] = max(MIN_WEIGHT, min(MAX_WEIGHT, new_weight))
+
+        self.trade_count += 1
+        self.last_update_time = time.time()
+
+        # Only persist if we have enough trades to avoid overfitting on small samples
+        if self.trade_count >= MIN_TRADES_FOR_UPDATE:
+            self._save_state()
+
+    def get_weighted_score(self, signals: Dict[str, float]) -> float:
+        """
+        Compute weighted score from current signals.
+        
+        Args:
+            signals: Dictionary of signal names to their current values
+            
+        Returns:
+            Weighted sum of signals
+        """
+        score = 0.0
+        for signal_name, signal_value in signals.items():
+            weight = self.weights.get(signal_name, 0.5)
+            score += weight * signal_value
+        return score
+
+    def get_weights(self) -> Dict[str, float]:
+        """Return current weights."""
+        return self.weights.copy()
+
+    def reset(self) -> None:
+        """Reset all weights to neutral."""
+        self.weights = {}
+        self.trade_count = 0
+        self.last_update_time = 0.0
+        self._save_state()
+
+
+# Module-level singleton for convenience
+_learner: Optional[SignalWeightLearner] = None
+
+
+def get_learner() -> SignalWeightLearner:
+    """Get or create the global signal weight learner."""
+    global _learner
+    if _learner is None:
+        _learner = SignalWeightLearner()
+    return _learner
+
+
+def update_from_trade(signals: Dict[str, float], outcome: float) -> None:
+    """
+    Convenience function to update weights from a closed paper trade.
+    
+    Args:
+        signals: Signal values at trade entry
+        outcome: Net P&L of the trade
+    """
+    get_learner().update_weights(signals, outcome)
+
+
+def compute_score(signals: Dict[str, float]) -> float:
+    """
+    Convenience function to compute weighted signal score.
+    
+    Args:
+        signals: Current signal values
+        
+    Returns:
+        Weighted score
+    """
+    return get_learner().get_weighted_score(signals)
