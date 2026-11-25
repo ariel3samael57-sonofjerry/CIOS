@@ -4,9 +4,10 @@ Implements maker-only post-only limit orders with realistic fill simulation.
 """
 
 import time
+import json
 import logging
 from dataclasses import dataclass, field
-from typing import Optional, List
+from typing import Optional, List, Dict, Any
 
 logger = logging.getLogger(__name__)
 
@@ -297,3 +298,134 @@ def validate_position(
         return False, f"Order value {order_value:.2f} exceeds max exposure {max_exposure:.2f}"
     
     return True, ""
+
+
+@dataclass
+class ShadowPosition:
+    """Represents a position in a shadow paper book."""
+    symbol: str
+    side: str  # 'buy' or 'sell'
+    size: float
+    entry_price: float
+    entry_time: float
+    unrealized_pnl: float = 0.0
+    realized_pnl: float = 0.0
+
+
+@dataclass
+class ShadowPaperBook:
+    """
+    In-memory shadow paper trading book for a single research candidate.
+    
+    This book simulates paper trading in isolation. It:
+    - Maintains its own positions and cash balance
+    - Processes signals independently
+    - Logs events with SHADOW_ prefix
+    - Has no effect on the main paper book
+    """
+    candidate_id: str
+    initial_cash: float = 10000.0
+    cash: float = field(init=False)
+    positions: Dict[str, ShadowPosition] = field(init=False, default_factory=dict)
+    event_log: List[Dict[str, Any]] = field(init=False, default_factory=list)
+    created_at: float = field(init=False, default_factory=time.time)
+    
+    def __post_init__(self):
+        self.cash = self.initial_cash
+        self._log_event("SHADOW_INIT", {
+            "candidate_id": self.candidate_id,
+            "initial_cash": self.initial_cash
+        })
+    
+    def _log_event(self, event_type: str, data: Dict[str, Any]) -> None:
+        """Log an event with SHADOW_ prefix."""
+        event = {
+            "timestamp": time.time(),
+            "event_type": event_type,
+            "candidate_id": self.candidate_id,
+            "data": data
+        }
+        self.event_log.append(event)
+    
+    def on_bar(self, bar: Dict[str, Any]) -> None:
+        """
+        Process a new bar and update unrealized PnL.
+        
+        Args:
+            bar: Dictionary with 'symbol', 'price', 'timestamp'
+        """
+        symbol = bar.get("symbol")
+        price = bar.get("price")
+        
+        if symbol and price and symbol in self.positions:
+            pos = self.positions[symbol]
+            if pos.side == "buy":
+                pos.unrealized_pnl = (price - pos.entry_price) * pos.size
+            else:  # sell
+                pos.unrealized_pnl = (pos.entry_price - price) * pos.size
+            
+            self._log_event("SHADOW_BAR_UPDATE", {
+                "symbol": symbol,
+                "price": price,
+                "unrealized_pnl": pos.unrealized_pnl
+            })
+    
+    def on_signal(self, signal: Dict[str, Any]) -> None:
+        """
+        Process a trading signal.
+        
+        Args:
+            signal: Dictionary with 'symbol', 'side', 'size', 'price'
+        """
+        symbol = signal.get("symbol")
+        side = signal.get("side")
+        size = signal.get("size", 0.0)
+        price = signal.get("price")
+        
+        if not all([symbol, side, price]):
+            return
+        
+        if side not in ("buy", "sell"):
+            return
+        
+        # Check if we have enough cash for buys
+        if side == "buy" and size * price > self.cash:
+            self._log_event("SHADOW_REJECT_INSUFFICIENT_CASH", {
+                "symbol": symbol,
+                "required": size * price,
+                "available": self.cash
+            })
+            return
+        
+        # Execute the trade
+        if side == "buy":
+            self.cash -= size * price
+            self.positions[symbol] = ShadowPosition(
+                symbol=symbol,
+                side="buy",
+                size=size,
+                entry_price=price,
+                entry_time=time.time()
+            )
+        else:  # sell
+            self.cash += size * price
+            if symbol in self.positions:
+                del self.positions[symbol]
+        
+        self._log_event("SHADOW_TRADE", {
+            "symbol": symbol,
+            "side": side,
+            "size": size,
+            "price": price
+        })
+    
+    def get_summary(self) -> Dict[str, Any]:
+        """Get a summary of the shadow book state."""
+        total_unrealized = sum(pos.unrealized_pnl for pos in self.positions.values())
+        return {
+            "candidate_id": self.candidate_id,
+            "cash": self.cash,
+            "positions": len(self.positions),
+            "total_unrealized_pnl": total_unrealized,
+            "event_count": len(self.event_log)
+        }
