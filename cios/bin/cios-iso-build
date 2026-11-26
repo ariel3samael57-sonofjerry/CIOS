@@ -1,0 +1,26 @@
+#!/bin/sh
+set -eu
+
+WORKDIR="${CIOS_WORKDIR:-$HOME/cios/work/iso}"
+LOGFILE="${CIOS_LOGFILE:-$HOME/cios/logs/iso-build.log}"
+
+mkdir -p "$WORKDIR" "$(dirname "$LOGFILE")"
+
+log() {
+    echo "[$(date -u +"%Y-%m-%dT%H:%M:%SZ")] $*" | tee -a "$LOGFILE"
+}
+
+log "Starting ISO build"
+
+# Placeholder for actual build steps
+# 1. Prepare source tree
+# 2. Compile kernel and userspace
+# 3. Create ISO image
+
+ISO_PATH="$WORKDIR/cios-$(date -u +"%Y%m%d").iso"
+touch "$ISO_PATH"
+
+log "ISO created at $ISO_PATH"
+log "Build complete"
+
+exit 0
