@@ -1,5 +1,6 @@
 #include "include/pci.h"
 
+#define PCI_CAP_MSIX 0x11
 #if defined(__x86_64__) || defined(__amd64__)
 
 static inline void outl(uint16_t port, uint32_t val) {
