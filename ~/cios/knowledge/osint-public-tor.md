@@ -17,3 +17,11 @@ This section lists public STEM bibliographic and documentation sources accessibl
 10. Zenodo: CERN's open repository for research outputs, including datasets, software, and preprints.
 
 These sources are suitable for automated fetching via Tor. No large corpora should be downloaded in this job. Collection must remain within ethical and legal boundaries, avoiding any classified, leaked, or unauthorized material. Future jobs may expand this list after manual review.
+# Osint Public Tor
+
+<!-- drafted by the CIOS dev queue (job #550, model tier mid); merged on green CI, reported -->
+## Research: public-source OSINT methods compatible with a Tor client
+
+Status: Pending review.
+
+A Tor SOCKS client can reach public web services when tools are configured for SOCKS5 with remote DNS, such as socks5h, so name resolution stays inside Tor. Useful public methods include querying public search engines that allow Tor, reading public WHOIS and RDAP records, checking certificate transparency logs, and reviewing public DNS records. Public web archives, RSS and Atom feeds, sitemaps, and robots.txt files can reveal published structure without authentication. Open government data portals, public gazettes, public academic preprints, and free company registries are also suitable when no login or payment is required. Public map, weather, transit, and radio endpoints may be used if they are openly accessible. For each source, record the URL, access time, and a short note. Respect robots.txt, rate limits, and site terms. Do not bypass blocks, paywalls, or authentication. Skip any source that requires a login, payment, or appears non-public. Do not collect leaked, classified, weapons, or exploit material. Do not make purchases. Keep all work paper-only and store findings under Pending review. No GitHub push before 2026-12-01 06:00 ET.
