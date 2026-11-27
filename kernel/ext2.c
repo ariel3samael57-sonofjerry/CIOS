@@ -88,3 +88,59 @@ int ext2_write_file(struct ext2_fs *fs, ino_t inum, const char *buf, size_t len,
     ext2_mark_inode_dirty(fs, inum);
     return len;
 }
+#include <stdint.h>
+#include <stdbool.h>
+
+struct ext2_inode {
+    uint16_t i_mode;
+    uint16_t i_uid;
+    uint32_t i_size;
+    uint32_t i_atime;
+    uint32_t i_mtime;
+    uint32_t i_ctime;
+    uint32_t i_dtime;
+    uint16_t i_gid;
+    uint16_t i_links_count;
+    uint32_t i_blocks;
+    uint32_t i_flags;
+    uint32_t osd1;
+    uint32_t block[15];
+};
+
+struct ext2_block_map {
+    uint32_t block_ptr;
+};
+
+bool ext2_read_inode(uint32_t inode_number, struct ext2_inode *inode) {
+    // Simulate reading inode from disk
+    if (inode_number == 1) {
+        inode->i_mode = 0x8000; // Regular file
+        inode->i_uid = 0;
+        inode->i_size = 1024;
+        inode->i_atime = 1672531200;
+        inode->i_mtime = 1672531200;
+        inode->i_ctime = 1672531200;
+        inode->i_dtime = 0;
+        inode->i_gid = 0;
+        inode->i_links_count = 1;
+        inode->i_blocks = 2;
+        inode->i_flags = 0;
+        inode->osd1 = 0;
+        inode->block[0] = 10;
+        inode->block[1] = 11;
+        return true;
+    }
+    return false;
+}
+
+bool ext2_read_block_map(uint32_t block_number, struct ext2_block_map *block_map) {
+    // Simulate reading block map from disk
+    if (block_number == 10) {
+        block_map->block_ptr = 20;
+        return true;
+    } else if (block_number == 11) {
+        block_map->block_ptr = 21;
+        return true;
+    }
+    return false;
+}
