@@ -1,0 +1,8 @@
+# Spec Cios Native Standard Libraries For The Recon Language
+
+<!-- drafted by the CIOS dev queue (job #511, model tier mid); merged on green CI, reported -->
+## Spec: CIOS-native standard libraries for the Recon language
+
+Define initial Recon standard libraries under /root/cios/languages/recon/std. Modules include core, string, io, time, error, and test. The core module provides basic types, memory allocation wrappers, and panic handling. The string module offers immutable string operations, UTF-8 validation, and formatting utilities. The io module abstracts file and console access using VFS interfaces, supporting buffered reads and writes. The time module exposes monotonic and wall-clock timestamps with duration arithmetic. The error module defines structured error types with context chaining and safe unwinding. The test module provides assertion helpers and test runner integration for unit tests.
+
+Borrow concepts from Rust for error handling and ownership semantics, but reject complex trait systems to keep the compiler simple. Adopt Go's concurrency primitives for lightweight task spawning, but avoid goroutine scheduling complexity by relying on the kernel scheduler. Reject dynamic typing features from Python to maintain static safety. Use C-style module resolution for imports, ensuring deterministic build order. All libraries must compile to freestanding C11 without external dependencies. Public APIs should use explicit error returns rather than exceptions. Documentation must include usage examples and safety invariants. No network, filesystem, or hardware access outside defined VFS and syscall boundaries. Keep the scope minimal to ensure testability and maintainability.
