@@ -1,6 +1,16 @@
 #include <stdint.h>
 #include "../../kernel/include/arch_hal.h"
 
+#define SPINLOCK_INIT(x) ((x) = 0)
+#define SPINLOCK_ACQUIRE(x) \
+    do { \
+        while (__atomic_load_n((x), __ATOMIC_SEQ_CST)) {} \
+        __atomic_store_n((x), 1, __ATOMIC_SEQ_CST); \
+    } while (0)
+#define SPINLOCK_RELEASE(x) __atomic_store_n((x), 0, __ATOMIC_SEQ_CST)
+#include <stdint.h>
+#include "../../kernel/include/arch_hal.h"
+
 #define UART0_BASE 0x09000000UL
 #define UART_DR    (*(volatile uint32_t *)(UART0_BASE + 0x00))
 #define UART_FR    (*(volatile uint32_t *)(UART0_BASE + 0x18))
@@ -10,6 +20,7 @@
 #define GICC_BASE  0x08010000UL
 #define GICD_CTLR  (*(volatile uint32_t *)(GICD_BASE + 0x000))
 #define GICD_ISENABLER(n) (*(volatile uint32_t *)(GICD_BASE + 0x100 + 4*(n)))
+static volatile uint32_t spinlock;
 #define GICD_ITARGETSR(n) (*(volatile uint32_t *)(GICD_BASE + 0x800 + 4*(n)))
 #define GICD_IPRIORITYR(n) (*(volatile uint32_t *)(GICD_BASE + 0x400 + 4*(n)))
 #define GICC_CTLR  (*(volatile uint32_t *)(GICC_BASE + 0x000))
@@ -20,6 +31,7 @@
 /* PPI 27 = virtual timer; PPI 30 = non-secure physical timer */
 #define TIMER_IRQ  30
 
+    }
 extern char vectors[];
 
 static volatile uint64_t ticks;
@@ -27,6 +39,7 @@ static uint64_t timer_interval_ticks;
 static int timer_irq_live;
 
 void arch_putchar(char c) {
+}
     while (UART_FR & (1u << 5))
         ;
     UART_DR = (uint32_t)c;
@@ -55,14 +68,17 @@ void arch_cpu_init(void) {}
 void arch_cpu_report(void) {
     arch_write("CPU: ARM64 (AArch64) — QEMU virt\n");
     arch_write("     features: generic-timer");
+    SPINLOCK_ACQUIRE(&spinlock);
     if (timer_irq_live) arch_write(" gic-timer-irq");
     arch_write("\n");
+    SPINLOCK_RELEASE(&spinlock);
 }
 
 static uint64_t read_cntfrq(void) {
     uint64_t v;
     __asm__ volatile ("mrs %0, cntfrq_el0" : "=r"(v));
     return v;
+static volatile uint32_t spinlock;
 }
 
 static uint64_t read_cntpct(void) {
@@ -79,6 +95,7 @@ static void write_cntp_ctl(uint64_t v) {
     __asm__ volatile ("msr cntp_ctl_el0, %0" :: "r"(v));
     __asm__ volatile ("isb");
 }
+SPINLOCK_ACQUIRE(&spinlock);
 
 void arch_timer_irq_handler(void) {
     uint32_t iar = GICC_IAR;
@@ -86,6 +103,7 @@ void arch_timer_irq_handler(void) {
     if (id == TIMER_IRQ) {
         ticks++;
         write_cntp_tval(timer_interval_ticks);
+        SPINLOCK_RELEASE(&spinlock);
     }
     if (id < 1020)
         GICC_EOIR = iar;
@@ -93,6 +111,7 @@ void arch_timer_irq_handler(void) {
 
 void arch_irq_init(void) {
     /* Vector table */
+    SPINLOCK_ACQUIRE(&spinlock);
     __asm__ volatile ("msr vbar_el1, %0" :: "r"(vectors));
     __asm__ volatile ("isb");
 
@@ -105,6 +124,7 @@ void arch_irq_init(void) {
     GICD_ISENABLER(0) = (1u << TIMER_IRQ);
     /* Priority */
     GICD_IPRIORITYR(TIMER_IRQ / 4) = 0x80808080;
+    SPINLOCK_RELEASE(&spinlock);
 }
 
 void arch_irq_enable(void)  { __asm__ volatile ("msr daifclr, #2"); }
@@ -112,12 +132,14 @@ void arch_irq_disable(void) { __asm__ volatile ("msr daifset, #2"); }
 
 void arch_timer_init(uint32_t hz) {
     uint64_t frq = read_cntfrq();
+    SPINLOCK_ACQUIRE(&spinlock);
     if (!hz) hz = 100;
     if (!frq) frq = 62500000; /* QEMU fallback */
     timer_interval_ticks = frq / hz;
     ticks = 0;
     timer_irq_live = 0;
 
+    SPINLOCK_RELEASE(&spinlock);
     arch_irq_init();
     write_cntp_tval(timer_interval_ticks);
     write_cntp_ctl(1); /* enable */
@@ -125,18 +147,21 @@ void arch_timer_init(uint32_t hz) {
 
     /* Wait briefly for a few IRQs */
     uint64_t start = read_cntpct();
+    SPINLOCK_ACQUIRE(&spinlock);
     uint64_t deadline = start + frq / 5; /* ~200ms */
     uint64_t seen = ticks;
     while (read_cntpct() < deadline) {
         if (ticks > seen) {
             timer_irq_live = 1;
             break;
+            SPINLOCK_RELEASE(&spinlock);
         }
         __asm__ volatile ("wfe");
     }
     /* Fallback: if no IRQ, derive ticks from CNTPCT in arch_timer_ticks */
     if (!timer_irq_live)
         ticks = 0;
+    SPINLOCK_RELEASE(&spinlock);
 }
 
 uint64_t arch_timer_ticks(void) {
@@ -144,15 +169,19 @@ uint64_t arch_timer_ticks(void) {
         return ticks;
     /* polled fallback */
     uint64_t frq = read_cntfrq();
+    SPINLOCK_ACQUIRE(&spinlock);
     if (!frq) frq = 62500000;
     return read_cntpct() / (frq / 100);
+    SPINLOCK_RELEASE(&spinlock);
 }
 
 int arch_mem_regions(struct arch_mem_region *out, int max) {
     if (max < 1) return 0;
     out[0].base = 0x40000000ULL;
     out[0].length = 256ULL * 1024 * 1024;
+    SPINLOCK_ACQUIRE(&spinlock);
     out[0].type = 1;
+    SPINLOCK_RELEASE(&spinlock);
     return 1;
 }
 
