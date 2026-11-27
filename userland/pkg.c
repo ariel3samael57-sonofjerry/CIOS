@@ -38,3 +38,46 @@ int pkg_upgrade_over_https(const char *repo_url) {
 
     return 0;
 }
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+typedef struct {
+    char name[256];
+    int version;
+} PkgManifest;
+
+PkgManifest parse_pkg_manifest(const char *manifest_path) {
+    FILE *file = fopen(manifest_path, "r");
+    if (!file) {
+        perror("Failed to open package manifest");
+        exit(EXIT_FAILURE);
+    }
+
+    PkgManifest manifest = {0};
+    char line[256];
+    while (fgets(line, sizeof(line), file)) {
+        if (sscanf(line, "name: %s", manifest.name) == 1) {
+            continue;
+        }
+        if (sscanf(line, "version: %d", &manifest.version) == 1) {
+            continue;
+        }
+    }
+
+    fclose(file);
+    return manifest;
+}
+
+int main(int argc, char *argv[]) {
+    if (argc != 2) {
+        fprintf(stderr, "Usage: %s <package-manifest-path>\n", argv[0]);
+        return EXIT_FAILURE;
+    }
+
+    PkgManifest manifest = parse_pkg_manifest(argv[1]);
+    printf("Package Name: %s\n", manifest.name);
+    printf("Package Version: %d\n", manifest.version);
+
+    return EXIT_SUCCESS;
+}
