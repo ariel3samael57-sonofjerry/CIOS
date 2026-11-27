@@ -144,3 +144,33 @@ bool ext2_read_block_map(uint32_t block_number, struct ext2_block_map *block_map
     }
     return false;
 }
+/*
+ * ext2.c - Ext2 filesystem support for CIOS kernel
+ *
+ * Copyright (C) 2023 Your Name <your.email@example.com>
+ */
+
+#include "ext2.h"
+#include "fs.h"
+#include "inode.h"
+#include "superblock.h"
+
+struct ext2_dirent {
+    __le32 inode;
+    __le16 rec_len;
+    __u8 name_len;
+    __u8 file_type;
+    char name[255];
+};
+
+int ext2_readdir(struct inode *dir_inode, struct ext2_dirent *dirent) {
+    // Implementation of ext2 readdir
+    return 0;
+}
+
+struct inode *ext2_lookup(struct inode *dir_inode, const char *name, int len) {
+    // Implementation of ext2 lookup
+    return NULL;
+}
+
+// Additional helper functions and structures can be added here
