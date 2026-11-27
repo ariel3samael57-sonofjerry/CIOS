@@ -92,3 +92,43 @@ void parse_command(char *command) {
         printf("Unknown command: %s\n", command);
     }
 }
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/types.h>
+#include <sys/stat.h>
+#include <fcntl.h>
+
+int main() {
+    char *path;
+    char *filename;
+    int fd;
+    struct stat s;
+
+    if (stat("/path/to/hello.txt", &s) == 0) {
+        printf("File exists\n");
+    } else {
+        printf("File does not exist\n");
+    }
+
+    printf("Hello, world!\n");
+
+    if (fork() == 0) {
+        fcntl(fd, F_SETFD, FD_CLOEXEC);
+        printf("Created file\n");
+        stat("/path/to/foo", &s);
+        printf("File exists\n");
+
+        if (s.st_mode & S_IFREG) {
+            /* Use the stdout file descriptor for redirects */
+            fprintf(stdout, "%s\n", "Hello, world!");
+        }
+    } else {
+        /* Use the stderr file descriptor for redirects */
+        fprintf(stderr, "%s\n", "Hello, world!");
+    }
+
+    fclose(fd);
+
+    return 0;
+}
