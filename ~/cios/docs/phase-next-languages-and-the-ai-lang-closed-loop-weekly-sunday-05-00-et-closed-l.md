@@ -1,0 +1,6 @@
+# Phase Next Languages And The Ai Lang Closed Loop Weekly Sunday 05 00 Et Closed L
+
+<!-- drafted by the CIOS dev queue (job #532, model tier mid); merged on green CI, reported -->
+## Phase next: Languages and the AI-lang closed loop
+
+This workstream advances the AI-lang closed loop through weekly Sunday 05:00 ET cycles. Each cycle selects exactly one roadmap item, working Part H in order from Phase 0 foundation through Phase 6 ecosystem. The cycle is paper/testnet only. It reads the current kernel tree, proposes one small additive change in the language or AI-lang area, and validates it with existing host tests and the minimal C subset compiler in kernel/cc.c. Relevant sources include kernel/shell.c, kernel/shell_port.c, kernel/learn.c, kernel/evolve.c, kernel/agent.c, and kernel/policy.c. No secrets, no new ports, no instance-type change. Do not push, open a PR, or merge before 2026-12-01 06:00 ET. Keep changes additive; never delete or overwrite Drive files. Merge only when CI is green. The cycle uses the configured remote chain and prefers a mid remote over a rushed local path. The next safe step is to record the Phase 0 foundation item and its test vector, then proceed to Phase 1 in the following cycle.
