@@ -95,6 +95,27 @@ int elf_validate_header(const uint8_t *image, uint32_t size) {
         EWRITE("elf: not aarch64\n");
         return -1;
     }
+
+    // Check for overlapping/oversized PT_LOAD segments
+    for (uint16_t i = 0; i < eh->e_phnum; i++) {
+        const struct elf64_phdr *ph1 = (const struct elf64_phdr *)(image + eh->e_phoff + (uint64_t)i * eh->e_phentsize);
+        if (ph1->p_type != PT_LOAD)
+            continue;
+        if (ph1->p_memsz == 0)
+            continue;
+        for (uint16_t j = i + 1; j < eh->e_phnum; j++) {
+            const struct elf64_phdr *ph2 = (const struct elf64_phdr *)(image + eh->e_phoff + (uint64_t)j * eh->e_phentsize);
+            if (ph2->p_type != PT_LOAD)
+                continue;
+            if (ph2->p_memsz == 0)
+                continue;
+            if ((ph1->p_vaddr <= ph2->p_vaddr && ph1->p_vaddr + ph1->p_memsz > ph2->p_vaddr) ||
+                (ph2->p_vaddr <= ph1->p_vaddr && ph2->p_vaddr + ph2->p_memsz > ph1->p_vaddr)) {
+                EWRITE("elf: overlapping/oversized PT_LOAD segments\n");
+                return -1;
+            }
+        }
+    }
 #endif
     return 0;
 }
