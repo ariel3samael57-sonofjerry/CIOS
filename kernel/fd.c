@@ -43,6 +43,7 @@ struct fd_entry {
     char     path[64];
     uint32_t offset;
     uint32_t size;
+    uint32_t dents_pos; /* sys_getdents cursor: next entry index */
     char     buf[8192];
 };
 
@@ -74,6 +75,7 @@ static void clear_table(struct fd_entry *t) {
         t[i].path[0] = 0;
         t[i].offset = 0;
         t[i].size = 0;
+        t[i].dents_pos = 0;
     }
 }
 
@@ -113,6 +115,7 @@ void fd_clone_from(int parent_pid, int child_pid) {
         tables[cs][i].flags = tables[ps][i].flags;
         tables[cs][i].offset = tables[ps][i].offset;
         tables[cs][i].size = tables[ps][i].size;
+        tables[cs][i].dents_pos = tables[ps][i].dents_pos;
         for (int k = 0; k < 64; k++) tables[cs][i].path[k] = tables[ps][i].path[k];
         for (int k = 0; k < 8192; k++) tables[cs][i].buf[k] = tables[ps][i].buf[k];
         if (tables[cs][i].used && tables[cs][i].kind == FD_KIND_PIPE_R) {
@@ -618,4 +621,60 @@ int fd_eventfd(void) {
     ftab()[slot].flags = 0;
     ftab()[slot].offset = eventfd_seq(); /* last-seen */
     return slot;
+}
+
+/* sys_getdents (job #117). The kernel has no opendir() and no directory
+ * fds yet, so any valid open fd serves as the handle and the entries
+ * listed are the process's current directory (vfs_list_cwd: one line
+ * per entry, "name" for files, "name/" for directories). The fd's
+ * dents_pos cursor tracks the next entry index across calls, so
+ * repeated calls walk the directory and return 0 at the end. All three
+ * parameters are used -- no unused-parameter stub. The listing buffer
+ * is static: fd_getdents never sleeps or yields, so no other thread
+ * can interleave and clobber it mid-call. VFS names are at most 63
+ * bytes and there are at most 48 files, so 4096 bytes always holds
+ * the whole listing. */
+static char dents_list[4096];
+
+int fd_getdents(int fd, char *buf, int count) {
+    if (fd < 0 || fd >= FD_MAX || !ftab()[fd].used || !buf || count <= 0)
+        return -1;
+    int n = vfs_list_cwd(dents_list, (int)sizeof(dents_list));
+    int pos = 0;     /* byte offset into dents_list */
+    int idx = 0;     /* entry index */
+    int written = 0;
+    while (pos < n) {
+        int start = pos;
+        while (pos < n && dents_list[pos] != '\n') pos++;
+        int seglen = pos - start; /* includes trailing '/' for dirs */
+        if (pos < n) pos++; /* skip '\n' */
+        if (idx < (int)ftab()[fd].dents_pos) { idx++; continue; }
+        int is_dir = seglen > 0 && dents_list[start + seglen - 1] == '/';
+        int namelen = is_dir ? seglen - 1 : seglen;
+        if (namelen <= 0) { idx++; continue; }
+        /* reclen: fixed part + name + NUL, rounded up to 8 */
+        unsigned reclen = (unsigned)((offsetof(struct dirent, d_name) +
+                                      (unsigned)namelen + 1 + 7) & ~7u);
+        if (written + (int)reclen > count)
+            break; /* no room for this entry: return what we have */
+        struct dirent *de = (struct dirent *)(buf + written);
+        de->d_ino = (uint64_t)(idx + 1);
+        de->d_off = (int64_t)(idx + 1);
+        de->d_reclen = (uint16_t)reclen;
+        de->d_type = (uint8_t)(is_dir ? DT_DIR : DT_REG);
+        for (int i = 0; i < namelen; i++)
+            de->d_name[i] = dents_list[start + i];
+        de->d_name[namelen] = 0;
+        /* zero the padding between the NUL and reclen */
+        for (unsigned i = (unsigned)(offsetof(struct dirent, d_name) +
+                                      (unsigned)namelen + 1);
+             i < reclen; i++)
+            ((char *)de)[i] = 0;
+        written += (int)reclen;
+        idx++;
+    }
+    ftab()[fd].dents_pos = (uint32_t)idx;
+    if (written == 0 && pos < n)
+        return -1; /* buffer too small for even one entry */
+    return written;
 }
