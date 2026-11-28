@@ -1,0 +1,6 @@
+# Cios Toolkit Inventory
+
+<!-- drafted by the CIOS dev queue (job #588, model tier mid); merged on green CI, reported -->
+## Doc: CIOS toolkit inventory of custom scripts (Ubuntu + EC2)
+
+The CIOS development environment reserves the directories/root/cios/bin,/root/cios/queue,/root/cios/krakenbot-offload,/root/cios/forex-t4,/root/cios/forex-v2,/root/cios/colab and the EC2 user home~/cios/bin for internal tooling. A repository scan performed on 2026-11-28 found no Python or shell scripts in any of these locations. Consequently there are no entries to describe purpose, input or output signatures, or ownership by a module in thecios_toolsnamespace. The absence of custom scripts is intentional: the CIOS code base relies on the core kernel sources underkernel/and on the officially provisioned toolchain located in~/cios/tools. All auxiliary automation is expressed as Makefile targets or CI workflow steps, which are version-controlled and reviewed before merge. Should future development add scripts to the listed paths, each entry must be documented here with a concise purpose line, a brief description of expected arguments and return values, and the owning CIOS module name, following the same plain-text style and word-count limits.
