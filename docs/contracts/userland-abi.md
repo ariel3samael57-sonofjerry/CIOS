@@ -98,7 +98,7 @@ Checked-in x86 user programs link with `userland/link.ld` at `0x02000000` and en
 
 `kernel/elf.c` accepts ELF64, little-endian, `ET_EXEC` or `ET_DYN`, machine `EM_X86_64` (62) or, on aarch64, `EM_AARCH64` (183). A `PT_LOAD` virtual address below `0x02000000` is relocated by adding that base. The x86 user window is `0x02000000` .. `0x02400000` (4 MiB). The x86 user stack top passed to the loader is `0x02300000 + 64 KiB`.
 
-On x86, `proc_exec_args` then builds a stack frame: `argc` at `[sp]`, then up to 8 `argv` pointers, then a NULL pointer. `argv[0]` is the path. Extra words are split on spaces. There is no environment vector and no auxiliary vector. The checked-in `crt0.S` ignores this frame.
+On x86, `proc_exec_args` then builds a stack frame: `argc` at `[sp]`, then up to 8 `argv` pointers, then a NULL pointer. `argv[0]` is the path. Extra words are split on spaces. Then follows the environment vector (`envp`, NULL-terminated; defaults `PATH=/bin`, `HOME=/`, `TERM=cios`), then the auxiliary vector (`auxv`, AT_NULL-terminated; AT_PAGESZ, AT_CLKTCK, AT_HWCAP, AT_UID, AT_GID, AT_ENTRY, AT_EXECFN). The checked-in `crt0.S` ignores this frame.
 
 `elf_exec` reads at most 128 KiB of the file into a static buffer. aarch64 stages the image into a 256 KiB kernel arena and an 8 KiB stack, and it does not build the argc/argv frame. riscv64 `elf_exec` returns `-1` (`exec: unsupported arch`).
 
