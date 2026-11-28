@@ -54,6 +54,14 @@
 #define SYS_MKDIR           46 /* a0=path → 0 or -1 */
 #define SYS_UNLINK          47 /* a0=path → 0 or -1 */
 #define SYS_WRITE_PATH      48 /* a0=path, a1=buf, a2=len */
+#define SYS_GETUID          51 /* getuid() -> uid */
+#define SYS_SETUID          52 /* setuid(a0) -> 0 or -1 */
+#define SYS_GETGID          53 /* getgid() -> gid */
+#define SYS_SETGID          54 /* setgid(a0) -> 0 or -1 */
+#define SYS_GETEUID         55 /* geteuid() -> euid */
+#define SYS_SETEUID         56 /* seteuid(a0) -> 0 or -1 */
+#define SYS_GETEGID         57 /* getegid() -> egid */
+#define SYS_SETEGID         58 /* setegid(a0) -> 0 or -1 */
 
 /* Return value for unknown syscall */
 #define SYS_ERR_NOSYS ((uint64_t)-1)

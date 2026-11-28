@@ -334,6 +334,22 @@ uint64_t syscall_dispatch(uint64_t num, uint64_t a0, uint64_t a1, uint64_t a2) {
         int len = (int)a2;
         return (uint64_t)(int64_t)vfs_write(path, buf, len);
     }
+    case SYS_GETUID:
+        return (uint64_t)proc_getuid();
+    case SYS_SETUID:
+        return (uint64_t)(int64_t)proc_setuid((int)a0);
+    case SYS_GETGID:
+        return (uint64_t)proc_getgid();
+    case SYS_SETGID:
+        return (uint64_t)(int64_t)proc_setgid((int)a0);
+    case SYS_GETEUID:
+        return (uint64_t)proc_geteuid();
+    case SYS_SETEUID:
+        return (uint64_t)(int64_t)proc_seteuid((int)a0);
+    case SYS_GETEGID:
+        return (uint64_t)proc_getegid();
+    case SYS_SETEGID:
+        return (uint64_t)(int64_t)proc_setegid((int)a0);
     default:
         return SYS_ERR_NOSYS;
     }
