@@ -12,8 +12,10 @@ from typing import List, Optional, Union, Any
 @dataclass
 class Node:
     """Base class for all AST nodes."""
-    line: int = 0
-    col: int = 0
+    # Keyword-only so subclasses can add required positional fields
+    # (a defaulted base field would otherwise forbid them).
+    line: int = field(default=0, kw_only=True)
+    col: int = field(default=0, kw_only=True)
 
     def accept(self, visitor):
         """Visitor pattern implementation."""
