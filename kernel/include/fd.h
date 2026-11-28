@@ -8,10 +8,53 @@
 
 #define FD_O_NONBLOCK  0x1
 
+/* struct stat for sys_fstat/sys_stat (job #115). There is no
+ * include/stat.h in this freestanding kernel, so the type lives here
+ * with the other fd-syscall declarations. Field layout follows the
+ * usual POSIX names; times are seconds since boot (see fd.c). */
+struct stat {
+    uint64_t st_dev;
+    uint64_t st_ino;
+    uint32_t st_mode;
+    uint32_t st_nlink;
+    uint32_t st_uid;
+    uint32_t st_gid;
+    uint64_t st_size;
+    uint64_t st_blksize;
+    uint64_t st_blocks;
+    int64_t  st_atime;
+    int64_t  st_mtime;
+    int64_t  st_ctime;
+};
+
+#define S_IFMT   0170000
+#define S_IFSOCK 0140000
+#define S_IFLNK  0120000
+#define S_IFREG  0100000
+#define S_IFBLK  0060000
+#define S_IFDIR  0040000
+#define S_IFCHR  0020000
+#define S_IFIFO  0010000
+#define S_IRWXU  00700
+#define S_IRUSR  00400
+#define S_IWUSR  00200
+#define S_IXUSR  00100
+#define S_IRWXG  00070
+#define S_IRGRP  00040
+#define S_IWGRP  00020
+#define S_IXGRP  00010
+#define S_IRWXO  00007
+#define S_IROTH  00004
+#define S_IWOTH  00002
+#define S_IXOTH  00001
+
 int  fd_open(const char *path);
 int  fd_read(int fd, char *buf, int max);
 int  fd_write(int fd, const char *buf, int len);
 int  fd_close(int fd);
+/* sys_fstat/sys_stat (job #115): 0 on success with *buf filled, -1 on error */
+int  fd_fstat(int fd, struct stat *buf);
+int  fd_stat(const char *path, struct stat *buf);
 void fd_init(void);
 int  fd_pipe(int *rfd, int *wfd);
 /* Phase AE: sockets as process fds */

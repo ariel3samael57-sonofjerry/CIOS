@@ -392,6 +392,80 @@ int fd_write(int fd, const char *buf, int len) {
     return -1;
 }
 
+/* The kernel is freestanding: there is no libc <time.h> and no time().
+ * Timestamps come from the kernel's own tick source -- the PIT on
+ * x86_64 (pit_init(100) in kernel.c) and arch_timer_ticks() elsewhere,
+ * both ~100 Hz. st_* times are therefore seconds since boot, not
+ * wall-clock epoch time: the RTC job (#19) has not landed yet. */
+static uint64_t fd_now_seconds(void) {
+#if defined(__x86_64__) || defined(__amd64__)
+    return timer_ticks() / 100;
+#else
+    return arch_timer_ticks() / 100;
+#endif
+}
+
+static void fd_fill_common(struct stat *buf, uint32_t mode, uint64_t size) {
+    buf->st_dev = 0; /* ramfs: no device */
+    buf->st_nlink = 1;
+    buf->st_uid = (uint32_t)proc_getuid();
+    buf->st_gid = (uint32_t)proc_getgid();
+    buf->st_mode = mode;
+    buf->st_size = size;
+    buf->st_blksize = 4096;
+    buf->st_blocks = (size + 511) / 512;
+    uint64_t now = fd_now_seconds();
+    buf->st_atime = (int64_t)now;
+    buf->st_mtime = (int64_t)now;
+    buf->st_ctime = (int64_t)now;
+}
+
+int fd_fstat(int fd, struct stat *buf) {
+    if (fd < 0 || fd >= FD_MAX || !ftab()[fd].used || !buf)
+        return -1;
+    struct fd_entry *e = &ftab()[fd];
+    buf->st_ino = (uint64_t)(fd + 1);
+    switch (e->kind) {
+    case FD_KIND_FILE:
+        fd_fill_common(buf, S_IFREG | 0644, e->size);
+        return 0;
+    case FD_KIND_CONSOLE:
+        fd_fill_common(buf, S_IFCHR | 0600, 0);
+        return 0;
+    case FD_KIND_PIPE_R:
+    case FD_KIND_PIPE_W:
+        fd_fill_common(buf, S_IFIFO | 0600, 0);
+        return 0;
+    case FD_KIND_SOCKET:
+        fd_fill_common(buf, S_IFSOCK | 0600, 0);
+        return 0;
+    case FD_KIND_EVENT:
+        fd_fill_common(buf, S_IFCHR | 0600, 0);
+        return 0;
+    default:
+        return -1;
+    }
+}
+
+int fd_stat(const char *path, struct stat *buf) {
+    if (!path || !path[0] || !buf)
+        return -1;
+    /* Directories cannot be opened (vfs_read_raw refuses them), so
+     * stat them via the VFS instead of going through fd_open(). */
+    if (vfs_is_dir(path)) {
+        buf->st_ino = 0;
+        fd_fill_common(buf, S_IFDIR | 0755, 0);
+        buf->st_blocks = 0; /* a VFS directory has no byte size */
+        return 0;
+    }
+    int fd = fd_open(path);
+    if (fd < 0)
+        return -1;
+    int r = fd_fstat(fd, buf);
+    fd_close(fd);
+    return r;
+}
+
 int fd_close(int fd) {
     if (fd < 3 || fd >= FD_MAX || !ftab()[fd].used)
         return -1;
