@@ -55,6 +55,15 @@
 #define SYS_UNLINK          47 /* a0=path → 0 or -1 */
 #define SYS_WRITE_PATH      48 /* a0=path, a1=buf, a2=len */
 #define SYS_MMAP            49 /* mmap(addr, len, prot) — anonymous private only */
+#define SYS_MUNMAP          50 /* munmap(addr, len) */
+
+/* sys_munmap calling convention (3-arg dispatch: a0, a1, a2; a2 unused).
+ * a0 is the start address and a1 the length; both must be page-aligned
+ * and the range must lie inside the mmap arena and be fully covered by
+ * this process's tracked mappings (see kernel/syscall.c). Returns 0,
+ * or (uint64_t)-1 on error. Partial unmaps shrink or split the
+ * tracked region.
+ */
 
 /* sys_mmap calling convention (3-arg dispatch: a0, a1, a2).
  * Only anonymous private mappings are implemented (#88): there is no
