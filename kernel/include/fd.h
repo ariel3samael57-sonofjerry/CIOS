@@ -1,5 +1,6 @@
 #pragma once
 #include <stdint.h>
+#include <stddef.h>
 
 #define FD_MAX 16
 #define FD_STDIN  0
@@ -45,5 +46,29 @@ struct pollfd {
 };
 
 int fd_poll_multi(struct pollfd *fds, int nfds, int timeout_ticks);
+
+/* struct dirent for sys_getdents (job #117). There is no
+ * include/dirent.h in this freestanding kernel, so the type lives here
+ * with the other fd-syscall declarations. */
+struct dirent {
+    uint64_t d_ino;
+    int64_t  d_off;
+    uint16_t d_reclen;
+    uint8_t  d_type;
+    char     d_name[256];
+};
+
+#define DT_UNKNOWN 0
+#define DT_FIFO    1
+#define DT_CHR     2
+#define DT_DIR     4
+#define DT_BLK     6
+#define DT_REG     8
+#define DT_LNK     10
+#define DT_SOCK    12
+
+/* sys_getdents (job #117): read directory entries into buf, up to count
+ * bytes. Returns bytes written, 0 at end of directory, -1 on error. */
+int fd_getdents(int fd, char *buf, int count);
 
 int fd_eventfd(void); /* Phase AK: pollable eventfd process fd */
