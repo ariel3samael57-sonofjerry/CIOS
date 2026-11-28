@@ -304,6 +304,13 @@ int vfs_read_raw(const char *path, uint8_t *buf, int max) {
     return (int)n;
 }
 
+int vfs_is_dir(const char *path) {
+    char abs[VFS_NAME];
+    int idx = open_resolved(path, abs, VFS_NAME);
+    if (idx < 0) return 0;
+    return files[idx].is_dir;
+}
+
 int vfs_write(const char *path, const char *data, int len) {
     char abs[VFS_NAME];
     if (vfs_resolve(path, abs, VFS_NAME) < 0) return -1;
