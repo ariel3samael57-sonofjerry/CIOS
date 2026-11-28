@@ -54,3 +54,24 @@ int arch_mem_regions(struct arch_mem_region *out, int max) {
 }
 void arch_halt(void) { for (;;) __asm__ volatile ("hlt"); }
 void arch_idle(void) { __asm__ volatile ("hlt"); }
+
+/* x86_64 spinlock using xchg (job #100).
+ * The xchg instruction is implicitly locked on x86, so exchanging 1 into
+ * the lock word is atomic. spin_lock loops until the previous value was 0
+ * (we acquired it). spin_unlock stores 0 with a compiler barrier so prior
+ * accesses are not reordered past the release.
+ */
+void spin_lock(spinlock_t *lock) {
+    uint32_t prev;
+    do {
+        __asm__ volatile ("xchg %0, %1"
+                          : "=r" (prev)
+                          : "m" (lock->lock), "0" ((uint32_t)1)
+                          : "memory");
+    } while (prev != 0);
+}
+
+void spin_unlock(spinlock_t *lock) {
+    __asm__ volatile ("" ::: "memory");
+    lock->lock = 0;
+}
