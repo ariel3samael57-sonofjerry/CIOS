@@ -170,6 +170,106 @@ static uint64_t sys_mmap(uint64_t addr, uint64_t len, uint64_t prot)
         return base;
     return base;
 }
+/* PTE bits from vmm_unmap_user_page's return (mirrors kernel/vmm.c). */
+#define MMAP_PTE_ADDR_MASK 0x000FFFFFFFFFF000ULL
+#define MMAP_PTE_COW       (1ULL << 9)
+
+/* Is every page of [addr, addr+len) inside one of this pid's regions? */
+static int mmap_range_tracked(int pid, uint64_t addr, uint64_t len)
+{
+    for (uint64_t off = 0; off < len; off += 0x1000ULL) {
+        uint64_t va = addr + off;
+        int found = 0;
+        for (int i = 0; i < MMAP_MAX_REGIONS; i++) {
+            if (!mmap_regions[i].used || mmap_regions[i].pid != pid)
+                continue;
+            if (va >= mmap_regions[i].addr &&
+                va < mmap_regions[i].addr + mmap_regions[i].len) {
+                found = 1;
+                break;
+            }
+        }
+        if (!found)
+            return 0;
+    }
+    return 1;
+}
+
+/* Remove [addr, addr+len) from this pid's tracked regions, splitting a
+ * region when the range punches a hole in its middle. If no free slot
+ * exists for the spill half, that tail becomes untracked (its pages
+ * stay mapped; a later munmap of it returns -1). */
+static void mmap_region_remove(int pid, uint64_t addr, uint64_t len)
+{
+    uint64_t end = addr + len;
+    for (int i = 0; i < MMAP_MAX_REGIONS; i++) {
+        if (!mmap_regions[i].used || mmap_regions[i].pid != pid)
+            continue;
+        uint64_t rstart = mmap_regions[i].addr;
+        uint64_t rend = rstart + mmap_regions[i].len;
+        if (end <= rstart || addr >= rend)
+            continue;
+        if (addr <= rstart && end >= rend) {
+            mmap_regions[i].used = 0; /* fully covered */
+            continue;
+        }
+        if (addr <= rstart) {
+            mmap_regions[i].addr = end;
+            mmap_regions[i].len = rend - end;
+            continue;
+        }
+        if (end >= rend) {
+            mmap_regions[i].len = addr - rstart;
+            continue;
+        }
+        /* Middle punch: shrink to the head, spill the tail. */
+        mmap_regions[i].len = addr - rstart;
+        for (int j = 0; j < MMAP_MAX_REGIONS; j++) {
+            if (mmap_regions[j].used)
+                continue;
+            mmap_regions[j].addr = end;
+            mmap_regions[j].len = rend - end;
+            mmap_regions[j].prot = mmap_regions[i].prot;
+            mmap_regions[j].pid = pid;
+            mmap_regions[j].used = 1;
+            break;
+        }
+    }
+}
+
+/* sys_munmap: unmap a range previously mapped by sys_mmap. a0 = addr,
+ * a1 = length (both page-aligned), a2 unused. Returns 0 or -1.
+ * The range must lie in the mmap arena and be fully covered by this
+ * process's tracked mappings, so program text and the user stack can
+ * never be unmapped through here. Frames are returned to the PMM,
+ * except COW-shared frames (fork shares mmap pages read-only): those
+ * are unmapped but left allocated, since the other sharer still owns
+ * them — freeing one would corrupt it. That leaks the frame until
+ * frame refcounts (#83) land; the kernel never frees user pages on
+ * exit either, so this matches current behaviour. */
+static int sys_munmap(uint64_t addr, uint64_t len)
+{
+    if (len == 0 || (addr & 0xFFFULL) || (len & 0xFFFULL))
+        return -1;
+    if (addr < MMAP_ARENA_BASE || addr + len > MMAP_ARENA_LIMIT ||
+        addr + len < addr)
+        return -1;
+    struct proc *p = proc_current();
+    if (!p || !p->cr3)
+        return -1;
+    if (!mmap_range_tracked(p->pid, addr, len))
+        return -1;
+    for (uint64_t off = 0; off < len; off += 0x1000ULL) {
+        uint64_t pte = vmm_unmap_user_page(p->cr3, addr + off);
+        if (!(pte & VMM_PRESENT))
+            continue; /* tracked but not present: table inconsistency */
+        if (pte & MMAP_PTE_COW)
+            continue; /* fork-shared: unmapped, frame stays owned */
+        pmm_free_frame(pte & MMAP_PTE_ADDR_MASK);
+    }
+    mmap_region_remove(p->pid, addr, len);
+    return 0;
+}
 #endif /* __x86_64__ || __amd64__ */
 
 uint64_t syscall_dispatch(uint64_t num, uint64_t a0, uint64_t a1, uint64_t a2) {
@@ -463,6 +563,13 @@ uint64_t syscall_dispatch(uint64_t num, uint64_t a0, uint64_t a1, uint64_t a2) {
     case SYS_MMAP:
 #if defined(__x86_64__) || defined(__amd64__)
         return sys_mmap(a0, a1, a2);
+#else
+        (void)a0; (void)a1; (void)a2;
+        return SYS_ERR_NOSYS;
+#endif
+    case SYS_MUNMAP:
+#if defined(__x86_64__) || defined(__amd64__)
+        return (uint64_t)(int64_t)sys_munmap(a0, a1);
 #else
         (void)a0; (void)a1; (void)a2;
         return SYS_ERR_NOSYS;
