@@ -33,6 +33,7 @@ uint64_t vmm_clone_user_as(uint64_t parent_cr3); /* P2 COW share of user pages *
 int      vmm_cow_fault(uint64_t cr2, uint64_t err); /* 1 if handled */
 int      vmm_map_user_page(uint64_t cr3, uint64_t virt, uint64_t phys, uint64_t flags);
 int      vmm_split_2m_user_page(uint64_t cr3, uint64_t virt); /* split a 2M PDE into 4K PTEs (identity) */
+uint64_t vmm_unmap_user_page(uint64_t cr3, uint64_t virt); /* unmap one 4K user page; returns old PTE (0 if absent) */
 void     vmm_user_window_init(uint64_t cr3); /* map USER_BASE..LIMIT identity with U */
 
 #define VMM_PRESENT   (1ULL << 0)
