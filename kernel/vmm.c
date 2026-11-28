@@ -166,6 +166,57 @@ void vmm_report(void) {
     console_write("\n");
 }
 
+/* Kernel thread stacks with a guard page (job #11).
+ *
+ * Each thread gets a fixed slot in a dedicated arena at KSTACK_ARENA_BASE.
+ * A slot is KSTACK_SIZE + PAGE_SIZE bytes: the lowest page is left UNMAPPED
+ * (the guard), and the KSTACK_SIZE bytes above it are mapped as the stack.
+ * The stack grows down from the top of the mapped region; overflowing past
+ * the bottom of the mapped region touches the unmapped guard page and
+ * faults, instead of silently corrupting whatever lies below.
+ * Slots are mapped once and reused when a thread id is recycled (thread
+ * stacks are never freed, matching the old kmalloc behaviour).
+ * KSTACK_SIZE must equal STACK_SIZE in kernel/sched.c (16 KiB).
+ */
+#define KSTACK_ARENA_BASE  0x40000000ULL
+#define KSTACK_SIZE        (16 * 1024)
+#define KSTACK_SLOT        (KSTACK_SIZE + PAGE_SIZE)
+#define KSTACK_MAX         32
+
+static uint32_t kstack_mapped;  /* bit i set once slot i has been mapped */
+
+uint64_t vmm_alloc_kstack(int slot) {
+    if (slot < 0 || slot >= KSTACK_MAX)
+        return 0;
+    uint64_t slot_base = KSTACK_ARENA_BASE + (uint64_t)slot * KSTACK_SLOT;
+    uint64_t stack_base = slot_base + PAGE_SIZE;  /* first mapped page; guard is below */
+    if (kstack_mapped & (1u << slot))
+        return stack_base;
+    uint64_t mapped = 0;
+    for (uint64_t off = 0; off < KSTACK_SIZE; off += PAGE_SIZE) {
+        uint64_t frame = pmm_alloc_frame();
+        if (!frame)
+            break;
+        if (vmm_map_page(stack_base + off, frame, VMM_WRITE) != 0) {
+            pmm_free_frame(frame);
+            break;
+        }
+        mapped += PAGE_SIZE;
+    }
+    if (mapped != KSTACK_SIZE) {
+        /* Roll back the partial mapping. */
+        for (uint64_t off = 0; off < mapped; off += PAGE_SIZE) {
+            uint64_t f = vmm_get_phys(stack_base + off);
+            vmm_unmap_page(stack_base + off);
+            if (f)
+                pmm_free_frame(f);
+        }
+        return 0;
+    }
+    kstack_mapped |= (1u << slot);
+    return stack_base;
+}
+
 uint64_t vmm_get_cr3(void) {
     uint64_t c;
     __asm__ volatile ("mov %%cr3, %0" : "=r"(c));
