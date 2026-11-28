@@ -1,0 +1,10 @@
+name: Toolchain TypeScript
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/toolchain-typescript.yml'
+
+jobs:
+  install-typescript
