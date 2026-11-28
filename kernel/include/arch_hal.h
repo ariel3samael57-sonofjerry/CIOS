@@ -46,6 +46,16 @@ int arch_mem_regions(struct arch_mem_region *out, int max);
 void arch_halt(void);
 void arch_idle(void);
 
+/* ---- spinlock (x86_64: xchg; other arches: their own atomics) ----
+ * A spinlock_t must be zero-initialised before use (static storage or
+ * an explicit = { 0 }). spin_lock spins until it acquires the lock;
+ * spin_unlock releases it. Job #100 implements the x86_64 version.
+ * This is the raw primitive: callers that need interrupt safety must
+ * disable interrupts around the critical section themselves. */
+typedef struct { volatile uint32_t lock; } spinlock_t;
+void spin_lock(spinlock_t *lock);
+void spin_unlock(spinlock_t *lock);
+
 /* Portable PMM (M1) — implemented in kernel/pmm_portable.c */
 void     pmm_portable_init(void);
 uint64_t pmm_portable_alloc(void);
