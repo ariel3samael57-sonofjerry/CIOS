@@ -204,11 +204,39 @@ uint64_t elf_load(const uint8_t *image, uint32_t size, uint64_t *stack_top) {
 }
 
 
-/* Build argc/argv on the user stack. Returns new stack pointer.
+/* auxv types (System V ABI). No auxv header exists in this tree, and
+ * no include/user.h either -- the earlier model attempt failed on
+ * #include "include/user.h", which does not exist; nothing in this
+ * file needs it. */
+#define AT_NULL   0
+#define AT_PAGESZ 6
+#define AT_CLKTCK 17
+#define AT_HWCAP  16
+#define AT_UID    11
+#define AT_GID    12
+#define AT_ENTRY  9
+#define AT_EXECFN 31
+
+/* Kernel-provided defaults: no process environment exists yet (no
+ * environ, no parent env to inherit), so exec supplies a minimal one
+ * until a real environment is plumbed through. */
+static const char *default_env[] = { "PATH=/bin", "HOME=/", "TERM=cios" };
+#define DEFAULT_ENV_COUNT 3
+
+/* Build the initial user stack with argv, envp, and auxv. Returns the
+ * new stack pointer (16-byte aligned).
  * args is optional space-separated extra arguments (may be NULL).
- * Layout: argc at [sp], argv[0]..argv[n] pointers, NULL. */
-static uint64_t setup_argv(uint64_t stack_top, const char *path, const char *args) {
-    if (!path) path = "unknown";
+ * Layout, low to high: argc, argv[0]..argv[n-1], NULL, envp[0..m-1],
+ * NULL, auxv pairs terminated by AT_NULL, then the strings.
+ * This replaces the old argv-only builder -- the startup ABI doc says
+ * "there is no environment vector and no auxiliary vector"; after
+ * this there is. AT_PHDR/AT_PHNUM are deliberately absent: the ELF
+ * header and program headers are not resident in the user image
+ * (elf_load copies only PT_LOAD segments), so there is no honest
+ * address to report for them. */
+static uint64_t setup_user_stack(uint64_t stack_top, const char *path,
+                                 const char *args, uint64_t entry) {
+    if (!path || !*path) path = "unknown";
     /* Collect up to 8 argv strings into a temporary buffer */
     char tmp[512];
     int tlen = 0;
@@ -232,7 +260,7 @@ static uint64_t setup_argv(uint64_t stack_top, const char *path, const char *arg
         if (i < tlen) tmp[i++] = 0;
     }
 
-    /* Place strings just below stack_top */
+    /* Place strings just below stack_top: argv strings, then env strings */
     uint64_t str_base = stack_top - 1024;
     uint64_t cur = str_base;
     uint64_t argv_addrs[8];
@@ -246,15 +274,38 @@ static uint64_t setup_argv(uint64_t stack_top, const char *path, const char *arg
         *(uint8_t *)(uintptr_t)cur = 0;
         cur++;
     }
+    uint64_t env_addrs[DEFAULT_ENV_COUNT];
+    for (int e = 0; e < DEFAULT_ENV_COUNT; e++) {
+        env_addrs[e] = cur;
+        const char *s = default_env[e];
+        while (*s) {
+            *(uint8_t *)(uintptr_t)cur = (uint8_t)*s++;
+            cur++;
+        }
+        *(uint8_t *)(uintptr_t)cur = 0;
+        cur++;
+    }
 
-    /* argc + argv pointers + NULL, aligned */
-    uint64_t *sp = (uint64_t *)(uintptr_t)((cur + 16) & ~0xFULL);
-    /* grow down: we want the vector just below the strings, but simpler to put it at a fixed lower address */
-    sp = (uint64_t *)(uintptr_t)((str_base - 128) & ~0xFULL);
-    sp[0] = (uint64_t)argc;
+    /* Vector area below the strings: argc + argv + NULL + envp + NULL
+     * + auxv. Worst case (8 argv, 3 env, 8 auxv pairs) is 240 bytes,
+     * which fits in the 256-byte reservation. */
+    uint64_t *sp = (uint64_t *)(uintptr_t)((str_base - 256) & ~0xFULL);
+    int v = 0;
+    sp[v++] = (uint64_t)argc;
     for (int a = 0; a < argc; a++)
-        sp[1 + a] = argv_addrs[a];
-    sp[1 + argc] = 0;
+        sp[v++] = argv_addrs[a];
+    sp[v++] = 0;
+    for (int e = 0; e < DEFAULT_ENV_COUNT; e++)
+        sp[v++] = env_addrs[e];
+    sp[v++] = 0;
+    sp[v++] = AT_PAGESZ; sp[v++] = 4096;
+    sp[v++] = AT_CLKTCK; sp[v++] = 100; /* PIT ticks per second */
+    sp[v++] = AT_HWCAP;  sp[v++] = 0;
+    sp[v++] = AT_UID;    sp[v++] = (uint64_t)proc_getuid();
+    sp[v++] = AT_GID;    sp[v++] = (uint64_t)proc_getgid();
+    sp[v++] = AT_ENTRY;  sp[v++] = entry;
+    sp[v++] = AT_EXECFN; sp[v++] = argv_addrs[0];
+    sp[v++] = AT_NULL;   sp[v++] = 0;
     return (uint64_t)(uintptr_t)sp;
 }
 
@@ -313,7 +364,7 @@ int proc_exec_args(const char *path, const char *args) {
         return -1;
 
 #if defined(__x86_64__) || defined(__amd64__)
-    stack = setup_argv(stack, path, args);
+    stack = setup_user_stack(stack, path, args, entry);
 #endif
 
     {
