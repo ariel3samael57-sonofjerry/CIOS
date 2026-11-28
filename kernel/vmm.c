@@ -408,6 +408,23 @@ static pte_t *pte_walk(uint64_t cr3, uint64_t virt, int create) {
     return &pt[pt_i];
 }
 
+/* Unmap one 4K user page under an arbitrary CR3. Returns the previous
+ * PTE (0 if no 4K page was present) so the caller can free the frame.
+ * Large (2M) pages are left alone — munmap only ever unmaps pages
+ * sys_mmap created, which are 4K. Invalidates the TLB entry. */
+uint64_t vmm_unmap_user_page(uint64_t cr3, uint64_t virt)
+{
+    if (virt & (PAGE_SIZE - 1))
+        return 0;
+    pte_t *pte = pte_walk(cr3, virt, 0);
+    if (!pte || !(*pte & PTE_P))
+        return 0;
+    uint64_t old = *pte;
+    *pte = 0;
+    __asm__ volatile ("invlpg (%0)" :: "r"(virt) : "memory");
+    return old;
+}
+
 /* P2 COW: share user pages R/O; copy on write-fault */
 uint64_t vmm_clone_user_as(uint64_t parent_cr3) {
     uint64_t frame = pmm_alloc_frame();
