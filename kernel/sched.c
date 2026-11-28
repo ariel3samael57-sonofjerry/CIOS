@@ -65,7 +65,7 @@ int thread_create(thread_fn fn, void *arg, const char *name) {
     if (id < 0)
         return -1;
 
-    uint8_t *stack = kmalloc(STACK_SIZE);
+    uint8_t *stack = (uint8_t *)vmm_alloc_kstack(id);
     if (!stack)
         return -1;
 
