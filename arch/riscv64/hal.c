@@ -117,3 +117,27 @@ int arch_mem_regions(struct arch_mem_region *out, int max) {
 
 void arch_halt(void) { for (;;) __asm__ volatile ("wfi"); }
 void arch_idle(void) { __asm__ volatile ("wfi"); }
+
+/* riscv64 spinlock using AMO (job #101).
+ * AMOSWAP.W.AQ atomically swaps 1 into the lock word and returns the old
+ * value in a single instruction (requires the A extension, present on the
+ * QEMU virt target). The .AQ (acquire) annotation orders later accesses
+ * after the acquire. spin_lock retries while the old value was 1 (held).
+ * spin_unlock swaps 0 back with .RL (release) semantics, so prior
+ * accesses are visible before the lock is released.
+ */
+void spin_lock(spinlock_t *lock) {
+    uint32_t prev;
+    do {
+        __asm__ volatile ("amoswap.w.aq %0, %2, %1"
+                          : "=r" (prev)
+                          : "A" (lock->lock), "r" ((uint32_t)1)
+                          : "memory");
+    } while (prev != 0);
+}
+
+void spin_unlock(spinlock_t *lock) {
+    __asm__ volatile ("amoswap.w.rl x0, x0, %0"
+                      :: "A" (lock->lock)
+                      : "memory");
+}

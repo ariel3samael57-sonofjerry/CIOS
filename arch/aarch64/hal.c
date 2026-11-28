@@ -158,3 +158,31 @@ int arch_mem_regions(struct arch_mem_region *out, int max) {
 
 void arch_halt(void) { for (;;) __asm__ volatile ("wfe"); }
 void arch_idle(void) { __asm__ volatile ("wfe"); }
+
+/* aarch64 spinlock using LDXR/STXR (job #101).
+ * LDAXR performs an exclusive load with acquire semantics: it reads the
+ * lock word and marks the address as exclusively monitored by this CPU.
+ * If the lock was free (0), STXR tries to store 1; it succeeds only if
+ * no other CPU wrote the word since our LDAXR, and reports success (0)
+ * or failure (non-zero) in the status register. Any failure retries the
+ * whole loop, so the load-test + store can never interleave with another
+ * CPU's acquire -- unlike a plain load-then-store test-and-set, which has
+ * a TOCTOU race. spin_unlock uses STLR, a store with release semantics,
+ * so all prior accesses are visible before the lock is released.
+ */
+void spin_lock(spinlock_t *lock) {
+    uint32_t tmp;
+    uint32_t status;
+    __asm__ volatile (
+        "1: ldaxr %w0, %2\n"
+        "   cbnz %w0, 1b\n"
+        "   stxr %w1, %w3, %2\n"
+        "   cbnz %w1, 1b\n"
+        : "=&r" (tmp), "=&r" (status)
+        : "Q" (lock->lock), "r" ((uint32_t)1)
+        : "memory");
+}
+
+void spin_unlock(spinlock_t *lock) {
+    __asm__ volatile ("stlr wzr, %0" :: "Q" (lock->lock) : "memory");
+}
