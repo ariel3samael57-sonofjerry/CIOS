@@ -2,8 +2,8 @@
 
 #if defined(__x86_64__) || defined(__amd64__)
 #include "include/kernel.h"
-static void pwrite(const char *s) { console_write(s); }
-static void pwrite_dec(uint64_t v) { console_write_dec(v); }
+static void pwrite(const char *s) { console_write(s); } // Existing function
+static void pwrite_dec(uint64_t v) { console_write_dec(v); } // Existing function
 static uint64_t kernel_cr3_saved;
 #else
 #include "include/arch_hal.h"
