@@ -43,6 +43,8 @@ void proc_init(void) {
         table[i].ppid = 0;
         table[i].uid = 0;
         table[i].gid = 0;
+        table[i].euid = 0;
+        table[i].egid = 0;
         table[i].caps = 0;
         table[i].name[0] = 0;
         table[i].exit_code = 0;
@@ -56,6 +58,8 @@ void proc_init(void) {
     table[0].ppid = 0;
     table[0].uid = 0;
     table[0].gid = 0;
+    table[0].euid = 0;
+    table[0].egid = 0;
     table[0].caps = CAP_ALL;
     table[0].state = PROC_RUNNING;
     table[0].name[0] = 'i'; table[0].name[1] = 'n';
@@ -135,6 +139,8 @@ int proc_spawn(const char *name) {
         struct proc *cur = proc_current();
         p->uid = cur ? cur->uid : 0;
         p->gid = cur ? cur->gid : 0;
+        p->euid = cur ? cur->euid : 0;
+        p->egid = cur ? cur->egid : 0;
         p->caps = cur ? cur->caps : 0;
     }
     return p->pid;
@@ -168,6 +174,8 @@ int proc_fork(void) {
     c->fg = 0;
     c->uid = parent->uid;
     c->gid = parent->gid;
+    c->euid = parent->euid;
+    c->egid = parent->egid;
     c->caps = parent->caps;
     {
         int i = 0;
@@ -307,6 +315,14 @@ void proc_report(void) {
         }
         pwrite(" name=");
         pwrite(table[i].name);
+        pwrite(" uid=");
+        pwrite_dec((uint64_t)(uint32_t)table[i].uid);
+        pwrite("/");
+        pwrite_dec((uint64_t)(uint32_t)table[i].euid);
+        pwrite(" gid=");
+        pwrite_dec((uint64_t)(uint32_t)table[i].gid);
+        pwrite("/");
+        pwrite_dec((uint64_t)(uint32_t)table[i].egid);
         if (table[i].pid == fg_pid) pwrite(" [fg]");
         pwrite("\n");
     }
@@ -402,8 +418,9 @@ int proc_getgid(void) {
 int proc_setuid(int uid) {
     struct proc *p = proc_current();
     if (!p) return -1;
-    if (p->uid != 0 && !(p->caps & CAP_ADMIN)) return -1;
+    if (p->euid != 0 && !(p->caps & CAP_ADMIN)) return -1;
     p->uid = uid;
+    p->euid = uid; /* privileged setuid sets real and effective */
     if (uid != 0)
         p->caps &= ~CAP_ADMIN; /* drop admin on drop privilege */
     return 0;
@@ -411,8 +428,31 @@ int proc_setuid(int uid) {
 int proc_setgid(int gid) {
     struct proc *p = proc_current();
     if (!p) return -1;
-    if (p->uid != 0 && !(p->caps & CAP_ADMIN)) return -1;
+    if (p->euid != 0 && !(p->caps & CAP_ADMIN)) return -1;
     p->gid = gid;
+    p->egid = gid; /* privileged setgid sets real and effective */
+    return 0;
+}
+int proc_geteuid(void) {
+    struct proc *p = proc_current();
+    return p ? p->euid : 0;
+}
+int proc_getegid(void) {
+    struct proc *p = proc_current();
+    return p ? p->egid : 0;
+}
+int proc_seteuid(int euid) {
+    struct proc *p = proc_current();
+    if (!p) return -1;
+    if (p->euid != 0 && !(p->caps & CAP_ADMIN) && euid != p->uid && euid != p->euid) return -1;
+    p->euid = euid;
+    return 0;
+}
+int proc_setegid(int egid) {
+    struct proc *p = proc_current();
+    if (!p) return -1;
+    if (p->euid != 0 && !(p->caps & CAP_ADMIN) && egid != p->gid && egid != p->egid) return -1;
+    p->egid = egid;
     return 0;
 }
 uint32_t proc_getcaps(void) {
@@ -422,13 +462,13 @@ uint32_t proc_getcaps(void) {
 int proc_setcaps(uint32_t caps) {
     struct proc *p = proc_current();
     if (!p) return -1;
-    if (p->uid != 0 && !(p->caps & CAP_ADMIN)) return -1;
+    if (p->euid != 0 && !(p->caps & CAP_ADMIN)) return -1;
     p->caps = caps & CAP_ALL;
     return 0;
 }
 int proc_has_cap(uint32_t cap) {
     struct proc *p = proc_current();
     if (!p) return 0;
-    if (p->uid == 0) return 1;
+    if (p->euid == 0) return 1;
     return (p->caps & cap) != 0;
 }
