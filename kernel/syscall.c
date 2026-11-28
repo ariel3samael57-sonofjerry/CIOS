@@ -46,6 +46,132 @@ struct fb_user_info {
 };
 
 /* Phase T */ void learn_note_syscall(void);
+#if defined(__x86_64__) || defined(__amd64__)
+/*
+ * sys_mmap / sys_munmap (#88, #89): anonymous private mappings.
+ *
+ * The user window is 0x02000000..0x02400000 (see kernel/elf.c). The
+ * program loads from the bottom and the user stack lives at
+ * 0x02300000..0x02310000, so mmap owns the top of the window,
+ * 0x02310000..0x02400000 (960 KiB), allocating top-down. Mappings are
+ * tracked per pid in a small static table so munmap can find, split,
+ * and free them. The VMA layer (#78-#80) is not used: it exists only
+ * as unmerged single-file fragments (vma.h declares no functions and
+ * vma.c does not compile), so mmap keeps its own table until the VMA
+ * layer lands in a usable form. The mapping itself is x86_64-only:
+ * vmm_map_user_page / pmm_alloc_frame exist only in the x86_64 build
+ * (other arches use pmm_portable and have no vmm.c), so other arches
+ * return SYS_ERR_NOSYS.
+ */
+#define MMAP_ARENA_BASE  0x02310000ULL
+#define MMAP_ARENA_LIMIT 0x02400000ULL
+#define MMAP_MAX_REGIONS 32
+
+struct mmap_region {
+    uint64_t addr;  /* start, page-aligned */
+    uint64_t len;   /* bytes, page-rounded */
+    uint64_t prot;  /* PROT_* mask */
+    int      pid;
+    int      used;
+};
+
+static struct mmap_region mmap_regions[MMAP_MAX_REGIONS];
+
+static int mmap_region_overlaps(int pid, uint64_t addr, uint64_t len)
+{
+    for (int i = 0; i < MMAP_MAX_REGIONS; i++) {
+        if (!mmap_regions[i].used || mmap_regions[i].pid != pid)
+            continue;
+        if (addr < mmap_regions[i].addr + mmap_regions[i].len &&
+            mmap_regions[i].addr < addr + len)
+            return 1;
+    }
+    return 0;
+}
+
+/* First-fit from the top of the arena, honouring a free hint. */
+static uint64_t mmap_find_free(int pid, uint64_t hint, uint64_t len)
+{
+    if (hint && !(hint & 0xFFFULL) && hint >= MMAP_ARENA_BASE &&
+        hint + len <= MMAP_ARENA_LIMIT && hint + len >= hint &&
+        !mmap_region_overlaps(pid, hint, len))
+        return hint;
+    uint64_t addr = MMAP_ARENA_LIMIT - len;
+    while (addr >= MMAP_ARENA_BASE) {
+        if (!mmap_region_overlaps(pid, addr, len))
+            return addr;
+        if (addr == MMAP_ARENA_BASE)
+            break;
+        addr -= 0x1000ULL;
+    }
+    return 0;
+}
+
+static int mmap_region_add(int pid, uint64_t addr, uint64_t len, uint64_t prot)
+{
+    for (int i = 0; i < MMAP_MAX_REGIONS; i++) {
+        if (mmap_regions[i].used)
+            continue;
+        mmap_regions[i].addr = addr;
+        mmap_regions[i].len = len;
+        mmap_regions[i].prot = prot;
+        mmap_regions[i].pid = pid;
+        mmap_regions[i].used = 1;
+        return 0;
+    }
+    return -1;
+}
+
+/* sys_mmap: anonymous private mapping. a0 = addr hint (0 = choose),
+ * a1 = length, a2 = PROT_* mask. Returns the address or MAP_FAILED.
+ * Pages are zero-filled. PROT_NONE still reads: x86 has no per-page
+ * read-disable bit, so a present user page is readable; only write
+ * (VMM_WRITE) and execute (VMM_NX) can be withheld. */
+static uint64_t sys_mmap(uint64_t addr, uint64_t len, uint64_t prot)
+{
+    if (len == 0 || len > MMAP_ARENA_LIMIT - MMAP_ARENA_BASE)
+        return MAP_FAILED;
+    if (prot & ~(uint64_t)(PROT_READ | PROT_WRITE | PROT_EXEC))
+        return MAP_FAILED;
+    struct proc *p = proc_current();
+    if (!p || !p->cr3)
+        return MAP_FAILED;
+    uint64_t rlen = (len + 0xFFFULL) & ~0xFFFULL;
+    uint64_t npages = rlen >> 12;
+    /* One frame per page, plus one for the 2M split if the arena block
+     * is still large-mapped. Refuse upfront rather than failing halfway
+     * through the mapping loop: after the split, every level of the
+     * arena's page-table walk exists, so the loop below cannot fail. */
+    if (pmm_free_count() < npages + 1)
+        return MAP_FAILED;
+    uint64_t base = mmap_find_free(p->pid, addr, rlen);
+    if (!base)
+        return MAP_FAILED;
+    uint64_t flags = VMM_USER;
+    if (prot & PROT_WRITE)
+        flags |= VMM_WRITE;
+    if (!(prot & PROT_EXEC))
+        flags |= VMM_NX;
+    if (vmm_split_2m_user_page(p->cr3, base) != 0)
+        return MAP_FAILED;
+    for (uint64_t off = 0; off < rlen; off += 0x1000ULL) {
+        uint64_t frame = pmm_alloc_frame();
+        if (!frame)
+            return MAP_FAILED; /* pre-checked: cannot happen */
+        volatile uint8_t *z = (volatile uint8_t *)(uintptr_t)frame;
+        for (uint64_t i = 0; i < 0x1000ULL; i++)
+            z[i] = 0;
+        if (vmm_map_user_page(p->cr3, base + off, frame, flags) != 0)
+            return MAP_FAILED; /* pre-checked + split: cannot happen */
+    }
+    if (mmap_region_add(p->pid, base, rlen, prot) != 0)
+        /* Table full: the mapping is live but untracked; leave it
+         * mapped rather than tearing down a valid mapping. */
+        return base;
+    return base;
+}
+#endif /* __x86_64__ || __amd64__ */
+
 uint64_t syscall_dispatch(uint64_t num, uint64_t a0, uint64_t a1, uint64_t a2) {
     if (policy_check(num) < 0)
         return (uint64_t)(int64_t)-1;
@@ -334,6 +460,13 @@ uint64_t syscall_dispatch(uint64_t num, uint64_t a0, uint64_t a1, uint64_t a2) {
         int len = (int)a2;
         return (uint64_t)(int64_t)vfs_write(path, buf, len);
     }
+    case SYS_MMAP:
+#if defined(__x86_64__) || defined(__amd64__)
+        return sys_mmap(a0, a1, a2);
+#else
+        (void)a0; (void)a1; (void)a2;
+        return SYS_ERR_NOSYS;
+#endif
     default:
         return SYS_ERR_NOSYS;
     }

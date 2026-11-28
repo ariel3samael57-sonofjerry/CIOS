@@ -325,6 +325,43 @@ int vmm_map_user_page(uint64_t cr3, uint64_t virt, uint64_t phys, uint64_t flags
     return 0;
 }
 
+/* Split a 2M large page under an arbitrary CR3 into 4K pages.
+ * The user window is mapped with 2M pages; sys_mmap needs 4K granularity
+ * (the mmap arena shares a 2M block with the user stack, which must keep
+ * working). Each 4K PTE inherits the large entry's flags (minus PS) and
+ * identity-maps its own page. No-op when the page is already 4K mapped
+ * (or the range is absent). Returns 0 on success, -1 on OOM. */
+int vmm_split_2m_user_page(uint64_t cr3, uint64_t virt)
+{
+    if (virt & (PAGE_SIZE - 1))
+        return -1;
+    uint64_t base = virt & ~(PAGE_2M - 1);
+    pte_t *root = table_at(cr3 & ~0xFFFULL);
+    unsigned pml4_i = (virt >> 39) & 0x1FF;
+    unsigned pdpt_i = (virt >> 30) & 0x1FF;
+    unsigned pd_i   = (virt >> 21) & 0x1FF;
+
+    if (!(root[pml4_i] & PTE_P))
+        return 0;
+    pte_t *pdpt = table_at(root[pml4_i] & PTE_ADDR_MASK);
+    if (!(pdpt[pdpt_i] & PTE_P))
+        return 0;
+    pte_t *pd = table_at(pdpt[pdpt_i] & PTE_ADDR_MASK);
+    pte_t entry = pd[pd_i];
+    if (!(entry & PTE_P) || !(entry & PTE_PS))
+        return 0; /* already 4K (or absent) */
+
+    uint64_t f = pmm_alloc_frame();
+    if (!f)
+        return -1;
+    pte_t *pt = table_at(f);
+    uint64_t flags = entry & ~PTE_ADDR_MASK & ~PTE_PS;
+    for (int i = 0; i < 512; i++)
+        pt[i] = ((base + (uint64_t)i * PAGE_SIZE) & PTE_ADDR_MASK) | flags;
+    pd[pd_i] = f | PTE_P | PTE_W | PTE_U;
+    return 0;
+}
+
 /* N1: clone address space — private copies of USER_BASE..USER_LIMIT pages */
 #define CLONE_USER_BASE  0x02000000ULL
 #define CLONE_USER_LIMIT 0x02400000ULL
