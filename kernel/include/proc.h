@@ -35,8 +35,10 @@ struct proc {
     int              fg;           /* foreground group helper */
     void            *wchan;        /* P3: sleep channel (pipe wait) */
     char             cwd[64];      /* Q3: process cwd (absolute, no lead /) */
-    int              uid;          /* Phase Y */
-    int              gid;
+    int              uid;          /* Phase Y: real uid */
+    int              gid;          /* real gid */
+    int              euid;         /* effective uid: permission checks use this */
+    int              egid;         /* effective gid */
     uint32_t         caps;
 };
 
@@ -68,6 +70,10 @@ int  proc_getuid(void);
 int  proc_getgid(void);
 int  proc_setuid(int uid);
 int  proc_setgid(int gid);
+int  proc_geteuid(void);
+int  proc_getegid(void);
+int  proc_seteuid(int euid); /* root: any value; else only own uid or euid */
+int  proc_setegid(int egid); /* root: any value; else only own gid or egid */
 uint32_t proc_getcaps(void);
 int  proc_setcaps(uint32_t caps); /* root only */
 int  proc_has_cap(uint32_t cap);
