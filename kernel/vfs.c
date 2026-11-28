@@ -1,4 +1,5 @@
 #include "include/vfs.h"
+#include "include/proc.h"
 #include <stdint.h>
 
 #define VFS_MAX_FILES 48
@@ -11,7 +12,42 @@ struct vfs_file {
     uint32_t size;
     int used;
     int is_dir;
+    uint32_t mode; /* M8 #200: permission bits, e.g. 0644 */
+    int uid;       /* owner uid */
+    int gid;       /* owner gid */
 };
+
+/* M8 #200: Unix-style permission check on a vnode's mode/owner.
+   Root (euid 0) always passes. Otherwise owner bits apply when the
+   caller's euid matches, group bits when the egid matches, else the
+   other bits. */
+static int perm_ok(uint32_t mode, int uid, int gid, int perm) {
+    if (proc_geteuid() == 0) return 1;
+    int bits;
+    if (proc_geteuid() == uid) bits = (int)((mode >> 6) & 7);
+    else if (proc_getegid() == gid) bits = (int)((mode >> 3) & 7);
+    else bits = (int)(mode & 7);
+    return (bits & perm) == perm;
+}
+
+/* Parent directory of an absolute (no leading '/') path into parent.
+   "" means the filesystem root, which is 0755 root-owned. */
+static void parent_of(const char *abs, char *parent) {
+    int last = -1;
+    for (int i = 0; abs[i]; i++)
+        if (abs[i] == '/') last = i;
+    if (last < 0) { parent[0] = 0; return; }
+    int i = 0;
+    while (i < last && i < VFS_NAME - 1) { parent[i] = abs[i]; i++; }
+    parent[i] = 0;
+}
+
+/* Write permission on the parent directory, when it exists as an entry.
+   A missing parent (e.g. top-level create, or a path whose intermediate
+   dirs were never created) imposes no check. */
+static int find_exact(const char *abs);
+static int parent_perm_ok(const char *abs, int perm);
+
 
 static struct vfs_file files[VFS_MAX_FILES];
 static uint8_t storage[VFS_MAX_FILES][VFS_MAX_SIZE];
@@ -92,6 +128,15 @@ const char *vfs_getcwd(void) {
     return cwd[0] ? cwd : "/";
 }
 
+static int parent_perm_ok(const char *abs, int perm) {
+    char parent[VFS_NAME];
+    parent_of(abs, parent);
+    if (!parent[0]) return perm_ok(VFS_MODE_DIR, 0, 0, perm);
+    int idx = find_exact(parent);
+    if (idx < 0) return 1; /* no parent entry: nothing to check */
+    return perm_ok(files[idx].mode, files[idx].uid, files[idx].gid, perm);
+}
+
 static int find_exact(const char *abs) {
     for (int i = 0; i < VFS_MAX_FILES; i++) {
         if (!files[i].used) continue;
@@ -123,6 +168,12 @@ static void vfs_set_ex(const char *name, const char *content, int is_dir) {
     storage[slot][n] = 0;
     files[slot].data = storage[slot];
     files[slot].size = (uint32_t)n;
+    if (!files[slot].used) {
+        /* New file: fresh mode/owner; overwrite keeps the old ones. */
+        files[slot].mode = is_dir ? VFS_MODE_DIR : VFS_MODE_FILE;
+        files[slot].uid = proc_geteuid();
+        files[slot].gid = proc_getegid();
+    }
     files[slot].used = 1;
     files[slot].is_dir = is_dir;
 }
@@ -135,6 +186,9 @@ void vfs_init(void) {
     for (int i = 0; i < VFS_MAX_FILES; i++) {
         files[i].used = 0;
         files[i].is_dir = 0;
+        files[i].mode = 0;
+        files[i].uid = 0;
+        files[i].gid = 0;
     }
     cwd[0] = 0;
     vfs_set("hello.txt", "Hello from CIOS ramfs!\n");
@@ -284,6 +338,7 @@ int vfs_read(const char *path, char *buf, int max) {
     int idx = open_resolved(path, abs, VFS_NAME);
     if (idx < 0) return -1;
     if (files[idx].is_dir) return -1;
+    if (!perm_ok(files[idx].mode, files[idx].uid, files[idx].gid, VFS_PERM_R)) return -1;
     uint32_t n = files[idx].size;
     if ((int)n > max - 1) n = (uint32_t)(max - 1);
     for (uint32_t i = 0; i < n; i++)
@@ -297,6 +352,7 @@ int vfs_read_raw(const char *path, uint8_t *buf, int max) {
     int idx = open_resolved(path, abs, VFS_NAME);
     if (idx < 0) return -1;
     if (files[idx].is_dir) return -1;
+    if (!perm_ok(files[idx].mode, files[idx].uid, files[idx].gid, VFS_PERM_R)) return -1;
     uint32_t n = files[idx].size;
     if ((int)n > max) n = (uint32_t)max;
     for (uint32_t i = 0; i < n; i++)
@@ -314,6 +370,12 @@ int vfs_is_dir(const char *path) {
 int vfs_write(const char *path, const char *data, int len) {
     char abs[VFS_NAME];
     if (vfs_resolve(path, abs, VFS_NAME) < 0) return -1;
+    {
+        int idx = find_exact(abs);
+        if (idx >= 0) {
+            if (!perm_ok(files[idx].mode, files[idx].uid, files[idx].gid, VFS_PERM_W)) return -1;
+        } else if (!parent_perm_ok(abs, VFS_PERM_W)) return -1;
+    }
     /* directory marker convention: ends with /. */
     int is_dir = 0;
     int al = 0;
@@ -360,6 +422,11 @@ int vfs_put_blob(const char *path, const uint8_t *data, uint32_t len) {
         storage[slot][i] = data[i];
     files[slot].data = storage[slot];
     files[slot].size = len;
+    if (!files[slot].used) {
+        files[slot].mode = VFS_MODE_FILE;
+        files[slot].uid = proc_geteuid();
+        files[slot].gid = proc_getegid();
+    }
     files[slot].used = 1;
     files[slot].is_dir = 0;
     return 0;
@@ -369,6 +436,7 @@ int vfs_mkdir(const char *path) {
     char abs[VFS_NAME];
     if (vfs_resolve(path, abs, VFS_NAME) < 0) return -1;
     if (!abs[0]) return -1;
+    if (!parent_perm_ok(abs, VFS_PERM_W)) return -1;
     if (find_exact(abs) >= 0) {
         int idx = find_exact(abs);
         if (files[idx].is_dir) return 0;
@@ -392,6 +460,8 @@ int vfs_chdir(const char *path) {
     int idx = find_exact(abs);
     if (idx < 0 || !files[idx].is_dir)
         return -1;
+    if (!perm_ok(files[idx].mode, files[idx].uid, files[idx].gid, VFS_PERM_X))
+        return -1;
     int i = 0;
     while (abs[i] && i < VFS_NAME - 1) {
         cwd[i] = abs[i];
@@ -408,8 +478,51 @@ int vfs_unlink(const char *path) {
     if (vfs_resolve(path, abs, VFS_NAME) < 0) return -1;
     int idx = find_exact(abs);
     if (idx < 0) return -1;
+    if (!parent_perm_ok(abs, VFS_PERM_W)) return -1;
     files[idx].used = 0;
     files[idx].size = 0;
     files[idx].name[0] = 0;
+    return 0;
+}
+
+/* M8 #200: public vnode accessors. */
+int vfs_permission(const char *path, int perm) {
+    char abs[VFS_NAME];
+    if (vfs_resolve(path, abs, VFS_NAME) < 0) return -2;
+    int idx = find_exact(abs);
+    if (idx < 0) return -2;
+    return perm_ok(files[idx].mode, files[idx].uid, files[idx].gid, perm) ? 0 : -1;
+}
+
+int vfs_get_vnode(const char *path, struct vnode *out) {
+    char abs[VFS_NAME];
+    if (!out) return -1;
+    if (vfs_resolve(path, abs, VFS_NAME) < 0) return -1;
+    int idx = find_exact(abs);
+    if (idx < 0) return -1;
+    out->mode = files[idx].mode;
+    out->uid = files[idx].uid;
+    out->gid = files[idx].gid;
+    return 0;
+}
+
+int vfs_set_mode(const char *path, uint32_t mode) {
+    char abs[VFS_NAME];
+    if (!proc_has_cap(CAP_ADMIN)) return -1;
+    if (vfs_resolve(path, abs, VFS_NAME) < 0) return -1;
+    int idx = find_exact(abs);
+    if (idx < 0) return -1;
+    files[idx].mode = mode & 0777;
+    return 0;
+}
+
+int vfs_chown(const char *path, int uid, int gid) {
+    char abs[VFS_NAME];
+    if (!proc_has_cap(CAP_ADMIN)) return -1;
+    if (vfs_resolve(path, abs, VFS_NAME) < 0) return -1;
+    int idx = find_exact(abs);
+    if (idx < 0) return -1;
+    files[idx].uid = uid;
+    files[idx].gid = gid;
     return 0;
 }
