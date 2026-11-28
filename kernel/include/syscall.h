@@ -54,6 +54,22 @@
 #define SYS_MKDIR           46 /* a0=path → 0 or -1 */
 #define SYS_UNLINK          47 /* a0=path → 0 or -1 */
 #define SYS_WRITE_PATH      48 /* a0=path, a1=buf, a2=len */
+#define SYS_MMAP            49 /* mmap(addr, len, prot) — anonymous private only */
+
+/* sys_mmap calling convention (3-arg dispatch: a0, a1, a2).
+ * Only anonymous private mappings are implemented (#88): there is no
+ * fd/offset — MAP_PRIVATE | MAP_ANONYMOUS is implied. a0 is an address
+ * hint (0 = let the kernel choose); a1 is the length in bytes; a2 is
+ * the protection mask below. Returns the mapped address, or
+ * (uint64_t)-1 (MAP_FAILED) on error.
+ */
+#define PROT_NONE   0
+#define PROT_READ   1
+#define PROT_WRITE  2
+#define PROT_EXEC   4
+#define MAP_PRIVATE    0x02
+#define MAP_ANONYMOUS  0x20
+#define MAP_FAILED     ((uint64_t)-1)
 
 /* Return value for unknown syscall */
 #define SYS_ERR_NOSYS ((uint64_t)-1)
