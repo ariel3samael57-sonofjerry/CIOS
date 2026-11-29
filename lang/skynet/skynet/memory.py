@@ -156,6 +156,18 @@ class Heap:
                 prev.size += block.size
                 del self._blocks[idx]
 
+    def is_live(self, addr: int) -> bool:
+        """True when ``addr`` starts a live (allocated) block.
+
+        Used by the garbage collector (``skynet/gc.py``) so a sweep
+        can tell a live object from one already freed behind its
+        back. Unknown addresses are not live.
+        """
+        for block in self._blocks:
+            if block.start == addr:
+                return not block.free
+        return False
+
     def read(self, addr: int, size: int) -> bytes:
         """Read ``size`` bytes from the live allocation at ``addr``."""
         block = self._containing(addr, size)

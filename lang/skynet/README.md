@@ -15,7 +15,7 @@ lang/skynet/
   STDLIB_PROC.md   subprocess stdlib (v0.1.1)
   VERSION          0.1.1
   skynet/          lexer, parser, evaluator, REPL, CLI, formatter,
-                   checker, fs, ai, hash, proc stdlib, and memory heap
+                   checker, fs, ai, hash, proc stdlib, memory heap, and gc
   examples/        hello, fizzbuzz, closures, errors
   tests/           pytest suite, including fs and ai
   jobs/            optional server jobs written in Skynet

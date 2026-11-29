@@ -158,6 +158,16 @@ def test_stats_accounting():
     assert heap.stats()["used"] == 0
 
 
+def test_is_live():
+    heap = Heap(256)
+    p = heap.alloc(64)
+    assert heap.is_live(p)
+    assert not heap.is_live(p + 1)
+    assert not heap.is_live(999)
+    heap.free(p)
+    assert not heap.is_live(p)
+
+
 def test_check_after_mixed_sequence():
     heap = Heap(4096)
     live = []
