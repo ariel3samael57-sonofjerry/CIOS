@@ -1,4 +1,5 @@
 #include "include/kernel.h"
+#include "include/slab.h"
 
 /*
  * Simple free-list kernel heap.
@@ -6,6 +7,14 @@
  * and mapping them with VMM. Each block has a header:
  *
  *   [size | free | next] [payload...]
+ *
+ * M1 slab fast path (CIOS queue job #75): kmalloc() routes requests
+ * of SLAB_MAX_SIZE (2 KiB) or less through the slab allocator
+ * (kernel/slab.c: size classes 16..2048, one 4 KiB page per slab).
+ * Larger requests use the free-list heap below. kfree() routes by
+ * address: pointers inside the slab arena go back to the slab, all
+ * others are heap blocks. If the slab is exhausted, kmalloc falls
+ * through to the heap so the allocation can still succeed.
  */
 
 #define HEAP_ALIGN      16ULL
@@ -66,6 +75,12 @@ void heap_init(void) {
     heap_used  = 0;
     heap_total = 0;
 
+    /* Slab caches live in their own arena (0x30000000); init them
+     * here so kmalloc can route small requests from the start.
+     * slab_init() is idempotent and slab_alloc() also lazy-inits,
+     * so this is safe even if heap_init() runs twice. */
+    slab_init();
+
     /* Pre-grow a small initial region */
     grow_heap(64 * 1024);
 }
@@ -76,6 +91,14 @@ void *kmalloc(size_t size) {
     size = align_up(size);
     if (size < HEAP_MIN_BLOCK)
         size = HEAP_MIN_BLOCK;
+
+    /* M1 slab fast path (job #75): small objects from the slab. */
+    if (size <= SLAB_MAX_SIZE) {
+        void *p = slab_alloc(size);
+        if (p)
+            return p;
+        /* Slab exhausted: fall through to the free-list heap. */
+    }
 
     struct block *prev = 0;
     struct block *cur  = free_list;
@@ -130,6 +153,12 @@ void *kcalloc(size_t n, size_t size) {
 void kfree(void *ptr) {
     if (!ptr)
         return;
+    /* Slab objects carry no heap block header; route them back to
+     * the slab by address (job #75). */
+    if (slab_owns(ptr)) {
+        slab_free(ptr);
+        return;
+    }
     struct block *b = ((struct block *)ptr) - 1;
     if (b->magic != HEAP_MAGIC)
         kernel_panic("kfree: bad magic");
@@ -148,4 +177,5 @@ void heap_report(void) {
     console_write(" KiB used / ");
     console_write_dec(heap_total / 1024);
     console_write(" KiB total\n");
+    slab_report();
 }
