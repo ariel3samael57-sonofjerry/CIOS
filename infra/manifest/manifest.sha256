@@ -1,5 +1,5 @@
 # CIOS live-tree manifest — STANDARDS.md section 7 / section 16 item 6
-# generated: 2026-11-29T04:23:59-0500
+# generated: 2026-11-29T04:49:56-0500
 # generator: /root/cios/bin/cios-manifest
 # root: /root/cios
 # scope: bin, queue (core files), scheduler, STANDARDS.md, POLICY.md
@@ -7,9 +7,9 @@
 # symlinks: recorded as sha256 of "symlink:<target>" (retargeting is the change)
 # format: <sha256>  <path relative to /root/cios>, sorted by path (LC_ALL=C)
 # signature covers: sha256 of the entry lines below (header lines excluded); tampering with entries breaks it
-# signature: 54179124f075f8ef5c98072a3636f657b739d3fbc0e31fc9ec7fae514107ee42
+# signature: dadb7dfe29f88fcea5ccdbdc9eae7c81eb1174edc025f5b37f47c859a046599f
 aa78f5b5c65441bd77f744f37494065436918c7e97ecdf55bd4773fe69b06e55  POLICY.md
-f1f657427d9fc6c93168ccb874866cd1bae6064bc5e21e1935063c135afc159a  STANDARDS.md
+45f7ea8d301342baea9e9a63c874a3cb547fdd34572283045ea83888b35c2cf2  STANDARDS.md
 0c9f3182090f6d593cccb3d37cb920015657c46dc587c3ec0c0a722b155bc88e  bin/.gitignore
 d42a189275b3a02295157cb60fe251ff82ca200f16866e175c176bcbe261afae  bin/README.md
 959c9041c6b098e54565676cd182441d67f4c5ba6cc53e3abfcba184d3aafc20  bin/backend-reset-report.py
@@ -43,7 +43,7 @@ a7d2ad3ee28ee938fcaf2df5ab8ec1e91da12a86d7b169dc8b2756652b80aa2f  bin/cios-manif
 0d4e4cd3b5cae9af66a0d2c17510c40ea116de983b239fa389ce5b9b28861eb8  bin/cios-manifest-audit
 fd6002a7759a58dd3fbec9f7c5445403b6dabea2a9c51c6c4a8748969b38e090  bin/cios-mesh-coord
 99ba8625054948baa0c49ba8002c3d851bf595e196a31ebf0c05652c95ad9817  bin/cios-mesh-cycle
-e784b2f0addbb01432d631c161277b2e94a3ac33b6cd73508604186871dd5c1e  bin/cios-model
+6a8a2c623e494cfd215914cbc53f800bd6677e08a63df54f5fac6e7657641e6d  bin/cios-model
 68e025dc2c97776cf1b467f1499840a4a11d3ce009c31aa849c15779aa614349  bin/cios-nightly-sync
 56261d400e9beab91b676299037dbee31452d0faf080739f8303c37b956bb3c9  bin/cios-perf-eval
 c3ad31e12adcf89c7db3d425214763775e6c0ed723296d1ba2403dc39e90b801  bin/cios-phase-planner
@@ -195,7 +195,8 @@ fe15bedd2efc9b861f23e6c052d9dd3e87cf517bb9820018fb670970a5836c53  queue/LOCAL-ME
 5fe0e06e88b09ad8b60a3c7b2c2d9ee1965cd183db504c18a735d0c1bb26467b  queue/chores.py
 6b06f06211f60e31448000a3a9e671683024d86637fbfc1dadcf97cf82d7068b  queue/cios-dev-cycle.sh
 87d105e806ad78d52f9e53c5cb55b0ce7b14cb9546728c7c45ac7e3635da9d07  queue/cios-priority-cycle.sh
-b3fc53c9a12cab114322bdfb53c209955b5078c824e303add77968d54e820a0f  queue/config.ini
+c591662f559af28999810a8b800f4d0ed119a7e2ddfe234c95865b5a0437c2a8  queue/config.ini
+e47a6af94190b61aceeb97fb4d05f9f48b8d2ec2b865368d75c7c752c3788540  queue/coverage-exceptions.json
 230bb15d51a81ccf5a6943470d0ddd5967e01ed9fee3f7001aece8734a10fe1f  queue/cq.py
 f6cc1daaabaf353f8f9c6a5122e83924a5c73df1145fcfe948c97cde3acd683f  queue/diagnose.py
 dc354c006193a3ed995ee23b4d23d06d745809c32c71fb83243e0365de04d84f  queue/job_worktree.py
@@ -209,15 +210,18 @@ e6b147150293bb318e8fb00ea71dcabb34f6b407f4dcf85be4d2a9080678cee8  queue/repos_ne
 52d711801e289df518b173bbc0eb585578a7b7b9e9e4e109daf65ef020e15d80  queue/routing.py
 171bbd9de373c46ffcc290265320e4aaba71e0ef3bc520664752bf365d5a5cd6  queue/scheduler.py
 57b7ed11dca2faa9a472d9dfdfe493e4c6ad8367f4cde524baf82f34cc9543a7  queue/seed.py
-0ed4b9a6d283c87983a63ceea126b8d9adfbf9435e5bd215da587202b0f019ab  queue/std_gate-WIRING.md
-0255e24f404e81660b7d033ec616375b91ff188f7184d69953275154013b5c9a  queue/std_gate.py
+cac909f3b9cfc5e70e30be8534929a6f3516b02bcabedcaa8d7c7a24d43f85ce  queue/static-baseline.json
+62eabf77352bb97de83afc910399231773776ea36361303a4e761d5c5ba2f68d  queue/static-deviations.md
+63f8df8f5ec32bca2ee75cb7e9a4a6a63d2e79a0e81a905f086e3e09b0d109c8  queue/std_gate-WIRING.md
+de063bde8b979c293ed7ebbd0e587c23ef83f71db13d3dc8d50cd7012bc968a2  queue/std_gate.py
 bbf7632b9cdd80fe85c55b0845a40671697bda36f2fb71241d041902f94844a5  queue/std_merge-WIRING.md
 79149a76f2a1d6ef47949e0273061b95402947c6da0507b4eb9ccbfbf9e2dad3  queue/std_merge.py
+934549a6abbe46827b24bad64716eb89266e0124f830770f3807ba11b11f7377  queue/stdgate-items-457-runlog-2026-11-29.md
 914653998248644e42c8c459d4501433e9563f0843e80a8d82997a84dd9bca88  queue/test-diagnose.py
 1ec3db76c97be6818133949cf0c62b3fa3aa56ef021e661360cbbc68a1fcd521  queue/test_job_worktree.py
 77f9f0797574e9b981d6dbe1ca57e5bbc6d405a4bbdd5c0f6ee69b8ea914603c  queue/test_mesh_coord.py
 4da4a710a4cdf1276a18fda0ca57d0e87b846cc8f5418a0567ddd8e84044e0c0  queue/test_meta_isolation.py
 de93622b2ec695713832d0346d69f8fa3e805c176cfc6a87196f30f0e2ee90fd  queue/test_policy_guard.py
 e9b36b55ab17aa09a1b60bb2cda59bbd685e80059098b66641f1dcebca31d3ba  queue/test_row_compat.py
-82fa10ee25015f7ae09fce44a9afced5755134de1da36a0a44718c7c259a0157  queue/worker.py
+54f345f5403839fd9cd5a1a60093c117ed6bd960e86ba8eaf7632a96a154f69a  queue/worker.py
 bd8c900cb364fdbda1779992c570f92d38b09d2bb9f5fd0f7df92955d961bc3d  scheduler/schedule.ini
