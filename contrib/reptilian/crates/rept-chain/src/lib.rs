@@ -4,6 +4,8 @@
 //! and structural validation. It is not a consensus engine, ledger, wallet,
 //! networking stack, or production-ready chain implementation.
 
+pub mod fork;
+
 use rept_crypto::{
     ed25519_verify, secp256k1_verify_prehash, sha256, Hash32,
     merkle_root,
