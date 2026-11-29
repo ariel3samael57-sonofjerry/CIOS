@@ -26,6 +26,7 @@
  */
 #include "include/diskfs.h"
 #include "include/block.h"
+#include "include/bcache.h" /* #138: all disk I/O via the cache */
 #include "include/vfs.h"
 #include "include/vnode.h"
 #include "include/arch_hal.h"
@@ -220,7 +221,7 @@ static int aifs_read(struct vnode *vn, uint8_t *buf, uint32_t len, uint32_t off)
         uint32_t j;
         if (chunk > 512 - so)
             chunk = 512 - so;
-        if (block_read(lba, sec, 1))
+        if (bcache_read(lba, sec, 1))
             return -1;
         for (j = 0; j < chunk; j++)
             buf[done + j] = sec[so + j];
@@ -251,11 +252,11 @@ static int aifs_write(struct vnode *vn, const uint8_t *buf, uint32_t len, uint32
             uint32_t j;
             if (chunk > 512 - so)
                 chunk = 512 - so;
-            if (block_read(lba, sec, 1))
+            if (bcache_read(lba, sec, 1))
                 return -1;
             for (j = 0; j < chunk; j++)
                 sec[so + j] = buf[done + j];
-            if (block_write(lba, sec, 1))
+            if (bcache_write(lba, sec, 1))
                 return -1;
             done += chunk;
         }
@@ -283,7 +284,7 @@ static int aifs_write(struct vnode *vn, const uint8_t *buf, uint32_t len, uint32
                 sec[k] = 0;
             for (j = 0; j < chunk; j++)
                 sec[j] = buf[done + j];
-            if (block_write(base + done / 512, sec, 1))
+            if (bcache_write(base + done / 512, sec, 1))
                 return -1;
             done += chunk;
         }
@@ -393,7 +394,7 @@ static int aifs_load_dir(void) {
     uint32_t s;
     int i;
     for (s = 0; s < DIR_SECTORS; s++) {
-        if (block_read(1 + s, (uint8_t *)aifs_dir + s * 512, 1))
+        if (bcache_read(1 + s, (uint8_t *)aifs_dir + s * 512, 1))
             return -1;
     }
     aifs_nfiles = 0;
@@ -421,7 +422,7 @@ static int aifs_flush_dir(void) {
     int k;
     struct superblock *sb;
     for (s = 0; s < DIR_SECTORS; s++) {
-        if (block_write(1 + s, (uint8_t *)aifs_dir + s * 512, 1))
+        if (bcache_write(1 + s, (uint8_t *)aifs_dir + s * 512, 1))
             return -1;
     }
     for (k = 0; k < 512; k++)
@@ -431,7 +432,7 @@ static int aifs_flush_dir(void) {
     sb->version = AIFS_VERSION;
     sb->nfiles = aifs_nfiles;
     sb->data_lba = DATA_START;
-    if (block_write(0, sec, 1))
+    if (bcache_write(0, sec, 1))
         return -1;
     aifs_dirty = 0;
     return 0;
@@ -450,10 +451,11 @@ int diskfs_format(void) {
     sb->version = AIFS_VERSION;
     sb->nfiles = 0;
     sb->data_lba = DATA_START;
-    if (block_write(0, zero, 1)) return -1;
+
+    if (bcache_write(0, zero, 1)) return -1;
     for (i = 0; i < 512; i++) zero[i] = 0;
     for (uint32_t s = 1; s < DATA_START; s++)
-        if (block_write(s, zero, 1)) return -1;
+        if (bcache_write(s, zero, 1)) return -1;
     /* Reset the in-memory table to match the blank disk. */
     for (i = 0; i < sizeof(aifs_dir); i++)
         ((uint8_t *)aifs_dir)[i] = 0;
@@ -471,7 +473,7 @@ int diskfs_mount(void) {
     if (!d) return -1;
 
     uint8_t sec[512];
-    if (block_read(0, sec, 1)) return -1;
+    if (bcache_read(0, sec, 1)) return -1;
     struct superblock *sb = (struct superblock *)sec;
     if (sb->magic != AIFS_MAGIC) {
         dwrite("diskfs: no AIFS, formatting v2\n");
@@ -498,7 +500,7 @@ int diskfs_mount(void) {
             dwrite("diskfs: initial sync failed\n");
             return -1;
         }
-        if (block_read(0, sec, 1)) return -1;
+        if (bcache_read(0, sec, 1)) return -1;
         sb = (struct superblock *)sec;
         if (sb->magic != AIFS_MAGIC) {
             dwrite("diskfs: magic missing after format\n");
@@ -507,6 +509,7 @@ int diskfs_mount(void) {
     }
 
     fs_version = sb->version ? sb->version : 1;
+
     if (aifs_load_dir() < 0)
         return -1;
     vfs_unmount("/disk"); /* re-mount refreshes the root */
@@ -526,6 +529,7 @@ int diskfs_mount(void) {
 int diskfs_sync(void) {
     struct block_dev *d = block_get();
     if (!d || !mounted) return -1;
+
     if (aifs_flush_dir() < 0) return -1;
     dwrite("diskfs: synced ");
     ddec(aifs_nfiles);
