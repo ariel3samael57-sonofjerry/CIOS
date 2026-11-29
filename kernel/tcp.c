@@ -33,6 +33,8 @@ static void tcp_pcb_reset(struct tcp_pcb *p) {
     p->dupacks = 0;
     p->recover = 0;
     p->snd_wnd = TCP_MSS;
+    p->tw_deadline = 0;
+    p->close_pending = 0;
     p->snd_len = 0;
     p->rtx_len = 0;
     p->rtx_seq = 0;
@@ -155,9 +157,13 @@ static int tcp_ooo_queue(struct tcp_pcb *p, uint32_t seq, const uint8_t *data, u
 static void tcp_send_pending(struct tcp_pcb *p);
 static void tcp_rtx_retransmit(struct tcp_pcb *p);
 
-/* Drop fully-acknowledged bytes from the send buffer. */
+/* Drop fully-acknowledged bytes from the send buffer. The acked
+ * count can exceed snd_len: an ACK covering data + FIN counts the
+ * FIN's sequence number, which is not in the buffer. Drain what is
+ * there (clamp) instead of refusing and leaving stale bytes. */
 static void tcp_snd_drain(struct tcp_pcb *p, uint32_t n) {
-    if (n == 0 || n > p->snd_len) return;
+    if (n == 0) return;
+    if (n > p->snd_len) n = p->snd_len;
     for (uint32_t i = n; i < p->snd_len; i++)
         p->snd_buf[i - n] = p->snd_buf[i];
     p->snd_len -= n;
@@ -252,6 +258,11 @@ static void tcp_on_ack(struct tcp_pcb *p, uint32_t ack) {
                 p->recover = p->snd_nxt;
                 journal_log(0, "tcp fast retransmit");
                 tcp_rtx_retransmit(p);
+                tcp_send_pending(p);
+            } else {
+                /* A duplicate ACK can also carry a window update
+                 * (peer reopened a closed window): flush buffered
+                 * data and any deferred FIN. */
                 tcp_send_pending(p);
             }
         } else {
@@ -354,7 +365,7 @@ static int tcp_output(struct tcp_pcb *p, uint8_t flags, const void *payload, uin
 static void tcp_send_pending(struct tcp_pcb *p) {
     for (;;) {
         uint32_t sent = p->snd_nxt - p->snd_una;
-        if (sent >= p->snd_len) return; /* nothing unsent */
+        if (sent >= p->snd_len) break; /* nothing unsent */
         uint32_t allow = tcp_allow(p);
         if (allow == 0) return;
         uint32_t n = p->snd_len - sent;
@@ -362,6 +373,18 @@ static void tcp_send_pending(struct tcp_pcb *p) {
         if (n > allow) n = allow;
         if (tcp_output(p, 0x18 /* PSH+ACK */, p->snd_buf + sent, n) < 0)
             return;
+    }
+    /* Deferred close: once all buffered data is on the wire, the FIN
+     * goes out (its sequence number must follow the data). If the
+     * send fails, close_pending stays set and the FIN is retried on
+     * the next flush. */
+    if (p->close_pending && p->snd_nxt - p->snd_una >= p->snd_len) {
+        int next = (p->state == TCP_ESTABLISHED) ? TCP_FIN_WAIT_1 :
+                   (p->state == TCP_CLOSE_WAIT) ? TCP_LAST_ACK : -1;
+        if (next > 0 && tcp_output(p, 0x11 /* FIN+ACK */, 0, 0) >= 0) {
+            p->close_pending = 0;
+            p->state = next;
+        }
     }
 }
 
@@ -418,6 +441,44 @@ int tcp_connect(uint32_t dst_ip, uint16_t dst_port) {
     }
     journal_log(0, "tcp SYN sent");
     return id;
+}
+
+/* Receive data in any state where the peer may still send
+ * (ESTABLISHED, FIN_WAIT_1/2, CLOSE_WAIT, CLOSING): in-order delivers
+ * and drains the OOO queue, in-window out-of-order queues, duplicates
+ * re-ACK, beyond-window drops. Always ACKs data segments. */
+static void tcp_rx_data(struct tcp_pcb *p, uint32_t seq, const uint8_t *payload, uint32_t plen) {
+    if (plen == 0) return;
+    uint32_t wnd = tcp_rcv_wnd(p);
+    if (seq + plen <= p->rcv_nxt) {
+        /* Fully duplicate: re-ACK so the peer knows where we are. */
+        tcp_output(p, 0x10, 0, 0);
+    } else {
+        if (seq < p->rcv_nxt) {
+            /* Partial overlap: skip bytes already received. */
+            uint32_t skip = p->rcv_nxt - seq;
+            seq += skip;
+            payload += skip;
+            plen -= skip;
+        }
+        if (seq == p->rcv_nxt) {
+            tcp_rx_deliver(p, payload, plen);
+            tcp_ooo_drain(p);
+            tcp_output(p, 0x10, 0, 0);
+        } else if (seq < p->rcv_nxt + wnd) {
+            /* Out of order but inside the window: queue the
+             * in-window prefix. */
+            uint32_t qlen = plen;
+            if (seq + qlen > p->rcv_nxt + wnd)
+                qlen = p->rcv_nxt + wnd - seq;
+            tcp_ooo_queue(p, seq, payload, qlen);
+            tcp_output(p, 0x10, 0, 0);
+        } else {
+            /* Beyond the window: drop, but ACK the current rcv_nxt
+             * so the peer backs off. */
+            tcp_output(p, 0x10, 0, 0);
+        }
+    }
 }
 
 int tcp_handle(const uint8_t *ip, uint32_t iplen, uint32_t src_ip, uint32_t dst_ip) {
@@ -491,50 +552,96 @@ int tcp_handle(const uint8_t *ip, uint32_t iplen, uint32_t src_ip, uint32_t dst_
              * data (seq + plen), not seq + 1. Save it before the
              * data path trims seq/plen. */
             uint32_t fin_seq = seq + plen;
-            if (plen > 0) {
-                uint32_t wnd = tcp_rcv_wnd(p);
-                if (seq + plen <= p->rcv_nxt) {
-                    /* Fully duplicate: re-ACK so the peer knows
-                     * where we are. */
-                    tcp_output(p, 0x10, 0, 0);
-                } else {
-                    if (seq < p->rcv_nxt) {
-                        /* Partial overlap: skip bytes already
-                         * received. */
-                        uint32_t skip = p->rcv_nxt - seq;
-                        seq += skip;
-                        payload += skip;
-                        plen -= skip;
-                    }
-                    if (seq == p->rcv_nxt) {
-                        tcp_rx_deliver(p, payload, plen);
-                        tcp_ooo_drain(p);
-                        tcp_output(p, 0x10, 0, 0);
-                    } else if (seq < p->rcv_nxt + wnd) {
-                        /* Out of order but inside the window: queue
-                         * the in-window prefix. */
-                        uint32_t qlen = plen;
-                        if (seq + qlen > p->rcv_nxt + wnd)
-                            qlen = p->rcv_nxt + wnd - seq;
-                        tcp_ooo_queue(p, seq, payload, qlen);
-                        tcp_output(p, 0x10, 0, 0);
+            tcp_rx_data(p, seq, payload, plen);
+            if (flags & 0x01 && fin_seq == p->rcv_nxt) {
+                /* In-order FIN: passive close. ACK it and keep the
+                 * pcb (CLOSE_WAIT) until the app closes. */
+                p->rcv_nxt += 1;
+                tcp_output(p, 0x10 /* ACK */, 0, 0);
+                if (p->state == TCP_FIN_WAIT_1) {
+                    /* Our FIN went out during this segment's ACK
+                     * processing (deferred close): simultaneous
+                     * close, not a passive one. */
+                    if (p->snd_una == p->snd_nxt) {
+                        p->state = TCP_TIME_WAIT;
+                        p->tw_deadline = timer_ticks() + 2 * TCP_MSL_TICKS;
                     } else {
-                        /* Beyond the window: drop, but ACK the
-                         * current rcv_nxt so the peer backs off. */
-                        tcp_output(p, 0x10, 0, 0);
+                        p->state = TCP_CLOSING;
                     }
+                } else {
+                    p->state = TCP_CLOSE_WAIT;
+                    journal_log(0, "tcp CLOSE_WAIT");
                 }
             }
-            if (flags & 0x01) {
-                /* FIN counts only once all data before it arrived. */
-                if (fin_seq == p->rcv_nxt) {
-                    p->rcv_nxt += 1;
-                    tcp_output(p, 0x11 /* FIN+ACK */, 0, 0);
-                    p->state = TCP_CLOSED;
-                    p->used = 0;
+            return 1;
+        }
+        if (p->state == TCP_FIN_WAIT_1) {
+            if (flags & 0x10) tcp_on_ack(p, ack);
+            uint32_t fin_seq = seq + plen;
+            tcp_rx_data(p, seq, payload, plen);
+            if ((flags & 0x01) && fin_seq == p->rcv_nxt) {
+                /* Peer FIN too: simultaneous close. */
+                p->rcv_nxt += 1;
+                tcp_output(p, 0x10, 0, 0);
+                if (p->snd_una == p->snd_nxt) {
+                    /* Our FIN is acked as well: both sides done. */
+                    p->state = TCP_TIME_WAIT;
+                    p->tw_deadline = timer_ticks() + 2 * TCP_MSL_TICKS;
+                    journal_log(0, "tcp TIME_WAIT");
+                } else {
+                    p->state = TCP_CLOSING;
                 }
-                /* Out-of-order FIN: ignore for now; the peer
-                 * retransmits it (#182 gives FIN a proper home). */
+            } else if (p->snd_una == p->snd_nxt) {
+                /* Our FIN acked, peer still sending. */
+                p->state = TCP_FIN_WAIT_2;
+            }
+            return 1;
+        }
+        if (p->state == TCP_FIN_WAIT_2) {
+            if (flags & 0x10) tcp_on_ack(p, ack);
+            uint32_t fin_seq = seq + plen;
+            tcp_rx_data(p, seq, payload, plen);
+            if ((flags & 0x01) && fin_seq == p->rcv_nxt) {
+                p->rcv_nxt += 1;
+                tcp_output(p, 0x10, 0, 0);
+                p->state = TCP_TIME_WAIT;
+                p->tw_deadline = timer_ticks() + 2 * TCP_MSL_TICKS;
+                journal_log(0, "tcp TIME_WAIT");
+            }
+            return 1;
+        }
+        if (p->state == TCP_CLOSING) {
+            if (flags & 0x10) tcp_on_ack(p, ack);
+            tcp_rx_data(p, seq, payload, plen);
+            if (flags & 0x01) tcp_output(p, 0x10, 0, 0); /* FIN retransmit */
+            if (p->snd_una == p->snd_nxt) {
+                p->state = TCP_TIME_WAIT;
+                p->tw_deadline = timer_ticks() + 2 * TCP_MSL_TICKS;
+                journal_log(0, "tcp TIME_WAIT");
+            }
+            return 1;
+        }
+        if (p->state == TCP_TIME_WAIT) {
+            if (flags & 0x01) {
+                /* Peer retransmitted its FIN: re-ACK and restart 2MSL. */
+                tcp_output(p, 0x10, 0, 0);
+                p->tw_deadline = timer_ticks() + 2 * TCP_MSL_TICKS;
+            }
+            return 1;
+        }
+        if (p->state == TCP_CLOSE_WAIT) {
+            if (flags & 0x10) tcp_on_ack(p, ack);
+            tcp_rx_data(p, seq, payload, plen);
+            if (flags & 0x01) tcp_output(p, 0x10, 0, 0); /* FIN retransmit */
+            return 1;
+        }
+        if (p->state == TCP_LAST_ACK) {
+            if (flags & 0x10) tcp_on_ack(p, ack);
+            if (flags & 0x01) tcp_output(p, 0x10, 0, 0); /* FIN retransmit */
+            if (p->snd_una == p->snd_nxt) {
+                p->used = 0;
+                p->state = TCP_CLOSED;
+                journal_log(0, "tcp closed (LAST_ACK)");
             }
             return 1;
         }
@@ -575,10 +682,23 @@ int tcp_recv(int id, void *buf, uint32_t max) {
 
 int tcp_close(int id) {
     if (id < 0 || id >= TCP_MAX || !pcbs[id].used) return -1;
-    if (pcbs[id].state == TCP_ESTABLISHED)
-        tcp_output(&pcbs[id], 0x11, 0, 0);
-    pcbs[id].used = 0;
-    pcbs[id].state = TCP_CLOSED;
+    struct tcp_pcb *p = &pcbs[id];
+    if (p->state == TCP_ESTABLISHED || p->state == TCP_CLOSE_WAIT) {
+        /* Ask for a FIN once all buffered data is on the wire (its
+         * sequence number must follow the data). tcp_send_pending
+         * sends it as soon as the window allows, moving the pcb to
+         * FIN_WAIT_1 (active close) or LAST_ACK (passive close). */
+        p->close_pending = 1;
+        tcp_send_pending(p);
+        return 0;
+    }
+    if (p->state == TCP_SYN_SENT || p->state == TCP_LISTEN) {
+        /* Never established: just free the slot. */
+        p->used = 0;
+        p->state = TCP_CLOSED;
+        return 0;
+    }
+    /* FIN_WAIT_1/2, CLOSING, TIME_WAIT, LAST_ACK: already closing. */
     return 0;
 }
 
@@ -591,7 +711,16 @@ void tcp_tick(void) {
     uint64_t now = timer_ticks();
     for (int i = 0; i < TCP_MAX; i++) {
         struct tcp_pcb *p = &pcbs[i];
-        if (!p->used || !p->rtx_pending) continue;
+        if (!p->used) continue;
+        if (p->state == TCP_TIME_WAIT) {
+            if (now >= p->tw_deadline) {
+                journal_log(0, "tcp TIME_WAIT expired");
+                p->used = 0;
+                p->state = TCP_CLOSED;
+            }
+            continue;
+        }
+        if (!p->rtx_pending) continue;
         if (now < p->rtx_deadline) continue;
         if (p->rtx_count >= TCP_RTX_MAX) {
             /* Peer is gone: reset and drop the connection. */
