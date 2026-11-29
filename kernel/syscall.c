@@ -494,14 +494,17 @@ uint64_t syscall_dispatch(uint64_t num, uint64_t a0, uint64_t a1, uint64_t a2) {
     case SYS_SLEEP: {
         uint64_t n = a0;
         if (n > 100000) n = 100000; /* cap ~1000s at 100Hz */
+#if defined(__x86_64__) || defined(__amd64__)
+        /* M2 (job #94): sleep on the timer wait queue instead of
+         * spinning in the syscall -- the thread blocks and other
+         * threads run until the wake tick. */
+        timer_sleep_until(SY_TICKS() + n);
+#else
         uint64_t start = SY_TICKS();
         while (SY_TICKS() - start < n) {
-#if defined(__x86_64__) || defined(__amd64__)
-            __asm__ volatile ("hlt");
-#else
             __asm__ volatile ("wfe" ::: "memory");
-#endif
         }
+#endif
         return 0;
     }
     case SYS_NANOSLEEP: {
