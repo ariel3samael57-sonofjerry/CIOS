@@ -3,6 +3,13 @@
 
 #define IP_PROTO_TCP 6
 
+/* Retransmission timeout (RFC 6298), in timer ticks. The PIT runs at
+ * 100 Hz, so one tick is 10 ms. */
+#define TCP_RTO_INIT 100 /* 1 s */
+#define TCP_RTO_MIN 20   /* 200 ms */
+#define TCP_RTO_MAX 6000 /* 60 s */
+#define TCP_RTX_MAX 5    /* give up after 5 retransmissions */
+
 enum tcp_state {
     TCP_CLOSED = 0,
     TCP_SYN_SENT,
@@ -17,6 +24,21 @@ struct tcp_pcb {
     uint32_t local_ip, remote_ip;
     uint16_t local_port, remote_port;
     uint32_t snd_nxt, rcv_nxt;
+    uint32_t snd_una; /* oldest unacknowledged sequence number */
+    /* RTO estimation (RFC 6298), all in ticks. */
+    uint32_t srtt;   /* smoothed RTT, 0 until the first sample */
+    uint32_t rttvar; /* RTT variation */
+    uint32_t rto;    /* current retransmission timeout */
+    /* Retransmission buffer: the single outstanding segment (this
+     * stack never pipelines, so one is enough). */
+    uint8_t rtx_buf[1400];
+    uint32_t rtx_len;   /* payload length of the buffered segment */
+    uint32_t rtx_seq;   /* sequence number of the buffered segment */
+    uint32_t rtx_flags; /* flags of the buffered segment */
+    int rtx_pending;    /* a segment is outstanding and timed */
+    uint64_t rtx_deadline; /* timer_ticks() value at which to retransmit */
+    uint64_t rtx_sent_at;  /* timer_ticks() when it last went out */
+    int rtx_count;         /* retransmissions of this segment */
     uint8_t rx[512];
     uint32_t rx_len;
 };
