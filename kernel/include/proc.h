@@ -1,10 +1,9 @@
 #pragma once
 #include <stdint.h>
+#include "signal.h"
 
 #define PROC_MAX        16
 #define PROC_NAME_LEN   16
-
-#define SIGINT  2
 
 enum proc_state {
     PROC_UNUSED = 0,
@@ -31,7 +30,9 @@ struct proc {
     uint64_t         cr3;
     uint64_t         user_entry;
     uint64_t         user_stack;
-    int              pending_sig;  /* 0 or SIG* */
+    int              pending_sig;  /* 0 or SIG* (legacy single-signal) */
+    uint32_t         sig_pending;  /* pending mask, bit (sig-1) */
+    uint32_t         sig_blocked;  /* blocked mask, bit (sig-1) */
     int              fg;           /* foreground group helper */
     int              pgid;         /* M5 #157: process group id */
     int              sid;          /* M5 #157: session id (leader pid) */
@@ -66,6 +67,13 @@ void proc_set_current(int pid);
 void proc_set_cr3(struct proc *p, uint64_t cr3);
 uint64_t proc_kernel_cr3(void);
 void proc_signal(int pid, int sig);
+/* #125: per-process signal masks (bit (sig-1) in a sigset_t), current proc. */
+uint32_t proc_sig_pending_mask(void);
+uint32_t proc_sig_blocked_mask(void);
+void proc_sig_block(int sig);
+void proc_sig_unblock(int sig);
+int  proc_sig_is_blocked(int sig);
+int  proc_sig_is_pending(int sig);
 void proc_set_fg(int pid);
 int  proc_fg(void);
 void proc_mark_user_enter(void);
