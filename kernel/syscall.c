@@ -740,6 +740,10 @@ uint64_t syscall_dispatch(uint64_t num, uint64_t a0, uint64_t a1, uint64_t a2) {
         return (uint64_t)(int64_t)proc_getpgid((int)a0);
     case SYS_SETSID:
         return (uint64_t)(int64_t)proc_setsid();
+    case SYS_TCSETPGRP:
+        return (uint64_t)(int64_t)console_tcsetpgrp((int)a0);
+    case SYS_TCGETPGRP:
+        return (uint64_t)(int64_t)console_tcgetpgrp();
     default:
         return SYS_ERR_NOSYS;
     }

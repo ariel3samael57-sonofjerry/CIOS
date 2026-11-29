@@ -57,6 +57,7 @@ void proc_init(void) {
         table[i].fg = 0;
         table[i].pgid = 0;
         table[i].sid = 0;
+<<<<<<< HEAD
         /* #126: all dispositions start as SIG_DFL (field-wise: no
            struct copy in this freestanding kernel). */
         for (int s = 0; s < NSIG; s++) {
@@ -64,6 +65,8 @@ void proc_init(void) {
             table[i].sig_actions[s].sa_mask = 0;
             table[i].sig_actions[s].sa_flags = 0;
         }
+=======
+>>>>>>> ec2/q-158-implement-foreground-group-on-the-consol
     }
     table[0].pid = 1;
     table[0].ppid = 0;
