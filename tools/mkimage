@@ -3,6 +3,8 @@
 # Outputs:
 #   build/x86_64/cios.img   raw GPT disk (ESP + BIOS boot partition)
 #   build/x86_64/cios.iso   El Torito hybrid ISO
+#   build/x86_64/userland/  built userland ELF binaries (also installed
+#                           as /bin/<name> on the ESP and in the ISO)
 # Fixed GUIDs, a fixed FAT serial, and SOURCE_DATE_EPOCH keep the bytes stable.
 set -euo pipefail
 
@@ -21,6 +23,32 @@ if [[ ! -f "$KERNEL" ]]; then
     exit 1
 fi
 
+# M5 #156: build the userland programs and install their ELF binaries
+# into the disk image under /bin, instead of relying only on the blobs
+# linked into the kernel (kernel/user_*_blob.c, registered as bin/* by
+# vfs_init). The blobs stay as a fallback until the kernel can load /bin
+# from the image (needs a FAT reader for the ESP or AIFS packaging).
+# Only hello() uses main()+crt0.S; every other program defines _start.
+USERLAND_SRC="$ROOT/userland"
+USERLAND_OUT="$BUILD/userland"
+USERLAND_PROGS="hello guihello nc echod httpserv filewatch ls cd mkdir cat rm touch cp mv echo grep wc head tail sort uniq compositor uterm files init"
+mkdir -p "$USERLAND_OUT"
+for prog in $USERLAND_PROGS; do
+    if [[ "$prog" == hello ]]; then
+        cc -ffreestanding -nostdlib -static -O2 -Wall -I"$USERLAND_SRC" \
+            -T "$USERLAND_SRC/link.ld" "$USERLAND_SRC/crt0.S" \
+            "$USERLAND_SRC/hello.c" "$USERLAND_SRC/libc.c" \
+            -o "$USERLAND_OUT/hello.elf" \
+            || { echo "mkimage: userland build failed: hello" >&2; exit 1; }
+    else
+        cc -ffreestanding -nostdlib -static -O2 -Wall -I"$USERLAND_SRC" \
+            -T "$USERLAND_SRC/link.ld" \
+            "$USERLAND_SRC/$prog.c" "$USERLAND_SRC/libc.c" \
+            -o "$USERLAND_OUT/$prog.elf" \
+            || { echo "mkimage: userland build failed: $prog" >&2; exit 1; }
+    fi
+done
+
 "$ROOT/tools/fetch-limine.sh"
 LIM="$ROOT/build/limine/limine-binary"
 test -x "$LIM/limine"
@@ -31,7 +59,7 @@ test -f "$LIM/limine-uefi-cd.bin"
 
 STAGE="$ROOT/build/image-root"
 rm -rf "$STAGE"
-mkdir -p "$STAGE/EFI/BOOT" "$STAGE/boot"
+mkdir -p "$STAGE/EFI/BOOT" "$STAGE/boot" "$STAGE/bin"
 cp "$LIM/BOOTX64.EFI" "$STAGE/EFI/BOOT/BOOTX64.EFI"
 cp "$ROOT/boot/limine.conf" "$STAGE/EFI/BOOT/limine.conf"
 cp "$ROOT/boot/limine.conf" "$STAGE/boot/limine.conf"
@@ -39,6 +67,10 @@ cp "$LIM/limine-bios.sys" "$STAGE/boot/limine-bios.sys"
 cp "$LIM/limine-bios-cd.bin" "$STAGE/boot/limine-bios-cd.bin"
 cp "$LIM/limine-uefi-cd.bin" "$STAGE/boot/limine-uefi-cd.bin"
 cp "$KERNEL" "$STAGE/boot/aios-kernel.elf"
+for prog in $USERLAND_PROGS; do
+    cp "$USERLAND_OUT/$prog.elf" "$STAGE/bin/$prog"
+done
+( cd "$USERLAND_OUT" && for prog in $USERLAND_PROGS; do sha256sum "$prog.elf"; done ) | sed 's/\.elf//' > "$STAGE/bin/MANIFEST"
 printf 'CIOS %s x86_64\n' "$VERSION" > "$STAGE/VERSION"
 find "$STAGE" -exec touch -h -d "@${SOURCE_DATE_EPOCH}" {} +
 
@@ -52,12 +84,17 @@ mformat -i "$ESP" -F -c 1 -v CIOS -N C1050099 ::
 mmd -i "$ESP" ::/EFI
 mmd -i "$ESP" ::/EFI/BOOT
 mmd -i "$ESP" ::/boot
+mmd -i "$ESP" ::/bin
 mcopy -m -i "$ESP" "$STAGE/EFI/BOOT/BOOTX64.EFI" ::/EFI/BOOT/BOOTX64.EFI
 mcopy -m -i "$ESP" "$STAGE/EFI/BOOT/limine.conf" ::/EFI/BOOT/limine.conf
 mcopy -m -i "$ESP" "$STAGE/boot/limine.conf" ::/boot/limine.conf
 mcopy -m -i "$ESP" "$STAGE/boot/limine-bios.sys" ::/boot/limine-bios.sys
 mcopy -m -i "$ESP" "$STAGE/boot/aios-kernel.elf" ::/boot/aios-kernel.elf
 mcopy -m -i "$ESP" "$STAGE/VERSION" ::/VERSION
+for prog in $USERLAND_PROGS; do
+    mcopy -m -i "$ESP" "$USERLAND_OUT/$prog.elf" "::/bin/$prog"
+done
+mcopy -m -i "$ESP" "$STAGE/bin/MANIFEST" ::/bin/MANIFEST
 python3 "$ROOT/tools/fat-epoch.py" "$ESP" "$SOURCE_DATE_EPOCH"
 
 BIOS_SECTORS=2048

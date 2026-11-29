@@ -118,3 +118,11 @@ static inline long shm_blit(int id, int x, int y) {
     long a1 = ((long)(x & 0xFFFF) << 16) | (y & 0xFFFF);
     return syscall3(SYS_SHM_BLIT, id, a1, 0);
 }
+
+/* Implemented in userland/libc.c. */
+long getpid(void);
+void _exit(int code);
+unsigned long strlen(const char *s);
+void print(const char *s);
+void print_dec(long v);
+void print_hex(unsigned long v);
