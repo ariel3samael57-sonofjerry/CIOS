@@ -24,7 +24,7 @@ CFLAGS := -std=gnu11 -ffreestanding -fno-stack-protector -fno-pie -mno-red-zone 
 LDFLAGS := -nostdlib -static -T boot/linker.ld
 
 C_SRCS := kernel/kernel.c kernel/console.c kernel/gdt.c kernel/idt.c kernel/pit.c \
-          kernel/pmm.c kernel/vmm.c kernel/heap.c kernel/sched.c kernel/syscall.c \
+          kernel/pmm.c kernel/vmm.c kernel/heap.c kernel/slab.c kernel/sched.c kernel/syscall.c \
           kernel/user.c kernel/except.c kernel/cc.c kernel/mb2.c kernel/slot_id.c kernel/panic.c kernel/shell.c \
           kernel/fb.c kernel/vfs.c kernel/gui.c kernel/cpu.c arch/x86_64/hal.c \
           kernel/pmm_portable.c kernel/proc.c kernel/shell_port.c \
@@ -147,7 +147,7 @@ LDFLAGS_A := -nostdlib -static -T arch/aarch64/linker.ld
 A_OBJS := $(BUILD_A)/entry.o $(BUILD_A)/vectors.o $(BUILD_A)/user.o $(BUILD_A)/user_demo.o $(BUILD_A)/stubs.o $(BUILD_A)/hal.o \
           $(BUILD_A)/pmm_portable.o $(BUILD_A)/proc.o $(BUILD_A)/syscall.o \
           $(BUILD_A)/vfs.o $(BUILD_A)/fd.o $(BUILD_A)/elf.o $(BUILD_A)/hello_blob.o $(BUILD_A)/shell_port.o $(BUILD_A)/block.o \
-          $(BUILD_A)/virtio_blk.o $(BUILD_A)/diskfs.o $(BUILD_A)/net.o $(BUILD_A)/virtio_net.o $(BUILD_A)/virtio_net_pci.o $(BUILD_A)/fb_hal.o $(BUILD_A)/arp.o $(BUILD_A)/ipv4.o $(BUILD_A)/udp.o $(BUILD_A)/netcfg.o $(BUILD_A)/dhcp.o $(BUILD_A)/fb_ramfb.o $(BUILD_A)/kmain.o
+          $(BUILD_A)/virtio_blk.o $(BUILD_A)/diskfs.o $(BUILD_A)/net.o $(BUILD_A)/virtio_net.o $(BUILD_A)/virtio_net_pci.o $(BUILD_A)/fb_hal.o $(BUILD_A)/arp.o $(BUILD_A)/ipv4.o $(BUILD_A)/udp.o $(BUILD_A)/netcfg.o $(BUILD_A)/dhcp.o $(BUILD_A)/fb_ramfb.o $(BUILD_A)/kmain.o $(BUILD_A)/slab.o
 
 aarch64: $(BUILD_A)/aios-kernel.elf
 
@@ -241,6 +241,9 @@ $(BUILD_A)/netcfg.o: kernel/netcfg.c
 $(BUILD_A)/dhcp.o: kernel/dhcp.c
 	@mkdir -p $(dir $@)
 	$(AARCH64_CC) $(CFLAGS_A) -Ikernel/include -c $< -o $@
+$(BUILD_A)/slab.o: kernel/slab.c
+	@mkdir -p $(dir $@)
+	$(AARCH64_CC) $(CFLAGS_A) -Ikernel/include -c $< -o $@
 
 $(BUILD_A)/aios-kernel.elf: $(A_OBJS) arch/aarch64/linker.ld
 	$(AARCH64_LD) $(LDFLAGS_A) -o $@ $(A_OBJS)
@@ -262,7 +265,7 @@ LDFLAGS_R := -nostdlib -static -T arch/riscv64/linker.ld
 R_OBJS := $(BUILD_R)/entry.o $(BUILD_R)/trap.o $(BUILD_R)/user.o $(BUILD_R)/user_demo.o $(BUILD_R)/stubs.o $(BUILD_R)/hal.o \
           $(BUILD_R)/pmm_portable.o $(BUILD_R)/proc.o $(BUILD_R)/syscall.o \
           $(BUILD_R)/vfs.o $(BUILD_R)/fd.o $(BUILD_R)/shell_port.o $(BUILD_R)/block.o \
-          $(BUILD_R)/virtio_blk.o $(BUILD_R)/diskfs.o $(BUILD_R)/net.o $(BUILD_R)/virtio_net.o $(BUILD_R)/virtio_net_pci.o $(BUILD_R)/fb_hal.o $(BUILD_R)/arp.o $(BUILD_R)/ipv4.o $(BUILD_R)/udp.o $(BUILD_R)/netcfg.o $(BUILD_R)/dhcp.o $(BUILD_R)/kmain.o
+          $(BUILD_R)/virtio_blk.o $(BUILD_R)/diskfs.o $(BUILD_R)/net.o $(BUILD_R)/virtio_net.o $(BUILD_R)/virtio_net_pci.o $(BUILD_R)/fb_hal.o $(BUILD_R)/arp.o $(BUILD_R)/ipv4.o $(BUILD_R)/udp.o $(BUILD_R)/netcfg.o $(BUILD_R)/dhcp.o $(BUILD_R)/kmain.o $(BUILD_R)/slab.o
 
 riscv64: $(BUILD_R)/aios-kernel.elf
 
@@ -342,6 +345,9 @@ $(BUILD_R)/netcfg.o: kernel/netcfg.c
 	@mkdir -p $(dir $@)
 	$(RISCV_CC) $(CFLAGS_R) -Ikernel/include -c $< -o $@
 $(BUILD_R)/dhcp.o: kernel/dhcp.c
+	@mkdir -p $(dir $@)
+	$(RISCV_CC) $(CFLAGS_R) -Ikernel/include -c $< -o $@
+$(BUILD_R)/slab.o: kernel/slab.c
 	@mkdir -p $(dir $@)
 	$(RISCV_CC) $(CFLAGS_R) -Ikernel/include -c $< -o $@
 
