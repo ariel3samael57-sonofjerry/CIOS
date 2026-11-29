@@ -69,6 +69,7 @@ CASES = [
     ("examples/std_fs_demo.seal", "parity", [], ""),
     ("examples/stdlib24.seal", "parity", [], ""),
     ("examples/stdlib31.seal", "parity", [], ""),
+    ("examples/regex.seal", "parity", [], ""),
     ("examples/structs.seal", "parity", [], ""),
     ("examples/systems.seal", "parity", [], ""),
     ("examples/systems50.seal", "parity", [], "memcpy element semantics"),
