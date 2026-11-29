@@ -1,4 +1,5 @@
 #include "include/syscall.h"
+#include "include/uaccess.h"
 #include "include/proc.h"
 #include "include/fd.h"
 #include "include/eventfd.h"
@@ -46,6 +47,13 @@ struct fb_user_info {
 };
 
 /* Phase T */ void learn_note_syscall(void);
+
+/* #112: bounce buffer for SYS_READ/SYS_WRITE. User pointers are never
+   passed to fd_read/fd_write: data goes user -> copy_from_user -> this
+   buffer -> fd_write (and the reverse for reads), in chunks. Static:
+   syscall dispatch is single-threaded (no SMP yet), so one buffer is
+   enough and no per-call allocation is needed. */
+static char sys_io_buf[4096];
 uint64_t syscall_dispatch(uint64_t num, uint64_t a0, uint64_t a1, uint64_t a2) {
     if (policy_check(num) < 0)
         return (uint64_t)(int64_t)-1;
@@ -71,9 +79,42 @@ uint64_t syscall_dispatch(uint64_t num, uint64_t a0, uint64_t a1, uint64_t a2) {
             buf = (const char *)(uintptr_t)a1;
             len = (int)a2;
         }
-        if (len < 0) len = 0;
-        int r = fd_write(fd, buf, len);
-        return (uint64_t)(int64_t)r;
+        if (!buf || fd_kind(fd) < 0)
+            return (uint64_t)(int64_t)-1;
+        if (len <= 0)
+            return 0; /* nothing to write; never touch the user pointer */
+        /* Validate the whole user range up front: a bad pointer fails
+           here, before any byte is consumed from the fd. */
+        if (!access_ok(buf, (size_t)len))
+            return (uint64_t)(int64_t)-1;
+        int done = 0;
+        int kind = fd_kind(fd);
+        while (done < len) {
+            int chunk = len - done;
+            if (chunk > (int)sizeof(sys_io_buf))
+                chunk = (int)sizeof(sys_io_buf);
+            if (copy_from_user(sys_io_buf, buf + done, (size_t)chunk) < 0)
+                return (uint64_t)(int64_t)-1;
+            int w = fd_write(fd, sys_io_buf, chunk);
+            if (w < 0)
+                return done > 0 ? (uint64_t)(int64_t)done
+                                : (uint64_t)(int64_t)w;
+            if (w == 0) {
+                /* fd_write returns 0 (not a count) for FILE fds:
+                   vfs_write wrote the whole chunk. Counted fds
+                   (console/pipe/socket) never return 0 for a
+                   non-empty write, so 0 there means no progress. */
+                if (kind == FD_KIND_FILE) {
+                    done += chunk;
+                    continue;
+                }
+                break;
+            }
+            done += w;
+            if (w < chunk)
+                break; /* short write (pipe full, etc.) */
+        }
+        return (uint64_t)(int64_t)done;
     }
     case SYS_YIELD:
         SY_YIELD();
@@ -96,8 +137,28 @@ uint64_t syscall_dispatch(uint64_t num, uint64_t a0, uint64_t a1, uint64_t a2) {
         int fd = (int)a0;
         char *buf = (char *)(uintptr_t)a1;
         int len = (int)a2;
-        int r = fd_read(fd, buf, len);
-        return (uint64_t)(int64_t)r;
+        if (len <= 0)
+            return (uint64_t)(int64_t)-1; /* matches fd_read's max <= 0 */
+        if (!buf || !access_ok(buf, (size_t)len))
+            return (uint64_t)(int64_t)-1;
+        int done = 0;
+        while (done < len) {
+            int chunk = len - done;
+            if (chunk > (int)sizeof(sys_io_buf))
+                chunk = (int)sizeof(sys_io_buf);
+            int r = fd_read(fd, sys_io_buf, chunk);
+            if (r < 0)
+                return done > 0 ? (uint64_t)(int64_t)done
+                                : (uint64_t)(int64_t)r;
+            if (r == 0)
+                break; /* EOF / no data */
+            if (copy_to_user(buf + done, sys_io_buf, (size_t)r) < 0)
+                return (uint64_t)(int64_t)-1;
+            done += r;
+            if (r < chunk)
+                break; /* short read: EOF or end of available data */
+        }
+        return (uint64_t)(int64_t)done;
     }
     case SYS_CLOSE: {
         int r = fd_close((int)a0);

@@ -17,16 +17,6 @@
 #define PIPE_MAX   4
 #define PIPE_CAP   512
 
-enum fd_kind {
-    FD_KIND_NONE = 0,
-    FD_KIND_CONSOLE,
-    FD_KIND_FILE,
-    FD_KIND_PIPE_R,
-    FD_KIND_PIPE_W,
-    FD_KIND_SOCKET,  /* Phase AE */
-    FD_KIND_EVENT    /* Phase AK */
-};
-
 struct pipe {
     int used;
     int readers;
@@ -228,6 +218,12 @@ int fd_open(const char *path) {
     }
     ftab()[slot].path[j] = 0;
     return slot;
+}
+
+int fd_kind(int fd) {
+    if (fd < 0 || fd >= FD_MAX || !ftab()[fd].used)
+        return -1;
+    return ftab()[fd].kind;
 }
 
 int fd_read(int fd, char *buf, int max) {

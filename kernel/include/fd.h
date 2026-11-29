@@ -8,6 +8,21 @@
 
 #define FD_O_NONBLOCK  0x1
 
+/* fd kinds (moved here from fd.c for #112: the syscall layer must know
+   whether fd_write's 0 means "wrote len bytes" or "wrote nothing"). */
+enum fd_kind {
+    FD_KIND_NONE = 0,
+    FD_KIND_CONSOLE,
+    FD_KIND_FILE,
+    FD_KIND_PIPE_R,
+    FD_KIND_PIPE_W,
+    FD_KIND_SOCKET,  /* Phase AE */
+    FD_KIND_EVENT    /* Phase AK */
+};
+
+/* Kind of an open fd, or -1 if fd is not open. */
+int  fd_kind(int fd);
+
 int  fd_open(const char *path);
 int  fd_read(int fd, char *buf, int max);
 int  fd_write(int fd, const char *buf, int len);
