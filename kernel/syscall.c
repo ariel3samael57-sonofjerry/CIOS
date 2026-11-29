@@ -346,6 +346,28 @@ uint64_t syscall_dispatch(uint64_t num, uint64_t a0, uint64_t a1, uint64_t a2) {
         return 0;
     case SYS_GETTICKS:
         return SY_TICKS();
+    case SYS_CLOCK_GETTIME: {
+        /* a0 = clockid (0 REALTIME, 1 MONOTONIC), a1 = timespec* out.
+           Time base is the PIT tick (~100 Hz) since boot. No CMOS RTC
+           yet (#119 not landed), so REALTIME reads the same
+           seconds-since-boot as MONOTONIC; the RTC job will rebase
+           REALTIME onto wall time when it lands. */
+        uint64_t clockid = a0;
+        struct cios_timespec *tp = (struct cios_timespec *)(uintptr_t)a1;
+        struct cios_timespec ts;
+        uint64_t ticks;
+        if (clockid != (uint64_t)CLOCK_REALTIME &&
+            clockid != (uint64_t)CLOCK_MONOTONIC)
+            return (uint64_t)(int64_t)-1;
+        if (!tp)
+            return (uint64_t)(int64_t)-1;
+        ticks = SY_TICKS();
+        ts.tv_sec = (int64_t)(ticks / 100);
+        ts.tv_nsec = (int64_t)((ticks % 100) * 10000000ULL);
+        if (copy_to_user(tp, &ts, sizeof(ts)) < 0)
+            return (uint64_t)(int64_t)-1;
+        return 0;
+    }
     case SYS_GETPID:
         return (uint64_t)proc_getpid();
     case SYS_SPAWN: {
