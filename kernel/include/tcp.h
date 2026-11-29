@@ -10,6 +10,11 @@
 #define TCP_RTO_MAX 6000 /* 60 s */
 #define TCP_RTX_MAX 5    /* give up after 5 retransmissions */
 
+/* Congestion control: one segment, and the initial slow-start
+ * threshold (effectively "no threshold" until a loss sets it). */
+#define TCP_MSS 512
+#define TCP_SSTHRESH_INIT 65535
+
 /* Out-of-order queue: one slot holds a whole full-window segment
  * (the receive window is at most sizeof(rx), so 512 is enough). */
 #define TCP_OOO_SLOTS 4
@@ -41,13 +46,22 @@ struct tcp_pcb {
     uint32_t srtt;   /* smoothed RTT, 0 until the first sample */
     uint32_t rttvar; /* RTT variation */
     uint32_t rto;    /* current retransmission timeout */
-    /* Retransmission buffer: the single outstanding segment (this
-     * stack never pipelines, so one is enough). */
-    uint8_t rtx_buf[1400];
-    uint32_t rtx_len;   /* payload length of the buffered segment */
-    uint32_t rtx_seq;   /* sequence number of the buffered segment */
-    uint32_t rtx_flags; /* flags of the buffered segment */
+    /* Congestion control (NewReno, RFC 6582). */
+    uint32_t cwnd;     /* congestion window, bytes */
+    uint32_t ssthresh; /* slow-start threshold, bytes */
+    uint32_t dupacks;  /* consecutive duplicate ACKs */
+    uint32_t recover;  /* snd_nxt at fast-retransmit entry, 0 if not recovering */
+    uint32_t snd_wnd;  /* peer's advertised receive window, bytes */
+    /* Send buffer: unacked data in order, starting at snd_una. */
+    uint8_t snd_buf[2048];
+    uint32_t snd_len;
+    /* Retransmission timer: the oldest unacked segment. Its payload
+     * is re-read from snd_buf (data) or empty (SYN/FIN). */
+    uint32_t rtx_len;   /* payload length of the tracked segment */
+    uint32_t rtx_seq;   /* sequence number of the tracked segment */
+    uint32_t rtx_flags; /* flags of the tracked segment */
     int rtx_pending;    /* a segment is outstanding and timed */
+    int rtx_no_sample;  /* tracked segment was re-armed: no RTT sample */
     uint64_t rtx_deadline; /* timer_ticks() value at which to retransmit */
     uint64_t rtx_sent_at;  /* timer_ticks() when it last went out */
     int rtx_count;         /* retransmissions of this segment */
