@@ -15,6 +15,9 @@
 #define TCP_MSS 512
 #define TCP_SSTHRESH_INIT 65535
 
+/* Maximum segment lifetime: 30 s at 100 Hz. TIME_WAIT is 2*MSL. */
+#define TCP_MSL_TICKS 3000
+
 /* Out-of-order queue: one slot holds a whole full-window segment
  * (the receive window is at most sizeof(rx), so 512 is enough). */
 #define TCP_OOO_SLOTS 4
@@ -32,7 +35,13 @@ enum tcp_state {
     TCP_SYN_SENT,
     TCP_LISTEN,
     TCP_ESTABLISHED,
-    TCP_FIN_WAIT
+    TCP_FIN_WAIT, /* legacy; unused, kept so values stay stable */
+    TCP_FIN_WAIT_1,
+    TCP_FIN_WAIT_2,
+    TCP_CLOSING,
+    TCP_TIME_WAIT,
+    TCP_CLOSE_WAIT,
+    TCP_LAST_ACK
 };
 
 struct tcp_pcb {
@@ -52,6 +61,9 @@ struct tcp_pcb {
     uint32_t dupacks;  /* consecutive duplicate ACKs */
     uint32_t recover;  /* snd_nxt at fast-retransmit entry, 0 if not recovering */
     uint32_t snd_wnd;  /* peer's advertised receive window, bytes */
+    /* FIN handling. */
+    uint64_t tw_deadline; /* timer_ticks() value at which TIME_WAIT ends */
+    int close_pending;    /* FIN requested: send it once data is out */
     /* Send buffer: unacked data in order, starting at snd_una. */
     uint8_t snd_buf[2048];
     uint32_t snd_len;
