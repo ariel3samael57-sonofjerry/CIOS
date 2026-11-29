@@ -1,5 +1,5 @@
 # CIOS live-tree manifest — STANDARDS.md section 7 / section 16 item 6
-# generated: 2026-11-29T04:20:23-0500
+# generated: 2026-11-29T04:22:52-0500
 # generator: /root/cios/bin/cios-manifest
 # root: /root/cios
 # scope: bin, queue (core files), scheduler, STANDARDS.md, POLICY.md
@@ -7,7 +7,7 @@
 # symlinks: recorded as sha256 of "symlink:<target>" (retargeting is the change)
 # format: <sha256>  <path relative to /root/cios>, sorted by path (LC_ALL=C)
 # signature covers: sha256 of the entry lines below (header lines excluded); tampering with entries breaks it
-# signature: c4e98a041e5bf6580289f11f43fb66b036097695b30f53bba946a5a48b50111c
+# signature: 4ddeee9f20447600ae4ccbddd09a9c8e5c4c77dfa78de88bc93e42246e7661df
 aa78f5b5c65441bd77f744f37494065436918c7e97ecdf55bd4773fe69b06e55  POLICY.md
 f1f657427d9fc6c93168ccb874866cd1bae6064bc5e21e1935063c135afc159a  STANDARDS.md
 0c9f3182090f6d593cccb3d37cb920015657c46dc587c3ec0c0a722b155bc88e  bin/.gitignore
@@ -40,7 +40,7 @@ cf750090eb31fd0bc82670bfd72e904cfa359ce2127df21e1cf320c8d7879dad  bin/cios-knowl
 61c31327b7c78a253c0b62ef38cd441c5e9f18228e8838502587ac600f5e4352  bin/cios-level-benchmark
 0cb5da86ab92a8881f7a606a145d2f7432758b4b7c7963d0aafa881d1974b03f  bin/cios-load-guard
 a7d2ad3ee28ee938fcaf2df5ab8ec1e91da12a86d7b169dc8b2756652b80aa2f  bin/cios-manifest
-3a19a209c4dfca80bb8f7da0afe25211e3bf0b887752b11c3d00ac86d18780c9  bin/cios-manifest-audit
+0d4e4cd3b5cae9af66a0d2c17510c40ea116de983b239fa389ce5b9b28861eb8  bin/cios-manifest-audit
 fd6002a7759a58dd3fbec9f7c5445403b6dabea2a9c51c6c4a8748969b38e090  bin/cios-mesh-coord
 99ba8625054948baa0c49ba8002c3d851bf595e196a31ebf0c05652c95ad9817  bin/cios-mesh-cycle
 e784b2f0addbb01432d631c161277b2e94a3ac33b6cd73508604186871dd5c1e  bin/cios-model
