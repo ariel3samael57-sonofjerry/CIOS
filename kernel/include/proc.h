@@ -43,6 +43,7 @@ struct proc {
     int              euid;         /* effective uid: permission checks use this */
     int              egid;         /* effective gid */
     uint32_t         caps;
+    struct sigaction sig_actions[NSIG]; /* per-signal dispositions */
 };
 
 void proc_init(void);
