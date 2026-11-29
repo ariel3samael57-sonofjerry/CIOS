@@ -15,7 +15,24 @@ void tcp_init(void) {
         pcbs[i].used = 0;
         pcbs[i].state = TCP_CLOSED;
         pcbs[i].rx_len = 0;
+        pcbs[i].rto = TCP_RTO_INIT;
     }
+}
+
+/* Fresh sequence/RTO state for a (re)used PCB slot. Slots are reused
+ * after a close, so stale retransmit state must not survive. */
+static void tcp_pcb_reset(struct tcp_pcb *p) {
+    p->snd_una = 0;
+    p->srtt = 0;
+    p->rttvar = 0;
+    p->rto = TCP_RTO_INIT;
+    p->rtx_len = 0;
+    p->rtx_seq = 0;
+    p->rtx_flags = 0;
+    p->rtx_pending = 0;
+    p->rtx_deadline = 0;
+    p->rtx_sent_at = 0;
+    p->rtx_count = 0;
 }
 
 static int alloc_pcb(void) {
@@ -42,7 +59,71 @@ static uint16_t tcp_checksum(uint32_t src, uint32_t dst, const uint8_t *seg, uin
     return (uint16_t)~sum;
 }
 
-static int tcp_output(struct tcp_pcb *p, uint8_t flags, const void *payload, uint32_t plen) {
+/* Sequence number just past the buffered retransmit segment
+ * (payload plus the SYN/FIN sequence consumption). */
+static uint32_t tcp_rtx_end(const struct tcp_pcb *p) {
+    return p->rtx_seq + p->rtx_len
+        + ((p->rtx_flags & 0x02) ? 1 : 0)
+        + ((p->rtx_flags & 0x01) ? 1 : 0);
+}
+
+/* Arm the retransmission timer for a freshly sent segment that
+ * consumes sequence space (data, SYN, or FIN). Pure ACKs are not
+ * timed. Only one segment is tracked: if one is already outstanding
+ * it stays (it is the oldest unacked segment). */
+static void tcp_rtx_arm(struct tcp_pcb *p, uint8_t flags, const void *payload, uint32_t plen, uint32_t seq) {
+    if (!(plen > 0 || (flags & 0x02) || (flags & 0x01))) return;
+    if (p->rtx_pending) return;
+    if (plen > sizeof(p->rtx_buf)) plen = sizeof(p->rtx_buf);
+    for (uint32_t i = 0; i < plen; i++)
+        p->rtx_buf[i] = ((const uint8_t *)payload)[i];
+    p->rtx_len = plen;
+    p->rtx_seq = seq;
+    p->rtx_flags = flags;
+    p->rtx_pending = 1;
+    p->rtx_count = 0;
+    if (p->rto < TCP_RTO_MIN || p->rto > TCP_RTO_MAX) p->rto = TCP_RTO_INIT;
+    p->rtx_sent_at = timer_ticks();
+    p->rtx_deadline = p->rtx_sent_at + p->rto;
+}
+
+/* RFC 6298 RTO update from one RTT sample (ticks). First sample
+ * initializes; later samples use alpha=1/8, beta=1/4, K=4. */
+static void tcp_rto_update(struct tcp_pcb *p, uint32_t rtt) {
+    if (p->srtt == 0) {
+        p->srtt = rtt;
+        p->rttvar = rtt / 2;
+    } else {
+        uint32_t diff = p->srtt > rtt ? p->srtt - rtt : rtt - p->srtt;
+        p->rttvar = (3 * p->rttvar + diff) / 4;
+        p->srtt = (7 * p->srtt + rtt) / 8;
+    }
+    uint32_t inc = 4 * p->rttvar;
+    if (inc < 1) inc = 1; /* RTO = SRTT + max(G, K*RTTVAR), G = 1 tick */
+    uint32_t rto = p->srtt + inc;
+    if (rto < TCP_RTO_MIN) rto = TCP_RTO_MIN;
+    if (rto > TCP_RTO_MAX) rto = TCP_RTO_MAX;
+    p->rto = rto;
+}
+
+/* Process the ACK field of an incoming segment: advance snd_una,
+ * sample the RTT (Karn: only when the acked segment was never
+ * retransmitted), and clear the retransmit timer once the
+ * outstanding segment is fully acknowledged. */
+static void tcp_on_ack(struct tcp_pcb *p, uint32_t ack) {
+    if (ack <= p->snd_una || ack > p->snd_nxt) return; /* dup or invalid */
+    uint64_t now = timer_ticks();
+    if (p->rtx_pending && p->rtx_count == 0 && ack >= tcp_rtx_end(p)
+            && now >= p->rtx_sent_at)
+        tcp_rto_update(p, (uint32_t)(now - p->rtx_sent_at));
+    p->snd_una = ack;
+    if (p->rtx_pending && ack >= tcp_rtx_end(p)) {
+        p->rtx_pending = 0;
+        p->rtx_count = 0;
+    }
+}
+
+static int tcp_output_seq(struct tcp_pcb *p, uint8_t flags, const void *payload, uint32_t plen, uint32_t seq, int advance) {
     uint8_t seg[20 + 1400];
     uint32_t seglen = 20 + plen;
     if (seglen > sizeof(seg)) return -1;
@@ -50,7 +131,6 @@ static int tcp_output(struct tcp_pcb *p, uint8_t flags, const void *payload, uin
     uint16_t dport = p->remote_port;
     seg[0] = (sport >> 8) & 0xff; seg[1] = sport & 0xff;
     seg[2] = (dport >> 8) & 0xff; seg[3] = dport & 0xff;
-    uint32_t seq = p->snd_nxt;
     seg[4] = (seq >> 24) & 0xff; seg[5] = (seq >> 16) & 0xff;
     seg[6] = (seq >> 8) & 0xff;  seg[7] = seq & 0xff;
     uint32_t ack = p->rcv_nxt;
@@ -68,13 +148,21 @@ static int tcp_output(struct tcp_pcb *p, uint8_t flags, const void *payload, uin
     seg[16] = (csum >> 8) & 0xff;
     seg[17] = csum & 0xff;
     int r = ipv4_send(p->remote_ip, IP_PROTO_TCP, seg, seglen);
-    if (r >= 0) {
+    if (r >= 0 && advance) {
         if (flags & 0x02) /* SYN counts as 1 */
             p->snd_nxt += 1;
         p->snd_nxt += plen;
         if (flags & 0x01) /* FIN */
             p->snd_nxt += 1;
     }
+    return r;
+}
+
+static int tcp_output(struct tcp_pcb *p, uint8_t flags, const void *payload, uint32_t plen) {
+    uint32_t seq = p->snd_nxt;
+    int r = tcp_output_seq(p, flags, payload, plen, seq, 1);
+    if (r >= 0)
+        tcp_rtx_arm(p, flags, payload, plen, seq);
     return r;
 }
 
@@ -89,7 +177,9 @@ int tcp_connect(uint32_t dst_ip, uint16_t dst_port) {
     p->local_port = ephemeral++;
     if (ephemeral < 40000) ephemeral = 40000;
     p->remote_port = dst_port;
+    tcp_pcb_reset(p);
     p->snd_nxt = 1000; /* ISS */
+    p->snd_una = p->snd_nxt;
     p->rcv_nxt = 0;
     p->rx_len = 0;
     if (tcp_output(p, 0x02 /* SYN */, 0, 0) < 0) {
@@ -120,7 +210,10 @@ int tcp_handle(const uint8_t *ip, uint32_t iplen, uint32_t src_ip, uint32_t dst_
     for (int i = 0; i < TCP_MAX; i++) {
         struct tcp_pcb *p = &pcbs[i];
         if (!p->used) continue;
-        if (p->local_port != dport || p->remote_ip != src_ip || p->remote_port != sport)
+        if (p->local_port != dport) continue;
+        /* A listening pcb has no remote yet: match on local port only. */
+        if (p->state != TCP_LISTEN &&
+                (p->remote_ip != src_ip || p->remote_port != sport))
             continue;
 
         if (p->state == TCP_LISTEN && (flags & 0x02)) {
@@ -137,7 +230,9 @@ int tcp_handle(const uint8_t *ip, uint32_t iplen, uint32_t src_ip, uint32_t dst_
             c->local_port = p->local_port;
             c->remote_port = sport;
             c->rcv_nxt = seq + 1;
+            tcp_pcb_reset(c);
             c->snd_nxt = 2000;
+            c->snd_una = c->snd_nxt;
             c->rx_len = 0;
             tcp_output(c, 0x12 /* SYN+ACK */, 0, 0);
             journal_log(0, "tcp accept SYN");
@@ -148,6 +243,7 @@ int tcp_handle(const uint8_t *ip, uint32_t iplen, uint32_t src_ip, uint32_t dst_
         }
         if (p->state == TCP_SYN_SENT && (flags & 0x12) == 0x12) {
             /* SYN+ACK */
+            if (flags & 0x10) tcp_on_ack(p, ack);
             p->rcv_nxt = seq + 1;
             p->snd_nxt = ack;
             tcp_output(p, 0x10 /* ACK */, 0, 0);
@@ -156,6 +252,7 @@ int tcp_handle(const uint8_t *ip, uint32_t iplen, uint32_t src_ip, uint32_t dst_
             return 1;
         }
         if (p->state == TCP_ESTABLISHED) {
+            if (flags & 0x10) tcp_on_ack(p, ack);
             if (plen > 0) {
                 uint32_t copy = plen;
                 if (copy > sizeof(p->rx) - p->rx_len)
@@ -213,7 +310,30 @@ int tcp_state_of(int id) {
 }
 
 void tcp_tick(void) {
-    /* reserved for retransmit timers */
+    uint64_t now = timer_ticks();
+    for (int i = 0; i < TCP_MAX; i++) {
+        struct tcp_pcb *p = &pcbs[i];
+        if (!p->used || !p->rtx_pending) continue;
+        if (now < p->rtx_deadline) continue;
+        if (p->rtx_count >= TCP_RTX_MAX) {
+            /* Peer is gone: reset and drop the connection. */
+            journal_log(0, "tcp RTO give up");
+            tcp_output(p, 0x04 /* RST */, 0, 0);
+            p->used = 0;
+            p->state = TCP_CLOSED;
+            p->rtx_pending = 0;
+            continue;
+        }
+        /* Retransmit the outstanding segment (same seq, no snd_nxt
+         * advance) and back off exponentially. Karn: a retransmitted
+         * segment never yields an RTT sample. */
+        tcp_output_seq(p, (uint8_t)p->rtx_flags, p->rtx_buf, p->rtx_len, p->rtx_seq, 0);
+        p->rtx_count++;
+        p->rto = p->rto * 2 > TCP_RTO_MAX ? TCP_RTO_MAX : p->rto * 2;
+        p->rtx_sent_at = now;
+        p->rtx_deadline = now + p->rto;
+        journal_log(0, "tcp retransmit");
+    }
 }
 
 void tcp_report(void) {
@@ -226,6 +346,12 @@ void tcp_report(void) {
         console_write_dec((uint64_t)pcbs[i].state);
         console_write(" rx=");
         console_write_dec(pcbs[i].rx_len);
+        console_write(" una=");
+        console_write_dec(pcbs[i].snd_una);
+        console_write(" rto=");
+        console_write_dec(pcbs[i].rto);
+        console_write(" rtx=");
+        console_write_dec((uint64_t)pcbs[i].rtx_pending);
         console_write("\n");
     }
 }
@@ -241,6 +367,7 @@ int tcp_listen(uint16_t port) {
     p->remote_ip = 0;
     p->local_port = port;
     p->remote_port = 0;
+    tcp_pcb_reset(p);
     p->snd_nxt = 0;
     p->rcv_nxt = 0;
     p->rx_len = 0;
