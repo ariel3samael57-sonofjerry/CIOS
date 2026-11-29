@@ -1134,5 +1134,105 @@ check("calc example (calc_main.ai + calc_math.ai) builds and runs", () => {
     if (!run.stdout.includes("10")) throw new Error("expected 10, got: " + run.stdout);
 });
 
+
+// ---- lambdas (#684) ----
+
+const LAMBDA_PROG = `import std::io;
+
+fn apply(f: Fn<Int, Int>, x: Int) -> Int {
+    return f(x);
+}
+
+fn main() -> Result<(), Error> effect(io) {
+    let inc: Fn<Int, Int> = fn(x) x + 1;
+    let dbl: Fn<Int, Int> = fn(x: Int) -> Int { return x * 2; };
+    io::println(inc(41));
+    io::println(dbl(21));
+    io::println(apply(fn(v) v * 3, 14));
+    return Ok(());
+}
+`;
+
+check("lambda: untyped params inferred from Fn<> context, runs", () => {
+    const tsPath = transpileFile(LAMBDA_PROG, "lambda");
+    const result = typeCheckGenerated(tsPath);
+    if (!result.ok) throw new Error("type errors: " + result.errors.join("; "));
+    const run = runJs(tsPath);
+    if (!run.stdout.includes("42")) throw new Error("expected 42, got: " + run.stdout);
+    if (run.status !== 0) throw new Error("exit " + run.status);
+});
+
+check("lambda.ai transpiles, type-checks, and runs", () => {
+    const tsPath = transpileFile(readExample("lambda.ai"), "lambda-example");
+    const result = typeCheckGenerated(tsPath);
+    if (!result.ok) throw new Error("type errors: " + result.errors.join("; "));
+    const run = runJs(tsPath);
+    if (!run.stdout.includes("42")) throw new Error("expected 42, got: " + run.stdout);
+    if (run.status !== 0) throw new Error("exit " + run.status);
+});
+
+check("lambda: wrong argument type at a lambda call is AI0032", () => {
+    expectAIError(() => transpileFile(`fn main() -> Result<(), Error> {
+    let f: Fn<Int, Int> = fn(x) x + 1;
+    let y: Int = f("nope");
+    return Ok(());
+}
+`, "lambda-argtype"), "AI0032");
+});
+
+check("lambda: untyped param with no Fn<> context is AI0032", () => {
+    expectAIError(() => transpileFile(`fn main() -> Result<(), Error> {
+    fn(x) x + 1;
+    return Ok(());
+}
+`, "lambda-noctx"), "AI0032");
+});
+
+check("lambda: arity mismatch against Fn<> context is AI0032", () => {
+    expectAIError(() => transpileFile(`fn main() -> Result<(), Error> {
+    let f: Fn<Int, Int> = fn(x, y) x + y;
+    return Ok(());
+}
+`, "lambda-arity"), "AI0032");
+});
+
+check("lambda: body returning the wrong type is AI0032", () => {
+    expectAIError(() => transpileFile(`fn main() -> Result<(), Error> {
+    let f: Fn<Int, Int> = fn(x) "nope";
+    return Ok(());
+}
+`, "lambda-ret"), "AI0032");
+});
+
+check("lambda: calling an async user function inside a lambda is AI0032", () => {
+    expectAIError(() => transpileFile(`fn helper() -> Int {
+    return 1;
+}
+
+fn main() -> Result<(), Error> {
+    let f: Fn<Int> = fn() helper();
+    return Ok(());
+}
+`, "lambda-async"), "AI0032");
+});
+
+check("lambda: return type inferred from a block body", () => {
+    const tsPath = transpileFile(`import std::io;
+
+fn main() -> Result<(), Error> effect(io) {
+    let f: Fn<Int, Int> = fn(x) {
+        let y: Int = x * 2;
+        return y + 1;
+    };
+    io::println(f(20));
+    return Ok(());
+}
+`, "lambda-block");
+    const result = typeCheckGenerated(tsPath);
+    if (!result.ok) throw new Error("type errors: " + result.errors.join("; "));
+    const run = runJs(tsPath);
+    if (!run.stdout.includes("41")) throw new Error("expected 41, got: " + run.stdout);
+});
+
 console.log(`\n${passed} passed, ${failed} failed`);
 if (failed > 0) process.exit(1);

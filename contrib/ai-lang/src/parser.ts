@@ -313,9 +313,41 @@ export class Parser {
         return expr;
     }
 
+    private parseLambda(): AST.Expr {
+        this.next(); // fn
+        this.expect("LPAREN", "open lambda parameter list");
+        const params: AST.LambdaParam[] = [];
+        while (this.peek().type !== "RPAREN") {
+            const name = this.expect("IDENT", "lambda parameter name").value;
+            let type: AST.TypeExpr | undefined;
+            if (this.peek().type === "COLON") {
+                this.next();
+                type = this.parseType();
+            }
+            params.push({ name, type });
+            if (this.peek().type === "COMMA") this.next();
+        }
+        this.expect("RPAREN", "close lambda parameter list");
+        let returnType: AST.TypeExpr | undefined;
+        if (this.peek().type === "ARROW") {
+            this.next();
+            returnType = this.parseType();
+        }
+        let body: AST.Stmt[];
+        if (this.peek().type === "LBRACE") {
+            body = this.parseBlock();
+        } else {
+            // Single-expression body: desugared to a return statement.
+            const value = this.parseExpr();
+            body = [{ kind: "return", value }];
+        }
+        return { kind: "lambda", params, returnType, body };
+    }
+
     private parsePrimary(): AST.Expr {
         const t = this.peek();
 
+        if (t.type === "FN") { return this.parsePostfix(this.parseLambda()); }
         if (t.type === "NUMBER") { this.next(); return this.parsePostfix({ kind: "number", value: t.value }); }
         if (t.type === "STRING") { this.next(); return this.parsePostfix({ kind: "string", value: t.value }); }
         if (t.type === "TRUE") { this.next(); return this.parsePostfix({ kind: "bool", value: true }); }
