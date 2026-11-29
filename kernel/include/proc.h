@@ -1,10 +1,9 @@
 #pragma once
 #include <stdint.h>
+#include "signal.h"
 
 #define PROC_MAX        16
 #define PROC_NAME_LEN   16
-
-#define SIGINT  2
 
 enum proc_state {
     PROC_UNUSED = 0,
@@ -31,7 +30,9 @@ struct proc {
     uint64_t         cr3;
     uint64_t         user_entry;
     uint64_t         user_stack;
-    int              pending_sig;  /* 0 or SIG* */
+    int              pending_sig;  /* 0 or SIG* (legacy single-signal) */
+    uint32_t         sig_pending;  /* pending mask, bit (sig-1) */
+    uint32_t         sig_blocked;  /* blocked mask, bit (sig-1) */
     int              fg;           /* foreground group helper */
     void            *wchan;        /* P3: sleep channel (pipe wait) */
     char             cwd[64];      /* Q3: process cwd (absolute, no lead /) */
