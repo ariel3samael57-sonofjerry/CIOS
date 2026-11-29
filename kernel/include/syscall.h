@@ -83,6 +83,7 @@
 #define MAP_ANONYMOUS  0x20
 #define MAP_FAILED     ((uint64_t)-1)
 #define SYS_CLOCK_GETTIME   54 /* clock_gettime(clockid, struct cios_timespec*) */
+#define SYS_NANOSLEEP         55 /* nanosleep(req, rem) — req/rem are struct cios_timespec* */
 
 /* struct timespec for SYS_CLOCK_GETTIME / SYS_NANOSLEEP (#121, #122).
    No <time.h> in this freestanding kernel; layout matches POSIX
