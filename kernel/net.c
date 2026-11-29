@@ -1,5 +1,6 @@
 #include "include/net.h"
 #include "include/arch_hal.h"
+#include "include/tcp.h"
 #include <stdint.h>
 
 /* MMIO driver (aarch64/riscv64) */
@@ -170,5 +171,7 @@ int net_poll_stack(int max_pkts) {
         }
         n++;
     }
+    /* Service TCP retransmission timers whenever the stack is polled. */
+    tcp_tick();
     return n;
 }
