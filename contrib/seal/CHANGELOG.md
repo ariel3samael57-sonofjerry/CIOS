@@ -1,6 +1,15 @@
 # Changelog
 
 ## Unreleased
+- SEAL regex engine: `regex_match` / `regex_find` are now a real basic
+  regex engine (literals, `.`, `* + ? {m,n}`, classes, groups with `|`,
+  anchors, `\d \w \s` escapes) in both the interpreter and the C
+  backend, with leftmost-first search semantics. The C backend used to
+  do plain substring search.
+- Fix: `seal_args_get` in generated C emitted `return ;` instead of
+  `return "";`, which failed every native compile under
+  `-Werror=return-mismatch` (a Python adjacent-string-literal gotcha in
+  the emit call).
 - `memcpy` ruling: `memcpy` is a reserved builtin (n array ELEMENTS,
   returns n) in both backends; the raw libc binding is `libc_memcpy`
   in `std/ffi`. Declaring a function or `extern` named `memcpy` is a

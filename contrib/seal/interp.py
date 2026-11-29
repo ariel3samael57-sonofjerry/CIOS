@@ -1085,7 +1085,10 @@ class Interpreter:
                 pat, s = args[0], args[1]
                 if not isinstance(pat, str) or not isinstance(s, str):
                     return ""
-                m = re.search(pat, s)
+                try:
+                    m = re.search(pat, s)
+                except re.error:
+                    return ""
                 return m.group(0) if m else ""
             if e.name == "hash_fnv":
                 s = args[0]
@@ -1101,7 +1104,10 @@ class Interpreter:
                 pat, s = args[0], args[1]
                 if not isinstance(pat, str) or not isinstance(s, str):
                     return False
-                return bool(re.search(pat, s))
+                try:
+                    return bool(re.search(pat, s))
+                except re.error:
+                    return False
             if e.name == "args_count":
                 return len(self.argv)
             if e.name == "args_get":
