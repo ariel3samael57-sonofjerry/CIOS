@@ -240,7 +240,78 @@ void waitq_wake_one(struct waitq *q) {
     waitq_remove(q, id);
 }
 
+/* ---- Timer wait queue (M2, job #94) ---- */
+
+#define TIMER_WAIT_MAX 32
+
+struct timer_waiter {
+    int id;               /* blocked thread id */
+    uint64_t wake_tick;   /* timer_ticks() value that wakes it */
+};
+
+static struct timer_waiter timer_waiters[TIMER_WAIT_MAX];
+static int timer_wait_count;
+
+/* Wake every sleeper whose tick has arrived. Runs in timer-IRQ
+ * context (via sched_tick), so it only flips states and compacts
+ * the list -- never blocks or switches. */
+static void timer_tick(void) {
+    uint64_t now = timer_ticks();
+    int w = 0;
+    for (int i = 0; i < timer_wait_count; i++) {
+        int id = timer_waiters[i].id;
+        if (timer_waiters[i].wake_tick <= now) {
+            if (id >= 0 && id < MAX_THREADS &&
+                threads[id].state == THREAD_BLOCKED)
+                threads[id].state = THREAD_READY;
+            continue;  /* drop the expired entry */
+        }
+        timer_waiters[w++] = timer_waiters[i];
+    }
+    timer_wait_count = w;
+}
+
+void timer_sleep_until(uint64_t wake_tick) {
+    if (wake_tick <= timer_ticks())
+        return;
+    if (!sched_enabled) {
+        /* No scheduler yet: spin on hlt like the old SYS_SLEEP. */
+        while (timer_ticks() < wake_tick)
+            __asm__ volatile ("hlt");
+        return;
+    }
+    if (timer_wait_count >= TIMER_WAIT_MAX) {
+        /* Queue full (cannot happen with 32 threads: at most 32
+         * waiters): spin instead of blocking unwakeably. */
+        while (timer_ticks() < wake_tick)
+            __asm__ volatile ("hlt");
+        return;
+    }
+    timer_waiters[timer_wait_count].id = current;
+    timer_waiters[timer_wait_count].wake_tick = wake_tick;
+    timer_wait_count++;
+    threads[current].state = THREAD_BLOCKED;
+    /* Yield until the timer tick wakes us. thread_yield() returns
+     * at once when no other READY thread exists, so halt until the
+     * next IRQ instead of spinning. */
+    while (threads[current].state == THREAD_BLOCKED) {
+        thread_yield();
+        __asm__ volatile ("hlt");
+    }
+    /* Drop our entry if it is still queued (normally timer_tick
+     * already removed it when it woke us). */
+    for (int i = 0; i < timer_wait_count; i++) {
+        if (timer_waiters[i].id == current) {
+            for (int j = i; j + 1 < timer_wait_count; j++)
+                timer_waiters[j] = timer_waiters[j + 1];
+            timer_wait_count--;
+            break;
+        }
+    }
+}
+
 void sched_tick(void) {
+    timer_tick();
     if (sched_enabled)
         thread_yield();
 }
