@@ -28,10 +28,17 @@ static void tcp_pcb_reset(struct tcp_pcb *p) {
     p->srtt = 0;
     p->rttvar = 0;
     p->rto = TCP_RTO_INIT;
+    p->cwnd = TCP_MSS;
+    p->ssthresh = TCP_SSTHRESH_INIT;
+    p->dupacks = 0;
+    p->recover = 0;
+    p->snd_wnd = TCP_MSS;
+    p->snd_len = 0;
     p->rtx_len = 0;
     p->rtx_seq = 0;
     p->rtx_flags = 0;
     p->rtx_pending = 0;
+    p->rtx_no_sample = 0;
     p->rtx_deadline = 0;
     p->rtx_sent_at = 0;
     p->rtx_count = 0;
@@ -146,6 +153,25 @@ static int tcp_ooo_queue(struct tcp_pcb *p, uint32_t seq, const uint8_t *data, u
     return 0; /* queue full */
 }
 
+static void tcp_send_pending(struct tcp_pcb *p);
+static void tcp_rtx_retransmit(struct tcp_pcb *p);
+
+/* Drop fully-acknowledged bytes from the send buffer. */
+static void tcp_snd_drain(struct tcp_pcb *p, uint32_t n) {
+    if (n == 0 || n > p->snd_len) return;
+    for (uint32_t i = n; i < p->snd_len; i++)
+        p->snd_buf[i - n] = p->snd_buf[i];
+    p->snd_len -= n;
+}
+
+/* Bytes we may still put on the wire: min(cwnd, snd_wnd) less what
+ * is already in flight. */
+static uint32_t tcp_allow(struct tcp_pcb *p) {
+    uint32_t flight = p->snd_nxt - p->snd_una;
+    uint32_t w = p->cwnd < p->snd_wnd ? p->cwnd : p->snd_wnd;
+    return w > flight ? w - flight : 0;
+}
+
 /* Sequence number just past the buffered retransmit segment
  * (payload plus the SYN/FIN sequence consumption). */
 static uint32_t tcp_rtx_end(const struct tcp_pcb *p) {
@@ -157,18 +183,19 @@ static uint32_t tcp_rtx_end(const struct tcp_pcb *p) {
 /* Arm the retransmission timer for a freshly sent segment that
  * consumes sequence space (data, SYN, or FIN). Pure ACKs are not
  * timed. Only one segment is tracked: if one is already outstanding
- * it stays (it is the oldest unacked segment). */
+ * it stays (it is the oldest unacked segment). The payload is not
+ * copied here: data segments are re-read from the send buffer at
+ * retransmit time, SYN/FIN carry no payload. */
 static void tcp_rtx_arm(struct tcp_pcb *p, uint8_t flags, const void *payload, uint32_t plen, uint32_t seq) {
+    (void)payload;
     if (!(plen > 0 || (flags & 0x02) || (flags & 0x01))) return;
     if (p->rtx_pending) return;
-    if (plen > sizeof(p->rtx_buf)) plen = sizeof(p->rtx_buf);
-    for (uint32_t i = 0; i < plen; i++)
-        p->rtx_buf[i] = ((const uint8_t *)payload)[i];
     p->rtx_len = plen;
     p->rtx_seq = seq;
     p->rtx_flags = flags;
     p->rtx_pending = 1;
     p->rtx_count = 0;
+    p->rtx_no_sample = 0;
     if (p->rto < TCP_RTO_MIN || p->rto > TCP_RTO_MAX) p->rto = TCP_RTO_INIT;
     p->rtx_sent_at = timer_ticks();
     p->rtx_deadline = p->rtx_sent_at + p->rto;
@@ -193,21 +220,91 @@ static void tcp_rto_update(struct tcp_pcb *p, uint32_t rtt) {
     p->rto = rto;
 }
 
-/* Process the ACK field of an incoming segment: advance snd_una,
- * sample the RTT (Karn: only when the acked segment was never
- * retransmitted), and clear the retransmit timer once the
- * outstanding segment is fully acknowledged. */
+/* A timeout (RTO expiry) is a congestion signal: halve the
+ * threshold (but not below 2 MSS), drop to one MSS, leave fast
+ * recovery and re-enter slow start. */
+static void tcp_on_timeout(struct tcp_pcb *p) {
+    uint32_t flight = p->snd_nxt - p->snd_una;
+    p->ssthresh = flight / 2;
+    if (p->ssthresh < 2 * TCP_MSS) p->ssthresh = 2 * TCP_MSS;
+    p->cwnd = TCP_MSS;
+    p->recover = 0;
+    p->dupacks = 0;
+}
+
+/* Process the ACK field of an incoming segment (NewReno, RFC 6582):
+ * advance snd_una, sample the RTT (Karn: only when the acked segment
+ * was never retransmitted), maintain the retransmit timer, and drive
+ * cwnd/ssthresh through slow start, congestion avoidance, fast
+ * retransmit and fast recovery. */
 static void tcp_on_ack(struct tcp_pcb *p, uint32_t ack) {
-    if (ack <= p->snd_una || ack > p->snd_nxt) return; /* dup or invalid */
+    if (ack > p->snd_nxt) return; /* invalid */
+    if (ack == p->snd_una) {
+        /* Duplicate ACK. */
+        if (p->recover == 0) {
+            p->dupacks++;
+            if (p->dupacks == 3) {
+                /* Fast retransmit: halve the threshold, inflate the
+                 * window, resend the missing segment, enter recovery. */
+                uint32_t flight = p->snd_nxt - p->snd_una;
+                p->ssthresh = flight / 2;
+                if (p->ssthresh < 2 * TCP_MSS) p->ssthresh = 2 * TCP_MSS;
+                p->cwnd = p->ssthresh + 3 * TCP_MSS;
+                p->recover = p->snd_nxt;
+                journal_log(0, "tcp fast retransmit");
+                tcp_rtx_retransmit(p);
+                tcp_send_pending(p);
+            }
+        } else {
+            /* In fast recovery: each dup ACK inflates cwnd by one
+             * MSS (a segment left the network), so new data may go. */
+            p->cwnd += TCP_MSS;
+            tcp_send_pending(p);
+        }
+        return;
+    }
+    /* New ACK: ack > snd_una. */
     uint64_t now = timer_ticks();
-    if (p->rtx_pending && p->rtx_count == 0 && ack >= tcp_rtx_end(p)
-            && now >= p->rtx_sent_at)
+    if (p->rtx_pending && p->rtx_count == 0 && !p->rtx_no_sample
+            && ack >= tcp_rtx_end(p) && now >= p->rtx_sent_at)
         tcp_rto_update(p, (uint32_t)(now - p->rtx_sent_at));
+    uint32_t advanced = ack - p->snd_una;
     p->snd_una = ack;
+    tcp_snd_drain(p, advanced);
+    p->dupacks = 0;
     if (p->rtx_pending && ack >= tcp_rtx_end(p)) {
         p->rtx_pending = 0;
         p->rtx_count = 0;
     }
+    if (p->rtx_pending == 0 && p->snd_una < p->snd_nxt) {
+        /* More data is outstanding: track the next segment. It was
+         * sent earlier, so it yields no RTT sample. */
+        p->rtx_seq = p->snd_una;
+        p->rtx_len = p->snd_nxt - p->snd_una;
+        if (p->rtx_len > TCP_MSS) p->rtx_len = TCP_MSS;
+        p->rtx_flags = 0x18;
+        p->rtx_pending = 1;
+        p->rtx_count = 0;
+        p->rtx_no_sample = 1;
+        p->rtx_deadline = now + p->rto;
+    }
+    if (p->recover != 0) {
+        if (ack < p->recover) {
+            /* Partial ACK: retransmit the next missing segment and
+             * stay in fast recovery. */
+            journal_log(0, "tcp partial ACK");
+            tcp_rtx_retransmit(p);
+        } else {
+            /* Full ACK: leave fast recovery, cwnd = ssthresh. */
+            p->recover = 0;
+            p->cwnd = p->ssthresh;
+        }
+    } else if (p->cwnd < p->ssthresh) {
+        p->cwnd += TCP_MSS; /* slow start: one MSS per ACK */
+    } else {
+        p->cwnd += (TCP_MSS * TCP_MSS) / p->cwnd; /* congestion avoidance */
+    }
+    tcp_send_pending(p);
 }
 
 static int tcp_output_seq(struct tcp_pcb *p, uint8_t flags, const void *payload, uint32_t plen, uint32_t seq, int advance) {
@@ -252,6 +349,52 @@ static int tcp_output(struct tcp_pcb *p, uint8_t flags, const void *payload, uin
     if (r >= 0)
         tcp_rtx_arm(p, flags, payload, plen, seq);
     return r;
+}
+
+/* Send buffered data while the window allows, one MSS at a time. */
+static void tcp_send_pending(struct tcp_pcb *p) {
+    for (;;) {
+        uint32_t sent = p->snd_nxt - p->snd_una;
+        if (sent >= p->snd_len) return; /* nothing unsent */
+        uint32_t allow = tcp_allow(p);
+        if (allow == 0) return;
+        uint32_t n = p->snd_len - sent;
+        if (n > TCP_MSS) n = TCP_MSS;
+        if (n > allow) n = allow;
+        if (tcp_output(p, 0x18 /* PSH+ACK */, p->snd_buf + sent, n) < 0)
+            return;
+    }
+}
+
+/* Retransmit the tracked (oldest unacked) segment now: data comes
+ * from the send buffer, SYN/FIN have no payload. Restarts the RTO
+ * timer without backing it off (fast retransmit); the retransmitted
+ * segment never yields an RTT sample (Karn). The timer is restarted
+ * even if the send is skipped, so a stuck segment still counts
+ * toward the give-up limit in tcp_tick. */
+static void tcp_rtx_retransmit(struct tcp_pcb *p) {
+    if (!p->rtx_pending) return;
+    if (p->rtx_len > 0) {
+        if (p->rtx_seq < p->snd_una ||
+                p->rtx_seq + p->rtx_len > p->snd_una + p->snd_len) {
+            /* No longer buffered: nothing to resend, but restart
+             * the timer so tcp_tick still makes progress. */
+            uint64_t now = timer_ticks();
+            p->rtx_count++;
+            p->rtx_sent_at = now;
+            p->rtx_deadline = now + p->rto;
+            return;
+        }
+        tcp_output_seq(p, (uint8_t)p->rtx_flags,
+                       p->snd_buf + (p->rtx_seq - p->snd_una),
+                       p->rtx_len, p->rtx_seq, 0);
+    } else {
+        tcp_output_seq(p, (uint8_t)p->rtx_flags, 0, 0, p->rtx_seq, 0);
+    }
+    uint64_t now = timer_ticks();
+    p->rtx_count++;
+    p->rtx_sent_at = now;
+    p->rtx_deadline = now + p->rto;
 }
 
 int tcp_connect(uint32_t dst_ip, uint16_t dst_port) {
@@ -304,6 +447,9 @@ int tcp_handle(const uint8_t *ip, uint32_t iplen, uint32_t src_ip, uint32_t dst_
                 (p->remote_ip != src_ip || p->remote_port != sport))
             continue;
 
+        /* The peer's advertised window rides in every segment. */
+        p->snd_wnd = ((uint32_t)t[14] << 8) | t[15];
+
         if (p->state == TCP_LISTEN && (flags & 0x02)) {
             /* inbound SYN — create child PCB ESTABLISHED via SYN-ACK */
             int cid = -1;
@@ -321,6 +467,7 @@ int tcp_handle(const uint8_t *ip, uint32_t iplen, uint32_t src_ip, uint32_t dst_
             tcp_pcb_reset(c);
             c->snd_nxt = 2000;
             c->snd_una = c->snd_nxt;
+            c->snd_wnd = ((uint32_t)t[14] << 8) | t[15];
             c->rx_len = 0;
             tcp_output(c, 0x12 /* SYN+ACK */, 0, 0);
             journal_log(0, "tcp accept SYN");
@@ -396,11 +543,22 @@ int tcp_handle(const uint8_t *ip, uint32_t iplen, uint32_t src_ip, uint32_t dst_
     return 0;
 }
 
+/* Buffer data for sending and flush what the window allows. Returns
+ * bytes accepted into the send buffer (0 if it is full, -1 on error).
+ * Accepted bytes go out as MSS-sized segments while
+ * min(cwnd, snd_wnd) - in-flight allows; the rest waits for ACKs to
+ * open the window. */
 int tcp_send(int id, const void *data, uint32_t len) {
     if (id < 0 || id >= TCP_MAX || !pcbs[id].used) return -1;
-    if (pcbs[id].state != TCP_ESTABLISHED) return -1;
-    if (len > 1400) len = 1400;
-    return tcp_output(&pcbs[id], 0x18 /* PSH+ACK */, data, len) < 0 ? -1 : (int)len;
+    struct tcp_pcb *p = &pcbs[id];
+    if (p->state != TCP_ESTABLISHED) return -1;
+    uint32_t space = (uint32_t)sizeof(p->snd_buf) - p->snd_len;
+    uint32_t n = len < space ? len : space;
+    for (uint32_t i = 0; i < n; i++)
+        p->snd_buf[p->snd_len + i] = ((const uint8_t *)data)[i];
+    p->snd_len += n;
+    tcp_send_pending(p);
+    return (int)n;
 }
 
 int tcp_recv(int id, void *buf, uint32_t max) {
@@ -445,14 +603,12 @@ void tcp_tick(void) {
             p->rtx_pending = 0;
             continue;
         }
-        /* Retransmit the outstanding segment (same seq, no snd_nxt
-         * advance) and back off exponentially. Karn: a retransmitted
-         * segment never yields an RTT sample. */
-        tcp_output_seq(p, (uint8_t)p->rtx_flags, p->rtx_buf, p->rtx_len, p->rtx_seq, 0);
-        p->rtx_count++;
+        /* Timeout: congestion signal (halve threshold, back to one
+         * MSS, leave fast recovery), exponential backoff, resend.
+         * Karn: a retransmitted segment never yields an RTT sample. */
+        tcp_on_timeout(p);
         p->rto = p->rto * 2 > TCP_RTO_MAX ? TCP_RTO_MAX : p->rto * 2;
-        p->rtx_sent_at = now;
-        p->rtx_deadline = now + p->rto;
+        tcp_rtx_retransmit(p);
         journal_log(0, "tcp retransmit");
     }
 }
@@ -473,6 +629,10 @@ void tcp_report(void) {
         console_write_dec(pcbs[i].rto);
         console_write(" rtx=");
         console_write_dec((uint64_t)pcbs[i].rtx_pending);
+        console_write(" cwnd=");
+        console_write_dec(pcbs[i].cwnd);
+        console_write(" ssth=");
+        console_write_dec(pcbs[i].ssthresh);
         console_write("\n");
     }
 }
