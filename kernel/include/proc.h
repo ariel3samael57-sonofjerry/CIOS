@@ -33,6 +33,8 @@ struct proc {
     uint64_t         user_stack;
     int              pending_sig;  /* 0 or SIG* */
     int              fg;           /* foreground group helper */
+    int              pgid;         /* M5 #157: process group id */
+    int              sid;          /* M5 #157: session id (leader pid) */
     void            *wchan;        /* P3: sleep channel (pipe wait) */
     char             cwd[64];      /* Q3: process cwd (absolute, no lead /) */
     int              uid;          /* Phase Y */
@@ -51,6 +53,12 @@ int  proc_exec_args(const char *path, const char *args); /* Phase AF */
 void proc_exit(int code);
 int  proc_getpid(void);
 int  proc_getppid(void);
+int  proc_setpgid(int pid, int pgid); /* M5 #157: 0 pid = self, 0 pgid = pid */
+int  proc_getpgid(int pid);           /* M5 #157: 0 = self, -1 if no such pid */
+int  proc_setsid(void);               /* M5 #157: new session, returns sid or -1 */
+int  proc_getsid(int pid);            /* M5 #157: 0 = self, -1 if no such pid */
+int  proc_pgrp_exists(int pgid);      /* M5 #157: group exists in our session? */
+void proc_signal_pgrp(int pgid, int sig); /* M5 #157: signal every member */
 void proc_report(void);
 void proc_set_current(int pid);
 void proc_set_cr3(struct proc *p, uint64_t cr3);

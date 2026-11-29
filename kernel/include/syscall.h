@@ -54,6 +54,9 @@
 #define SYS_MKDIR           46 /* a0=path → 0 or -1 */
 #define SYS_UNLINK          47 /* a0=path → 0 or -1 */
 #define SYS_WRITE_PATH      48 /* a0=path, a1=buf, a2=len */
+#define SYS_SETPGID         51 /* setpgid(pid, pgid) — 0 pid = self, 0 pgid = pid */
+#define SYS_GETPGID         52 /* getpgid(pid) — 0 = self */
+#define SYS_SETSID          53 /* setsid() — new session, returns sid or -1 */
 
 /* Return value for unknown syscall */
 #define SYS_ERR_NOSYS ((uint64_t)-1)
