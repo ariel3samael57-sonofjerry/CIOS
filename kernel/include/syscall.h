@@ -54,6 +54,7 @@
 #define SYS_MKDIR           46 /* a0=path → 0 or -1 */
 #define SYS_UNLINK          47 /* a0=path → 0 or -1 */
 #define SYS_WRITE_PATH      48 /* a0=path, a1=buf, a2=len */
+#define SYS_SIGACTION         56 /* sigaction(signum, act*, oldact*) */
 
 /* Return value for unknown syscall */
 #define SYS_ERR_NOSYS ((uint64_t)-1)

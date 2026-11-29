@@ -1,10 +1,9 @@
 #pragma once
 #include <stdint.h>
+#include "signal.h"
 
 #define PROC_MAX        16
 #define PROC_NAME_LEN   16
-
-#define SIGINT  2
 
 enum proc_state {
     PROC_UNUSED = 0,
@@ -38,6 +37,7 @@ struct proc {
     int              uid;          /* Phase Y */
     int              gid;
     uint32_t         caps;
+    struct sigaction sig_actions[NSIG]; /* per-signal dispositions */
 };
 
 void proc_init(void);

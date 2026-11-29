@@ -51,6 +51,13 @@ void proc_init(void) {
         table[i].user_stack = 0;
         table[i].pending_sig = 0;
         table[i].fg = 0;
+        /* #126: all dispositions start as SIG_DFL (field-wise: no
+           struct copy in this freestanding kernel). */
+        for (int s = 0; s < NSIG; s++) {
+            table[i].sig_actions[s].sa_handler = SIG_DFL;
+            table[i].sig_actions[s].sa_mask = 0;
+            table[i].sig_actions[s].sa_flags = 0;
+        }
     }
     table[0].pid = 1;
     table[0].ppid = 0;
@@ -137,6 +144,13 @@ int proc_spawn(const char *name) {
         p->gid = cur ? cur->gid : 0;
         p->caps = cur ? cur->caps : 0;
     }
+    /* #126: a spawned proc starts with all dispositions SIG_DFL
+       (a reused zombie slot must not keep the old proc's handlers). */
+    for (int s = 0; s < NSIG; s++) {
+        p->sig_actions[s].sa_handler = SIG_DFL;
+        p->sig_actions[s].sa_mask = 0;
+        p->sig_actions[s].sa_flags = 0;
+    }
     return p->pid;
 }
 
@@ -177,6 +191,12 @@ int proc_fork(void) {
     {
         extern void fd_clone_from(int, int);
         fd_clone_from(parent->pid, c->pid);
+    }
+    /* #126: fork inherits the parent's dispositions (POSIX). */
+    for (int s = 0; s < NSIG; s++) {
+        c->sig_actions[s].sa_handler = parent->sig_actions[s].sa_handler;
+        c->sig_actions[s].sa_mask = parent->sig_actions[s].sa_mask;
+        c->sig_actions[s].sa_flags = parent->sig_actions[s].sa_flags;
     }
     set_name(c, "child");
     pwrite("[proc] fork parent=");

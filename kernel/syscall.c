@@ -1,4 +1,5 @@
 #include "include/syscall.h"
+#include "include/uaccess.h"
 #include "include/proc.h"
 #include "include/fd.h"
 #include "include/eventfd.h"
@@ -170,6 +171,45 @@ uint64_t syscall_dispatch(uint64_t num, uint64_t a0, uint64_t a1, uint64_t a2) {
     case SYS_KILL: {
         extern void proc_signal(int pid, int sig);
         proc_signal((int)a0, (int)a1);
+        return 0;
+    }
+    case SYS_SIGACTION: {
+        /* a0 = signum, a1 = act* (may be NULL), a2 = oldact* (may be NULL).
+           The old disposition is copied out first, then the new one is
+           installed. The sa_mask takes effect while the handler runs
+           (at delivery, #127); it does not change the blocked mask now. */
+        int signum = (int)a0;
+        const struct sigaction *act =
+            (const struct sigaction *)(uintptr_t)a1;
+        struct sigaction *oldact = (struct sigaction *)(uintptr_t)a2;
+        struct proc *p = proc_current();
+        struct sigaction newa;
+        if (!p)
+            return (uint64_t)(int64_t)-1;
+        if (signum < 1 || signum >= NSIG)
+            return (uint64_t)(int64_t)-1;
+        if (signum == SIGKILL || signum == SIGSTOP)
+            return (uint64_t)(int64_t)-1; /* cannot catch or ignore */
+        if (oldact) {
+            struct sigaction cur;
+            cur.sa_handler = p->sig_actions[signum].sa_handler;
+            cur.sa_mask = p->sig_actions[signum].sa_mask;
+            cur.sa_flags = p->sig_actions[signum].sa_flags;
+            if (copy_to_user(oldact, &cur, sizeof(cur)) < 0)
+                return (uint64_t)(int64_t)-1;
+        }
+        if (act) {
+            if (copy_from_user(&newa, act, sizeof(newa)) < 0)
+                return (uint64_t)(int64_t)-1;
+            if (newa.sa_handler != SIG_DFL && newa.sa_handler != SIG_IGN) {
+                /* A real handler must be a user address. */
+                if (!access_ok((const void *)newa.sa_handler, 1))
+                    return (uint64_t)(int64_t)-1;
+            }
+            p->sig_actions[signum].sa_handler = newa.sa_handler;
+            p->sig_actions[signum].sa_mask = newa.sa_mask;
+            p->sig_actions[signum].sa_flags = newa.sa_flags;
+        }
         return 0;
     }
 
