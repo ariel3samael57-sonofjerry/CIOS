@@ -33,6 +33,8 @@ void display_release(void) {
 }
 
 int display_owner(void) { return owner_mode; }
+
+int display_compositor_active(void) { return owner_mode == DISP_USER; }
 int display_owner_pid(void) { return owner_pid; }
 
 int display_may_draw(void) {
