@@ -26,12 +26,21 @@ struct thread {
     uint8_t *stack;                     /* base of stack allocation */
     thread_fn entry;
     void *arg;
+    int prio;                           /* scheduling priority 0..SCHED_PRIO_MAX */
 };
 
 static struct thread threads[MAX_THREADS];
 static int current;
 static int num_threads;
 static int sched_enabled;
+
+/* Per-level run queues (M2, job #96): runq[level] is the FIFO of
+ * READY thread ids at that priority; see section 4 for the
+ * helpers. SCHED_PRIO_LEVELS comes from kernel/include/kernel.h. */
+static int runq[SCHED_PRIO_LEVELS][MAX_THREADS];
+static int runq_len[SCHED_PRIO_LEVELS];
+static void runq_add(int id);
+static void runq_remove(int id);
 
 /* Assembly context switch: save old rsp, load new rsp, return */
 extern void context_switch(uint64_t *old_rsp, uint64_t new_rsp);
@@ -52,6 +61,9 @@ void sched_init(void) {
     /* Thread 0 is the bootstrap / idle thread (current stack) */
     current = 0;
     threads[0].state = THREAD_RUNNING;
+    threads[0].prio = SCHED_PRIO_IDLE;
+    for (int level = 0; level < SCHED_PRIO_LEVELS; level++)
+        runq_len[level] = 0;
     threads[0].rsp   = 0;   /* not used for current */
     for (int i = 0; i < THREAD_NAME_LEN - 1 && "idle"[i]; i++)
         threads[0].name[i] = "idle"[i];
@@ -81,6 +93,7 @@ int thread_create(thread_fn fn, void *arg, const char *name) {
     t->entry = fn;
     t->arg   = arg;
     t->state = THREAD_READY;
+    t->prio  = SCHED_PRIO_DEFAULT;
 
     for (int i = 0; i < THREAD_NAME_LEN - 1; i++) {
         t->name[i] = name ? name[i] : 0;
@@ -110,15 +123,93 @@ int thread_create(thread_fn fn, void *arg, const char *name) {
 
     if (id >= num_threads)
         num_threads = id + 1;
+    runq_add(id);
     return id;
 }
 
+/* ---- Priority levels and per-level run queues (M2, job #96) ---- */
+
+/* One FIFO run queue per priority level. A thread is queued exactly
+ * when its state is THREAD_READY: thread_create, thread_yield (old
+ * thread going READY), waitq_wake/wake_one and timer_tick add it;
+ * pick_next removes the thread it returns (now RUNNING). RUNNING
+ * and BLOCKED threads are never queued. The effective quantum is
+ * one PIT tick: sched_tick yields every tick, and pick_next then
+ * runs the highest-priority READY thread. Priority inheritance is
+ * NOT implemented here (the policy doc describes it as design);
+ * that is a follow-up. */
+static void runq_add(int id) {
+    if (id < 0 || id >= MAX_THREADS)
+        return;
+    if (threads[id].state != THREAD_READY)
+        return;
+    int level = threads[id].prio;
+    if (level < 0)
+        level = 0;
+    if (level > SCHED_PRIO_MAX)
+        level = SCHED_PRIO_MAX;
+    for (int i = 0; i < runq_len[level]; i++) {
+        if (runq[level][i] == id)
+            return;  /* already queued */
+    }
+    if (runq_len[level] >= MAX_THREADS)
+        return;
+    runq[level][runq_len[level]++] = id;
+}
+
+static void runq_remove(int id) {
+    if (id < 0 || id >= MAX_THREADS)
+        return;
+    int level = threads[id].prio;
+    if (level < 0)
+        level = 0;
+    if (level > SCHED_PRIO_MAX)
+        level = SCHED_PRIO_MAX;
+    for (int i = 0; i < runq_len[level]; i++) {
+        if (runq[level][i] == id) {
+            for (int j = i; j + 1 < runq_len[level]; j++)
+                runq[level][j] = runq[level][j + 1];
+            runq_len[level]--;
+            return;
+        }
+    }
+}
+
+void thread_set_priority(int id, int prio) {
+    if (id < 0 || id >= MAX_THREADS)
+        return;
+    if (prio < 0)
+        prio = 0;
+    if (prio > SCHED_PRIO_MAX)
+        prio = SCHED_PRIO_MAX;
+    if (threads[id].state == THREAD_READY)
+        runq_remove(id);  /* uses the old prio to find the queue */
+    threads[id].prio = prio;
+    if (threads[id].state == THREAD_READY)
+        runq_add(id);
+}
+
+int thread_get_priority(int id) {
+    if (id < 0 || id >= MAX_THREADS)
+        return -1;
+    return threads[id].prio;
+}
+
 static int pick_next(void) {
-    int start = current;
-    for (int n = 0; n < MAX_THREADS; n++) {
-        int i = (start + 1 + n) % MAX_THREADS;
-        if (threads[i].state == THREAD_READY)
-            return i;
+    /* Highest non-empty level first; FIFO within the level (a
+     * thread that yields is re-queued at the tail, so consecutive
+     * picks walk the queue -- round-robin). The picked thread
+     * leaves its run queue: it is about to become RUNNING. */
+    for (int level = SCHED_PRIO_MAX; level >= 0; level--) {
+        while (runq_len[level] > 0) {
+            int id = runq[level][0];
+            for (int j = 0; j + 1 < runq_len[level]; j++)
+                runq[level][j] = runq[level][j + 1];
+            runq_len[level]--;
+            if (threads[id].state == THREAD_READY)
+                return id;
+            /* Queued but not READY: dropped; try the next in line. */
+        }
     }
     return current;   /* stay on current (or idle) */
 }
@@ -134,8 +225,10 @@ void thread_yield(void) {
     struct thread *old = &threads[current];
     struct thread *nw  = &threads[next];
 
-    if (old->state == THREAD_RUNNING)
+    if (old->state == THREAD_RUNNING) {
         old->state = THREAD_READY;
+        runq_add(current);
+    }
     nw->state = THREAD_RUNNING;
 
     int prev = current;
@@ -222,8 +315,10 @@ void waitq_wake(struct waitq *q) {
     for (int i = 0; i < q->count; i++) {
         int id = q->waiters[i];
         if (id >= 0 && id < MAX_THREADS &&
-            threads[id].state == THREAD_BLOCKED)
+            threads[id].state == THREAD_BLOCKED) {
             threads[id].state = THREAD_READY;
+            runq_add(id);
+        }
     }
     q->count = 0;
     for (int i = 0; i < WAITQ_MAX_WAITERS; i++)
@@ -235,8 +330,10 @@ void waitq_wake_one(struct waitq *q) {
         return;
     int id = q->waiters[0];
     if (id >= 0 && id < MAX_THREADS &&
-        threads[id].state == THREAD_BLOCKED)
+        threads[id].state == THREAD_BLOCKED) {
         threads[id].state = THREAD_READY;
+        runq_add(id);
+    }
     waitq_remove(q, id);
 }
 
@@ -262,8 +359,10 @@ static void timer_tick(void) {
         int id = timer_waiters[i].id;
         if (timer_waiters[i].wake_tick <= now) {
             if (id >= 0 && id < MAX_THREADS &&
-                threads[id].state == THREAD_BLOCKED)
+                threads[id].state == THREAD_BLOCKED) {
                 threads[id].state = THREAD_READY;
+                runq_add(id);
+            }
             continue;  /* drop the expired entry */
         }
         timer_waiters[w++] = timer_waiters[i];
@@ -335,6 +434,15 @@ void sched_report(void) {
         console_write(threads[i].name);
         console_write(" state=");
         console_write_dec(threads[i].state);
+        console_write(" prio=");
+        console_write_dec((uint64_t)threads[i].prio);
+        console_write("\n");
+    }
+    for (int level = SCHED_PRIO_MAX; level >= 0; level--) {
+        console_write("  runq prio=");
+        console_write_dec((uint64_t)level);
+        console_write(" len=");
+        console_write_dec((uint64_t)runq_len[level]);
         console_write("\n");
     }
 }
