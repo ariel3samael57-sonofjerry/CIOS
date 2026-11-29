@@ -57,6 +57,8 @@
 #define SYS_SETPGID         51 /* setpgid(pid, pgid) — 0 pid = self, 0 pgid = pid */
 #define SYS_GETPGID         52 /* getpgid(pid) — 0 = self */
 #define SYS_SETSID          53 /* setsid() — new session, returns sid or -1 */
+#define SYS_TCSETPGRP       56 /* tcsetpgrp(pgid) — set tty foreground group */
+#define SYS_TCGETPGRP       57 /* tcgetpgrp() — get tty foreground group */
 
 /* Return value for unknown syscall */
 #define SYS_ERR_NOSYS ((uint64_t)-1)
