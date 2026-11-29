@@ -53,6 +53,8 @@ void proc_init(void) {
         table[i].user_stack = 0;
         table[i].pending_sig = 0;
         table[i].fg = 0;
+        table[i].pgid = 0;
+        table[i].sid = 0;
     }
     table[0].pid = 1;
     table[0].ppid = 0;
@@ -66,6 +68,8 @@ void proc_init(void) {
     table[0].name[2] = 'i'; table[0].name[3] = 't'; table[0].name[4] = 0;
     table[0].cr3 = kernel_cr3_saved;
     table[0].fg = 1;
+    table[0].pgid = 1;
+    table[0].sid = 1;
     table[0].wchan = 0;
     table[0].cwd[0] = 0;
     current_pid = 1;
@@ -126,6 +130,11 @@ int proc_spawn(const char *name) {
     p->exit_code = 0;
     p->pending_sig = 0;
     p->fg = 0;
+    {
+        struct proc *cur = proc_current();
+        p->pgid = cur ? cur->pgid : 1;
+        p->sid = cur ? cur->sid : 1;
+    }
 #if defined(__x86_64__) || defined(__amd64__)
     p->cr3 = vmm_create_user_as();
     if (!p->cr3) p->cr3 = kernel_cr3_saved;
@@ -172,6 +181,8 @@ int proc_fork(void) {
     c->user_stack = parent->user_stack;
     c->pending_sig = 0;
     c->fg = 0;
+    c->pgid = parent->pgid;
+    c->sid = parent->sid;
     c->uid = parent->uid;
     c->gid = parent->gid;
     c->euid = parent->euid;
@@ -297,6 +308,75 @@ void proc_exit(int code) {
 #endif
 }
 
+/* M5 #157: process groups (POSIX setpgid/getpgid) and sessions (setsid).
+ * setpgid: pid 0 = caller, pgid 0 = pid. Target must be the caller or one
+ * of its children, in the caller's session, and not a session leader.
+ * The pgid must already exist in the caller's session or equal the
+ * target's pid (new group). setsid: fails if the caller is already a
+ * process-group leader; otherwise the caller becomes a new session
+ * leader (sid = pgid = pid) and loses its controlling terminal
+ * association (no ctty is tracked yet; #158 adds the console side). */
+int proc_pgrp_exists(int pgid) {
+    struct proc *self = proc_current();
+    if (!self || pgid <= 0) return 0;
+    for (int i = 0; i < PROC_MAX; i++)
+        if (table[i].state != PROC_UNUSED && table[i].pgid == pgid &&
+            table[i].sid == self->sid)
+            return 1;
+    return 0;
+}
+
+int proc_setpgid(int pid, int pgid) {
+    struct proc *self = proc_current();
+    if (!self) return -1;
+    if (pid == 0) pid = self->pid;
+    if (pgid == 0) pgid = pid;
+    struct proc *t = proc_find(pid);
+    if (!t) return -1;
+    if (t->pid != self->pid && t->ppid != self->pid) return -1;
+    if (t->sid != self->sid) return -1;
+    if (t->pid == t->sid) return -1; /* session leader cannot move */
+    if (pgid != t->pid && !proc_pgrp_exists(pgid)) return -1;
+    t->pgid = pgid;
+    return 0;
+}
+
+int proc_getpgid(int pid) {
+    if (pid == 0) {
+        struct proc *self = proc_current();
+        return self ? self->pgid : -1;
+    }
+    struct proc *t = proc_find(pid);
+    return t ? t->pgid : -1;
+}
+
+int proc_setsid(void) {
+    struct proc *self = proc_current();
+    if (!self) return -1;
+    if (self->pid == self->pgid) return -1; /* already a group leader */
+    self->sid = self->pid;
+    self->pgid = self->pid;
+    return self->pid;
+}
+
+int proc_getsid(int pid) {
+    if (pid == 0) {
+        struct proc *self = proc_current();
+        return self ? self->sid : -1;
+    }
+    struct proc *t = proc_find(pid);
+    return t ? t->sid : -1;
+}
+
+void proc_signal_pgrp(int pgid, int sig) {
+    if (pgid <= 0) return;
+    for (int i = 0; i < PROC_MAX; i++) {
+        if (table[i].state != PROC_UNUSED &&
+            table[i].state != PROC_ZOMBIE && table[i].pgid == pgid)
+            proc_signal(table[i].pid, sig);
+    }
+}
+
 void proc_report(void) {
     pwrite("Processes:\n");
     for (int i = 0; i < PROC_MAX; i++) {
@@ -305,6 +385,10 @@ void proc_report(void) {
         pwrite_dec((uint64_t)table[i].pid);
         pwrite(" ppid=");
         pwrite_dec((uint64_t)table[i].ppid);
+        pwrite(" pgid=");
+        pwrite_dec((uint64_t)table[i].pgid);
+        pwrite(" sid=");
+        pwrite_dec((uint64_t)table[i].sid);
         pwrite(" state=");
         switch (table[i].state) {
         case PROC_RUNNABLE: pwrite("runnable"); break;
