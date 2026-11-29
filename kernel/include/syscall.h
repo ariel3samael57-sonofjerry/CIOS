@@ -54,6 +54,19 @@
 #define SYS_MKDIR           46 /* a0=path → 0 or -1 */
 #define SYS_UNLINK          47 /* a0=path → 0 or -1 */
 #define SYS_WRITE_PATH      48 /* a0=path, a1=buf, a2=len */
+#define SYS_NANOSLEEP         55 /* nanosleep(req, rem) — req/rem are struct cios_timespec* */
+
+/* struct timespec for SYS_CLOCK_GETTIME / SYS_NANOSLEEP (#121, #122).
+   No <time.h> in this freestanding kernel; layout matches POSIX
+   (int64 seconds + int64 nanoseconds) so userland can reuse its own
+   struct timespec. */
+struct cios_timespec {
+    int64_t tv_sec;
+    int64_t tv_nsec;
+};
+
+#define CLOCK_REALTIME  0
+#define CLOCK_MONOTONIC 1
 
 /* Return value for unknown syscall */
 #define SYS_ERR_NOSYS ((uint64_t)-1)

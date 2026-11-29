@@ -1,4 +1,5 @@
 #include "include/syscall.h"
+#include "include/uaccess.h"
 #include "include/proc.h"
 #include "include/fd.h"
 #include "include/eventfd.h"
@@ -213,6 +214,45 @@ uint64_t syscall_dispatch(uint64_t num, uint64_t a0, uint64_t a1, uint64_t a2) {
 #else
             __asm__ volatile ("wfe" ::: "memory");
 #endif
+        }
+        return 0;
+    }
+    case SYS_NANOSLEEP: {
+        /* a0 = req timespec*, a1 = rem timespec* (may be NULL).
+           No signal delivery exists yet that can interrupt a sleep
+           (#127's frame delivery is a placeholder asm stub), so the
+           sleep always runs to completion: rem is zeroed, 0 returned. */
+        const struct cios_timespec *req =
+            (const struct cios_timespec *)(uintptr_t)a0;
+        struct cios_timespec *rem = (struct cios_timespec *)(uintptr_t)a1;
+        struct cios_timespec rq;
+        struct cios_timespec zero;
+        uint64_t total_ticks;
+        uint64_t start;
+        if (!req)
+            return (uint64_t)(int64_t)-1;
+        if (copy_from_user(&rq, req, sizeof(rq)) < 0)
+            return (uint64_t)(int64_t)-1;
+        if (rq.tv_sec < 0 || rq.tv_nsec < 0 || rq.tv_nsec >= 1000000000LL)
+            return (uint64_t)(int64_t)-1;
+        if (rq.tv_sec > 1000)
+            total_ticks = 100000; /* cap ~1000s, like SYS_SLEEP */
+        else
+            total_ticks = (uint64_t)rq.tv_sec * 100ULL +
+                (uint64_t)((rq.tv_nsec + 9999999LL) / 10000000LL);
+        start = SY_TICKS();
+        while (SY_TICKS() - start < total_ticks) {
+#if defined(__x86_64__) || defined(__amd64__)
+            __asm__ volatile ("hlt");
+#else
+            __asm__ volatile ("wfe" ::: "memory");
+#endif
+        }
+        if (rem) {
+            zero.tv_sec = 0;
+            zero.tv_nsec = 0;
+            if (copy_to_user(rem, &zero, sizeof(zero)) < 0)
+                return (uint64_t)(int64_t)-1;
         }
         return 0;
     }
