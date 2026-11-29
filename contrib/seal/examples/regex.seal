@@ -1,0 +1,38 @@
+fn main() -> Unit {
+    // literals and '.' wildcard
+    print(regex_match("hello", "say hello there"));
+    print(regex_match("h.llo", "hello"));
+    print(regex_match("xyz", "hello"));
+    // classes and quantifiers
+    print(regex_match("[0-9]+", "abc123def"));
+    print(regex_match("^[a-z]+$", "abc"));
+    print(regex_match("^[a-z]+$", "abc1"));
+    print(regex_match("colou?r", "color"));
+    print(regex_match("colou?r", "colour"));
+    print(regex_match("a.c", "abc"));
+    // groups and alternation
+    print(regex_match("(cat|dog)", "a dog barks"));
+    print(regex_match("(ab)+c", "abababc"));
+    print(regex_match("a{2,3}", "aaa"));
+    print(regex_match("\\d+", "id 42"));
+    print(regex_match("\\w+@\\w+", "a@b"));
+    // find returns the first matched substring
+    print(regex_find("[0-9]+", "order 42 ships"));
+    print(regex_find("(cat|dog)", "a dog barks"));
+    print(regex_find("z+", "abc"));
+    print(regex_find("^\\d+", "42 is the answer"));
+    print(regex_find("\\d+$", "answer 42"));
+    // backtracking: the first branch is not always the right one
+    print(regex_find("(a|ab)c", "abc"));
+    print(regex_find("(a|ab)*c", "ababc"));
+    print(regex_match("(a|aa){3}", "aaa"));
+    print(regex_match("(a|aa){2}", "aa"));
+    print(regex_find("a{2}", "aaa"));
+    print(regex_find("[^0-9]+", "ab12cd"));
+    print(regex_find("(x|y)+z", "xyxyz"));
+    // pathological nesting must fail fast, not hang
+    print(regex_match("(a+)+$", "aaaaaaaaaaaaaaaaaaaaab"));
+    // invalid patterns never match (no crash)
+    print(regex_match("(", "abc"));
+    print(regex_find("[a-", "abc"));
+}
