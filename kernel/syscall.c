@@ -519,6 +519,32 @@ uint64_t syscall_dispatch(uint64_t num, uint64_t a0, uint64_t a1, uint64_t a2) {
         }
         return 0;
     }
+    case SYS_SIGRETURN: {
+        /* a0 = struct sigframe* on the user stack, built by the signal
+           delivery path (#127) before invoking the handler. Restores
+           the blocked mask saved in the frame and drops the handled
+           signal from the pending mask. The actual return to the
+           interrupted context is done by the delivery stub
+           (sigreturn_stub in boot/interrupts.asm); this call only
+           restores kernel-side signal state and returns 0. There is no
+           delivery yet that can check "inside a handler": the stub in
+           #127 is a placeholder, so the only validation available is
+           the frame's signal number and the user range check. */
+        const struct sigframe *frame =
+            (const struct sigframe *)(uintptr_t)a0;
+        struct sigframe fr;
+        struct proc *p = proc_current();
+        if (!p || !frame)
+            return (uint64_t)(int64_t)-1;
+        if (copy_from_user(&fr, frame, sizeof(fr)) < 0)
+            return (uint64_t)(int64_t)-1;
+        if (fr.sig < 1 || fr.sig >= NSIG)
+            return (uint64_t)(int64_t)-1;
+        /* Only bits for signals 1..31 survive the restore. */
+        p->sig_blocked = fr.blocked_mask & ((1u << (NSIG - 1)) - 1u);
+        p->sig_pending &= ~SIGSET_BIT(fr.sig);
+        return 0;
+    }
 
 #if HAVE_FB
     case SYS_MOUSE: {
