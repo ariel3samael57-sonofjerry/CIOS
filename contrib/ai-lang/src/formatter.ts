@@ -60,6 +60,7 @@ const NO_SPACE_AFTER: ReadonlySet<TokenType> = new Set([
 
 /** Tokens after which `(` / `[` open a call or index (no space). */
 const CALL_OPEN_PREV: ReadonlySet<TokenType> = new Set([
+    "FN",
     "IDENT",
     "GT",
     "RBRACKET",
@@ -252,6 +253,9 @@ export function formatAI(source: string, file = "<input>"): string {
                         i++;
                         emit(tokens[i]);
                     }
+                } else if (next !== null && next.type === "SEMICOLON") {
+                    // `};` stays together: the `;` attaches to the `}` line
+                    // (struct literal or lambda block body ending a let).
                 } else {
                     newline(next);
                 }

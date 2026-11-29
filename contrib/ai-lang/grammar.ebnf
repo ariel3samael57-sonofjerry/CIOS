@@ -53,7 +53,12 @@ primary        = number | string | "true" | "false" | "null"
                | ident , [ "(" , [ arg_list ] , ")" ]
                | ident , "{" , [ struct_field_init , { "," , struct_field_init } , [ "," ] ] , "}"   (* struct literal *)
                | "[" , [ expr , { "," , expr } , [ "," ] ] , "]"   (* list literal *)
-               | "(" , expr , ")" ;
+               | "(" , expr , ")"
+               | lambda_expr ;
+
+lambda_expr    = "fn" , "(" , [ lambda_param , { "," , lambda_param } ] , ")" ,
+                 [ "->" , type_expr ] , ( block | expr ) ;
+lambda_param   = ident , [ ":" , type_expr ] ;
 
 qualified_call = ident , "::" , ident , { "::" , ident } , "(" , [ arg_list ] , ")" ;
 struct_field_init = ident , ":" , expr ;

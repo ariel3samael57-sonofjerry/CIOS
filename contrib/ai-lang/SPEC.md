@@ -28,6 +28,7 @@ fn struct let var return if else while for in true false null Ok Err Some None i
 - `Int` and `Float` are distinct types. Mixing them is error `AI0032`: arithmetic, comparison, assignment, arguments, and returns must match exactly. `Int / Int` is integer division (truncates toward zero); `Float / Float` keeps the fraction.
 - Unit type: `()` — the return type of functions that produce no value
 - Generics: `List<T>`, `Result<T, E>`, `Option<T>`
+- Function types: `Fn<P1, ..., Pn, R>` — the last type argument is the return type; `Fn<R>` is a zero-parameter function returning `R`. A value of a `Fn<...>` type is a lambda (or a named function passed by name, once those exist).
 - Nullable: `T?`
 - Structs: `struct Name { field: Type, ... }`
 - Struct literals: `Name { field: expr, ... }` — unknown fields are error `AI0024`
@@ -45,6 +46,19 @@ fn name(param: Type, ...) -> ReturnType effect(effect1, effect2) { ... }
 - `effect(io)` required if the body calls `io::println` / `io::print` — same transitivity rules (error `AI0025` otherwise).
 - Effect names may be reserved words (`infer` is both a keyword and an effect).
 - Standard library (v0.1): `io::println(x)`, `io::print(x)` (also reachable as `std::io::...`). Unknown stdlib functions are error `AI0023`.
+
+### Lambdas
+
+```ai
+let inc: Fn<Int, Int> = fn(x) x + 1;
+let dbl: Fn<Int, Int> = fn(x: Int) -> Int { return x * 2; };
+```
+
+- A lambda is `fn(params) [-> Ret] body`, where the body is a block or a single expression (which becomes the return value).
+- Parameter types are inferred from context: the `Fn<...>` type the lambda flows into (a `let` annotation, a function parameter, a return type, a struct field). A parameter with no annotation and no context is error `AI0032`.
+- The return type is inferred from the body's `return` statements when it is not annotated; an annotated return type is checked against the body.
+- Arity must match the context `Fn<...>` type (error `AI0032` otherwise).
+- Lambdas are synchronous: a lambda body may not call a user function or `infer<T>` (both are async) — error `AI0032`. Calling a lambda variable (`f(x)`) is a plain call and its arguments are checked against the variable's `Fn<...>` type.
 
 ## 5. `infer<T>`
 
