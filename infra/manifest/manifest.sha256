@@ -1,5 +1,5 @@
 # CIOS live-tree manifest — STANDARDS.md section 7 / section 16 item 6
-# generated: 2026-11-29T04:22:52-0500
+# generated: 2026-11-29T04:23:59-0500
 # generator: /root/cios/bin/cios-manifest
 # root: /root/cios
 # scope: bin, queue (core files), scheduler, STANDARDS.md, POLICY.md
@@ -7,7 +7,7 @@
 # symlinks: recorded as sha256 of "symlink:<target>" (retargeting is the change)
 # format: <sha256>  <path relative to /root/cios>, sorted by path (LC_ALL=C)
 # signature covers: sha256 of the entry lines below (header lines excluded); tampering with entries breaks it
-# signature: 4ddeee9f20447600ae4ccbddd09a9c8e5c4c77dfa78de88bc93e42246e7661df
+# signature: 54179124f075f8ef5c98072a3636f657b739d3fbc0e31fc9ec7fae514107ee42
 aa78f5b5c65441bd77f744f37494065436918c7e97ecdf55bd4773fe69b06e55  POLICY.md
 f1f657427d9fc6c93168ccb874866cd1bae6064bc5e21e1935063c135afc159a  STANDARDS.md
 0c9f3182090f6d593cccb3d37cb920015657c46dc587c3ec0c0a722b155bc88e  bin/.gitignore
@@ -210,7 +210,7 @@ e6b147150293bb318e8fb00ea71dcabb34f6b407f4dcf85be4d2a9080678cee8  queue/repos_ne
 171bbd9de373c46ffcc290265320e4aaba71e0ef3bc520664752bf365d5a5cd6  queue/scheduler.py
 57b7ed11dca2faa9a472d9dfdfe493e4c6ad8367f4cde524baf82f34cc9543a7  queue/seed.py
 0ed4b9a6d283c87983a63ceea126b8d9adfbf9435e5bd215da587202b0f019ab  queue/std_gate-WIRING.md
-cba3cf877379248808c4045c94a26e979354e1df7acd8a15865d8d69fa1d9fa0  queue/std_gate.py
+0255e24f404e81660b7d033ec616375b91ff188f7184d69953275154013b5c9a  queue/std_gate.py
 bbf7632b9cdd80fe85c55b0845a40671697bda36f2fb71241d041902f94844a5  queue/std_merge-WIRING.md
 79149a76f2a1d6ef47949e0273061b95402947c6da0507b4eb9ccbfbf9e2dad3  queue/std_merge.py
 914653998248644e42c8c459d4501433e9563f0843e80a8d82997a84dd9bca88  queue/test-diagnose.py
