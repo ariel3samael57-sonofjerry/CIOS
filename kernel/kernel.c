@@ -144,6 +144,7 @@ void kernel_main(uint32_t magic, uint64_t mb2_info) {
         extern void netcfg_init(void);
         extern void arp_init(void);
         extern void ipv4_init(void);
+        extern void ipv6_init(void);
         extern void udp_init(void);
         extern void dhcp_init(void);
         extern int dhcp_discover(void);
@@ -160,6 +161,7 @@ void kernel_main(uint32_t magic, uint64_t mb2_info) {
             netcfg_init();
             arp_init();
             ipv4_init();
+            ipv6_init();
     tcp_init();
     sock_init();
             udp_init();
