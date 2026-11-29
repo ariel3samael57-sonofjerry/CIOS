@@ -1,4 +1,5 @@
 #include "include/kernel.h"
+#include "include/waitq.h"
 
 #define MAX_THREADS     32
 #define STACK_SIZE      (16 * 1024)
@@ -155,6 +156,88 @@ void thread_exit(void) {
         }
         __asm__ volatile ("hlt");
     }
+}
+
+/* ---- Wait queues (M2, job #93) ---- */
+
+void waitq_init(struct waitq *q) {
+    if (!q)
+        return;
+    q->count = 0;
+    for (int i = 0; i < WAITQ_MAX_WAITERS; i++)
+        q->waiters[i] = -1;
+}
+
+static void waitq_remove(struct waitq *q, int id) {
+    for (int i = 0; i < q->count; i++) {
+        if (q->waiters[i] == id) {
+            for (int j = i; j + 1 < q->count; j++)
+                q->waiters[j] = q->waiters[j + 1];
+            q->count--;
+            q->waiters[q->count] = -1;
+            return;
+        }
+    }
+}
+
+static int waitq_other_ready(void) {
+    for (int i = 0; i < MAX_THREADS; i++) {
+        if (i != current && threads[i].state == THREAD_READY)
+            return 1;
+    }
+    return 0;
+}
+
+void waitq_sleep(struct waitq *q) {
+    if (!q || !sched_enabled)
+        return;
+    /* If no other thread can run, blocking would strand the CPU
+     * with nothing left to wake us: stay runnable instead. This
+     * mirrors proc_sleep()'s no-other-runnable guard. */
+    if (!waitq_other_ready())
+        return;
+    if (q->count < WAITQ_MAX_WAITERS) {
+        int present = 0;
+        for (int i = 0; i < q->count; i++) {
+            if (q->waiters[i] == current)
+                present = 1;
+        }
+        if (!present)
+            q->waiters[q->count++] = current;
+    }
+    threads[current].state = THREAD_BLOCKED;
+    /* Yield until woken. thread_yield() returns at once when no
+     * other READY thread exists, so halt until the next IRQ (which
+     * may wake us) instead of spinning. */
+    while (threads[current].state == THREAD_BLOCKED) {
+        thread_yield();
+        __asm__ volatile ("hlt");
+    }
+    waitq_remove(q, current);
+}
+
+void waitq_wake(struct waitq *q) {
+    if (!q)
+        return;
+    for (int i = 0; i < q->count; i++) {
+        int id = q->waiters[i];
+        if (id >= 0 && id < MAX_THREADS &&
+            threads[id].state == THREAD_BLOCKED)
+            threads[id].state = THREAD_READY;
+    }
+    q->count = 0;
+    for (int i = 0; i < WAITQ_MAX_WAITERS; i++)
+        q->waiters[i] = -1;
+}
+
+void waitq_wake_one(struct waitq *q) {
+    if (!q || q->count <= 0)
+        return;
+    int id = q->waiters[0];
+    if (id >= 0 && id < MAX_THREADS &&
+        threads[id].state == THREAD_BLOCKED)
+        threads[id].state = THREAD_READY;
+    waitq_remove(q, id);
 }
 
 void sched_tick(void) {
