@@ -1,5 +1,6 @@
 #include "include/vfs.h"
 #include <stdint.h>
+#include <stddef.h>
 
 #define VFS_MAX_FILES 48
 #define VFS_NAME 64
@@ -14,6 +15,23 @@ struct vfs_file {
 };
 
 static struct vfs_file files[VFS_MAX_FILES];
+
+/* #131: mount table + ramfs vnode pool. The ops table itself is defined
+   with the mount code below (after vfs_init); these declarations let
+   vfs_init set the table and root up before any lookup runs. */
+#define VFS_MAX_MOUNTS 8
+
+struct vfs_mount {
+    char path[VFS_NAME]; /* normalized mount point, no leading / */
+    struct vnode *root;
+    int used;
+};
+
+static struct vfs_mount mounts[VFS_MAX_MOUNTS];
+static struct vnode ramfs_vnodes[VFS_MAX_FILES];
+static struct vnode ramfs_root;
+
+static const struct vnode_ops ramfs_vnode_ops;
 static uint8_t storage[VFS_MAX_FILES][VFS_MAX_SIZE];
 static char cwd[VFS_NAME] = ""; /* "" = root */
 
@@ -132,10 +150,23 @@ static void vfs_set(const char *name, const char *content) {
 }
 
 void vfs_init(void) {
+    int m;
     for (int i = 0; i < VFS_MAX_FILES; i++) {
         files[i].used = 0;
         files[i].is_dir = 0;
     }
+    for (m = 0; m < VFS_MAX_MOUNTS; m++) {
+        mounts[m].used = 0;
+        mounts[m].root = 0;
+        mounts[m].path[0] = 0;
+    }
+    ramfs_root.ops = &ramfs_vnode_ops;
+    ramfs_root.data = 0;
+    ramfs_root.refcount = 0;
+    ramfs_root.mode = VFS_MODE_DIR;
+    ramfs_root.uid = 0;
+    ramfs_root.gid = 0;
+    ramfs_root.flags = VN_DIR;
     cwd[0] = 0;
     vfs_set("hello.txt", "Hello from CIOS ramfs!\n");
     vfs_set("readme.txt",
@@ -237,8 +268,468 @@ void vfs_init(void) {
     }
 }
 
+/* ---- #131: mount table + vnode walk ---- */
+
+/* Slot index for a ramfs vnode, or -1 for the root. (Slot 0 also has
+   data == 0, so the root is told apart by pointer identity.) */
+static int ramfs_slot_of(struct vnode *vn) {
+    if (!vn || vn == &ramfs_root)
+        return -1;
+    return (int)(uintptr_t)vn->data;
+}
+
+/* Join dir's path with a single component into dst. */
+static int ramfs_join(struct vnode *dir, const char *name, char *dst, int max) {
+    int di = 0;
+    int ni = 0;
+    int dslot;
+    if (!dir || !name || !dst || max < 2)
+        return -1;
+    if (dir != &ramfs_root) {
+        dslot = ramfs_slot_of(dir);
+        if (dslot < 0 || !files[dslot].used || !files[dslot].is_dir)
+            return -1;
+        while (files[dslot].name[di] && di < max - 1) {
+            dst[di] = files[dslot].name[di];
+            di++;
+        }
+        if (di < max - 1)
+            dst[di++] = '/';
+    }
+    while (name[ni] && di < max - 1) {
+        dst[di] = name[ni];
+        ni++;
+    }
+    dst[di] = 0;
+    return 0;
+}
+
+static int ramfs_lookup(struct vnode *dir, const char *name, struct vnode **out) {
+    char cand[VFS_NAME];
+    struct vnode *vn;
+    int slot;
+    if (!dir || !name || !out || !name[0])
+        return -1;
+    if (ramfs_join(dir, name, cand, VFS_NAME) < 0)
+        return -1;
+    slot = find_exact(cand);
+    if (slot < 0)
+        return -1;
+    vn = &ramfs_vnodes[slot];
+    vn->ops = &ramfs_vnode_ops;
+    vn->data = (void *)(uintptr_t)slot;
+    vn->refcount = 0;
+    vn->mode = files[slot].is_dir ? VFS_MODE_DIR : VFS_MODE_FILE;
+    vn->uid = 0;
+    vn->gid = 0;
+    vn->flags = files[slot].is_dir ? VN_DIR : 0;
+    *out = vn;
+    return 0;
+}
+
+static int ramfs_read(struct vnode *vn, uint8_t *buf, uint32_t len, uint32_t off) {
+    int slot = ramfs_slot_of(vn);
+    uint32_t avail;
+    uint32_t n;
+    uint32_t i;
+    if (slot < 0 || !buf)
+        return -1;
+    if (!files[slot].used || files[slot].is_dir)
+        return -1;
+    if (off >= files[slot].size)
+        return 0;
+    avail = files[slot].size - off;
+    n = len < avail ? len : avail;
+    for (i = 0; i < n; i++)
+        buf[i] = files[slot].data[off + i];
+    return (int)n;
+}
+
+static int ramfs_write(struct vnode *vn, const uint8_t *buf, uint32_t len, uint32_t off) {
+    int slot = ramfs_slot_of(vn);
+    uint32_t n;
+    uint32_t i;
+    if (slot < 0 || !buf)
+        return -1;
+    if (!files[slot].used || files[slot].is_dir)
+        return -1;
+    if (off != 0)
+        return -1; /* replace-only: no append yet */
+    n = len > VFS_MAX_SIZE ? VFS_MAX_SIZE : len;
+    for (i = 0; i < n; i++)
+        storage[slot][i] = buf[i];
+    files[slot].size = n;
+    return (int)n;
+}
+
+static int ramfs_readdir(struct vnode *dir, char *out, uint32_t max) {
+    int slot = ramfs_slot_of(dir);
+    const char *prefix;
+    int plen = 0;
+    uint32_t pos = 0;
+    int i;
+    if (!dir || !out || max == 0)
+        return -1;
+    if (dir == &ramfs_root) {
+        prefix = "";
+    } else {
+        if (slot < 0 || !files[slot].used || !files[slot].is_dir)
+            return -1;
+        prefix = files[slot].name;
+    }
+    while (prefix[plen])
+        plen++;
+    for (i = 0; i < VFS_MAX_FILES; i++) {
+        const char *n;
+        int j = 0;
+        int k;
+        int seglen;
+        int s;
+        if (!files[i].used)
+            continue;
+        n = files[i].name;
+        if (plen) {
+            while (j < plen && n[j] == prefix[j])
+                j++;
+            if (j != plen)
+                continue;
+            if (n[j] != '/')
+                continue;
+            j++;
+        }
+        k = j;
+        while (n[k] && n[k] != '/')
+            k++;
+        if (n[k] == '/')
+            continue; /* deeper — skip */
+        seglen = k - j;
+        if (seglen <= 0)
+            continue;
+        if (pos + (uint32_t)seglen + 3 >= max)
+            break;
+        for (s = 0; s < seglen; s++)
+            out[pos++] = n[j + s];
+        if (files[i].is_dir)
+            out[pos++] = '/';
+        out[pos++] = '\n';
+    }
+    out[pos] = 0;
+    return (int)pos;
+}
+
+static int ramfs_mkdir(struct vnode *dir, const char *name) {
+    char cand[VFS_NAME];
+    int slot;
+    if (ramfs_join(dir, name, cand, VFS_NAME) < 0)
+        return -1;
+    slot = find_exact(cand);
+    if (slot >= 0)
+        return files[slot].is_dir ? 0 : -1;
+    vfs_set_ex(cand, "(dir)\n", 1);
+    return 0;
+}
+
+static int ramfs_create(struct vnode *dir, const char *name) {
+    char cand[VFS_NAME];
+    if (ramfs_join(dir, name, cand, VFS_NAME) < 0)
+        return -1;
+    if (find_exact(cand) >= 0)
+        return 0; /* already exists */
+    vfs_set_ex(cand, "", 0);
+    return 0;
+}
+
+static int ramfs_unlink(struct vnode *dir, const char *name) {
+    char cand[VFS_NAME];
+    int slot;
+    if (ramfs_join(dir, name, cand, VFS_NAME) < 0)
+        return -1;
+    slot = find_exact(cand);
+    if (slot < 0)
+        return -1;
+    files[slot].used = 0;
+    files[slot].size = 0;
+    files[slot].name[0] = 0;
+    return 0;
+}
+
+static const struct vnode_ops ramfs_vnode_ops = {
+    ramfs_lookup, ramfs_read, ramfs_write, ramfs_readdir,
+    ramfs_mkdir, ramfs_create, ramfs_unlink
+};
+
+/* Mount whose point is exactly `abs` (normalized, no leading '/'), or -1. */
+static int vfs_mount_find(const char *abs) {
+    int m;
+    for (m = 0; m < VFS_MAX_MOUNTS; m++) {
+        if (mounts[m].used && streq(mounts[m].path, abs))
+            return m;
+    }
+    return -1;
+}
+
+/* Longest mount that `abs` sits under: returns the mount index, or -1.
+   *rel_out (if given) is the path inside the mount ("" for the point). */
+static int vfs_under_mount(const char *abs, const char **rel_out) {
+    int best = -1;
+    int bestlen = -1;
+    int m;
+    for (m = 0; m < VFS_MAX_MOUNTS; m++) {
+        int ml = 0;
+        int i;
+        if (!mounts[m].used)
+            continue;
+        while (mounts[m].path[ml])
+            ml++;
+        if (ml <= bestlen)
+            continue;
+        i = 0;
+        while (i < ml && abs[i] == mounts[m].path[i])
+            i++;
+        if (i != ml)
+            continue;
+        if (abs[ml] != 0 && abs[ml] != '/')
+            continue;
+        best = m;
+        bestlen = ml;
+    }
+    if (best < 0)
+        return -1;
+    if (rel_out) {
+        const char *r = abs + bestlen;
+        if (*r == '/')
+            r++;
+        *rel_out = r;
+    }
+    return best;
+}
+
+/* Walk an already-normalized absolute path (no leading '/', "" = root),
+   crossing mounts. Returns the vnode (borrowed) or NULL. */
+static struct vnode *vfs_lookup_abs(const char *abs) {
+    char prefix[VFS_NAME];
+    char comp[VFS_NAME];
+    struct vnode *cur;
+    int pi = 0;
+    int i = 0;
+    if (!abs)
+        return NULL;
+    if (!abs[0])
+        return &ramfs_root;
+    cur = &ramfs_root;
+    prefix[0] = 0;
+    while (abs[i]) {
+        int ci = 0;
+        int k = 0;
+        int mi;
+        struct vnode *next = NULL;
+        while (abs[i] && abs[i] != '/' && ci < VFS_NAME - 1)
+            comp[ci++] = abs[i++];
+        comp[ci] = 0;
+        if (abs[i] == '/')
+            i++;
+        if (!comp[0])
+            continue;
+        if (pi && pi < VFS_NAME - 1)
+            prefix[pi++] = '/';
+        while (comp[k] && pi < VFS_NAME - 1)
+            prefix[pi++] = comp[k++];
+        prefix[pi] = 0;
+        mi = vfs_mount_find(prefix);
+        if (mi >= 0) {
+            cur = mounts[mi].root;
+            continue;
+        }
+        if (!cur->ops || !cur->ops->lookup)
+            return NULL;
+        if (cur->ops->lookup(cur, comp, &next) < 0 || !next)
+            return NULL;
+        cur = next;
+    }
+    return cur;
+}
+
+struct vnode *vfs_lookup(const char *path) {
+    char abs[VFS_NAME];
+    if (!path)
+        return NULL;
+    if (vfs_resolve(path, abs, VFS_NAME) < 0)
+        return NULL;
+    return vfs_lookup_abs(abs);
+}
+
+/* 1 if `path` is under a mount (*vn_out = vnode, or NULL when the file
+   does not exist under the mount); 0 when served by ramfs. */
+static int vfs_mounted_lookup(const char *path, struct vnode **vn_out) {
+    char abs[VFS_NAME];
+    const char *rel = NULL;
+    if (!path || !vn_out)
+        return 0;
+    if (vfs_resolve(path, abs, VFS_NAME) < 0)
+        return 0;
+    if (vfs_under_mount(abs, &rel) < 0)
+        return 0;
+    *vn_out = vfs_lookup_abs(abs);
+    return 1;
+}
+
+/* Split normalized `abs` into parent path + basename. */
+static int vfs_split_parent(const char *abs, char *parent, char *base) {
+    int len = 0;
+    int cut = -1;
+    int i;
+    if (!abs || !parent || !base)
+        return -1;
+    while (abs[len])
+        len++;
+    for (i = len - 1; i >= 0; i--) {
+        if (abs[i] == '/') {
+            cut = i;
+            break;
+        }
+    }
+    if (cut < 0) {
+        parent[0] = 0;
+        i = 0;
+        while (abs[i] && i < VFS_NAME - 1) {
+            base[i] = abs[i];
+            i++;
+        }
+        base[i] = 0;
+        return 0;
+    }
+    i = 0;
+    while (i < cut && i < VFS_NAME - 1) {
+        parent[i] = abs[i];
+        i++;
+    }
+    parent[i] = 0;
+    i = 0;
+    while (abs[cut + 1 + i] && i < VFS_NAME - 1) {
+        base[i] = abs[cut + 1 + i];
+        i++;
+    }
+    base[i] = 0;
+    return 0;
+}
+
+/* Parent vnode + basename for a normalized absolute path (for
+   create/mkdir/unlink under a mount). Parent "" means the root. */
+static int vfs_mounted_parent_abs(const char *abs, struct vnode **parent_out,
+                                  char *base, int basemax) {
+    char par[VFS_NAME];
+    char bn[VFS_NAME];
+    struct vnode *par_vn;
+    int i;
+    if (!abs || !parent_out || !base || basemax < 2)
+        return -1;
+    if (vfs_split_parent(abs, par, bn) < 0)
+        return -1;
+    if (!bn[0])
+        return -1;
+    if (!par[0]) {
+        par_vn = &ramfs_root;
+    } else {
+        par_vn = vfs_lookup_abs(par);
+        if (!par_vn)
+            return -1;
+    }
+    i = 0;
+    while (bn[i] && i < basemax - 1) {
+        base[i] = bn[i];
+        i++;
+    }
+    base[i] = 0;
+    *parent_out = par_vn;
+    return 0;
+}
+
+int vfs_mount(const char *path, struct vnode *root) {
+    char mp[VFS_NAME];
+    int m;
+    int free_slot = -1;
+    int i;
+    if (!path || !root || !root->ops)
+        return -1;
+    if (vfs_resolve_at("", path, mp, VFS_NAME) < 0)
+        return -1;
+    if (!mp[0])
+        return -1; /* cannot mount on / */
+    for (m = 0; m < VFS_MAX_MOUNTS; m++) {
+        if (mounts[m].used && streq(mounts[m].path, mp))
+            return -1;
+        if (!mounts[m].used && free_slot < 0)
+            free_slot = m;
+    }
+    if (free_slot < 0)
+        return -1;
+    i = 0;
+    while (mp[i] && i < VFS_NAME - 1) {
+        mounts[free_slot].path[i] = mp[i];
+        i++;
+    }
+    mounts[free_slot].path[i] = 0;
+    mounts[free_slot].root = root;
+    mounts[free_slot].used = 1;
+    return 0;
+}
+
+int vfs_unmount(const char *path) {
+    char mp[VFS_NAME];
+    int m;
+    if (!path)
+        return -1;
+    if (vfs_resolve_at("", path, mp, VFS_NAME) < 0)
+        return -1;
+    for (m = 0; m < VFS_MAX_MOUNTS; m++) {
+        if (mounts[m].used && streq(mounts[m].path, mp)) {
+            mounts[m].used = 0;
+            mounts[m].root = 0;
+            mounts[m].path[0] = 0;
+            return 0;
+        }
+    }
+    return -1;
+}
+
+int vfs_mount_list(char *out, int max) {
+    int pos = 0;
+    int m;
+    if (!out || max <= 0)
+        return -1;
+    for (m = 0; m < VFS_MAX_MOUNTS; m++) {
+        int len = 0;
+        int i = 0;
+        if (!mounts[m].used)
+            continue;
+        while (mounts[m].path[len])
+            len++;
+        if (pos + len + 2 >= max)
+            break;
+        out[pos++] = '/';
+        while (mounts[m].path[i])
+            out[pos++] = mounts[m].path[i++];
+        out[pos++] = '\n';
+    }
+    out[pos] = 0;
+    return pos;
+}
+
 /* List only entries directly under cwd (one path segment) */
 int vfs_list_cwd(char *out, int max) {
+    /* #131: when the cwd is under a mount, list via that fs. */
+    {
+        char mabs[VFS_NAME];
+        const char *rel = NULL;
+        struct vnode *mvn;
+        if (max > 0 && vfs_resolve(".", mabs, VFS_NAME) == 0 &&
+            vfs_under_mount(mabs, &rel) >= 0) {
+            mvn = vfs_lookup_abs(mabs);
+            if (!mvn || !mvn->ops || !mvn->ops->readdir)
+                return -1;
+            return mvn->ops->readdir(mvn, out, (uint32_t)max);
+        }
+    }
     int pos = 0;
     int cwd_len = 0;
     while (cwd[cwd_len]) cwd_len++;
@@ -280,6 +771,20 @@ static int open_resolved(const char *path, char *abs, int absmax) {
 }
 
 int vfs_read(const char *path, char *buf, int max) {
+    /* #131: paths under a mount are served by the mounted fs. */
+    {
+        struct vnode *mvn = NULL;
+        int n;
+        if (vfs_mounted_lookup(path, &mvn)) {
+            if (!mvn || !mvn->ops || !mvn->ops->read || max <= 1)
+                return -1;
+            n = mvn->ops->read(mvn, (uint8_t *)buf, (uint32_t)(max - 1), 0);
+            if (n < 0)
+                return -1;
+            buf[n] = 0;
+            return n;
+        }
+    }
     char abs[VFS_NAME];
     int idx = open_resolved(path, abs, VFS_NAME);
     if (idx < 0) return -1;
@@ -293,6 +798,17 @@ int vfs_read(const char *path, char *buf, int max) {
 }
 
 int vfs_read_raw(const char *path, uint8_t *buf, int max) {
+    /* #131: paths under a mount are served by the mounted fs. */
+    {
+        struct vnode *mvn = NULL;
+        int n;
+        if (vfs_mounted_lookup(path, &mvn)) {
+            if (!mvn || !mvn->ops || !mvn->ops->read || max < 0)
+                return -1;
+            n = mvn->ops->read(mvn, buf, (uint32_t)max, 0);
+            return n;
+        }
+    }
     char abs[VFS_NAME];
     int idx = open_resolved(path, abs, VFS_NAME);
     if (idx < 0) return -1;
@@ -305,6 +821,41 @@ int vfs_read_raw(const char *path, uint8_t *buf, int max) {
 }
 
 int vfs_write(const char *path, const char *data, int len) {
+    /* #131: paths under a mount are served by the mounted fs. */
+    {
+        char mabs[VFS_NAME];
+        const char *rel = NULL;
+        if (data && vfs_resolve(path, mabs, VFS_NAME) == 0 &&
+            vfs_under_mount(mabs, &rel) >= 0) {
+            struct vnode *mvn = vfs_lookup_abs(mabs);
+            int wlen = len;
+            int w;
+            if (!mvn) {
+                struct vnode *par = NULL;
+                char base[VFS_NAME];
+                if (vfs_mounted_parent_abs(mabs, &par, base, VFS_NAME) < 0)
+                    return -1;
+                if (!par || !par->ops || !par->ops->create)
+                    return -1;
+                if (par->ops->create(par, base) < 0)
+                    return -1;
+                mvn = vfs_lookup_abs(mabs);
+                if (!mvn)
+                    return -1;
+            }
+            if (!mvn->ops || !mvn->ops->write)
+                return -1;
+            if (wlen < 0) {
+                wlen = 0;
+                while (data[wlen] && wlen < VFS_MAX_SIZE - 1)
+                    wlen++;
+            }
+            if (wlen > VFS_MAX_SIZE - 1)
+                wlen = VFS_MAX_SIZE - 1;
+            w = mvn->ops->write(mvn, (const uint8_t *)data, (uint32_t)wlen, 0);
+            return (w == wlen) ? 0 : -1;
+        }
+    }
     char abs[VFS_NAME];
     if (vfs_resolve(path, abs, VFS_NAME) < 0) return -1;
     /* directory marker convention: ends with /. */
@@ -333,6 +884,33 @@ int vfs_write(const char *path, const char *data, int len) {
 }
 
 int vfs_put_blob(const char *path, const uint8_t *data, uint32_t len) {
+    /* #131: paths under a mount are served by the mounted fs. */
+    {
+        char mabs[VFS_NAME];
+        const char *rel = NULL;
+        if (path && data && vfs_resolve(path, mabs, VFS_NAME) == 0 &&
+            vfs_under_mount(mabs, &rel) >= 0) {
+            struct vnode *mvn = vfs_lookup_abs(mabs);
+            int w;
+            if (!mvn) {
+                struct vnode *par = NULL;
+                char base[VFS_NAME];
+                if (vfs_mounted_parent_abs(mabs, &par, base, VFS_NAME) < 0)
+                    return -1;
+                if (!par || !par->ops || !par->ops->create)
+                    return -1;
+                if (par->ops->create(par, base) < 0)
+                    return -1;
+                mvn = vfs_lookup_abs(mabs);
+                if (!mvn)
+                    return -1;
+            }
+            if (!mvn->ops || !mvn->ops->write)
+                return -1;
+            w = mvn->ops->write(mvn, data, len, 0);
+            return (w >= 0 && (uint32_t)w == len) ? 0 : -1;
+        }
+    }
     if (!path || !data) return -1;
     char abs[VFS_NAME];
     if (vfs_resolve(path, abs, VFS_NAME) < 0) return -1;
@@ -359,6 +937,21 @@ int vfs_put_blob(const char *path, const uint8_t *data, uint32_t len) {
 }
 
 int vfs_mkdir(const char *path) {
+    /* #131: paths under a mount are served by the mounted fs. */
+    {
+        char mabs[VFS_NAME];
+        const char *rel = NULL;
+        if (path && vfs_resolve(path, mabs, VFS_NAME) == 0 &&
+            vfs_under_mount(mabs, &rel) >= 0) {
+            struct vnode *par = NULL;
+            char base[VFS_NAME];
+            if (vfs_mounted_parent_abs(mabs, &par, base, VFS_NAME) < 0)
+                return -1;
+            if (!par || !par->ops || !par->ops->mkdir)
+                return -1;
+            return par->ops->mkdir(par, base);
+        }
+    }
     char abs[VFS_NAME];
     if (vfs_resolve(path, abs, VFS_NAME) < 0) return -1;
     if (!abs[0]) return -1;
@@ -372,6 +965,25 @@ int vfs_mkdir(const char *path) {
 }
 
 int vfs_chdir(const char *path) {
+    /* #131: paths under a mount are served by the mounted fs. */
+    {
+        char mabs[VFS_NAME];
+        const char *rel = NULL;
+        if (path && path[0] && vfs_resolve(path, mabs, VFS_NAME) == 0 &&
+            vfs_under_mount(mabs, &rel) >= 0) {
+            struct vnode *mvn = vfs_lookup_abs(mabs);
+            int i;
+            if (!mvn || !(mvn->flags & VN_DIR))
+                return -1;
+            i = 0;
+            while (mabs[i] && i < VFS_NAME - 1) {
+                cwd[i] = mabs[i];
+                i++;
+            }
+            cwd[i] = 0;
+            return 0;
+        }
+    }
     char abs[VFS_NAME];
     if (!path || !path[0]) {
         cwd[0] = 0;
@@ -397,6 +1009,21 @@ int vfs_chdir(const char *path) {
 
 /* Phase AT: remove a file or empty directory */
 int vfs_unlink(const char *path) {
+    /* #131: paths under a mount are served by the mounted fs. */
+    {
+        char mabs[VFS_NAME];
+        const char *rel = NULL;
+        if (path && vfs_resolve(path, mabs, VFS_NAME) == 0 &&
+            vfs_under_mount(mabs, &rel) >= 0) {
+            struct vnode *par = NULL;
+            char base[VFS_NAME];
+            if (vfs_mounted_parent_abs(mabs, &par, base, VFS_NAME) < 0)
+                return -1;
+            if (!par || !par->ops || !par->ops->unlink)
+                return -1;
+            return par->ops->unlink(par, base);
+        }
+    }
     char abs[VFS_NAME];
     if (vfs_resolve(path, abs, VFS_NAME) < 0) return -1;
     int idx = find_exact(abs);
