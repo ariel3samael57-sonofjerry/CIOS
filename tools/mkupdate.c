@@ -6,6 +6,7 @@
  */
 #include "update_sig.h"
 #include "monocypher-ed25519.h"
+#include "monocypher.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -16,6 +17,19 @@
 #define AIUP_MAGIC 0x50554941u
 #define AIPK_MAGIC 0x4B504941u
 #define AIUP_VER_LEN 32
+
+/* M9 #211: signed repository index (repo.idx, see docs/DEPLOY.md).
+ * The index is the payload of a normal signed AIUP package, so the
+ * existing verifier (tools/verify-update, kernel/update_sig_verify)
+ * checks its CRC and Ed25519 signature. Index body layout, all
+ * integers little-endian like AIUP:
+ *   magic 'RIDX' u32 | count u32 | repeated entries:
+ *   name_len u16 | name bytes | file size u32 | digest[32]
+ * The digest is BLAKE2b-256: the tree has no SHA-256 implementation
+ * (the #210 doc says SHA-256; BLAKE2b-256 is the strong hash the
+ * bundled Monocypher provides, at the same 32-byte length). */
+#define RIDX_MAGIC 0x58444952u /* 'RIDX' little-endian */
+#define RIDX_DIGEST_LEN 32
 
 static uint32_t crc32(const uint8_t *data, size_t len) {
     uint32_t crc = 0xFFFFFFFFu;
@@ -92,7 +106,110 @@ static int write_pkg(const char *out, const char *ver,
     return 0;
 }
 
+struct index_entry {
+    const char *name;
+    uint32_t size;
+    uint8_t digest[RIDX_DIGEST_LEN];
+};
+
+/* Hash one file (streamed, 8 KiB chunks) into entry->digest/size.
+   Returns 0 ok, -1 on any read error. */
+static int hash_file(const char *path, struct index_entry *e) {
+    FILE *f = fopen(path, "rb");
+    if (!f) { perror(path); return -1; }
+    crypto_blake2b_ctx ctx;
+    crypto_blake2b_init(&ctx, RIDX_DIGEST_LEN);
+    uint8_t buf[8192];
+    uint32_t total = 0;
+    size_t n;
+    while ((n = fread(buf, 1, sizeof(buf), f)) > 0) {
+        crypto_blake2b_update(&ctx, buf, n);
+        total += (uint32_t)n;
+    }
+    int bad = ferror(f);
+    fclose(f);
+    if (bad) {
+        fprintf(stderr, "mkupdate: error reading %s\n", path);
+        return -1;
+    }
+    crypto_blake2b_final(&ctx, e->digest);
+    e->size = total;
+    e->name = path;
+    return 0;
+}
+
+static void put_u16(uint8_t *p, uint16_t v) { memcpy(p, &v, 2); }
+static void put_u32(uint8_t *p, uint32_t v) { memcpy(p, &v, 4); }
+
+/* Build the signed index for files[0..nfiles) and write it as <out>.
+   Unreadable files are skipped with a warning; at least one entry
+   is required. Returns 0 ok, 1 on failure. */
+static int write_index(const char *out, const char *ver,
+                       char **files, int nfiles,
+                       const uint8_t secret[UPDATE_SECRET_LEN]) {
+    struct index_entry *entries = xmalloc(sizeof(*entries) * (size_t)nfiles);
+    uint32_t count = 0;
+    size_t body_len = 8; /* RIDX magic + count */
+    for (int i = 0; i < nfiles; i++) {
+        size_t nl = strlen(files[i]);
+        if (nl == 0 || nl > 0xffff) {
+            fprintf(stderr, "mkupdate: bad index name %s\n", files[i]);
+            continue;
+        }
+        if (hash_file(files[i], &entries[count]) != 0) continue;
+        body_len += 2 + nl + 4 + RIDX_DIGEST_LEN;
+        count++;
+    }
+    if (count == 0) {
+        fprintf(stderr, "mkupdate: no readable files for index\n");
+        free(entries);
+        return 1;
+    }
+    uint8_t *body = xmalloc(body_len);
+    put_u32(body, RIDX_MAGIC);
+    put_u32(body + 4, count);
+    size_t off = 8;
+    for (uint32_t i = 0; i < count; i++) {
+        uint16_t nl = (uint16_t)strlen(entries[i].name);
+        put_u16(body + off, nl); off += 2;
+        memcpy(body + off, entries[i].name, nl); off += nl;
+        put_u32(body + off, entries[i].size); off += 4;
+        memcpy(body + off, entries[i].digest, RIDX_DIGEST_LEN);
+        off += RIDX_DIGEST_LEN;
+    }
+    int rc = write_pkg(out, ver, body, (uint32_t)body_len, secret);
+    if (rc == 0)
+        printf("mkupdate: %s ver=%s index entries=%u ed25519\n",
+               out, ver, count);
+    free(body);
+    free(entries);
+    return rc;
+}
+
 int main(int argc, char **argv) {
+    /* M9 #211: mkupdate --index [--key private.key] <out.idx> <version> <file>... */
+    if (argc >= 2 && strcmp(argv[1], "--index") == 0) {
+        const char *key_path = getenv("CIOS_UPDATE_KEY");
+        if (!key_path || !key_path[0])
+            key_path = "build/keys/update.key";
+        int arg0 = 2;
+        if (argc >= 4 && strcmp(argv[2], "--key") == 0) {
+            key_path = argv[3];
+            arg0 = 4;
+        }
+        if (argc - arg0 < 3) {
+            fprintf(stderr,
+                    "Usage: %s --index [--key private.key] <out.idx> <version> <file>...\n",
+                    argv[0]);
+            return 1;
+        }
+        uint8_t secret[UPDATE_SECRET_LEN];
+        if (load_secret(key_path, secret) != 0) return 1;
+        int rc = write_index(argv[arg0], argv[arg0 + 1],
+                             argv + arg0 + 2, argc - arg0 - 2, secret);
+        memset(secret, 0, sizeof(secret));
+        return rc;
+    }
     const char *key_path = getenv("CIOS_UPDATE_KEY");
     if (!key_path || !key_path[0])
         key_path = "build/keys/update.key";
@@ -106,9 +223,13 @@ int main(int argc, char **argv) {
                 "Usage:\n"
                 "  %s [--key private.key] <out.pkg> <version> <payload-file>\n"
                 "  %s [--key private.key] <out.pkg> <version> -pack name=file ...\n"
+                "  %s --index [--key private.key] <out.idx> <version> <file>...\n"
+                "    --index writes a signed repository index (RIDX): one\n"
+                "    BLAKE2b-256 digest per file, Ed25519-signed as an AIUP\n"
+                "    package so verify-update can check it.\n"
                 "The private key is a %d-byte Ed25519 secret (see tools/cios-keygen).\n"
                 "CIOS_UPDATE_KEY selects it when --key is omitted.\n",
-                argv[0], argv[0], UPDATE_SECRET_LEN);
+                argv[0], argv[0], argv[0], UPDATE_SECRET_LEN);
         return 1;
     }
     uint8_t secret[UPDATE_SECRET_LEN];
