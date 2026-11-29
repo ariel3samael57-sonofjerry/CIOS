@@ -373,9 +373,9 @@ static int ramfs_lookup(struct vnode *dir, const char *name, struct vnode **out)
     vn->ops = &ramfs_vnode_ops;
     vn->data = (void *)(uintptr_t)slot;
     vn->refcount = 0;
-    vn->mode = files[slot].is_dir ? VFS_MODE_DIR : VFS_MODE_FILE;
-    vn->uid = 0;
-    vn->gid = 0;
+    vn->mode = files[slot].mode;
+    vn->uid = files[slot].uid;
+    vn->gid = files[slot].gid;
     vn->flags = files[slot].is_dir ? VN_DIR : 0;
     *out = vn;
     return 0;
@@ -1130,6 +1130,10 @@ int vfs_get_vnode(const char *path, struct vnode *out) {
     out->mode = files[idx].mode;
     out->uid = files[idx].uid;
     out->gid = files[idx].gid;
+    out->ops = 0; /* metadata view: no ops */
+    out->data = 0;
+    out->refcount = 0;
+    out->flags = files[idx].is_dir ? VN_DIR : 0;
     return 0;
 }
 
