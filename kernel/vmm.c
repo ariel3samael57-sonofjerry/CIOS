@@ -488,10 +488,19 @@ int vmm_cow_fault(uint64_t cr2, uint64_t err) {
     pte_t *pte = pte_walk(cr3, va, 0);
     if (!pte || !(*pte & PTE_P))
         return 0;
-    if (!(*pte & PTE_COW) && (*pte & PTE_W))
-        return 0; /* real permission fault */
+    /* Only a page the fork path marked COW may be broken here.
+     * The old guard (!COW && W) let a write fault on a genuinely
+     * read-only, non-COW page fall through and silently remap it
+     * writable -- defeating read-only protection. A non-COW page is
+     * a real permission fault: leave it to the panic path. */
+    if (!(*pte & PTE_COW))
+        return 0;
 
     uint64_t old_phys = *pte & PTE_ADDR_MASK;
+    /* NOTE: the old frame is intentionally not freed here. Without
+     * PMM refcounts (job #83, not yet landed) the parent may still
+     * share it; freeing it would corrupt the parent. The leak is the
+     * known #89-pattern until #83 lands. */
     uint64_t nf = pmm_alloc_frame();
     if (!nf)
         return 0;
