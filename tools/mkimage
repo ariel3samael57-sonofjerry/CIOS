@@ -36,15 +36,15 @@ USERLAND_PROGS="hello guihello nc echod httpserv filewatch ls cd mkdir cat rm to
 mkdir -p "$USERLAND_OUT"
 for prog in $USERLAND_PROGS; do
     if [[ "$prog" == hello ]]; then
-        cc -ffreestanding -nostdlib -static -O2 -Wall -I"$USERLAND_SRC" \
+        cc -ffreestanding -nostdlib -static -O2 -Wall -fno-builtin-malloc -fno-builtin-calloc -fno-builtin-realloc -fno-builtin-free -I"$USERLAND_SRC" \
             -T "$USERLAND_SRC/link.ld" "$USERLAND_SRC/crt0.S" \
-            "$USERLAND_SRC/hello.c" "$USERLAND_SRC/libc.c" \
+            "$USERLAND_SRC/hello.c" "$USERLAND_SRC/libc.c" "$USERLAND_SRC/malloc.c" \
             -o "$USERLAND_OUT/hello.elf" \
             || { echo "mkimage: userland build failed: hello" >&2; exit 1; }
     else
-        cc -ffreestanding -nostdlib -static -O2 -Wall -I"$USERLAND_SRC" \
+        cc -ffreestanding -nostdlib -static -O2 -Wall -fno-builtin-malloc -fno-builtin-calloc -fno-builtin-realloc -fno-builtin-free -I"$USERLAND_SRC" \
             -T "$USERLAND_SRC/link.ld" \
-            "$USERLAND_SRC/$prog.c" "$USERLAND_SRC/libc.c" \
+            "$USERLAND_SRC/$prog.c" "$USERLAND_SRC/libc.c" "$USERLAND_SRC/malloc.c" \
             -o "$USERLAND_OUT/$prog.elf" \
             || { echo "mkimage: userland build failed: $prog" >&2; exit 1; }
     fi
