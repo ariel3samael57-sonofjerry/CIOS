@@ -61,6 +61,7 @@ void thread_yield(void);
 void thread_exit(void);
 void sched_report(void);
 void sched_tick(void);
+void timer_sleep_until(uint64_t wake_tick); /* block current thread until tick (M2, job #94) */
 
 #include "proc.h"
 #include "syscall.h"
