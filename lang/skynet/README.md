@@ -12,7 +12,7 @@ lang/skynet/
   STDLIB_FS.md     sandboxed fs stdlib (v0.1.1)
   STDLIB_AI.md     optional local-llm ai stdlib (v0.1.1)
   VERSION          0.1.1
-  skynet/          lexer, parser, evaluator, REPL, CLI, fs and ai stdlib
+  skynet/          lexer, parser, evaluator, REPL, CLI, fs and ai stdlib, memory heap
   examples/        hello, fizzbuzz, closures, errors
   tests/           pytest suite, including fs and ai
   jobs/            optional server jobs written in Skynet
