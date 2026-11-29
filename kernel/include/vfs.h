@@ -21,6 +21,7 @@ struct vnode {
     uint32_t flags; /* VN_* (see vnode.h) */
 };
 
+
 void vfs_init(void);
 int  vfs_list(char *out, int max);
 int  vfs_list_cwd(char *out, int max); /* names in current directory only */

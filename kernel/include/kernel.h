@@ -59,7 +59,16 @@ void sched_start(void);
 int  thread_create(thread_fn fn, void *arg, const char *name);
 void thread_yield(void);
 void thread_exit(void);
+void thread_set_priority(int id, int prio);
+int  thread_get_priority(int id);
 void sched_report(void);
+
+/* Scheduler priority levels (M2, job #96): 0 is the idle level,
+ * 3 is the highest. New threads start at the default level. */
+#define SCHED_PRIO_LEVELS 4
+#define SCHED_PRIO_IDLE   0
+#define SCHED_PRIO_DEFAULT 1
+#define SCHED_PRIO_MAX    3
 void sched_tick(void);
 void timer_sleep_until(uint64_t wake_tick); /* block current thread until tick (M2, job #94) */
 
