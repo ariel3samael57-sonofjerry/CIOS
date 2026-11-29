@@ -21,19 +21,6 @@ struct vnode {
     uint32_t flags; /* VN_* (see vnode.h) */
 };
 
-/* M8: vnode metadata. The ramfs entry (struct vfs_file in vfs.c) carries
-   these fields; struct vnode is the public view of them. */
-#define VFS_PERM_R  4
-#define VFS_PERM_W  2
-#define VFS_PERM_X  1
-#define VFS_MODE_FILE 0644
-#define VFS_MODE_DIR  0755
-struct vnode {
-    uint32_t mode; /* Unix-style permission bits, e.g. 0644 */
-    int uid;       /* owner uid */
-    int gid;       /* owner gid */
-};
-
 void vfs_init(void);
 int  vfs_list(char *out, int max);
 int  vfs_list_cwd(char *out, int max); /* names in current directory only */
