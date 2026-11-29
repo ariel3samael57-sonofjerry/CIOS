@@ -31,6 +31,15 @@
 #define SYS_SHM_WRITE  30
 #define SYS_SHM_BLIT   31
 
+/* M6 #165: sys_mmap / sys_munmap (kernel #88/#89). Anonymous private
+ * only: mmap(0, len, prot) returns a zero-filled mapping or MAP_FAILED;
+ * munmap(addr, len) needs page-aligned args covering a live mapping. */
+#define SYS_MMAP 49
+#define SYS_MUNMAP 50
+#define PROT_READ 1
+#define PROT_WRITE 2
+#define MAP_FAILED ((void *)(-1))
+
 struct fb_user_info {
     uint32_t width;
     uint32_t height;
@@ -57,6 +66,13 @@ static inline long syscall3(long n, long a0, long a1, long a2) {
         : "rax", "rdi", "rsi", "rdx", "memory"
     );
     return ret;
+}
+
+static inline void *mmap(void *addr, unsigned long len, int prot) {
+    return (void *)syscall3(SYS_MMAP, (long)addr, (long)len, prot);
+}
+static inline long munmap(void *addr, unsigned long len) {
+    return syscall3(SYS_MUNMAP, (long)addr, (long)len, 0);
 }
 
 static inline void exit(int code) { syscall3(SYS_EXIT, code, 0, 0); }
@@ -147,3 +163,9 @@ unsigned long strlen(const char *s);
 void print(const char *s);
 void print_dec(long v);
 void print_hex(unsigned long v);
+
+/* M6 #165: implemented in userland/malloc.c over sys_mmap. */
+void *malloc(unsigned long n);
+void free(void *p);
+void *calloc(unsigned long n, unsigned long sz);
+void *realloc(void *p, unsigned long n);
