@@ -5,6 +5,11 @@ void console_clear(void);
 void console_write(const char *s);
 void console_write_hex(uint64_t value);
 void console_write_dec(uint64_t value);
+int  console_tcsetpgrp(int pgid);   /* M5 #158: set tty foreground group */
+int  console_tcgetpgrp(void);       /* M5 #158: get tty foreground group */
+int  console_is_foreground(int pid); /* M5 #158: pid in the fg group? */
+void console_sigint_foreground(void); /* M5 #158: SIGINT to the fg group */
+void console_ctrl_c(void);            /* M5 #158: Ctrl-C entry point */
 
 void gdt_init(void);
 void gdt_load_tss(void);

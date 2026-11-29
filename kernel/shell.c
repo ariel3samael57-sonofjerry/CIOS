@@ -66,13 +66,21 @@ static char scancode_to_char(uint8_t sc, int shift) {
 
 static char read_key(void) {
     static int shift;
+    static int ctrl;
     for (;;) {
         while (!(inb(0x64) & 1))
             __asm__ volatile ("pause");
         uint8_t sc = inb(0x60);
+        if (sc == 0x1d) { ctrl = 1; continue; } /* left Ctrl down */
+        if (sc == 0x9d) { ctrl = 0; continue; } /* left Ctrl up */
         if (sc == 0x2a || sc == 0x36) { shift = 1; continue; }
         if (sc == 0xaa || sc == 0xb6) { shift = 0; continue; }
         if (sc & 0x80) continue;
+        /* M5 #158: Ctrl-C signals the console foreground group, it is
+         * not typed into the line. The shell itself (pid 1) is immune
+         * to SIGINT (see proc_signal), so this only kills a foreground
+         * job's group. */
+        if (ctrl && sc == 0x2e) { console_ctrl_c(); continue; }
         char c = scancode_to_char(sc, shift);
         if (c) return c;
     }
@@ -156,6 +164,7 @@ static void cmd_help(void) {
     console_write("  observe / policy  Phase O telemetry & syscall policy\n");
     console_write("  run <path>        fork + exec + wait\n");
     console_write("  kill <pid>        send SIGINT to pid\n");
+    console_write("  fg [pgid]         show / set foreground process group\n");
     console_write("  disk / mount / sync / format\n");
     console_write("  cc                enter C editor / compile\n");
     console_write("  cc run            compile & run last buffer\n");
@@ -1128,6 +1137,12 @@ static void dispatch(const char *cmd) {
                 proc_set_current(child);
                 c->state = PROC_RUNNING;
                 proc_set_fg(child);
+                /* M5 #158: the child runs as its own process group and
+                 * becomes the console tty foreground group (job
+                 * control); Ctrl-C then signals the child's group,
+                 * not the shell. */
+                proc_setpgid(child, child);
+                console_tcsetpgrp(child);
                 extern int proc_exec(const char *path);
                 if (proc_exec(path) < 0) {
                     proc_exit(127);
@@ -1144,6 +1159,7 @@ static void dispatch(const char *cmd) {
         console_write_dec((uint64_t)(uint32_t)st);
         console_write("\n");
         proc_set_fg(1);
+        console_tcsetpgrp(1); /* shell group is foreground again */
         return;
     }
     if (streq(cmd, "kill") || starts(cmd, "kill ")) {
@@ -1159,6 +1175,29 @@ static void dispatch(const char *cmd) {
             if (pid == 0) pid = proc_fg();
         }
         proc_signal(pid, SIGINT);
+        return;
+    }
+    if (streq(cmd, "fg") || starts(cmd, "fg ")) {
+        if (streq(cmd, "fg")) {
+            console_write("fg pgid=");
+            console_write_dec((uint64_t)console_tcgetpgrp());
+            console_write("\n");
+            return;
+        }
+        const char *p = cmd + 3;
+        while (*p == ' ') p++;
+        int pgid = 0;
+        while (*p >= '0' && *p <= '9') {
+            pgid = pgid * 10 + (*p - '0');
+            p++;
+        }
+        if (pgid <= 0 || console_tcsetpgrp(pgid) < 0) {
+            console_write("fg: no such group\n");
+            return;
+        }
+        console_write("fg pgid=");
+        console_write_dec((uint64_t)pgid);
+        console_write("\n");
         return;
     }
 

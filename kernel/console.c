@@ -1,4 +1,5 @@
 #include "include/kernel.h"
+#include "include/proc.h"
 
 static volatile uint16_t *const VGA = (uint16_t *)0xB8000;
 static size_t row = 0, col = 0;
@@ -65,3 +66,34 @@ void console_write_dec(uint64_t v) {
     while (v && i) { buf[--i] = '0' + (v % 10); v /= 10; }
     console_write(&buf[i]);
 }
+
+/* M5 #158: foreground process group of the console tty (job control).
+ * The tty remembers which process group is in the foreground; Ctrl-C
+ * (console_sigint_foreground) signals that group only, and only the
+ * foreground group may read from the tty. Group membership itself lives
+ * in struct proc (proc_setpgid, #157); the console just tracks which
+ * group is foreground here. */
+static int console_fg_pgid = 1;
+
+int console_tcsetpgrp(int pgid) {
+    if (pgid <= 0) return -1;
+    if (!proc_pgrp_exists(pgid)) return -1;
+    console_fg_pgid = pgid;
+    /* Keep the pid-based foreground marker (proc_report [fg]) in sync
+     * when the group leader exists as a pid (leader pid == pgid). */
+    if (proc_find(pgid)) proc_set_fg(pgid);
+    return 0;
+}
+
+int console_tcgetpgrp(void) { return console_fg_pgid; }
+
+int console_is_foreground(int pid) {
+    return proc_getpgid(pid) == console_fg_pgid;
+}
+
+void console_sigint_foreground(void) {
+    proc_signal_pgrp(console_fg_pgid, SIGINT);
+}
+
+/* Ctrl-C entry point for the input layer. */
+void console_ctrl_c(void) { console_sigint_foreground(); }
