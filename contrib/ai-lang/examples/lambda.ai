@@ -1,0 +1,21 @@
+// lambda.ai — lambdas: anonymous functions with inferred types.
+// A lambda's parameter types come from its context (the Fn<...> type it
+// flows into) or from annotations; its return type is inferred from the
+// body. Lambdas are synchronous: they cannot call user functions or
+// infer<T> (both are async).
+import std::io;
+
+fn apply(f: Fn<Int, Int>, x: Int) -> Int {
+    return f(x);
+}
+
+fn main() -> Result<(), Error> effect(io) {
+    let inc: Fn<Int, Int> = fn(x) x + 1;
+    let dbl: Fn<Int, Int> = fn(x: Int) -> Int {
+        return x * 2;
+    };
+    io::println(inc(41));
+    io::println(dbl(21));
+    io::println(apply(fn(v) v * 3, 14));
+    return Ok(());
+}

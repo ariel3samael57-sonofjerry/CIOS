@@ -31,6 +31,11 @@ export interface ParamDecl {
     type: TypeExpr;
 }
 
+export interface LambdaParam {
+    name: string;
+    type?: TypeExpr;
+}
+
 export interface TypeExpr {
     name: string;      // "Unit" for the unit type ()
     args: TypeExpr[];
@@ -65,7 +70,8 @@ export type Expr =
     | { kind: "ok"; value: Expr }
     | { kind: "err"; value: Expr }
     | { kind: "some"; value: Expr }
-    | { kind: "none" };
+    | { kind: "none" }
+    | { kind: "lambda"; params: LambdaParam[]; returnType?: TypeExpr; body: Stmt[] };
 
 export interface Arg {
     name?: string;

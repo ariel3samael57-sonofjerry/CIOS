@@ -17,6 +17,15 @@ export class Transpiler {
     // and the Int/Float split (A3); the generated TS is still checked by
     // tsc, which remains the final authority.
     private scopes: Map<string, AST.TypeExpr>[] = [];
+    // Return type expected by the innermost function/lambda being checked.
+    // checkFn pushes the enclosing fn's return type; checkLambda pushes
+    // the lambda's (inferred) return type, so `return` inside a lambda
+    // body is checked against the lambda, not the enclosing function.
+    private returnTypeStack: AST.TypeExpr[] = [];
+    // Depth of lambda bodies being checked. User-function calls and
+    // infer<T> are async, so they are rejected inside a lambda body
+    // (lambdas emit synchronous arrow functions).
+    private inLambda = 0;
 
     private pushScope(): void {
         this.scopes.push(new Map());
@@ -82,8 +91,18 @@ export class Transpiler {
                 return struct.fields.find((f) => f.name === e.name)?.type;
             }
             case "call": {
-                return this.fnDecls.get(e.callee)?.returnType;
+                const decl = this.fnDecls.get(e.callee);
+                if (decl) return decl.returnType;
+                // Calling a variable that holds a lambda: the return type
+                // is the last argument of its Fn<...> type.
+                const vt = this.lookup(e.callee);
+                if (vt && vt.name === "Fn" && vt.args.length >= 1) {
+                    return vt.args[vt.args.length - 1];
+                }
+                return undefined;
             }
+            case "lambda":
+                return this.lambdaFnType(e);
             case "qualified":
                 if (this.isIoPath(e.path)) return { name: "Unit", args: [], nullable: false };
                 return undefined;
@@ -209,8 +228,10 @@ export class Transpiler {
 
     private checkFn(f: AST.FnDecl): void {
         this.pushScope();
+        this.returnTypeStack.push(f.returnType);
         for (const p of f.params) this.declare(p.name, p.type);
         this.checkStmts(f.body, f);
+        this.returnTypeStack.pop();
         this.popScope();
     }
 
@@ -222,7 +243,7 @@ export class Transpiler {
         switch (s.kind) {
             case "let":
             case "var": {
-                this.checkExpr(s.value, f);
+                this.checkExprWithExpected(s.value, s.type, f);
                 const got = this.typeOf(s.value);
                 if (got && !this.isAssignable(got, s.type)) {
                     throw this.mismatch(`initializer for '${s.name}'`, s.type, got);
@@ -232,8 +253,8 @@ export class Transpiler {
             }
             case "assign": {
                 this.checkExpr(s.target, f);
-                this.checkExpr(s.value, f);
                 const targetType = this.typeOf(s.target);
+                this.checkExprWithExpected(s.value, targetType, f);
                 const got = this.typeOf(s.value);
                 if (targetType && got && !this.isAssignable(got, targetType)) {
                     throw this.mismatch(`assignment to '${this.describeTarget(s.target)}'`, targetType, got);
@@ -241,10 +262,11 @@ export class Transpiler {
                 break;
             }
             case "return": {
-                this.checkExpr(s.value, f);
+                const expected = this.returnTypeStack[this.returnTypeStack.length - 1] ?? f.returnType;
+                this.checkExprWithExpected(s.value, expected, f);
                 const got = this.typeOf(s.value);
-                if (got && !this.isAssignable(got, f.returnType)) {
-                    throw this.mismatch(`return from '${f.name}'`, f.returnType, got);
+                if (got && !this.isAssignable(got, expected)) {
+                    throw this.mismatch(`return from '${f.name}'`, expected, got);
                 }
                 break;
             }
@@ -295,6 +317,104 @@ export class Transpiler {
         const t = this.typeOf(cond);
         if (t && t.name !== "Bool" && t.name !== "Unknown") {
             throw this.mismatch("condition", { name: "Bool", args: [], nullable: false }, t);
+        }
+    }
+
+    /**
+     * Check an expression against an expected type. The expected type is
+     * what lets a lambda's untyped parameters be inferred: a lambda
+     * flowing into a Fn<...> slot takes its parameter types (and its
+     * return type, when unannotated) from that slot. Anything that is
+     * not a lambda ignores the expected type.
+     */
+    private checkExprWithExpected(e: AST.Expr, expected: AST.TypeExpr | undefined, f: AST.FnDecl): void {
+        if (e.kind === "lambda") {
+            this.checkLambda(e, expected, f);
+            return;
+        }
+        this.checkExpr(e, f);
+    }
+
+    /** Fn<params..., return> for a lambda whose types are known, else undefined. */
+    private lambdaFnType(e: Extract<AST.Expr, { kind: "lambda" }>): AST.TypeExpr | undefined {
+        if (e.params.some((p) => !p.type)) return undefined;
+        const ret = e.returnType ?? this.inferLambdaReturn(e);
+        if (!ret) return undefined;
+        return { name: "Fn", args: [...e.params.map((p) => p.type!), ret], nullable: false };
+    }
+
+    /** Infer a lambda's return type from its body's return statements. */
+    private inferLambdaReturn(e: Extract<AST.Expr, { kind: "lambda" }>): AST.TypeExpr | undefined {
+        const types: AST.TypeExpr[] = [];
+        let unknown = false;
+        const walk = (stmts: AST.Stmt[]): void => {
+            for (const s of stmts) {
+                if (s.kind === "return") {
+                    const t = this.typeOf(s.value);
+                    if (!t) unknown = true;
+                    else types.push(t);
+                } else if (s.kind === "if") {
+                    walk(s.then);
+                    if (s.else) walk(s.else);
+                } else if (s.kind === "while" || s.kind === "for") {
+                    walk(s.body);
+                }
+            }
+        };
+        walk(e.body);
+        if (unknown) return undefined;
+        if (types.length === 0) return { name: "Unit", args: [], nullable: false };
+        const first = types[0];
+        if (types.every((t) => this.describeType(t) === this.describeType(first))) return first;
+        return undefined;
+    }
+
+    /**
+     * Resolve a lambda's types and check its body. Parameter types come
+     * from annotations or from the expected Fn<...> type (arity must
+     * match); the return type comes from its annotation, the expected
+     * type, or inference from the body, in that order. A parameter with
+     * no annotation and no context is an error — there is nothing to
+     * infer from. Resolved types are written back onto the AST node so
+     * typeOf() and emission see them.
+     */
+    private checkLambda(e: Extract<AST.Expr, { kind: "lambda" }>, expected: AST.TypeExpr | undefined, f: AST.FnDecl): void {
+        if (expected && expected.name === "Fn" && expected.args.length >= 1) {
+            const params = expected.args.slice(0, -1);
+            if (params.length !== e.params.length) {
+                const got = this.lambdaFnType(e) ?? { name: "Unknown", args: [], nullable: false };
+                throw this.mismatch("lambda", expected, got);
+            }
+            e.params.forEach((p, i) => {
+                if (!p.type) p.type = params[i];
+            });
+            if (!e.returnType) e.returnType = expected.args[expected.args.length - 1];
+        }
+        for (const p of e.params) {
+            if (!p.type) {
+                throw new AIError(
+                    ErrorCodes.TYPE_MISMATCH,
+                    `cannot infer type of lambda parameter '${p.name}': annotate it or give the lambda a context with a known Fn<...> type`,
+                    0, 0,
+                    "Fn<...> type or an annotated parameter",
+                    p.name,
+                    "Write fn(x: Int) ... or assign the lambda to a let with a Fn<Int, ...> type"
+                );
+            }
+        }
+        this.pushScope();
+        for (const p of e.params) this.declare(p.name, p.type!);
+        if (!e.returnType) {
+            e.returnType = this.inferLambdaReturn(e);
+        }
+        this.returnTypeStack.push(e.returnType ?? { name: "Unknown", args: [], nullable: false });
+        this.inLambda++;
+        try {
+            this.checkStmts(e.body, f);
+        } finally {
+            this.inLambda--;
+            this.returnTypeStack.pop();
+            this.popScope();
         }
     }
 
@@ -351,25 +471,63 @@ export class Transpiler {
                 return;
             }
             case "call": {
-                for (const a of e.args) this.checkExpr(a.value, f);
                 const decl = this.fnDecls.get(e.callee);
-                if (!decl) return;
-                decl.params.forEach((p, i) => {
-                    const arg = e.args[i];
-                    if (!arg) return;
-                    const got = this.typeOf(arg.value);
-                    if (got && !this.isAssignable(got, p.type)) {
-                        throw this.mismatch(`argument '${p.name}' of '${e.callee}'`, p.type, got);
+                if (decl) {
+                    if (this.inLambda > 0) {
+                        throw new AIError(
+                            ErrorCodes.TYPE_MISMATCH,
+                            `lambda body calls async function '${e.callee}': lambdas are synchronous`,
+                            0, 0,
+                            "a synchronous expression",
+                            e.callee,
+                            "Move the call out of the lambda or use a named function"
+                        );
                     }
-                });
+                    decl.params.forEach((p, i) => {
+                        const arg = e.args[i];
+                        if (!arg) return;
+                        this.checkExprWithExpected(arg.value, p.type, f);
+                        const got = this.typeOf(arg.value);
+                        if (got && !this.isAssignable(got, p.type)) {
+                            throw this.mismatch(`argument '${p.name}' of '${e.callee}'`, p.type, got);
+                        }
+                    });
+                    for (let i = decl.params.length; i < e.args.length; i++) {
+                        this.checkExpr(e.args[i].value, f);
+                    }
+                    return;
+                }
+                const vt = this.lookup(e.callee);
+                if (vt && vt.name === "Fn" && vt.args.length >= 1) {
+                    const params = vt.args.slice(0, -1);
+                    e.args.forEach((arg, i) => {
+                        const expected = params[i];
+                        this.checkExprWithExpected(arg.value, expected, f);
+                        if (expected) {
+                            const got = this.typeOf(arg.value);
+                            if (got && !this.isAssignable(got, expected)) {
+                                throw this.mismatch(`argument ${i + 1} of '${e.callee}'`, expected, got);
+                            }
+                        }
+                    });
+                    return;
+                }
+                for (const a of e.args) this.checkExpr(a.value, f);
                 return;
             }
+            case "lambda":
+                this.checkLambda(e, undefined, f);
+                return;
             case "qualified":
                 for (const a of e.args) this.checkExpr(a.value, f);
                 return;
             case "struct_literal": {
-                for (const field of e.fields) this.checkExpr(field.value, f);
                 const struct = this.structMap.get(e.name);
+                for (const field of e.fields) {
+                    const decl = struct?.fields.find((d) => d.name === field.name);
+                    if (decl) this.checkExprWithExpected(field.value, decl.type, f);
+                    else this.checkExpr(field.value, f);
+                }
                 if (!struct) return;
                 for (const field of e.fields) {
                     const decl = struct.fields.find((d) => d.name === field.name);
@@ -397,6 +555,16 @@ export class Transpiler {
                 return;
             }
             case "infer": {
+                if (this.inLambda > 0) {
+                    throw new AIError(
+                        ErrorCodes.TYPE_MISMATCH,
+                        "lambda body calls infer<T>: lambdas are synchronous",
+                        0, 0,
+                        "a synchronous expression",
+                        "infer",
+                        "Move the infer call out of the lambda or use a named function"
+                    );
+                }
                 for (const a of e.args) this.checkExpr(a.value, f);
                 const promptArg = e.args.find((a) => a.name === "prompt");
                 if (promptArg) {
@@ -713,6 +881,9 @@ export class Transpiler {
             case "some":
                 this.collectEffectsInExpr(e.value, set);
                 return;
+            case "lambda":
+                this.collectEffectsInStmts(e.body, set);
+                return;
             default:
                 return;
         }
@@ -963,6 +1134,25 @@ export class Transpiler {
                 return `Some(${this.emitExpr(e.value)})`;
             case "none":
                 return "None";
+            case "lambda": {
+                const params = e.params
+                    .map((pp) => `${pp.name}: ${this.typeToTs(pp.type ?? { name: "Unknown", args: [], nullable: false })}`)
+                    .join(", ");
+                const ret = e.returnType ? this.typeToTs(e.returnType) : "unknown";
+                this.pushScope();
+                for (const pp of e.params) {
+                    if (pp.type) this.declare(pp.name, pp.type);
+                }
+                let out: string;
+                const only = e.body[0];
+                if (e.body.length === 1 && only.kind === "return") {
+                    out = `(${params}): ${ret} => ${this.emitExpr(only.value)}`;
+                } else {
+                    out = `(${params}): ${ret} => {\n${this.emitStmts(e.body, 1)}\n}`;
+                }
+                this.popScope();
+                return out;
+            }
         }
     }
 
@@ -988,6 +1178,21 @@ export class Transpiler {
                 break;
             case "Result":
                 base = `Result<${this.typeToTs(t.args[0])}, ${this.typeToTs(t.args[1])}>`;
+                break;
+            case "Fn": {
+                // Fn<P1, ..., Pn, R>: the last argument is the return type;
+                // Fn<R> alone is a zero-parameter function returning R.
+                if (t.args.length === 0) {
+                    base = "() => unknown";
+                    break;
+                }
+                const ret = t.args[t.args.length - 1];
+                const params = t.args.slice(0, -1);
+                base = `(${params.map((pp, i) => `p${i}: ${this.typeToTs(pp)}`).join(", ")}) => ${this.typeToTs(ret)}`;
+                break;
+            }
+            case "Unknown":
+                base = "unknown";
                 break;
             default:
                 base = t.name;
