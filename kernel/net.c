@@ -1,4 +1,5 @@
 #include "include/net.h"
+#include "include/ipv6.h"
 #include "include/arch_hal.h"
 #include "include/tcp.h"
 #include <stdint.h>
@@ -168,6 +169,8 @@ int net_poll_stack(int max_pkts) {
             uint16_t eth = ((uint16_t)buf[12] << 8) | buf[13];
             if (eth == 0x0806)
                 arp_handle_frame(buf, (uint32_t)len);
+            else if (eth == 0x86dd)
+                ipv6_handle_frame(buf, (uint32_t)len);
         }
         n++;
     }
