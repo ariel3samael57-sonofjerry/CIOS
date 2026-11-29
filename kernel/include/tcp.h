@@ -10,6 +10,18 @@
 #define TCP_RTO_MAX 6000 /* 60 s */
 #define TCP_RTX_MAX 5    /* give up after 5 retransmissions */
 
+/* Out-of-order queue: one slot holds a whole full-window segment
+ * (the receive window is at most sizeof(rx), so 512 is enough). */
+#define TCP_OOO_SLOTS 4
+#define TCP_OOO_MAX 512
+
+struct tcp_ooo {
+    uint32_t seq;
+    uint32_t len;
+    uint8_t data[TCP_OOO_MAX];
+    int used;
+};
+
 enum tcp_state {
     TCP_CLOSED = 0,
     TCP_SYN_SENT,
@@ -39,6 +51,7 @@ struct tcp_pcb {
     uint64_t rtx_deadline; /* timer_ticks() value at which to retransmit */
     uint64_t rtx_sent_at;  /* timer_ticks() when it last went out */
     int rtx_count;         /* retransmissions of this segment */
+    struct tcp_ooo ooo[TCP_OOO_SLOTS]; /* out-of-order segments */
     uint8_t rx[512];
     uint32_t rx_len;
 };

@@ -10,12 +10,14 @@
 static struct tcp_pcb pcbs[TCP_MAX];
 static uint16_t ephemeral = 40000;
 
+static void tcp_pcb_reset(struct tcp_pcb *p);
+
 void tcp_init(void) {
     for (int i = 0; i < TCP_MAX; i++) {
         pcbs[i].used = 0;
         pcbs[i].state = TCP_CLOSED;
         pcbs[i].rx_len = 0;
-        pcbs[i].rto = TCP_RTO_INIT;
+        tcp_pcb_reset(&pcbs[i]);
     }
 }
 
@@ -33,7 +35,13 @@ static void tcp_pcb_reset(struct tcp_pcb *p) {
     p->rtx_deadline = 0;
     p->rtx_sent_at = 0;
     p->rtx_count = 0;
+    for (int i = 0; i < TCP_OOO_SLOTS; i++) {
+        p->ooo[i].used = 0;
+        p->ooo[i].len = 0;
+        p->ooo[i].seq = 0;
+    }
 }
+
 
 static int alloc_pcb(void) {
     for (int i = 0; i < TCP_MAX; i++)
@@ -57,6 +65,85 @@ static uint16_t tcp_checksum(uint32_t src, uint32_t dst, const uint8_t *seg, uin
     while (sum >> 16)
         sum = (sum & 0xffff) + (sum >> 16);
     return (uint16_t)~sum;
+}
+
+/* Receive window: free space in the rx buffer. This is what we
+ * advertise in outgoing segments and what bounds out-of-order
+ * queueing. Computed on the fly so it can never go stale. */
+static uint32_t tcp_rcv_wnd(const struct tcp_pcb *p) {
+    return (uint32_t)sizeof(p->rx) - p->rx_len;
+}
+
+/* Deliver bytes into the rx buffer; returns bytes actually stored
+ * (the rest does not fit and is left for the peer to retransmit). */
+static uint32_t tcp_rx_deliver(struct tcp_pcb *p, const uint8_t *data, uint32_t len) {
+    uint32_t free = tcp_rcv_wnd(p);
+    uint32_t n = len < free ? len : free;
+    for (uint32_t i = 0; i < n; i++)
+        p->rx[p->rx_len + i] = data[i];
+    p->rx_len += n;
+    p->rcv_nxt += n;
+    return n;
+}
+
+/* Drain queued out-of-order segments that now start at rcv_nxt. A
+ * queued segment may only partly fit: the remainder stays queued
+ * (still in order) for the next drain. */
+static void tcp_ooo_drain(struct tcp_pcb *p) {
+    for (;;) {
+        int found = -1;
+        for (int i = 0; i < TCP_OOO_SLOTS; i++)
+            if (p->ooo[i].used && p->ooo[i].seq == p->rcv_nxt) { found = i; break; }
+        if (found < 0) return;
+        uint32_t n = tcp_rx_deliver(p, p->ooo[found].data, p->ooo[found].len);
+        if (n == p->ooo[found].len) {
+            p->ooo[found].used = 0;
+            p->ooo[found].len = 0;
+        } else {
+            uint32_t rem = p->ooo[found].len - n;
+            for (uint32_t i = 0; i < rem; i++)
+                p->ooo[found].data[i] = p->ooo[found].data[n + i];
+            p->ooo[found].seq += n;
+            p->ooo[found].len = rem;
+            return; /* rx is full; nothing else can drain */
+        }
+    }
+}
+
+/* Queue an out-of-order segment (already trimmed to the window).
+ * Trims overlap with already-queued segments and drops exact
+ * duplicates. Returns 1 if queued, 0 if dropped. */
+static int tcp_ooo_queue(struct tcp_pcb *p, uint32_t seq, const uint8_t *data, uint32_t len) {
+    for (int i = 0; i < TCP_OOO_SLOTS; i++) {
+        if (!p->ooo[i].used) continue;
+        uint32_t q = p->ooo[i].seq, qe = q + p->ooo[i].len;
+        if (seq == q) return 0; /* exact duplicate */
+        if (seq < qe && q < seq + len) {
+            if (seq >= q) {
+                /* Starts inside a queued segment: skip the overlap. */
+                uint32_t skip = qe - seq;
+                if (skip >= len) return 0;
+                seq += skip;
+                data += skip;
+                len -= skip;
+            } else {
+                /* Ends inside a queued segment: trim the tail. */
+                len = q - seq;
+                if (len == 0) return 0;
+            }
+        }
+    }
+    if (len == 0 || len > TCP_OOO_MAX) return 0;
+    for (int i = 0; i < TCP_OOO_SLOTS; i++) {
+        if (p->ooo[i].used) continue;
+        p->ooo[i].seq = seq;
+        p->ooo[i].len = len;
+        for (uint32_t j = 0; j < len; j++)
+            p->ooo[i].data[j] = data[j];
+        p->ooo[i].used = 1;
+        return 1;
+    }
+    return 0; /* queue full */
 }
 
 /* Sequence number just past the buffered retransmit segment
@@ -138,7 +225,8 @@ static int tcp_output_seq(struct tcp_pcb *p, uint8_t flags, const void *payload,
     seg[10] = (ack >> 8) & 0xff; seg[11] = ack & 0xff;
     seg[12] = (5 << 4); /* data offset 5 dwords */
     seg[13] = flags;
-    seg[14] = 0x10; seg[15] = 0x00; /* window 4096 */
+    uint32_t wnd = tcp_rcv_wnd(p);
+    seg[14] = (wnd >> 8) & 0xff; seg[15] = wnd & 0xff; /* receive window */
     seg[16] = 0; seg[17] = 0; /* checksum */
     seg[18] = 0; seg[19] = 0; /* urg */
     for (uint32_t i = 0; i < plen; i++)
@@ -253,21 +341,54 @@ int tcp_handle(const uint8_t *ip, uint32_t iplen, uint32_t src_ip, uint32_t dst_
         }
         if (p->state == TCP_ESTABLISHED) {
             if (flags & 0x10) tcp_on_ack(p, ack);
+            /* The FIN consumes the sequence number just past the
+             * data (seq + plen), not seq + 1. Save it before the
+             * data path trims seq/plen. */
+            uint32_t fin_seq = seq + plen;
             if (plen > 0) {
-                uint32_t copy = plen;
-                if (copy > sizeof(p->rx) - p->rx_len)
-                    copy = sizeof(p->rx) - p->rx_len;
-                for (uint32_t j = 0; j < copy; j++)
-                    p->rx[p->rx_len + j] = payload[j];
-                p->rx_len += copy;
-                p->rcv_nxt = seq + plen;
-                tcp_output(p, 0x10, 0, 0);
+                uint32_t wnd = tcp_rcv_wnd(p);
+                if (seq + plen <= p->rcv_nxt) {
+                    /* Fully duplicate: re-ACK so the peer knows
+                     * where we are. */
+                    tcp_output(p, 0x10, 0, 0);
+                } else {
+                    if (seq < p->rcv_nxt) {
+                        /* Partial overlap: skip bytes already
+                         * received. */
+                        uint32_t skip = p->rcv_nxt - seq;
+                        seq += skip;
+                        payload += skip;
+                        plen -= skip;
+                    }
+                    if (seq == p->rcv_nxt) {
+                        tcp_rx_deliver(p, payload, plen);
+                        tcp_ooo_drain(p);
+                        tcp_output(p, 0x10, 0, 0);
+                    } else if (seq < p->rcv_nxt + wnd) {
+                        /* Out of order but inside the window: queue
+                         * the in-window prefix. */
+                        uint32_t qlen = plen;
+                        if (seq + qlen > p->rcv_nxt + wnd)
+                            qlen = p->rcv_nxt + wnd - seq;
+                        tcp_ooo_queue(p, seq, payload, qlen);
+                        tcp_output(p, 0x10, 0, 0);
+                    } else {
+                        /* Beyond the window: drop, but ACK the
+                         * current rcv_nxt so the peer backs off. */
+                        tcp_output(p, 0x10, 0, 0);
+                    }
+                }
             }
             if (flags & 0x01) {
-                p->rcv_nxt = seq + 1;
-                tcp_output(p, 0x11 /* FIN+ACK */, 0, 0);
-                p->state = TCP_CLOSED;
-                p->used = 0;
+                /* FIN counts only once all data before it arrived. */
+                if (fin_seq == p->rcv_nxt) {
+                    p->rcv_nxt += 1;
+                    tcp_output(p, 0x11 /* FIN+ACK */, 0, 0);
+                    p->state = TCP_CLOSED;
+                    p->used = 0;
+                }
+                /* Out-of-order FIN: ignore for now; the peer
+                 * retransmits it (#182 gives FIN a proper home). */
             }
             return 1;
         }
