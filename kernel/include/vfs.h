@@ -1,5 +1,25 @@
 #pragma once
 #include <stdint.h>
+#include "vnode.h"
+
+/* Vnode metadata (#200) + ops link (#131). The ramfs entry (struct
+   vfs_file in vfs.c) carries these fields; struct vnode is the public
+   view of them. A vnode with ops == 0 is a plain metadata view (as
+   returned by vfs_get_vnode); a live vnode always has ops set. */
+#define VFS_PERM_R  4
+#define VFS_PERM_W  2
+#define VFS_PERM_X  1
+#define VFS_MODE_FILE 0644
+#define VFS_MODE_DIR  0755
+struct vnode {
+    uint32_t mode; /* Unix-style permission bits, e.g. 0644 */
+    int uid;       /* owner uid */
+    int gid;       /* owner gid */
+    const struct vnode_ops *ops; /* fs operations, 0 for a metadata view */
+    void *data;    /* fs-private (ramfs: file slot index) */
+    int refcount;  /* reserved for future vnode lifetime management */
+    uint32_t flags; /* VN_* (see vnode.h) */
+};
 
 void vfs_init(void);
 int  vfs_list(char *out, int max);
@@ -14,3 +34,14 @@ int  vfs_chdir(const char *path);
 const char *vfs_getcwd(void);
 /* Resolve relative/absolute to normalized absolute path into dst */
 int  vfs_resolve(const char *path, char *dst, int max);
+
+/* #131: mount table. Mount the fs rooted at `root` on absolute `path`
+   ("/disk"); the mount point itself need not exist in the parent fs —
+   the mount shadows that name. Path walk (vfs_lookup) crosses mounts:
+   the longest matching mount point wins. Returns 0 or -1. */
+int  vfs_mount(const char *path, struct vnode *root);
+int  vfs_unmount(const char *path);
+/* Walk `path` component by component from the root, crossing mounts,
+   and return the vnode for it (borrowed: owned by its fs), or NULL. */
+struct vnode *vfs_lookup(const char *path);
+int  vfs_mount_list(char *out, int max); /* one "/mp" per line */
