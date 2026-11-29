@@ -869,6 +869,10 @@ static void draw_cursor(int x, int y) {
 }
 
 static void draw_desktop(void) {
+    /* M11 #227: a compositor owns the framebuffer - do not paint over
+       its frames. dirty is left set, so the desktop repaints as soon
+       as the compositor releases the display. */
+    if (display_compositor_active()) return;
     int ww = (int)fb_width();
     fb_clear(col_bg());
     fb_fill_rect(0, 0, ww, 28, COL_PANEL);
@@ -935,7 +939,13 @@ static void take_screenshot(void) {
 
 void gui_run(void) {
     a11y_touch();
-    display_claim(1); /* kernel owns FB */
+    /* M11 #227: refuse to start the desktop when a compositor already
+       owns the display. display_claim(DISP_KERNEL) fails in that case
+       (a kernel claim may not take over from userspace). */
+    if (display_claim(DISP_KERNEL) != 0) {
+        console_write("GUI: display owned by compositor - desktop suspended\n");
+        return;
+    }
     if (!fb_active()) {
         console_write("GUI: no framebuffer — use a display (not only -nographic)\n");
         console_write("  make run-gui\n");
@@ -979,7 +989,10 @@ void gui_run(void) {
                 int make = sc & 0x7F;
                 if (make == 0x2A || make == 0x36) term_shift = 0;
             } else if (sc == 0x10) {
-                fb_clear(0x000000);
+                /* M11 #227: exiting while a compositor owns the display
+                   must not wipe its frames. */
+                if (!display_compositor_active())
+                    fb_clear(0x000000);
                 console_write("GUI exited\n");
                 return;
             } else if (sc == 0x0F) {
@@ -1076,7 +1089,10 @@ void gui_run(void) {
             last_tick = timer_ticks();
         }
 
-        if (need)
+        /* M11 #227: while a compositor owns the display, skip the
+           repaint (draw_desktop also refuses) and yield instead of
+           spinning on a dirty flag that stays set until release. */
+        if (need && !display_compositor_active())
             draw_desktop();
         else
             __asm__ volatile ("pause");

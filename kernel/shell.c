@@ -435,6 +435,10 @@ static void dispatch(const char *cmd) {
                 return;
             }
             console_write("session: compositor unavailable — kernel gui\n");
+            /* M11 #227: the user claim above is stale - the compositor
+               never started, so release it or gui_run (which now
+               refuses to paint over a compositor claim) would bail. */
+            display_release();
             gui_run();
         } else {
             console_write("session: no framebuffer (use make run-gui)\n");
