@@ -50,6 +50,7 @@ def test_compile_erc20_template():
     try:
         result = subprocess.run(["solc", "--bin", sol_path], capture_output=True, text=True)
         assert result.returncode == 0, f"solc failed: {result.stderr}"
-        assert "0x" in result.stdout, "No bytecode found in output"
+        # solc --bin prints bare hex (no 0x prefix) after a "Binary:" header.
+        assert "Binary:" in result.stdout, "No bytecode found in output"
     finally:
         os.unlink(sol_path)
