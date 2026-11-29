@@ -24,6 +24,8 @@
 #define SYS_SETPGID 51
 #define SYS_GETPGID 52
 #define SYS_SETSID 53
+#define SYS_TCSETPGRP 56
+#define SYS_TCGETPGRP 57
 #define SYS_SHM_CREATE 28
 #define SYS_GETUID  51
 #define SYS_SETUID  52
@@ -107,6 +109,12 @@ static inline long getpgid(int pid) {
 }
 static inline long setsid(void) {
     return syscall3(SYS_SETSID, 0, 0, 0);
+}
+static inline long tcsetpgrp(int pgid) {
+    return syscall3(SYS_TCSETPGRP, pgid, 0, 0);
+}
+static inline long tcgetpgrp(void) {
+    return syscall3(SYS_TCGETPGRP, 0, 0, 0);
 }
 
 static inline long listdir(char *buf, long max) {
