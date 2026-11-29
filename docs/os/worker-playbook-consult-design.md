@@ -1,0 +1,11 @@
+## Queue worker consults the self-improve playbook on junk-patch retry
+
+When a model reply cannot be used as a patch, the queue worker does not simply retry the same prompt. A junk patch is a reply with no unified diff, a reply identical to the previous attempt, or a patch that fails the guards or the host gate. On that failure the worker consults the self-improve playbook before spending another model call, so the retry is informed by what worked before.
+
+The consult starts by normalizing the failure text into a short signature, for example the reason the reply was rejected. That signature is looked up in the playbook at knowledge/error-playbook.json, which records past signatures with the actions tried for each and their success and failure counts. The consult returns the best action for the signature with a confidence and a reason, and falls back to reduce_prompt when the playbook has no entry. The consult is best effort: it never raises and never logs secrets, so a missing or broken playbook degrades to the default instead of failing the job.
+
+The reduce_prompt action resets the worktree, shrinks the context, and rebuilds the prompt in reduced form with a strict unified-diff-only instruction, then runs the model once more. The retried patch goes through the same guards and host gate as any other patch. The outcome is recorded against the signature and action, so later consults prefer actions with a better record and stop repeating ones that keep failing.
+
+There are limits. The playbook retry happens at most once per job attempt, and only for patch garbage, not for infrastructure failures such as backends failing or rate limits. Documentation and test-vector jobs are excluded. A failed reduce_prompt retry is recorded as a failure and the job keeps its original junk result for the queue to handle.
+
+To test this, unit-test signature normalization and the consult fallback with an empty playbook. Then simulate junk replies (a reply with no diff and a repeated identical reply) and check that exactly one reduced retry happens, that the retried prompt is smaller and unified-diff-only, and that the playbook counts move in the right direction on success and on failure. Also check that an infrastructure failure does not trigger a reduce_prompt retry and that a missing playbook file still yields the default action.
