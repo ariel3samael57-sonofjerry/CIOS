@@ -97,8 +97,21 @@ natively.
 ### Text & data
 
 `json_get(json, key)`, `json_has(json, key)`, `regex_match(pat, s)`,
-`regex_find(pat, s)` (substring search, not a full regex engine),
-`hash_fnv(s)` (FNV-1a hash) — all supported natively.
+`regex_find(pat, s)`, `hash_fnv(s)` (FNV-1a hash) — all supported
+natively.
+
+### Regex
+
+`regex_match(pat, s)` is true when the pattern matches anywhere in `s`
+(search semantics — anchor with `^...$` for a full match);
+`regex_find(pat, s)` returns the first matched substring, or `""`.
+Both backends share the same basic engine: literals, `.` (any char
+except newline), `*`, `+`, `?`, `{m}`, `{m,}`, `{m,n}`, classes
+`[a-z]`, `[^...]`, groups `(...)` with `|` alternation, anchors `^`
+`$`, and escapes `\d \D \w \W \s \S \n \t \r` plus escaped
+punctuation. Not supported: backreferences, lazy quantifiers (`*?`
+reads as `*`), look-around, `\b`. An invalid pattern (unbalanced
+parens/brackets, trailing backslash) never matches instead of raising.
 
 ### Args
 

@@ -108,6 +108,371 @@ INTERP_ONLY_BUILTINS = frozenset({
 _EXTERN_C_ALIAS = {"libc_memcpy": "memcpy"}
 
 
+SEAL_REGEX_RUNTIME = r"""/* ---- SEAL basic regex engine (regex_match / regex_find) ----
+   A small backtracking matcher for a basic regex subset, with the same
+   search (unanchored, leftmost-first) semantics as Python's re.search,
+   which the interpreter uses. Supported: literals, '.' (any char except
+   newline), '*', '+', '?' and '{m}', '{m,}', '{m,n}' (greedy),
+   character classes '[...]' with ranges and '[^...]' negation, groups
+   '(...)' with '|' alternation, anchors '^' and '$', and escapes \d \D
+   \w \W \s \S \n \t \r plus escaped punctuation. Not supported:
+   backreferences, lazy quantifiers ('*?' reads as '*'), look-around,
+   '\b'. Invalid patterns (unbalanced parens/brackets, trailing
+   backslash) never match. A step budget keeps pathological patterns
+   from hanging the program; it is passed by pointer so concurrent use
+   stays correct. */
+static int seal_rx_is_digit(int c) { return c >= '0' && c <= '9'; }
+static int seal_rx_is_word(int c) {
+    return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
+           (c >= '0' && c <= '9') || c == '_';
+}
+static int seal_rx_is_space(int c) {
+    return c == ' ' || c == '\t' || c == '\n' || c == '\r' ||
+           c == '\f' || c == '\v';
+}
+static int seal_rx_esc_class(int esc, int c) {
+    switch (esc) {
+        case 'd': return seal_rx_is_digit(c);
+        case 'D': return !seal_rx_is_digit(c);
+        case 'w': return seal_rx_is_word(c);
+        case 'W': return !seal_rx_is_word(c);
+        case 's': return seal_rx_is_space(c);
+        case 'S': return !seal_rx_is_space(c);
+        default: return 0;
+    }
+}
+static int seal_rx_esc_char(int esc) {
+    switch (esc) {
+        case 'n': return '\n';
+        case 't': return '\t';
+        case 'r': return '\r';
+        default: return esc;
+    }
+}
+static int seal_rx_is_class_esc(int esc) {
+    return esc == 'd' || esc == 'D' || esc == 'w' || esc == 'W' ||
+           esc == 's' || esc == 'S';
+}
+static const char *seal_rx_seq(const char *re, const char *end, const char *s,
+                               const char *start, const char *send, int *budget);
+static int seal_rx_atom_ends(const char *re, const char *atom_end, int kind,
+                             const char *s, const char *start, const char *send,
+                             int *budget, const char **ends, int max_ends);
+/* Match one class body. re points at '['; end is the pattern end. On
+   success stores the pointer just past ']' in *next and returns 1 if c
+   is in the class, else 0. Returns -1 on a malformed class. */
+static int seal_rx_class(const char *re, const char *end, int c, const char **next) {
+    int neg = 0, matched = 0, first = 1;
+    re++;
+    if (re < end && *re == '^') { neg = 1; re++; }
+    if (re >= end) return -1;
+    while (re < end && (*re != ']' || first)) {
+        int lo;
+        first = 0;
+        if (*re == '\\' && re + 1 < end) {
+            int esc = (unsigned char)re[1];
+            if (seal_rx_is_class_esc(esc)) {
+                if (seal_rx_esc_class(esc, c)) matched = 1;
+                re += 2;
+                continue;
+            }
+            lo = seal_rx_esc_char(esc);
+            re += 2;
+        } else {
+            lo = (unsigned char)*re;
+            re++;
+        }
+        if (re + 1 < end && *re == '-' && re[1] != ']') {
+            int hi;
+            re++;
+            if (*re == '\\' && re + 1 < end) {
+                hi = seal_rx_esc_char((unsigned char)re[1]);
+                re += 2;
+            } else {
+                hi = (unsigned char)*re;
+                re++;
+            }
+            if (lo <= c && c <= hi) matched = 1;
+        } else if (c == lo) {
+            matched = 1;
+        }
+    }
+    if (re >= end) return -1;
+    *next = re + 1;
+    return neg ? !matched : matched;
+}
+/* Find the ')' matching the '(' at re[-1] (re points just past '('). */
+static const char *seal_rx_find_close(const char *re, const char *end) {
+    int depth = 0;
+    while (re < end) {
+        if (*re == '\\' && re + 1 < end) { re += 2; continue; }
+        if (*re == '[') {
+            re++;
+            if (re < end && *re == '^') re++;
+            if (re < end && *re == ']') re++;
+            while (re < end && *re != ']') {
+                if (*re == '\\' && re + 1 < end) re++;
+                re++;
+            }
+            if (re < end) re++;
+            continue;
+        }
+        if (*re == '(') depth++;
+        else if (*re == ')') {
+            if (depth == 0) return re;
+            depth--;
+        }
+        re++;
+    }
+    return NULL;
+}
+/* Parse one atom starting at re. Sets *atom_end just past the atom
+   (before any quantifier). Returns the kind (1 literal, 2 any, 3 class,
+   4 group, 5 escape) or 0 if the pattern is malformed here. */
+static int seal_rx_parse_atom(const char *re, const char *end, const char **atom_end) {
+    if (re >= end) return 0;
+    if (*re == '(') {
+        const char *close = seal_rx_find_close(re + 1, end);
+        if (!close) return 0;
+        *atom_end = close + 1;
+        return 4;
+    }
+    if (*re == '[') {
+        const char *p = re + 1;
+        if (p < end && *p == '^') p++;
+        if (p < end && *p == ']') p++;
+        while (p < end && *p != ']') {
+            if (*p == '\\' && p + 1 < end) p++;
+            p++;
+        }
+        if (p >= end) return 0;
+        *atom_end = p + 1;
+        return 3;
+    }
+    if (*re == '\\') {
+        if (re + 1 >= end) return 0;
+        *atom_end = re + 2;
+        return 5;
+    }
+    if (*re == '.') { *atom_end = re + 1; return 2; }
+    *atom_end = re + 1;
+    return 1;
+}
+/* Fill ends[] with the text positions just past one match of the atom
+   [re, atom_end) at s (0 = no match). Groups contribute one end per
+   branch that matches; other atoms contribute at most one. */
+static int seal_rx_atom_ends(const char *re, const char *atom_end, int kind,
+                             const char *s, const char *start, const char *send,
+                             int *budget, const char **ends, int max_ends) {
+    if (kind == 1) {
+        if (s < send && *s == *re && max_ends > 0) { ends[0] = s + 1; return 1; }
+        return 0;
+    }
+    if (kind == 2) {
+        if (s < send && *s != '\n' && max_ends > 0) { ends[0] = s + 1; return 1; }
+        return 0;
+    }
+    if (kind == 3) {
+        if (s >= send) return 0;
+        const char *next = NULL;
+        int m = seal_rx_class(re, atom_end, (unsigned char)*s, &next);
+        if (m == 1 && max_ends > 0) { ends[0] = s + 1; return 1; }
+        return 0;
+    }
+    if (kind == 5) {
+        if (s >= send) return 0;
+        int esc = (unsigned char)re[1];
+        int ok;
+        if (seal_rx_is_class_esc(esc)) ok = seal_rx_esc_class(esc, (unsigned char)*s);
+        else ok = ((unsigned char)*s == (unsigned char)seal_rx_esc_char(esc));
+        if (ok && max_ends > 0) { ends[0] = s + 1; return 1; }
+        return 0;
+    }
+    /* Group: one end position per branch that matches. */
+    const char *inner = re + 1;
+    const char *close = atom_end - 1;
+    int n = 0;
+    const char *b = inner;
+    while (1) {
+        const char *bend = b;
+        int depth = 0;
+        while (bend < close) {
+            if (*bend == '\\' && bend + 1 < close) { bend += 2; continue; }
+            if (*bend == '[') {
+                bend++;
+                if (bend < close && *bend == '^') bend++;
+                if (bend < close && *bend == ']') bend++;
+                while (bend < close && *bend != ']') {
+                    if (*bend == '\\' && bend + 1 < close) bend++;
+                    bend++;
+                }
+                if (bend < close) bend++;
+                continue;
+            }
+            if (*bend == '(') depth++;
+            else if (*bend == ')') depth--;
+            else if (*bend == '|' && depth == 0) break;
+            bend++;
+        }
+        if (n < max_ends) {
+            const char *e = seal_rx_seq(b, bend, s, start, send, budget);
+            if (e) {
+                int dup = 0;
+                for (int i = 0; i < n; i++) if (ends[i] == e) dup = 1;
+                if (!dup) ends[n++] = e;
+            }
+        }
+        if (bend >= close) break;
+        b = bend + 1;
+    }
+    return n;
+}
+/* Match the sequence re..end at s. Returns the pointer just past the
+   match, or NULL. */
+static const char *seal_rx_seq(const char *re, const char *end, const char *s,
+                               const char *start, const char *send, int *budget) {
+    if (--(*budget) < 0) return NULL;
+    while (re < end) {
+        if (*re == '^') {
+            if (s != start) return NULL;
+            re++;
+            continue;
+        }
+        if (*re == '$') {
+            if (s == send || (s + 1 == send && *s == '\n')) { re++; continue; }
+            return NULL;
+        }
+        const char *atom_end = NULL;
+        int kind = seal_rx_parse_atom(re, end, &atom_end);
+        if (!kind) return NULL;
+        int qmin = 1, qmax = 1;
+        const char *rest = atom_end;
+        if (atom_end < end && (*atom_end == '*' || *atom_end == '+' || *atom_end == '?')) {
+            char q = *atom_end;
+            rest = atom_end + 1;
+            if (rest < end && *rest == '?') rest++;
+            qmin = (q == '+') ? 1 : 0;
+            qmax = (q == '?') ? 1 : -1;
+        } else if (atom_end < end && *atom_end == '{') {
+            const char *p = atom_end + 1;
+            int n1 = 0, has1 = 0, n2 = 0, has2 = 0, comma = 0;
+            while (p < end && *p >= '0' && *p <= '9') { n1 = n1 * 10 + (*p - '0'); p++; has1 = 1; }
+            if (has1 && p < end && *p == ',') { comma = 1; p++; }
+            if (comma) {
+                while (p < end && *p >= '0' && *p <= '9') { n2 = n2 * 10 + (*p - '0'); p++; has2 = 1; }
+            }
+            if (has1 && p < end && *p == '}') {
+                qmin = n1;
+                qmax = comma ? (has2 ? n2 : -1) : n1;
+                rest = p + 1;
+            }
+            /* Otherwise '{' is not a valid count: leave it as a literal. */
+        }
+        if (qmin == 1 && qmax == 1) {
+            const char *ends[16];
+            int n = seal_rx_atom_ends(re, atom_end, kind, s, start, send, budget, ends, 16);
+            for (int i = 0; i < n; i++) {
+                const char *e = seal_rx_seq(rest, end, ends[i], start, send, budget);
+                if (e) return e;
+            }
+            return NULL;
+        }
+        /* Quantified: every position reachable with qmin..qmax reps.
+           A position records the min/max reps that reach it, because a
+           position reachable with 1 rep (e.g. 'aa' in (a|aa)) may also be
+           reachable with 2 (e.g. 'a','a'); both counts must stay usable.
+           A position re-expanded at a higher rep count can extend the
+           reachable set, so re-queue it when its max grows. */
+        const char *reach[512];
+        int reach_lo[512];
+        int reach_hi[512];
+        int nr = 0;
+        reach[nr] = s; reach_lo[nr] = 0; reach_hi[nr] = 0; nr++;
+        const char *frontier[64];
+        int nf = 0;
+        frontier[nf++] = s;
+        int reps = 0;
+        int max_reps = (qmax < 0) ? 512 : qmax;
+        while (nf > 0 && reps < max_reps) {
+            const char *nextf[64];
+            int nn = 0;
+            for (int i = 0; i < nf; i++) {
+                if (--(*budget) < 0) return NULL;
+                const char *ends[16];
+                int n = seal_rx_atom_ends(re, atom_end, kind, frontier[i], start, send, budget, ends, 16);
+                for (int j = 0; j < n; j++) {
+                    if (ends[j] == frontier[i]) continue;
+                    int seen = -1;
+                    for (int k = 0; k < nr; k++) if (reach[k] == ends[j]) seen = k;
+                    if (seen < 0 && nr < 512) {
+                        reach[nr] = ends[j]; reach_lo[nr] = reps + 1; reach_hi[nr] = reps + 1; nr++;
+                        if (nn < 64) nextf[nn++] = ends[j];
+                    } else if (seen >= 0 && reps + 1 > reach_hi[seen]) {
+                        reach_hi[seen] = reps + 1;
+                        if (nn < 64) nextf[nn++] = ends[j];
+                    }
+                }
+            }
+            for (int i = 0; i < nn; i++) frontier[i] = nextf[i];
+            nf = nn;
+            reps++;
+        }
+        /* Greedy: longest first. */
+        for (int i = 0; i < nr; i++) {
+            for (int j = i + 1; j < nr; j++) {
+                if (reach[j] > reach[i]) {
+                    const char *t = reach[i]; reach[i] = reach[j]; reach[j] = t;
+                    int tlo = reach_lo[i]; reach_lo[i] = reach_lo[j]; reach_lo[j] = tlo;
+                    int thi = reach_hi[i]; reach_hi[i] = reach_hi[j]; reach_hi[j] = thi;
+                }
+            }
+        }
+        for (int i = 0; i < nr; i++) {
+            if (qmax >= 0 && reach_lo[i] > qmax) continue;
+            if (reach_hi[i] < qmin) continue;
+            const char *e = seal_rx_seq(rest, end, reach[i], start, send, budget);
+            if (e) return e;
+        }
+        return NULL;
+    }
+    return s;
+}
+/* Leftmost search: try each start position in turn. */
+static const char *seal_rx_search(const char *pat, const char *s,
+                                  const char **mstart, const char **mend) {
+    size_t len = strlen(s);
+    size_t plen = strlen(pat);
+    const char *send = s + len;
+    const char *pend = pat + plen;
+    int budget = 100000;
+    int anchored = (plen > 0 && pat[0] == '^');
+    for (size_t off = 0; off <= len; off++) {
+        const char *e = seal_rx_seq(pat, pend, s + off, s, send, &budget);
+        if (e) { *mstart = s + off; *mend = e; return e; }
+        if (anchored || budget <= 0) break;
+    }
+    return NULL;
+}
+static int seal_regex_match(const char *pat, const char *s) {
+    if (!pat || !s) return 0;
+    const char *ms, *me;
+    return seal_rx_search(pat, s, &ms, &me) != NULL;
+}
+static const char* seal_regex_find(const char *pat, const char *s) {
+    static char out[1024];
+    out[0] = 0;
+    if (!pat || !s) return out;
+    const char *ms, *me;
+    if (!seal_rx_search(pat, s, &ms, &me)) return out;
+    size_t n = (size_t)(me - ms);
+    if (n > sizeof(out) - 1) n = sizeof(out) - 1;
+    memcpy(out, ms, n);
+    out[n] = 0;
+    return out;
+}
+"""
+
+
 class CGenerator:
     def __init__(self, program: Program):
         self.program = program
@@ -607,24 +972,18 @@ class CGenerator:
         self.emit("    snprintf(needle, sizeof(needle), \"%c%s%c:\", 34, key, 34);")
         self.emit("    return strstr(s, needle) != NULL;")
         self.emit("}")
-        self.emit("static const char* seal_regex_find(const char *pat, const char *s) {")
-        self.emit("    static char out[1024]; out[0] = 0;")
-        self.emit("    if (!pat || !s) return out;")
-        self.emit("    const char *p = strstr(s, pat); if (!p) return out;")
-        self.emit("    size_t n = strlen(pat); if (n > sizeof(out)-1) n = sizeof(out)-1;")
-        self.emit("    memcpy(out, p, n); out[n] = 0; return out;")
-        self.emit("}")
+        self.emit(SEAL_REGEX_RUNTIME)
         self.emit("static long long seal_hash_fnv(const char *s) {")
         self.emit("    unsigned int h = 2166136261u;")
         self.emit("    if (!s) return 0;")
         self.emit("    for (const unsigned char *p = (const unsigned char*)s; *p; p++) { h ^= *p; h *= 16777619u; }")
         self.emit("    return (long long)h;")
         self.emit("}")
-        self.emit("static int seal_regex_match(const char *pat, const char *s) { return pat && s && strstr(s, pat) != NULL; }")
+        # seal_regex_match / seal_regex_find live in SEAL_REGEX_RUNTIME above.
         self.emit("static int seal_argc = 0; static char **seal_argv = NULL;")
         self.emit("static long long seal_args_count(void) { return (long long)seal_argc; }")
         self.emit("static const char* seal_args_get(long long i) {")
-        self.emit("    if (i < 0 || i >= seal_argc || !seal_argv) return ""; return seal_argv[i];")
+        self.emit('    if (i < 0 || i >= seal_argc || !seal_argv) return ""; return seal_argv[i];')
         self.emit("}")
         self.emit("static const char* seal_path_join(const char *a, const char *b) {")
         self.emit("    static char buf[1024]; snprintf(buf, sizeof(buf), \"%s/%s\", a ? a : \"\", b ? b : \"\"); return buf;")
