@@ -50,6 +50,8 @@ void proc_init(void) {
         table[i].user_entry = 0;
         table[i].user_stack = 0;
         table[i].pending_sig = 0;
+        table[i].sig_pending = 0;
+        table[i].sig_blocked = 0;
         table[i].fg = 0;
     }
     table[0].pid = 1;
@@ -121,6 +123,8 @@ int proc_spawn(const char *name) {
     p->state = PROC_RUNNABLE;
     p->exit_code = 0;
     p->pending_sig = 0;
+    p->sig_pending = 0;
+    p->sig_blocked = 0;
     p->fg = 0;
 #if defined(__x86_64__) || defined(__amd64__)
     p->cr3 = vmm_create_user_as();
@@ -165,6 +169,8 @@ int proc_fork(void) {
     c->user_entry = parent->user_entry;
     c->user_stack = parent->user_stack;
     c->pending_sig = 0;
+    c->sig_pending = 0; /* fork: pending is empty in the child ... */
+    c->sig_blocked = parent->sig_blocked; /* ... but the mask is inherited */
     c->fg = 0;
     c->uid = parent->uid;
     c->gid = parent->gid;
@@ -220,18 +226,58 @@ int proc_wait(int *status) {
 void proc_signal(int pid, int sig) {
     struct proc *p = proc_find(pid);
     if (!p || p->state == PROC_ZOMBIE || p->state == PROC_UNUSED) return;
+    if (sig < 1 || sig >= NSIG) return;
+    p->sig_pending |= SIGSET_BIT(sig);
     p->pending_sig = sig;
     pwrite("[proc] signal ");
     pwrite_dec((uint64_t)sig);
     pwrite(" -> pid=");
     pwrite_dec((uint64_t)pid);
     pwrite("\n");
+    /* A blocked signal stays pending; it is not delivered now.
+       SIGKILL cannot be blocked. */
+    if (sig != SIGKILL && (p->sig_blocked & SIGSET_BIT(sig)))
+        return;
     if (sig == SIGINT && p->pid != 1) {
         int saved = current_pid;
         current_pid = p->pid;
         proc_exit(128 + sig);
         current_pid = saved;
     }
+}
+
+uint32_t proc_sig_pending_mask(void) {
+    struct proc *p = proc_current();
+    return p ? p->sig_pending : 0;
+}
+
+uint32_t proc_sig_blocked_mask(void) {
+    struct proc *p = proc_current();
+    return p ? p->sig_blocked : 0;
+}
+
+void proc_sig_block(int sig) {
+    struct proc *p = proc_current();
+    if (p && sig >= 1 && sig < NSIG)
+        p->sig_blocked |= SIGSET_BIT(sig);
+}
+
+void proc_sig_unblock(int sig) {
+    struct proc *p = proc_current();
+    if (p && sig >= 1 && sig < NSIG)
+        p->sig_blocked &= ~SIGSET_BIT(sig);
+}
+
+int proc_sig_is_blocked(int sig) {
+    struct proc *p = proc_current();
+    if (!p || sig < 1 || sig >= NSIG) return 0;
+    return (p->sig_blocked & SIGSET_BIT(sig)) != 0;
+}
+
+int proc_sig_is_pending(int sig) {
+    struct proc *p = proc_current();
+    if (!p || sig < 1 || sig >= NSIG) return 0;
+    return (p->sig_pending & SIGSET_BIT(sig)) != 0;
 }
 
 void proc_exit(int code) {
@@ -266,6 +312,8 @@ void proc_exit(int code) {
     p->exit_code = code;
     p->state = PROC_ZOMBIE;
     p->pending_sig = 0;
+    p->sig_pending = 0;
+    p->sig_blocked = 0;
     pwrite("\n[proc] exit pid=");
     pwrite_dec((uint64_t)p->pid);
     pwrite(" code=");

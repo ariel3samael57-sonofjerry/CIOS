@@ -330,6 +330,7 @@ int proc_exec_args(const char *path, const char *args) {
     pr->user_stack = stack;
     pr->state = PROC_RUNNING;
     pr->pending_sig = 0;
+    pr->sig_pending = 0; /* exec clears pending; blocked mask survives */
 
 #if defined(__x86_64__) || defined(__amd64__)
     if (!pr->cr3) {
