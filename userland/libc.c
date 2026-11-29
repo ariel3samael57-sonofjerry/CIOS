@@ -1,36 +1,23 @@
 #include "libc.h"
 
+/*
+ * Userland libc implementation.
+ *
+ * The syscall wrappers (write/read/open/close/getpid/getticks/yield/...)
+ * live as static inlines in libc.h; this file only holds what libc.h
+ * does not provide: process exit, getpid, and the print helpers.
+ * (M5 #156: this file used __syscall1/__syscall3, which libc.h never
+ * defined, and redefined the libc.h inlines — so no userland program
+ * could be built. Fixed to use libc.h syscall3().)
+ */
+
 void _exit(int code) {
-    __syscall1(SYS_EXIT, code);
+    syscall3(SYS_EXIT, code, 0, 0);
     for (;;) __asm__ volatile ("hlt");
 }
 
-long write(int fd, const void *buf, unsigned long len) {
-    return __syscall3(SYS_WRITE, fd, (long)buf, (long)len);
-}
-
-long read(int fd, void *buf, unsigned long len) {
-    return __syscall3(SYS_READ, fd, (long)buf, (long)len);
-}
-
-int open(const char *path) {
-    return (int)__syscall1(SYS_OPEN, (long)path);
-}
-
-int close(int fd) {
-    return (int)__syscall1(SYS_CLOSE, fd);
-}
-
 long getpid(void) {
-    return __syscall1(SYS_GETPID, 0);
-}
-
-long getticks(void) {
-    return __syscall1(SYS_GETTICKS, 0);
-}
-
-void yield(void) {
-    __syscall1(SYS_YIELD, 0);
+    return syscall3(SYS_GETPID, 0, 0, 0);
 }
 
 unsigned long strlen(const char *s) {
@@ -40,7 +27,7 @@ unsigned long strlen(const char *s) {
 }
 
 void print(const char *s) {
-    write(1, s, strlen(s));
+    write(1, s, (long)strlen(s));
 }
 
 void print_dec(long v) {
@@ -48,20 +35,20 @@ void print_dec(long v) {
     int i = 0;
     int neg = 0;
     if (v < 0) { neg = 1; v = -v; }
-    if (v == 0) buf[i++] = '0';
-    while (v) { buf[i++] = '0' + (v % 10); v /= 10; }
-    if (neg) buf[i++] = '-';
+    if (v == 0) buf[i++] = 48;
+    while (v) { buf[i++] = (char)(48 + (v % 10)); v /= 10; }
+    if (neg) buf[i++] = 45;
     /* reverse */
     for (int j = 0; j < i / 2; j++) {
         char t = buf[j]; buf[j] = buf[i - 1 - j]; buf[i - 1 - j] = t;
     }
-    write(1, buf, (unsigned long)i);
+    write(1, buf, (long)i);
 }
 
 void print_hex(unsigned long v) {
     const char *h = "0123456789abcdef";
     char buf[18];
-    buf[0] = '0'; buf[1] = 'x';
+    buf[0] = 48; buf[1] = 120;
     for (int i = 0; i < 16; i++)
         buf[2 + i] = h[(v >> (60 - i * 4)) & 0xf];
     write(1, buf, 18);
