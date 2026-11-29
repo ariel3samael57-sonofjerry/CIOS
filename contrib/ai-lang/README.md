@@ -35,6 +35,13 @@ Note: generated files are checked with strict TypeScript settings (that is `aic`
 
 Diagnostics come in two shapes: JSON (default) and the shared CIOS one-line form `file:line:col: CODE: message` (`aic --diagnostics=text ...`). The linter and the type checker both emit the one-line form, so editors and the cross-language tooling can parse every diagnostic the same way.
 
+## Tutorials
+
+- [From DSL to a compiled test-contract on the local chain](docs/tutorial.md) —
+  write a DSL contract, generate Solidity with `sol-emit-aigen`, compile
+  with `solc`, deploy to a local Anvil chain with the Skynet Sepolia
+  deploy tooling. Local chain / Sepolia only, never mainnet.
+
 ## Design Principles
 
 - No implicit casts.
