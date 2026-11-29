@@ -9,6 +9,7 @@
  */
 #include "include/diskfs.h"
 #include "include/block.h"
+#include "include/bcache.h" /* #138: all disk I/O via the cache */
 #include "include/vfs.h"
 #include "include/arch_hal.h"
 #include <stdint.h>
@@ -75,10 +76,10 @@ int diskfs_format(void) {
     sb->version = AIFS_VERSION;
     sb->nfiles = 0;
     sb->data_lba = DATA_START;
-    if (block_write(0, zero, 1)) return -1;
+    if (bcache_write(0, zero, 1)) return -1;
     for (int i = 0; i < 512; i++) zero[i] = 0;
     for (uint32_t s = 1; s < DATA_START; s++)
-        if (block_write(s, zero, 1)) return -1;
+        if (bcache_write(s, zero, 1)) return -1;
     mounted = 1;
     fs_version = AIFS_VERSION;
     return 0;
@@ -89,7 +90,7 @@ int diskfs_mount(void) {
     if (!d) return -1;
 
     uint8_t sec[512];
-    if (block_read(0, sec, 1)) return -1;
+    if (bcache_read(0, sec, 1)) return -1;
     struct superblock *sb = (struct superblock *)sec;
     if (sb->magic != AIFS_MAGIC) {
         dwrite("diskfs: no AIFS, formatting v2\n");
@@ -102,7 +103,7 @@ int diskfs_mount(void) {
             dwrite("diskfs: initial sync failed\n");
             return -1;
         }
-        if (block_read(0, sec, 1)) return -1;
+        if (bcache_read(0, sec, 1)) return -1;
         sb = (struct superblock *)sec;
         if (sb->magic != AIFS_MAGIC) {
             dwrite("diskfs: magic missing after format\n");
@@ -117,7 +118,7 @@ int diskfs_mount(void) {
     /* Load directory from sectors 1.. */
     static uint8_t dirbuf[DIR_SECTORS * 512];
     for (uint32_t s = 0; s < DIR_SECTORS; s++)
-        if (block_read(1 + s, dirbuf + s * 512, 1)) return -1;
+        if (bcache_read(1 + s, dirbuf + s * 512, 1)) return -1;
 
     struct dirent64 *de = (struct dirent64 *)dirbuf;
     for (uint32_t i = 0; i < nfiles; i++) {
@@ -144,7 +145,7 @@ int diskfs_mount(void) {
         uint32_t lba = de[i].lba;
         uint32_t off = 0;
         while (left) {
-            if (block_read(lba, sec, 1)) break;
+            if (bcache_read(lba, sec, 1)) break;
             uint32_t chunk = left < 512 ? left : 512;
             for (uint32_t j = 0; j < chunk; j++)
                 data[off + j] = (char)sec[j];
@@ -230,7 +231,7 @@ int diskfs_sync(void) {
             uint32_t chunk = left < 512 ? left : 512;
             for (uint32_t j = 0; j < chunk; j++)
                 sec[j] = (uint8_t)data[off + j];
-            if (block_write(slba, sec, 1)) return -1;
+            if (bcache_write(slba, sec, 1)) return -1;
             off += chunk;
             left -= chunk;
             slba++;
@@ -241,7 +242,7 @@ int diskfs_sync(void) {
 
     /* Write directory */
     for (uint32_t s = 0; s < DIR_SECTORS; s++)
-        if (block_write(1 + s, dirbuf + s * 512, 1)) return -1;
+        if (bcache_write(1 + s, dirbuf + s * 512, 1)) return -1;
 
     /* Superblock v2 */
     for (int k = 0; k < 512; k++) sec[k] = 0;
@@ -250,7 +251,7 @@ int diskfs_sync(void) {
     sb->version = AIFS_VERSION;
     sb->nfiles = nfiles;
     sb->data_lba = DATA_START;
-    if (block_write(0, sec, 1)) return -1;
+    if (bcache_write(0, sec, 1)) return -1;
 
     dwrite("diskfs: synced ");
     ddec(nfiles);
