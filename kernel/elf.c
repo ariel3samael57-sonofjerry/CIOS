@@ -379,6 +379,15 @@ int proc_exec_args(const char *path, const char *args) {
     }
     pr->user_entry = entry;
     pr->user_stack = stack;
+    /* #126: exec resets caught handlers to SIG_DFL; ignored stay ignored. */
+    for (int s = 0; s < NSIG; s++) {
+        if (pr->sig_actions[s].sa_handler != SIG_DFL &&
+            pr->sig_actions[s].sa_handler != SIG_IGN) {
+            pr->sig_actions[s].sa_handler = SIG_DFL;
+            pr->sig_actions[s].sa_mask = 0;
+            pr->sig_actions[s].sa_flags = 0;
+        }
+    }
     pr->state = PROC_RUNNING;
     pr->pending_sig = 0;
     pr->sig_pending = 0; /* exec clears pending; blocked mask survives */

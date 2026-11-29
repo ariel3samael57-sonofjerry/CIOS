@@ -96,6 +96,7 @@ struct cios_timespec {
 
 #define CLOCK_REALTIME  0
 #define CLOCK_MONOTONIC 1
+#define SYS_SIGACTION         56 /* sigaction(signum, act*, oldact*) */
 
 /* Return value for unknown syscall */
 #define SYS_ERR_NOSYS ((uint64_t)-1)
