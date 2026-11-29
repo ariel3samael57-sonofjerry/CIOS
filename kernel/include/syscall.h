@@ -100,6 +100,14 @@ struct cios_timespec {
 #define CLOCK_MONOTONIC 1
 #define SYS_SIGACTION         56 /* sigaction(signum, act*, oldact*) */
 #define SYS_SIGRETURN         57 /* sigreturn(frame*) — restore blocked mask */
+#define SYS_GETUID            60 /* getuid() -> uid */
+#define SYS_SETUID            61 /* setuid(a0) -> 0 or -1 */
+#define SYS_GETGID            62 /* getgid() -> gid */
+#define SYS_SETGID            63 /* setgid(a0) -> 0 or -1 */
+#define SYS_GETEUID           64 /* geteuid() -> euid */
+#define SYS_SETEUID           65 /* seteuid(a0) -> 0 or -1 */
+#define SYS_GETEGID           66 /* getegid() -> egid */
+#define SYS_SETEGID           67 /* setegid(a0) -> 0 or -1 */
 
 /* Return value for unknown syscall */
 #define SYS_ERR_NOSYS ((uint64_t)-1)

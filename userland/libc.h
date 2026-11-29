@@ -27,6 +27,14 @@
 #define SYS_TCSETPGRP 58
 #define SYS_TCGETPGRP 59
 #define SYS_SHM_CREATE 28
+#define SYS_GETUID  51
+#define SYS_SETUID  52
+#define SYS_GETGID  53
+#define SYS_SETGID  54
+#define SYS_GETEUID 55
+#define SYS_SETEUID 56
+#define SYS_GETEGID 57
+#define SYS_SETEGID 58
 #define SYS_SHM_ATTACH 29
 #define SYS_SHM_WRITE  30
 #define SYS_SHM_BLIT   31
@@ -128,6 +136,15 @@ static inline long tcgetpgrp(void) {
 static inline long listdir(char *buf, long max) {
     return syscall3(SYS_LISTDIR, (long)buf, max, 0);
 }
+
+static inline long getuid(void) { return syscall3(SYS_GETUID, 0, 0, 0); }
+static inline long setuid(int uid) { return syscall3(SYS_SETUID, uid, 0, 0); }
+static inline long getgid(void) { return syscall3(SYS_GETGID, 0, 0, 0); }
+static inline long setgid(int gid) { return syscall3(SYS_SETGID, gid, 0, 0); }
+static inline long geteuid(void) { return syscall3(SYS_GETEUID, 0, 0, 0); }
+static inline long seteuid(int euid) { return syscall3(SYS_SETEUID, euid, 0, 0); }
+static inline long getegid(void) { return syscall3(SYS_GETEGID, 0, 0, 0); }
+static inline long setegid(int egid) { return syscall3(SYS_SETEGID, egid, 0, 0); }
 
 #define SYS_DAMAGE_POST 22
 #define SYS_DAMAGE_POLL 23
