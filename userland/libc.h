@@ -21,6 +21,9 @@
 #define SYS_MOUSE    18
 #define SYS_FB_FLUSH 19
 #define SYS_LISTDIR  20
+#define SYS_SETPGID 51
+#define SYS_GETPGID 52
+#define SYS_SETSID 53
 #define SYS_SHM_CREATE 28
 #define SYS_SHM_ATTACH 29
 #define SYS_SHM_WRITE  30
@@ -88,6 +91,16 @@ static inline long read(int fd, void *buf, long n) {
 static inline long close(int fd) {
     return syscall3(SYS_CLOSE, fd, 0, 0);
 }
+static inline long setpgid(int pid, int pgid) {
+    return syscall3(SYS_SETPGID, pid, pgid, 0);
+}
+static inline long getpgid(int pid) {
+    return syscall3(SYS_GETPGID, pid, 0, 0);
+}
+static inline long setsid(void) {
+    return syscall3(SYS_SETSID, 0, 0, 0);
+}
+
 static inline long listdir(char *buf, long max) {
     return syscall3(SYS_LISTDIR, (long)buf, max, 0);
 }

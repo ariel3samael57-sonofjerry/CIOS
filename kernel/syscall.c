@@ -574,6 +574,12 @@ uint64_t syscall_dispatch(uint64_t num, uint64_t a0, uint64_t a1, uint64_t a2) {
         (void)a0; (void)a1; (void)a2;
         return SYS_ERR_NOSYS;
 #endif
+    case SYS_SETPGID:
+        return (uint64_t)(int64_t)proc_setpgid((int)a0, (int)a1);
+    case SYS_GETPGID:
+        return (uint64_t)(int64_t)proc_getpgid((int)a0);
+    case SYS_SETSID:
+        return (uint64_t)(int64_t)proc_setsid();
     default:
         return SYS_ERR_NOSYS;
     }

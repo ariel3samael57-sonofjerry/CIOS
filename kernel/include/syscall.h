@@ -56,6 +56,9 @@
 #define SYS_WRITE_PATH      48 /* a0=path, a1=buf, a2=len */
 #define SYS_MMAP            49 /* mmap(addr, len, prot) — anonymous private only */
 #define SYS_MUNMAP          50 /* munmap(addr, len) */
+#define SYS_SETPGID         51 /* setpgid(pid, pgid) — 0 pid = self, 0 pgid = pid */
+#define SYS_GETPGID         52 /* getpgid(pid) — 0 = self */
+#define SYS_SETSID          53 /* setsid() — new session, returns sid or -1 */
 
 /* sys_munmap calling convention (3-arg dispatch: a0, a1, a2; a2 unused).
  * a0 is the start address and a1 the length; both must be page-aligned
