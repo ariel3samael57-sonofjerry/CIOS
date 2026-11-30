@@ -93,8 +93,11 @@ void proc_set_fg(int pid) { fg_pid = pid; }
 int  proc_fg(void) { return fg_pid; }
 
 struct proc *proc_current(void) {
+    int pid = sched_current_pid();
+    if (pid == 0)
+        pid = current_pid;
     for (int i = 0; i < PROC_MAX; i++)
-        if (table[i].state != PROC_UNUSED && table[i].pid == current_pid)
+        if (table[i].state != PROC_UNUSED && table[i].pid == pid)
             return &table[i];
     return &table[0];
 }
@@ -106,7 +109,12 @@ struct proc *proc_find(int pid) {
     return 0;
 }
 
-int proc_getpid(void) { return current_pid; }
+int proc_getpid(void) {
+    int tp = sched_current_pid();
+    if (tp != 0)
+        return tp;
+    return current_pid;
+}
 int proc_getppid(void) {
     struct proc *p = proc_current();
     return p ? p->ppid : 0;
@@ -173,6 +181,30 @@ int proc_spawn(const char *name) {
     return p->pid;
 }
 
+#if defined(__x86_64__) || defined(__amd64__)
+extern void enter_user_mode(uint64_t entry, uint64_t user_stack);
+/* Kernel-thread entry for a fork child: enter user mode as the child.
+ * The child restarts at _start (no trap frame is saved by fork); the
+ * child's flag mechanism (spawn_flag) decides whether it execs or runs
+ * the child branch. Resumed here when the child exits. */
+static void fork_child_run(void *arg) {
+    int child_pid = (int)(uint64_t)arg;
+    struct proc *c = proc_find(child_pid);
+    if (!c || !c->user_entry) {
+        if (c)
+            c->state = PROC_ZOMBIE;
+        return;
+    }
+    proc_set_current(child_pid);
+    c->state = PROC_RUNNING;
+    if (c->cr3)
+        vmm_set_cr3(c->cr3);
+    proc_mark_user_enter();
+    enter_user_mode(c->user_entry, c->user_stack);
+    /* resumed here when the child exits (return_from_user) */
+}
+#endif
+
 int proc_fork(void) {
     struct proc *parent = proc_current();
     int slot = -1;
@@ -231,6 +263,20 @@ int proc_fork(void) {
     pwrite(" as=");
     pwrite_dec(c->cr3);
     pwrite("\n");
+#if defined(__x86_64__) || defined(__amd64__)
+    /* Give the child a kernel thread so the scheduler can run it.
+     * Without this the child stays PROC_RUNNABLE forever: no thread
+     * ever enters user mode as the child. */
+    {
+        int tid = thread_create(fork_child_run, (void *)(uint64_t)c->pid,
+                                "fork-child");
+        if (tid >= 0) {
+            thread_set_cr3(tid, c->cr3);
+            thread_set_pid(tid, c->pid);
+            thread_start(tid); /* now fully configured: may run */
+        }
+    }
+#endif
     return c->pid;
 }
 
@@ -361,6 +407,8 @@ void proc_exit(int code) {
 #if defined(__x86_64__) || defined(__amd64__)
     if (kernel_cr3_saved)
         vmm_set_cr3(kernel_cr3_saved);
+    thread_set_current_cr3(0);
+    thread_set_current_pid(0);
 #endif
     if (fg_pid == p->pid) fg_pid = 1;
     current_pid = 1;

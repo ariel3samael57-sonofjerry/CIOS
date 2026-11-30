@@ -1,4 +1,5 @@
 #include "include/kernel.h"
+#include "include/proc.h"
 #include "include/waitq.h"
 
 #define MAX_THREADS     32
@@ -21,6 +22,8 @@ struct thread {
     thread_fn entry;
     void *arg;
     int prio;                           /* scheduling priority 0..SCHED_PRIO_MAX */
+    uint64_t cr3;                       /* user address space (0 = kernel thread) */
+    int pid;                            /* user proc this thread runs (0 = kernel) */
 };
 
 static struct thread threads[MAX_THREADS];
@@ -55,7 +58,11 @@ void sched_init(void) {
     /* Thread 0 is the bootstrap / idle thread (current stack) */
     current = 0;
     threads[0].state = THREAD_RUNNING;
-    threads[0].prio = SCHED_PRIO_IDLE;
+    /* The boot thread becomes the first user process (the
+     * compositor). IDLE priority starved it once a DEFAULT-priority
+     * fork child existed, so the compositor never ran after fork.
+     * Give it DEFAULT so both threads share the CPU. */
+    threads[0].prio = SCHED_PRIO_DEFAULT;
     for (int level = 0; level < SCHED_PRIO_LEVELS; level++)
         runq_len[level] = 0;
     threads[0].rsp   = 0;   /* not used for current */
@@ -86,8 +93,16 @@ int thread_create(thread_fn fn, void *arg, const char *name) {
     t->stack = stack;
     t->entry = fn;
     t->arg   = arg;
-    t->state = THREAD_READY;
+    /* Do NOT mark READY/queue yet: the caller (proc_fork) must set
+     * cr3+pid first. A thread that runs with pid 0 makes
+     * sched_current_pid() return 0, so proc_current() falls back to
+     * the global current_pid and exec replaces the WRONG proc
+     * (the launcher replaced pid 3, the compositor, instead of
+     * pid 4). Call thread_start(id) once it is fully configured. */
+    t->state = THREAD_BLOCKED;
     t->prio  = SCHED_PRIO_DEFAULT;
+    t->cr3   = 0;
+    t->pid   = 0;
 
     for (int i = 0; i < THREAD_NAME_LEN - 1; i++) {
         t->name[i] = name ? name[i] : 0;
@@ -117,8 +132,18 @@ int thread_create(thread_fn fn, void *arg, const char *name) {
 
     if (id >= num_threads)
         num_threads = id + 1;
-    runq_add(id);
     return id;
+}
+
+/* Mark a thread created by thread_create READY and queue it, now
+ * that the caller has set its cr3/pid. */
+void thread_start(int id) {
+    if (id < 0 || id >= MAX_THREADS)
+        return;
+    if (threads[id].state != THREAD_BLOCKED)
+        return;
+    threads[id].state = THREAD_READY;
+    runq_add(id);
 }
 
 /* ---- Priority levels and per-level run queues (M2, job #96) ---- */
@@ -208,6 +233,50 @@ static int pick_next(void) {
     return current;   /* stay on current (or idle) */
 }
 
+/* Switch CR3 to the given thread's address space (kernel CR3 for
+ * kernel threads). The context switcher never touched CR3, so the
+ * kernel could only run one user address space at a time; fork
+ * children could never run. */
+static void switch_cr3_for(int id) {
+    uint64_t c = threads[id].cr3;
+    if (!c)
+        c = proc_kernel_cr3();
+    if (c)
+        vmm_set_cr3(c);
+    /* current_pid is a global but each thread runs a different proc;
+     * without this, syscalls that consult proc_current() (e.g. the
+     * display-owner check) see the previously-run proc, so the
+     * compositor can no longer draw once the launcher has run. */
+    if (threads[id].pid != 0)
+        proc_set_current(threads[id].pid);
+}
+
+void thread_set_cr3(int id, uint64_t cr3) {
+    if (id >= 0 && id < MAX_THREADS)
+        threads[id].cr3 = cr3;
+}
+
+void thread_set_current_cr3(uint64_t cr3) {
+    threads[current].cr3 = cr3;
+}
+
+/* Return the pid of the currently-running thread (authoritative
+ * for proc_getpid); 0 if the scheduler has no pid for it yet. */
+int sched_current_pid(void) {
+    if (current < 0 || current >= MAX_THREADS)
+        return 0;
+    return threads[current].pid;
+}
+
+void thread_set_pid(int id, int pid) {
+    if (id >= 0 && id < MAX_THREADS)
+        threads[id].pid = pid;
+}
+
+void thread_set_current_pid(int pid) {
+    threads[current].pid = pid;
+}
+
 void thread_yield(void) {
     if (!sched_enabled)
         return;
@@ -227,6 +296,7 @@ void thread_yield(void) {
 
     int prev = current;
     current = next;
+    switch_cr3_for(next);
     context_switch(&threads[prev].rsp, nw->rsp);
 }
 
@@ -239,6 +309,7 @@ void thread_exit(void) {
             threads[next].state = THREAD_RUNNING;
             int prev = current;
             current = next;
+            switch_cr3_for(next);
             context_switch(&threads[prev].rsp, threads[next].rsp);
         }
         __asm__ volatile ("hlt");
@@ -283,24 +354,26 @@ void waitq_sleep(struct waitq *q) {
      * mirrors proc_sleep()'s no-other-runnable guard. */
     if (!waitq_other_ready())
         return;
+    /* Capture the caller once; `current` changes on yield. */
+    int me = current;
     if (q->count < WAITQ_MAX_WAITERS) {
         int present = 0;
         for (int i = 0; i < q->count; i++) {
-            if (q->waiters[i] == current)
+            if (q->waiters[i] == me)
                 present = 1;
         }
         if (!present)
-            q->waiters[q->count++] = current;
+            q->waiters[q->count++] = me;
     }
-    threads[current].state = THREAD_BLOCKED;
+    threads[me].state = THREAD_BLOCKED;
     /* Yield until woken. thread_yield() returns at once when no
      * other READY thread exists, so halt until the next IRQ (which
      * may wake us) instead of spinning. */
-    while (threads[current].state == THREAD_BLOCKED) {
+    while (threads[me].state == THREAD_BLOCKED) {
         thread_yield();
         __asm__ volatile ("hlt");
     }
-    waitq_remove(q, current);
+    waitq_remove(q, me);
 }
 
 void waitq_wake(struct waitq *q) {
@@ -380,21 +453,26 @@ void timer_sleep_until(uint64_t wake_tick) {
             __asm__ volatile ("hlt");
         return;
     }
-    timer_waiters[timer_wait_count].id = current;
+    /* Capture the calling thread once: `current` changes when
+     * thread_yield() switches threads below, so re-reading it would
+     * check/block the WRONG thread (the compositor stalled because
+     * the launcher's sleep blocked thread 0 instead of thread 1). */
+    int me = current;
+    timer_waiters[timer_wait_count].id = me;
     timer_waiters[timer_wait_count].wake_tick = wake_tick;
     timer_wait_count++;
-    threads[current].state = THREAD_BLOCKED;
+    threads[me].state = THREAD_BLOCKED;
     /* Yield until the timer tick wakes us. thread_yield() returns
      * at once when no other READY thread exists, so halt until the
      * next IRQ instead of spinning. */
-    while (threads[current].state == THREAD_BLOCKED) {
+    while (threads[me].state == THREAD_BLOCKED) {
         thread_yield();
         __asm__ volatile ("hlt");
     }
     /* Drop our entry if it is still queued (normally timer_tick
      * already removed it when it woke us). */
     for (int i = 0; i < timer_wait_count; i++) {
-        if (timer_waiters[i].id == current) {
+        if (timer_waiters[i].id == me) {
             for (int j = i; j + 1 < timer_wait_count; j++)
                 timer_waiters[j] = timer_waiters[j + 1];
             timer_wait_count--;

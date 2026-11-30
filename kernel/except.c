@@ -53,7 +53,7 @@ static int anon_fault(uint64_t cr2, uint64_t err) {
     return 1;
 }
 
-void exception_handler(uint64_t vector, uint64_t err) {
+void exception_handler(uint64_t vector, uint64_t err, uint64_t rip, uint64_t cs) {
     if (vector == 14) {
         uint64_t cr2;
         __asm__ volatile ("mov %%cr2, %0" : "=r"(cr2));
@@ -66,6 +66,10 @@ void exception_handler(uint64_t vector, uint64_t err) {
     console_write_dec(vector);
     console_write(" err=");
     console_write_hex(err);
+    console_write(" RIP=");
+    console_write_hex(rip);
+    console_write(" CS=");
+    console_write_hex(cs);
     {
         uint64_t cr2;
         __asm__ volatile ("mov %%cr2, %0" : "=r"(cr2));
