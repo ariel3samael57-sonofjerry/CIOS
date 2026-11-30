@@ -231,6 +231,36 @@ void vfs_init(void) {
     vfs_set("uname", "CIOS 0.99.0 multi-arch\n");
     vfs_set_ex("bin", "(dir)\n", 1);
     vfs_set_ex("home", "(dir)\n", 1);
+    vfs_set_ex("apps", "(dir)\n", 1);
+    vfs_set_ex("shell", "(dir)\n", 1);
+    /* Phase 1: app registry. Keep in sync with apps/manifest. */
+    vfs_set("apps/manifest",
+            "# CIOS app registry (phase 1)\n"
+            "# Format: name|path|category|icon|width|height|shm\n"
+            "#   name     - display name (also the window title)\n"
+            "#   path     - VFS path of the binary (bin/...)\n"
+            "#   category - group shown in the launcher grid\n"
+            "#   icon     - one glyph drawn in the launcher grid\n"
+            "#   width x height - window content size in pixels (w*h*4 <= 4096:\n"
+            "#                    one SHM region holds at most 1024 pixels)\n"
+            "#   shm      - SHM region name the app draws into (\"-\" = fullscreen app,\n"
+            "#              not windowed yet; the launcher will not launch it as a window)\n"
+            "# Only Hello is windowed in phase 1. Terminal/Files draw directly to the\n"
+            "# framebuffer and cannot run under the compositor yet (phase 4). The other\n"
+            "# entries are registered for the grid; their binaries land in later phases.\n"
+            "# This file is the source of truth; the same content is registered in the\n"
+            "# VFS by kernel/vfs.c (vfs_set \"apps/manifest\") at boot. Keep them in sync.\n"
+            "Hello|bin/guihello|Apps|H|64|16|win0\n"
+            "Terminal|bin/uterm|System|T|64|16|-\n"
+            "Files|bin/files|System|F|64|16|-\n"
+            "Calculator|bin/calc|Tools|C|64|16|win-calc\n"
+            "Clock|bin/clock|System|K|64|16|win-clock\n"
+            "System|bin/sysmon|System|S|64|16|win-sys\n"
+            "Network|bin/netstat|Network|N|64|16|win-net\n"
+            "Control|bin/settings|System|G|64|16|win-ctl\n"
+            "Welcome|bin/welcome|System|W|64|16|win-wel\n"
+            "Editor|bin/editor|Tools|E|64|16|win-edit\n"
+            "\n");
     {
         extern const uint8_t user_hello_elf[];
         extern const uint32_t user_hello_elf_len;
@@ -309,6 +339,8 @@ void vfs_init(void) {
     {
         extern const uint8_t user_compositor_elf[];
         extern const uint32_t user_compositor_elf_len;
+        extern const uint8_t user_launcher_elf[];
+        extern const uint32_t user_launcher_elf_len;
         extern const uint8_t user_uterm_elf[];
         extern const uint32_t user_uterm_elf_len;
         extern const uint8_t user_files_elf[];
@@ -316,6 +348,7 @@ void vfs_init(void) {
         extern const uint8_t user_init_elf[];
         extern const uint32_t user_init_elf_len;
         vfs_put_blob("bin/compositor", user_compositor_elf, user_compositor_elf_len);
+        vfs_put_blob("bin/launcher", user_launcher_elf, user_launcher_elf_len);
         vfs_put_blob("bin/uterm", user_uterm_elf, user_uterm_elf_len);
         vfs_put_blob("bin/files", user_files_elf, user_files_elf_len);
         vfs_put_blob("bin/init", user_init_elf, user_init_elf_len);

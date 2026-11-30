@@ -1,0 +1,25 @@
+# CIOS app registry (phase 1)
+# Format: name|path|category|icon|width|height|shm
+#   name     - display name (also the window title)
+#   path     - VFS path of the binary (bin/...)
+#   category - group shown in the launcher grid
+#   icon     - one glyph drawn in the launcher grid
+#   width x height - window content size in pixels (w*h*4 <= 4096:
+#                    one SHM region holds at most 1024 pixels)
+#   shm      - SHM region name the app draws into ("-" = fullscreen app,
+#              not windowed yet; the launcher will not launch it as a window)
+# Only Hello is windowed in phase 1. Terminal/Files draw directly to the
+# framebuffer and cannot run under the compositor yet (phase 4). The other
+# entries are registered for the grid; their binaries land in later phases.
+# This file is the source of truth; the same content is registered in the
+# VFS by kernel/vfs.c (vfs_set "apps/manifest") at boot. Keep them in sync.
+Hello|bin/guihello|Apps|H|64|16|win0
+Terminal|bin/uterm|System|T|64|16|-
+Files|bin/files|System|F|64|16|-
+Calculator|bin/calc|Tools|C|64|16|win-calc
+Clock|bin/clock|System|K|64|16|win-clock
+System|bin/sysmon|System|S|64|16|win-sys
+Network|bin/netstat|Network|N|64|16|win-net
+Control|bin/settings|System|G|64|16|win-ctl
+Welcome|bin/welcome|System|W|64|16|win-wel
+Editor|bin/editor|Tools|E|64|16|win-edit

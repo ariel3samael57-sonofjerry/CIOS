@@ -64,6 +64,8 @@ void kernel_main(uint32_t magic, uint64_t mb2_info) {
     pit_init(100);
     console_write("PIT: OK\n");
     console_write("M2: timer IRQ -> sched_tick\n");
+    sched_init();
+    console_write("sched: init OK\n");
     proc_init();
     damage_init();
     observe_init();
@@ -249,6 +251,11 @@ void kernel_main(uint32_t magic, uint64_t mb2_info) {
                 s++;
             }
         }
+        /* Start preemptive scheduling just before user code runs:
+         * without this, fork-child threads are created but never
+         * scheduled (sched_enabled stays 0). */
+        sched_start();
+        console_write("sched: started\n");
         if (will_gui && !skip_gui) {
             console_write("U: display server session\n");
             {

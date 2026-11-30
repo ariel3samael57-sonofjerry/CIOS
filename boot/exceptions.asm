@@ -34,6 +34,8 @@ exc_common:
     push r15
     mov rdi, [rsp + 15*8]
     mov rsi, [rsp + 16*8]
+    mov rdx, [rsp + 17*8]
+    mov rcx, [rsp + 18*8]
     call exception_handler
     pop r15
     pop r14

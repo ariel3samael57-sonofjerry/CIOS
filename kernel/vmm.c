@@ -15,6 +15,7 @@ typedef uint64_t pte_t;
 
 static pte_t *pml4;
 static uint64_t hhdm_offset;
+static int vmm_ready;
 
 static inline pte_t *phys_to_virt(uint64_t p) {
     return (pte_t *)(p + hhdm_offset);
@@ -22,6 +23,37 @@ static inline pte_t *phys_to_virt(uint64_t p) {
 
 static inline uint64_t virt_to_phys(void *v) {
     return (uint64_t)v - hhdm_offset;
+}
+
+/* The global kernel page table is only reachable with the kernel CR3
+ * active; user CR3s do not map its tables. Switch to the kernel CR3
+ * while manipulating the global table, then restore the caller's CR3.
+ * Skipped while the VMM is still initialising (the boot CR3
+ * identity-maps everything, so the table is reachable as-is). */
+static uint64_t vmm_enter_kernel_as(void) {
+    uint64_t cur;
+    __asm__ volatile ("mov %%cr3, %0" : "=r"(cur));
+    if (!pml4) {
+        /* vmm_init() never runs: the kernel boots on pml4_boot and
+         * never switches away, so the static pml4 stays 0 and every
+         * global-pml4 helper faults. Bind the VMM to the live boot
+         * table (its address is the kernel CR3). */
+        extern uint64_t pml4_boot[512];
+        pml4 = (pte_t *)pml4_boot;
+        vmm_ready = 1;
+    }
+    if (!vmm_ready)
+        return cur;
+    uint64_t kcr3 = virt_to_phys(pml4);
+    if (cur != kcr3)
+        __asm__ volatile ("mov %0, %%cr3" :: "r"(kcr3) : "memory");
+    return cur;
+}
+static void vmm_leave_kernel_as(uint64_t saved) {
+    uint64_t cur;
+    __asm__ volatile ("mov %%cr3, %0" : "=r"(cur));
+    if (cur != saved)
+        __asm__ volatile ("mov %0, %%cr3" :: "r"(saved) : "memory");
 }
 
 static pte_t *alloc_table(void) {
@@ -47,6 +79,7 @@ static pte_t *get_or_create(pte_t *table, unsigned idx, int create) {
 int vmm_map_page(uint64_t virt, uint64_t phys, uint64_t flags) {
     if ((virt | phys) & (PAGE_SIZE - 1))
         return -1;
+    uint64_t _saved_cr3 = vmm_enter_kernel_as();
 
     unsigned pml4_i = (virt >> 39) & 0x1FF;
     unsigned pdpt_i = (virt >> 30) & 0x1FF;
@@ -58,12 +91,14 @@ int vmm_map_page(uint64_t virt, uint64_t phys, uint64_t flags) {
     pte_t *pt   = get_or_create(pd,   pd_i,   1);
 
     pt[pt_i] = (phys & PTE_ADDR_MASK) | (flags & ~PTE_ADDR_MASK) | PTE_P;
+    vmm_leave_kernel_as(_saved_cr3);
     return 0;
 }
 
 int vmm_map_2m(uint64_t virt, uint64_t phys, uint64_t flags) {
     if ((virt | phys) & (PAGE_2M - 1))
         return -1;
+    uint64_t _saved_cr3 = vmm_enter_kernel_as();
 
     unsigned pml4_i = (virt >> 39) & 0x1FF;
     unsigned pdpt_i = (virt >> 30) & 0x1FF;
@@ -73,12 +108,15 @@ int vmm_map_2m(uint64_t virt, uint64_t phys, uint64_t flags) {
     pte_t *pd   = get_or_create(pdpt, pdpt_i, 1);
 
     pd[pd_i] = (phys & PTE_2M_MASK) | (flags & ~PTE_ADDR_MASK) | PTE_P | PTE_PS;
+    vmm_leave_kernel_as(_saved_cr3);
     return 0;
 }
 
 int vmm_unmap_page(uint64_t virt) {
     if (virt & (PAGE_SIZE - 1))
         return -1;
+    uint64_t _saved_cr3 = vmm_enter_kernel_as();
+    int rc = -1;
 
     unsigned pml4_i = (virt >> 39) & 0x1FF;
     unsigned pdpt_i = (virt >> 30) & 0x1FF;
@@ -86,41 +124,36 @@ int vmm_unmap_page(uint64_t virt) {
     unsigned pt_i   = (virt >> 12) & 0x1FF;
 
     pte_t *pdpt = get_or_create(pml4, pml4_i, 0);
-    if (!pdpt) return -1;
-    pte_t *pd = get_or_create(pdpt, pdpt_i, 0);
-    if (!pd) return -1;
-
-    if (pd[pd_i] & PTE_PS) {
-        pd[pd_i] = 0;
-        __asm__ volatile ("invlpg (%0)" : : "r"(virt) : "memory");
-        return 0;
+    if (pdpt) {
+        pte_t *pd = get_or_create(pdpt, pdpt_i, 0);
+        if (pd) {
+            if (pd[pd_i] & PTE_PS) {
+                pd[pd_i] = 0;
+                __asm__ volatile ("invlpg (%0)" : : "r"(virt) : "memory");
+                rc = 0;
+            } else {
+                pte_t *pt = get_or_create(pd, pd_i, 0);
+                if (pt) {
+                    pt[pt_i] = 0;
+                    __asm__ volatile ("invlpg (%0)" : : "r"(virt) : "memory");
+                    rc = 0;
+                }
+            }
+        }
     }
-
-    pte_t *pt = get_or_create(pd, pd_i, 0);
-    if (!pt) return -1;
-    pt[pt_i] = 0;
-    __asm__ volatile ("invlpg (%0)" : : "r"(virt) : "memory");
-    return 0;
+    vmm_leave_kernel_as(_saved_cr3);
+    return rc;
 }
 
+static uint64_t vmm_get_phys_as(uint64_t cr3, uint64_t va);
+int vmm_split_2m_user_page(uint64_t cr3, uint64_t virt);
+
 uint64_t vmm_get_phys(uint64_t virt) {
-    unsigned pml4_i = (virt >> 39) & 0x1FF;
-    unsigned pdpt_i = (virt >> 30) & 0x1FF;
-    unsigned pd_i   = (virt >> 21) & 0x1FF;
-    unsigned pt_i   = (virt >> 12) & 0x1FF;
-
-    pte_t *pdpt = get_or_create(pml4, pml4_i, 0);
-    if (!pdpt) return 0;
-    pte_t *pd = get_or_create(pdpt, pdpt_i, 0);
-    if (!pd) return 0;
-
-    if (pd[pd_i] & PTE_PS)
-        return (pd[pd_i] & PTE_2M_MASK) | (virt & (PAGE_2M - 1));
-
-    pte_t *pt = get_or_create(pd, pd_i, 0);
-    if (!pt || !(pt[pt_i] & PTE_P))
-        return 0;
-    return (pt[pt_i] & PTE_ADDR_MASK) | (virt & (PAGE_SIZE - 1));
+    /* Walk the CURRENT address space, not the global kernel
+     * pml4: the global table's pages are not reachable under a
+     * user CR3 (GPF in get_or_create), and callers (notably the
+     * page-fault handler) mean the running address space. */
+    return vmm_get_phys_as(vmm_get_cr3(), virt);
 }
 
 static void map_range_2m(uint64_t start, uint64_t end, uint64_t flags) {
@@ -155,6 +188,7 @@ void vmm_init(void) {
 
     uint64_t cr3 = virt_to_phys(pml4);
     __asm__ volatile ("mov %0, %%cr3" : : "r"(cr3) : "memory");
+    vmm_ready = 1;
 }
 
 void vmm_report(void) {
@@ -307,9 +341,16 @@ int vmm_map_user_page(uint64_t cr3, uint64_t virt, uint64_t phys, uint64_t flags
     }
     pte_t *pd = table_at(pdpt[pdpt_i] & PTE_ADDR_MASK);
 
-    /* If large page, split not implemented — clear and use 4K */
+    /* If large page, split it properly (preserving all 512 4K
+     * mappings) instead of clearing it. Clearing destroys the other
+     * mappings in the 2M region; in the clone path the parent and
+     * child share this PD, so the clear corrupts both sides and the
+     * child can end up with the wrong page (spawn_flag==0 -> fork
+     * bomb). The user window is identity-mapped, so the splitter's
+     * virt==phys assumption holds here. */
     if ((pd[pd_i] & PTE_P) && (pd[pd_i] & PTE_PS)) {
-        pd[pd_i] = 0;
+        if (vmm_split_2m_user_page(cr3, virt) != 0)
+            return -1;
     }
     if (!(pd[pd_i] & PTE_P)) {
         uint64_t f = pmm_alloc_frame();
@@ -426,6 +467,32 @@ uint64_t vmm_unmap_user_page(uint64_t cr3, uint64_t virt)
 }
 
 /* P2 COW: share user pages R/O; copy on write-fault */
+
+/* Walk the page table at cr3 (not the global pml4) and return the
+ * physical address for va, or 0 if unmapped. The fork clone path
+ * must walk the PARENT's table: vmm_get_phys() walks the global
+ * kernel pml4, which does not hold the parent's user pages, and
+ * dereferencing its PDPT under a user CR3 faults (GPF, RIP in
+ * vmm_get_phys). table_at() is identity, valid because the parent's
+ * table pages live in low memory, identity-mapped in its own table. */
+static uint64_t vmm_get_phys_as(uint64_t cr3, uint64_t va) {
+    unsigned pml4_i = (va >> 39) & 0x1FF;
+    unsigned pdpt_i = (va >> 30) & 0x1FF;
+    unsigned pd_i   = (va >> 21) & 0x1FF;
+    unsigned pt_i   = (va >> 12) & 0x1FF;
+    pte_t *root = table_at(cr3 & ~0xFFFULL);
+    if (!(root[pml4_i] & PTE_P)) return 0;
+    pte_t *pdpt = table_at(root[pml4_i] & PTE_ADDR_MASK);
+    if (!(pdpt[pdpt_i] & PTE_P)) return 0;
+    pte_t *pd = table_at(pdpt[pdpt_i] & PTE_ADDR_MASK);
+    if ((pd[pd_i] & PTE_P) && (pd[pd_i] & PTE_PS))
+        return (pd[pd_i] & PTE_2M_MASK) | (va & (PAGE_2M - 1));
+    if (!(pd[pd_i] & PTE_P)) return 0;
+    pte_t *pt = table_at(pd[pd_i] & PTE_ADDR_MASK);
+    if (!(pt[pt_i] & PTE_P)) return 0;
+    return (pt[pt_i] & PTE_ADDR_MASK) | (va & (PAGE_SIZE - 1));
+}
+
 uint64_t vmm_clone_user_as(uint64_t parent_cr3) {
     uint64_t frame = pmm_alloc_frame();
     if (!frame) return 0;
@@ -438,7 +505,7 @@ uint64_t vmm_clone_user_as(uint64_t parent_cr3) {
         np[0] |= PTE_U;
 
     for (uint64_t va = CLONE_USER_BASE; va < CLONE_USER_LIMIT; va += PAGE_SIZE) {
-        uint64_t src_phys = vmm_get_phys(va);
+        uint64_t src_phys = vmm_get_phys_as(pcr3, va);
         if (!src_phys)
             src_phys = va; /* identity fallback */
 
