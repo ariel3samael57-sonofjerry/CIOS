@@ -429,6 +429,9 @@ int proc_exec_args(const char *path, const char *args) {
     EWRITE("\n");
     proc_mark_user_enter();
 #if defined(__x86_64__) || defined(__amd64__)
+    thread_set_current_cr3(pr->cr3);
+    thread_set_current_pid(pr->pid);
+    proc_set_current(pr->pid);
     enter_user_mode(entry, stack);
 #elif defined(__aarch64__)
 /* no kernel.h */

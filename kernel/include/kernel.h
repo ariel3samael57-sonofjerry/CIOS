@@ -61,6 +61,12 @@ void thread_yield(void);
 void thread_exit(void);
 void thread_set_priority(int id, int prio);
 int  thread_get_priority(int id);
+void thread_set_cr3(int id, uint64_t cr3);
+void thread_set_current_cr3(uint64_t cr3);
+int sched_current_pid(void);
+void thread_start(int id);
+void thread_set_pid(int id, int pid);
+void thread_set_current_pid(int pid);
 void sched_report(void);
 
 /* Scheduler priority levels (M2, job #96): 0 is the idle level,
@@ -118,7 +124,7 @@ void gui_run(void);
 
 void shell_run(void);
 void kernel_panic(const char *message);
-void exception_handler(uint64_t vector, uint64_t err);
+void exception_handler(uint64_t vector, uint64_t err, uint64_t rip, uint64_t cs);
 void irq0_handler(void);
 
 /* CPU (x86-64 / amd64 – Intel, AMD, …) */
