@@ -168,7 +168,7 @@ int proc_spawn(const char *name) {
 }
 
 #if defined(__x86_64__) || defined(__amd64__)
-extern void enter_user_mode(uint64_t entry, uint64_t user_stack);
+extern void enter_user_mode(uint64_t entry, uint64_t user_stack, uint64_t *exit_slot);
 /* Kernel-thread entry for a fork child: enter user mode as the child.
  * The child restarts at _start (no trap frame is saved by fork); the
  * child's flag mechanism (spawn_flag) decides whether it execs or runs
@@ -186,7 +186,7 @@ static void fork_child_run(void *arg) {
     if (c->cr3)
         vmm_set_cr3(c->cr3);
     proc_mark_user_enter();
-    enter_user_mode(c->user_entry, c->user_stack);
+    enter_user_mode(c->user_entry, c->user_stack, sched_exit_frame_slot());
     /* resumed here when the child exits (return_from_user) */
 }
 #endif
@@ -368,9 +368,9 @@ void proc_exit(int code) {
         }
 #elif defined(__x86_64__) || defined(__amd64__)
         {
-            extern void return_from_user(void);
+            extern void return_from_user(uint64_t *exit_slot);
             user_mode_depth = 0;
-            return_from_user();
+            return_from_user(sched_exit_frame_slot());
         }
 #endif
     }
@@ -396,9 +396,9 @@ void proc_exit(int code) {
 #if defined(__x86_64__) || defined(__amd64__)
     /* Only unwind into enter_user_mode caller if we were in ring 3 */
     if (user_mode_depth > 0) {
-        extern void return_from_user(void);
+        extern void return_from_user(uint64_t *exit_slot);
         user_mode_depth = 0;
-        return_from_user();
+        return_from_user(sched_exit_frame_slot());
         /* not reached */
     }
 #endif

@@ -77,7 +77,7 @@ start:
     wrmsr
     mov eax, cr0
     and eax, ~(1 << 2)          ; clear EM so SSE/mfence are not #UD
-    or eax, (1 << 1) | (1 << 31) ; MP | PG
+    or eax, (1 << 1) | (1 << 16) | (1 << 31) ; MP | WP | PG
     mov cr0, eax
 
     lgdt [gdt64_ptr]

@@ -4,14 +4,13 @@ global enter_user_mode
 global return_from_user
 global isr80_stub
 extern syscall_dispatch
-extern kernel_exit_rsp
-extern kernel_exit_rbp
 
-; void enter_user_mode(uint64_t entry /*rdi*/, uint64_t user_stack /*rsi*/)
+; void enter_user_mode(uint64_t entry /*rdi*/, uint64_t user_stack /*rsi*/,
+;                      uint64_t *exit_slot /*rdx*/ -- &thread.exit_rsp)
 enter_user_mode:
     cli
-    mov [kernel_exit_rsp], rsp
-    mov [kernel_exit_rbp], rbp
+    mov [rdx], rsp
+    mov [rdx+8], rbp
 
     mov ax, 0x23
     mov ds, ax
@@ -30,6 +29,7 @@ enter_user_mode:
     iretq
 
 return_from_user:
+    ; void return_from_user(uint64_t *exit_slot /*rdi*/)
     cli
     mov ax, 0x10
     mov ds, ax
@@ -37,8 +37,8 @@ return_from_user:
     mov fs, ax
     mov gs, ax
     mov ss, ax
-    mov rsp, [kernel_exit_rsp]
-    mov rbp, [kernel_exit_rbp]
+    mov rsp, [rdi]
+    mov rbp, [rdi+8]
     ret
 
 isr80_stub:
