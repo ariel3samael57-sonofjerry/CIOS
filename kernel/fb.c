@@ -118,7 +118,7 @@ void fb_clear(uint32_t color) {
 void fb_put_pixel(int x, int y, uint32_t color) {
     if (!fb.active || x < 0 || y < 0 || x >= (int)fb.width || y >= (int)fb.height)
         return;
-    uint32_t *p = (uint32_t *)(fb.addr + (uint32_t)y * fb.pitch + (uint32_t)x * 4);
+    uint32_t *p = (uint32_t *)((uint8_t *)fb.addr + (uint32_t)y * fb.pitch) + (uint32_t)x;
     *p = color;
 }
 

@@ -8,7 +8,7 @@
 #define EWRITE(s) console_write(s)
 #define EWRITE_HEX(v) console_write_hex(v)
 #define EWRITE_DEC(v) console_write_dec(v)
-extern void enter_user_mode(uint64_t entry, uint64_t user_stack);
+extern void enter_user_mode(uint64_t entry, uint64_t user_stack, uint64_t *exit_slot);
 #elif defined(__aarch64__)
 #define EWRITE(s) arch_write(s)
 #define EWRITE_HEX(v) ewrite_hex_a64(v)
@@ -411,7 +411,7 @@ int proc_exec_args(const char *path, const char *args) {
     thread_set_current_cr3(pr->cr3);
     thread_set_current_pid(pr->pid);
     proc_set_current(pr->pid);
-    enter_user_mode(entry, stack);
+    enter_user_mode(entry, stack, sched_exit_frame_slot());
 #elif defined(__aarch64__)
 /* no kernel.h */
     enter_user_el0(entry, stack);

@@ -24,6 +24,9 @@ struct thread {
     int prio;                           /* scheduling priority 0..SCHED_PRIO_MAX */
     uint64_t cr3;                       /* user address space (0 = kernel thread) */
     int pid;                            /* user proc this thread runs (0 = kernel) */
+    uint64_t iflags;                    /* saved RFLAGS (IF) for IRQ-safe yield */
+    uint64_t exit_rsp;                  /* user-mode exit frame (per-thread) */
+    uint64_t exit_rbp;                  /*   exit_rbp follows exit_rsp (+8) */
 };
 
 static struct thread threads[MAX_THREADS];
@@ -41,6 +44,56 @@ static void runq_remove(int id);
 
 /* Assembly context switch: save old rsp, load new rsp, return */
 extern void context_switch(uint64_t *old_rsp, uint64_t new_rsp);
+
+/* The boot thread's dedicated kernel stack lives in .bss (entry.asm);
+ * RSP0 points at its top until the scheduler takes over. */
+extern uint8_t tss_stack_top[];
+
+/* ---- IRQ-safe scheduler core (kernel fix pass, 2026-11-29) ----
+ * Two distinct bugs made `current` unreliable under preemption and
+ * stalled the compositor after fork:
+ * (A) TSS RSP0 was set once at boot to the single shared tss_stack
+ *     and never updated on thread switch (gdt_set_kernel_stack was
+ *     never called). Every thread's syscalls/IRQs therefore landed
+ *     on the same 16 KiB stack, so two threads in syscalls at once
+ *     overwrote each other's frames -- and every saved
+ *     threads[i].rsp pointed into that one shared stack. The
+ *     compositor's saved context got overwritten by the launcher's
+ *     and it never resumed its main loop. Fix: point RSP0 at the
+ *     incoming thread's own kernel stack in switch_cr3_for().
+ * (B) thread_yield() manipulated `current`, the run queues and
+ *     thread states with interrupts enabled. A timer IRQ can fire
+ *     mid-yield (syscalls run with IF=1; the 0x80 trap gate does
+ *     not clear IF) and re-enter thread_yield via sched_tick while
+ *     `current` is already set to `next` and the queues are
+ *     half-updated. The nested yield then marks the not-yet-run
+ *     thread READY, re-queues it, and saves the IRQ handler's stack
+ *     pointer into that thread's rsp slot. Fix: disable interrupts
+ *     for the yield's critical section, saving IF into the thread
+ *     struct (a local would be clobbered: after context_switch we
+ *     run on another thread's stack) and restoring the RESUMING
+ *     thread's saved IF after the switch. The phase-1 cli/popf
+ *     attempt failed exactly because it kept the flags in a local.
+ *     Uniprocessor: disabling IF is sufficient mutual exclusion
+ *     (only IRQ handlers can preempt). */
+static inline uint64_t irq_save(void) {
+    uint64_t f;
+    __asm__ volatile ("pushfq; pop %0" : "=r"(f));
+    __asm__ volatile ("cli" ::: "memory");
+    return f;
+}
+static inline void irq_restore(uint64_t f) {
+    __asm__ volatile ("push %0; popfq" : : "r"(f) : "memory", "cc");
+}
+
+/* Pointer to the current thread's user-mode exit frame slot
+ * (exit_rsp, with exit_rbp at +8). enter_user_mode /
+ * return_from_user store the kernel stack there instead of in
+ * globals, so one thread entering user mode cannot clobber
+ * another's exit frame. */
+uint64_t *sched_exit_frame_slot(void) {
+    return &threads[current].exit_rsp;
+}
 
 /* Called when a thread's entry function returns */
 static void thread_trampoline(void) {
@@ -66,6 +119,11 @@ void sched_init(void) {
     for (int level = 0; level < SCHED_PRIO_LEVELS; level++)
         runq_len[level] = 0;
     threads[0].rsp   = 0;   /* not used for current */
+    /* Thread 0 runs on the boot stack before user mode, but its
+     * syscalls/IRQs land on RSP0. Give it the dedicated tss_stack
+     * (16 KiB, same size as a kstack slot) as its kernel stack so
+     * switch_cr3_for can point RSP0 at it like any other thread. */
+    threads[0].stack = (uint8_t *)((uintptr_t)tss_stack_top - STACK_SIZE);
     for (int i = 0; i < THREAD_NAME_LEN - 1 && "idle"[i]; i++)
         threads[0].name[i] = "idle"[i];
     threads[0].name[4] = 0;
@@ -249,6 +307,16 @@ static void switch_cr3_for(int id) {
      * compositor can no longer draw once the launcher has run. */
     if (threads[id].pid != 0)
         proc_set_current(threads[id].pid);
+    /* Point TSS RSP0 at this thread's kernel stack. Without this,
+     * every thread's syscalls/IRQs land on the single shared
+     * tss_stack, so two threads in syscalls at once overwrite each
+     * other's frames and the saved threads[i].rsp values (all
+     * pointing into tss_stack) collide. RSP0 must track the
+     * running thread. Set here, inside thread_yield's IRQ-disabled
+     * critical section, so no IRQ can fire between the set and the
+     * context switch and land on the wrong stack. */
+    if (threads[id].stack)
+        gdt_set_kernel_stack((uint64_t)threads[id].stack + STACK_SIZE);
 }
 
 void thread_set_cr3(int id, uint64_t cr3) {
@@ -281,9 +349,15 @@ void thread_yield(void) {
     if (!sched_enabled)
         return;
 
+    /* Make the yield atomic w.r.t. the timer IRQ (see the
+     * IRQ-safe scheduler core note above). Save IF into the
+     * thread struct -- a local would not survive context_switch. */
+    threads[current].iflags = irq_save();
     int next = pick_next();
-    if (next == current)
+    if (next == current) {
+        irq_restore(threads[current].iflags);
         return;
+    }
 
     struct thread *old = &threads[current];
     struct thread *nw  = &threads[next];
@@ -298,20 +372,32 @@ void thread_yield(void) {
     current = next;
     switch_cr3_for(next);
     context_switch(&threads[prev].rsp, nw->rsp);
+    /* Resumed here as `current` (== next): restore this thread's
+     * saved interrupt flag. */
+    irq_restore(threads[current].iflags);
 }
 
 void thread_exit(void) {
     threads[current].state = THREAD_DEAD;
     /* Never return – switch away permanently */
     for (;;) {
+        uint64_t f = irq_save();
         int next = pick_next();
         if (next != current && threads[next].state == THREAD_READY) {
             threads[next].state = THREAD_RUNNING;
             int prev = current;
             current = next;
             switch_cr3_for(next);
+            /* No irq_restore here: the resuming thread restores its
+             * own saved IF in its thread_yield. This thread is dead
+             * and never resumes. */
             context_switch(&threads[prev].rsp, threads[next].rsp);
+            /* not reached */
         }
+        irq_restore(f);
+        /* Re-enable interrupts before halting so a timer IRQ can
+         * wake a sleeper and make a thread READY. */
+        __asm__ volatile ("sti");
         __asm__ volatile ("hlt");
     }
 }
@@ -356,6 +442,12 @@ void waitq_sleep(struct waitq *q) {
         return;
     /* Capture the caller once; `current` changes on yield. */
     int me = current;
+    /* The waitq list is also touched from IRQ context (waitq_wake
+     * can run in an IRQ handler); disable interrupts around the
+     * enqueue + state change so a wake cannot interleave halfway.
+     * No context switch happens inside this section, so a local
+     * flags save is safe here (unlike thread_yield). */
+    uint64_t f = irq_save();
     if (q->count < WAITQ_MAX_WAITERS) {
         int present = 0;
         for (int i = 0; i < q->count; i++) {
@@ -366,6 +458,7 @@ void waitq_sleep(struct waitq *q) {
             q->waiters[q->count++] = me;
     }
     threads[me].state = THREAD_BLOCKED;
+    irq_restore(f);
     /* Yield until woken. thread_yield() returns at once when no
      * other READY thread exists, so halt until the next IRQ (which
      * may wake us) instead of spinning. */
@@ -379,6 +472,9 @@ void waitq_sleep(struct waitq *q) {
 void waitq_wake(struct waitq *q) {
     if (!q)
         return;
+    /* Can run in IRQ context or syscall context; the list is also
+     * touched by waitq_sleep, so guard it. No switch inside. */
+    uint64_t f = irq_save();
     for (int i = 0; i < q->count; i++) {
         int id = q->waiters[i];
         if (id >= 0 && id < MAX_THREADS &&
@@ -390,11 +486,13 @@ void waitq_wake(struct waitq *q) {
     q->count = 0;
     for (int i = 0; i < WAITQ_MAX_WAITERS; i++)
         q->waiters[i] = -1;
+    irq_restore(f);
 }
 
 void waitq_wake_one(struct waitq *q) {
     if (!q || q->count <= 0)
         return;
+    uint64_t f = irq_save();
     int id = q->waiters[0];
     if (id >= 0 && id < MAX_THREADS &&
         threads[id].state == THREAD_BLOCKED) {
@@ -402,6 +500,7 @@ void waitq_wake_one(struct waitq *q) {
         runq_add(id);
     }
     waitq_remove(q, id);
+    irq_restore(f);
 }
 
 /* ---- Timer wait queue (M2, job #94) ---- */
@@ -458,10 +557,14 @@ void timer_sleep_until(uint64_t wake_tick) {
      * check/block the WRONG thread (the compositor stalled because
      * the launcher's sleep blocked thread 0 instead of thread 1). */
     int me = current;
+    /* timer_tick() (IRQ context) compacts this list; guard the
+     * enqueue + state change. No switch inside this section. */
+    uint64_t f = irq_save();
     timer_waiters[timer_wait_count].id = me;
     timer_waiters[timer_wait_count].wake_tick = wake_tick;
     timer_wait_count++;
     threads[me].state = THREAD_BLOCKED;
+    irq_restore(f);
     /* Yield until the timer tick wakes us. thread_yield() returns
      * at once when no other READY thread exists, so halt until the
      * next IRQ instead of spinning. */
@@ -470,7 +573,9 @@ void timer_sleep_until(uint64_t wake_tick) {
         __asm__ volatile ("hlt");
     }
     /* Drop our entry if it is still queued (normally timer_tick
-     * already removed it when it woke us). */
+     * already removed it when it woke us). Guard it: timer_tick
+     * compacts the same list from IRQ context. */
+    uint64_t f2 = irq_save();
     for (int i = 0; i < timer_wait_count; i++) {
         if (timer_waiters[i].id == me) {
             for (int j = i; j + 1 < timer_wait_count; j++)
@@ -479,6 +584,7 @@ void timer_sleep_until(uint64_t wake_tick) {
             break;
         }
     }
+    irq_restore(f2);
 }
 
 void sched_tick(void) {
