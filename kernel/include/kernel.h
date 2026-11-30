@@ -68,6 +68,7 @@ void thread_start(int id);
 void thread_set_pid(int id, int pid);
 void thread_set_current_pid(int pid);
 void sched_report(void);
+uint64_t *sched_exit_frame_slot(void); /* &current thread's exit_rsp (+8 rbp) */
 
 /* Scheduler priority levels (M2, job #96): 0 is the idle level,
  * 3 is the highest. New threads start at the default level. */

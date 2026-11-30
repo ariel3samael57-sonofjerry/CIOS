@@ -13,6 +13,9 @@
 
 typedef uint64_t pte_t;
 
+/* Private copy of the user-window tables for a new address space. */
+static int vmm_privatise_user_window(pte_t *npml4, uint64_t src_pml4_phys);
+
 static pte_t *pml4;
 static uint64_t hhdm_offset;
 static int vmm_ready;
@@ -282,6 +285,11 @@ uint64_t vmm_create_user_as(void) {
     for (int i = 0; i < 512; i++)
         np[i] = cur[i];
 
+    /* Privatise the user-window tables so this address space's PTE
+     * updates (COW, exec) do not leak into the process it was copied
+     * from. OOM degrades to the old shared tables. */
+    (void)vmm_privatise_user_window(np, (uint64_t)cur);
+
     /* Ensure user-accessible walk for low canonical space */
     if (np[0] & PTE_P)
         np[0] |= PTE_U;
@@ -493,6 +501,116 @@ static uint64_t vmm_get_phys_as(uint64_t cr3, uint64_t va) {
     return (pt[pt_i] & PTE_ADDR_MASK) | (va & (PAGE_SIZE - 1));
 }
 
+
+/* Privatise the user-window page tables for a new address space.
+ * `npml4` is the new PML4 (already filled by copying the source
+ * PML4). `src_pml4_phys` is the source PML4's physical address.
+ * The new PML4's entry 0 is repointed at a private copy of the source
+ * PDPT; that PDPT's entry 0 is repointed at a private copy of the
+ * source PD; and any PTs the source PD already points at for the
+ * user window (0x02000000..0x02400000) are also copied privately.
+ * All other entries are copied pointers, so the kernel tables stay
+ * shared (correct -- kernel mappings are global). User-window
+ * entries get P|W|U forced on, so the copy is usable even if
+ * vmm_user_window_init has not yet marked the boot template.
+ * Returns 0 on success, -1 on OOM. On OOM the tables are left in a
+ * valid but partially-shared state (the caller keeps going; the
+ * pre-existing shared behaviour is the fallback, just not isolated).
+ * This is the fix for the exec/COW corruption: without private
+ * tables, a child's COW fault or elf_load write updates a PTE in a
+ * table shared with the parent, redirecting the parent's mappings
+ * to the child's (zeroed) frames. */
+/* Ensure the kstack arena's page-table chain exists in the kernel
+ * PML4 (PDPT[1] -> PD -> PT for 0x40000000). The chain is created
+ * lazily by the first vmm_alloc_kstack, which runs AFTER the first
+ * user address spaces are created (proc_spawn snapshots the PDPT
+ * before any thread exists). Without this, a privatised PDPT
+ * snapshot has PDPT[1]==0, so no user CR3 can see the kstack arena
+ * and thread_create faults writing a new thread's stack. The whole
+ * arena fits in one 2M PD entry, so a single PT covers it. */
+static void vmm_ensure_kstack_tables(void)
+{
+    uint64_t saved = vmm_enter_kernel_as();
+    /* pml4 is the kernel PML4 (bound to pml4_boot by enter). */
+    pte_t *pdpt = get_or_create(pml4, 0, 1);
+    pte_t *pd = get_or_create(pdpt, 1, 1);
+    (void)get_or_create(pd, 0, 1);
+    vmm_leave_kernel_as(saved);
+}
+
+static int vmm_privatise_user_window(pte_t *npml4, uint64_t src_pml4_phys)
+{
+    /* Make sure the kstack arena chain exists in the live kernel
+     * tables before snapshotting the PDPT (see above). */
+    vmm_ensure_kstack_tables();
+
+    pte_t *src_root = table_at(src_pml4_phys & ~0xFFFULL);
+    uint64_t src_e0 = src_root[0];
+    if (!(src_e0 & PTE_P))
+        return 0; /* no user window in source */
+    uint64_t src_pdpt_phys = src_e0 & PTE_ADDR_MASK;
+    pte_t *src_pdpt = table_at(src_pdpt_phys);
+
+    uint64_t pdpt_f = pmm_alloc_frame();
+    if (!pdpt_f)
+        return -1;
+    pte_t *npdpt = table_at(pdpt_f);
+    for (int i = 0; i < 512; i++)
+        npdpt[i] = src_pdpt[i];
+    /* Kernel low mappings (PDPT entries 1..511, incl. the kstack
+     * arena at PDPT[1]) come from the LIVE pdpt_boot, not the
+     * possibly-stale source snapshot: the source was copied before
+     * the kstack PD existed, so its entries can be 0. */
+    extern uint64_t pdpt_boot[512];
+    for (int i = 1; i < 512; i++)
+        npdpt[i] = pdpt_boot[i];
+
+    uint64_t src_p0 = src_pdpt[0];
+    npml4[0] = (pdpt_f & PTE_ADDR_MASK) |
+               (src_e0 & ~PTE_ADDR_MASK) | PTE_P | PTE_W | PTE_U;
+    if (!(src_p0 & PTE_P))
+        return 0; /* PDPT has no PD; nothing more to copy */
+
+    uint64_t src_pd_phys = src_p0 & PTE_ADDR_MASK;
+    pte_t *src_pd = table_at(src_pd_phys);
+
+    uint64_t pd_f = pmm_alloc_frame();
+    if (!pd_f)
+        return -1;
+    pte_t *npd = table_at(pd_f);
+    for (int i = 0; i < 512; i++)
+        npd[i] = src_pd[i];
+
+    npdpt[0] = (pd_f & PTE_ADDR_MASK) |
+               (src_p0 & ~PTE_ADDR_MASK) | PTE_P | PTE_W | PTE_U;
+
+    /* Copy any PTs the source PD already points at for the user
+     * window. A 2M entry is copied as-is (the per-process split in
+     * vmm_map_user_page creates a private PT when it is first
+     * touched); a PT pointer gets a private copy of the whole PT. */
+    for (uint64_t va = 0x02000000ULL; va < 0x02400000ULL; va += PAGE_2M) {
+        unsigned idx = (unsigned)(va >> 21) & 0x1FF;
+        uint64_t e = src_pd[idx];
+        if (!(e & PTE_P))
+            continue;
+        if (e & PTE_PS) {
+            npd[idx] = e | PTE_P | PTE_W | PTE_U;
+            continue;
+        }
+        uint64_t src_pt_phys = e & PTE_ADDR_MASK;
+        pte_t *src_pt = table_at(src_pt_phys);
+        uint64_t pt_f = pmm_alloc_frame();
+        if (!pt_f)
+            return -1;
+        pte_t *npt = table_at(pt_f);
+        for (int i = 0; i < 512; i++)
+            npt[i] = src_pt[i];
+        npd[idx] = (pt_f & PTE_ADDR_MASK) |
+                   (e & ~PTE_ADDR_MASK) | PTE_P | PTE_W | PTE_U;
+    }
+    return 0;
+}
+
 uint64_t vmm_clone_user_as(uint64_t parent_cr3) {
     uint64_t frame = pmm_alloc_frame();
     if (!frame) return 0;
@@ -501,6 +619,10 @@ uint64_t vmm_clone_user_as(uint64_t parent_cr3) {
     pte_t *pp = table_at(pcr3);
     for (int i = 0; i < 512; i++)
         np[i] = pp[i];
+    /* Privatise the user-window tables before the COW page loop, so
+     * the per-process splits and PTE updates below do not leak into
+     * the parent's tables. OOM degrades to the old shared tables. */
+    (void)vmm_privatise_user_window(np, pcr3);
     if (np[0] & PTE_P)
         np[0] |= PTE_U;
 

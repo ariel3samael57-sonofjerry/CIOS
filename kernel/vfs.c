@@ -163,7 +163,12 @@ static int find_exact(const char *abs) {
     return -1;
 }
 
-static void vfs_set_ex(const char *name, const char *content, int is_dir) {
+/* len<0: content is NUL-terminated (old behaviour). len>=0: copy
+ * exactly len bytes. Either way the copy goes straight from the
+ * source into the file's static storage -- there is deliberately
+ * no intermediate buffer: the old vfs_write kept a 128 KiB stack
+ * array (VFS_MAX_SIZE) that overflowed the 16 KiB kernel stack. */
+static void vfs_set_ex(const char *name, const char *content, int len, int is_dir) {
     int slot = find_exact(name);
     if (slot < 0) {
         for (int i = 0; i < VFS_MAX_FILES; i++)
@@ -178,9 +183,15 @@ static void vfs_set_ex(const char *name, const char *content, int is_dir) {
     files[slot].name[n] = 0;
     n = 0;
     if (content) {
-        while (content[n] && n < VFS_MAX_SIZE - 1) {
-            storage[slot][n] = (uint8_t)content[n];
-            n++;
+        if (len < 0) {
+            while (content[n] && n < VFS_MAX_SIZE - 1) {
+                storage[slot][n] = (uint8_t)content[n];
+                n++;
+            }
+        } else {
+            if (len > VFS_MAX_SIZE - 1) len = VFS_MAX_SIZE - 1;
+            for (n = 0; n < len; n++)
+                storage[slot][n] = (uint8_t)content[n];
         }
     }
     storage[slot][n] = 0;
@@ -197,7 +208,7 @@ static void vfs_set_ex(const char *name, const char *content, int is_dir) {
 }
 
 static void vfs_set(const char *name, const char *content) {
-    vfs_set_ex(name, content, 0);
+    vfs_set_ex(name, content, -1, 0);
 }
 
 void vfs_init(void) {
@@ -229,10 +240,10 @@ void vfs_init(void) {
     vfs_set("version", "CIOS 0.99.0\n");
     vfs_set("motd", "Welcome to CIOS — hierarchical VFS\n");
     vfs_set("uname", "CIOS 0.99.0 multi-arch\n");
-    vfs_set_ex("bin", "(dir)\n", 1);
-    vfs_set_ex("home", "(dir)\n", 1);
-    vfs_set_ex("apps", "(dir)\n", 1);
-    vfs_set_ex("shell", "(dir)\n", 1);
+    vfs_set_ex("bin", "(dir)\n", -1, 1);
+    vfs_set_ex("home", "(dir)\n", -1, 1);
+    vfs_set_ex("apps", "(dir)\n", -1, 1);
+    vfs_set_ex("shell", "(dir)\n", -1, 1);
     /* Phase 1: app registry. Keep in sync with apps/manifest. */
     vfs_set("apps/manifest",
             "# CIOS app registry (phase 1)\n"
@@ -512,7 +523,7 @@ static int ramfs_mkdir(struct vnode *dir, const char *name) {
     slot = find_exact(cand);
     if (slot >= 0)
         return files[slot].is_dir ? 0 : -1;
-    vfs_set_ex(cand, "(dir)\n", 1);
+    vfs_set_ex(cand, "(dir)\n", -1, 1);
     return 0;
 }
 
@@ -522,7 +533,7 @@ static int ramfs_create(struct vnode *dir, const char *name) {
         return -1;
     if (find_exact(cand) >= 0)
         return 0; /* already exists */
-    vfs_set_ex(cand, "", 0);
+    vfs_set_ex(cand, "", -1, 0);
     return 0;
 }
 
@@ -968,20 +979,10 @@ int vfs_write(const char *path, const char *data, int len) {
         abs[al - 2] = 0; /* store as dir name without /. */
         is_dir = 1;
     }
-    char tmp[VFS_MAX_SIZE];
-    if (len < 0) {
-        int i = 0;
-        while (data[i] && i < VFS_MAX_SIZE - 1) {
-            tmp[i] = data[i];
-            i++;
-        }
-        tmp[i] = 0;
-    } else {
-        if (len > VFS_MAX_SIZE - 1) len = VFS_MAX_SIZE - 1;
-        for (int i = 0; i < len; i++) tmp[i] = data[i];
-        tmp[len] = 0;
-    }
-    vfs_set_ex(abs, tmp, is_dir);
+    /* No intermediate buffer: vfs_set_ex copies straight from
+     * data into the file's static storage. (A 128 KiB stack tmp
+     * here overflowed the 16 KiB kernel stack -> triple fault.) */
+    vfs_set_ex(abs, data, len, is_dir);
     return 0;
 }
 
@@ -1068,7 +1069,7 @@ int vfs_mkdir(const char *path) {
         if (files[idx].is_dir) return 0;
         return -1; /* exists as file */
     }
-    vfs_set_ex(abs, "(dir)\n", 1);
+    vfs_set_ex(abs, "(dir)\n", -1, 1);
     return 0;
 }
 
