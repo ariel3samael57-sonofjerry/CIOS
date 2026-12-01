@@ -294,6 +294,13 @@ summary has a **Smart contracts** progress line (done, left, weeks remaining).
 ## Auto-expanded
 
 Changelog:
+- 2026-12-01 (2026-W49): accepted 10 item(s). From /root/cios/out/roadmap_proposals/2026-W49.md.
+- 2026-12-01 (2026-W49): accepted 15 item(s). From /root/cios/out/roadmap_proposals/2026-W49.md.
+- 2026-12-01 (2026-W49): accepted 10 item(s). From /root/cios/out/roadmap_proposals/2026-W49.md.
+- 2026-11-30 (2026-W49): accepted 12 item(s). From /root/cios/out/roadmap_proposals/2026-W49.md.
+- 2026-11-30 (2026-W49): accepted 11 item(s). From /root/cios/out/roadmap_proposals/2026-W49.md.
+- 2026-11-30 (2026-W49): accepted 13 item(s). From /root/cios/out/roadmap_proposals/2026-W49.md.
+- 2026-11-30 (2026-W49): accepted 1 item(s). From /root/cios/out/roadmap_proposals/2026-W49.md.
 - 2026-11-29 (2026-W48): accepted 16 item(s). From /root/cios/out/roadmap_proposals/2026-W48.md.
 - 2026-11-29 (2026-W48): accepted 16 item(s). From /root/cios/out/roadmap_proposals/2026-W48.md.
 - 2026-11-29 (2026-W48): accepted 15 item(s). From /root/cios/out/roadmap_proposals/2026-W48.md.
@@ -569,3 +576,89 @@ Changelog:
 - **Recon: Add network scanner for lab environment** (Later, LANG, code): Implement a safe, isolated network scanner for the Recon language, no external network access.
 - **CIOS OS: Define M4 VFS and file system design** (Later, M4, doc): Draft the virtual file system architecture for the CIOS OS, paper-only.
 - **Deploy testnet smart contract to public testnet** (Next, LANG, doc): Requires human decision on testnet selection and deployment parameters; automated deployment is not permitted without explicit approval. (former ask-Ariel item; decide from research and report)
+
+### 2026-W49
+- **Add Monte Carlo VaR simulation to paper risk module** (Now, KRAKEN, code):
+
+### 2026-W49
+- **Paper Kraken: Implement Kalman filter for dynamic volatility estimation** (Now, KRAKEN, code): Add state-space model to paper evolve to adaptively estimate volatility without live data.
+- **Paper Kraken: Generate drawdown analysis report for 2026-Q3** (Now, KRAKEN, doc): Analyze historical paper trading logs to identify max drawdown periods and recovery times.
+- **Paper Kraken: Add Monte Carlo simulation for position sizing** (Now, KRAKEN, code): Implement stochastic simulation to stress-test paper strategy risk limits under random market shocks.
+- **Paper Kraken: Unit tests for Kalman filter convergence** (Now, KRAKEN, test): Verify filter stability and convergence properties using synthetic volatility data.
+- **Paper Kraken: Document risk-adjusted return metrics** (Now, KRAKEN, doc): Define formulas for Sharpe, Sortino, and Calmar ratios used in paper evolve fitness.
+- **Skynet: Add static analysis pass for memory safety** (Next, M0, toolchain): Implement linter to detect potential buffer overflows in Skynet kernel code.
+- **SEAL: Implement basic type inference for expressions** (Next, LANG, code): Add type checker logic to SEAL compiler to reduce runtime errors in hosted code.
+- **AI Lang: Add test vectors for Solidity generator** (Next, SC, test): Create input/output pairs to verify Solidity code generation correctness.
+- **Reptilian: Write spec for local consensus test vectors** (Next, SC, doc): Define expected outcomes for local chain consensus tests to guide implementation.
+- **CIOS OS: Draft M3 system call ABI spec** (Next, M3, doc): Define interface between userland and kernel for system calls in CIOS OS.
+- **Skynet: Implement basic garbage collection stub** (Later, M1, code): Add reference counting or mark-and-sweep stub to Skynet memory manager.
+- **SEAL: Add code formatter for SEAL language** (Later, LANG, toolchain): Implement AST-based formatter to standardize SEAL code style.
+- **Deploy testnet SC to live network** (Next, LANG, doc): Breaks hard rule against live network deploy; requires human approval for testnet deployment strategy. (former ask-Ariel item; decide from research and report)
+
+### 2026-W49
+- **Krakenbot: Add paper-only drawdown duration and recovery-time metrics to paper-evolve reports** (Now, KRAKEN, code): Computes metrics from simulated paper equity curves only; no live orders or exchange credentials.
+- **Krakenbot: Implement paper-only Monte Carlo trade-order shuffle robustness test** (Now, KRAKEN, test): Shuffles simulated paper trade sequences to report fitness variance; no live market access.
+- **Krakenbot: Add paper-only funding-rate and borrow-cost sensitivity table to backtest summaries** (Now, KRAKEN, doc): Documents simulated cost assumptions and sensitivity ranges for paper backtests only.
+- **Krakenbot: Implement paper-only cooldown and max-consecutive-loss circuit breaker in strategy simulator** (Now, KRAKEN, code): Applies simulated risk pauses to paper strategy runs; never sends orders.
+- **Krakenbot: Add VWAP indicator to paper indicator library** (Now, KRAKEN, code): Adds a paper-only volume-weighted average price calculation for backtests.
+- **Krakenbot: Write paper-evolve reproducibility checklist and seed manifest** (Now, KRAKEN, doc): Captures seeds, data snapshots, and config hashes for repeatable paper experiments only.
+- **Skynet: Add golden-file test for kernel-shaped journal syscall stub formatting** (Now, LANG, test): Tests existing stub output only; no kernel execution or privileged syscalls.
+- **CIOS OS: Add host unit tests for boot memory map parser edge cases** (Now, M0, test): Runs parser tests in a host harness with synthetic memory maps; no hardware access.
+- **SEAL: Add stdlib logging conformance test vectors** (Now, LANG, test): Validates logging format against the documented CIOS journal hook using local fixtures.
+- **Skynet: Implement bytecode verifier for stack-depth and jump-target checks** (Next, M0, code): Adds a static verifier for paper/test kernels; run on remotes or T4, not alongside evolve on t3.micro.
+- **CIOS OS: Draft M1 page-fault accounting counter spec** (Next, M1, doc): Specifies counters and trace fields for lab kernels only; no live deployment.
+
+### 2026-W49
+- **Implement GARCH(1,1) volatility estimator for paper risk module** (Now, KRAKEN, code): Paper-only implementation to improve dynamic position sizing accuracy.
+- **Add Monte Carlo simulation harness for drawdown analysis** (Now, KRAKEN, test): Simulates 1000 paths to validate max drawdown limits in paper mode.
+- **Create paper-only liquidity impact model for slippage estimation** (Now, KRAKEN, code): Estimates slippage based on order size vs recent volume, no live data.
+- **Implement Kalman filter for trend detection in paper evolve** (Now, KRAKEN, code): Adds adaptive trend filtering to reduce false signals in backtests.
+- **Add unit tests for GARCH volatility estimator edge cases** (Now, KRAKEN, test): Validates estimator stability with zero-variance and spike inputs.
+- **Draft M3 System Call ABI specification for Skynet** (Next, M3, doc): Defines syscall numbers and argument passing conventions for kernel.
+- **Implement basic VFS node structure in Skynet kernel** (Next, M4, code): Creates in-memory VFS tree structure for file system abstraction.
+- **Add type inference tests for AI lang compiler** (Next, LANG, test): Verifies type inference logic for complex generic expressions.
+- **Create SEAL package manifest schema validator** (Next, LANG, toolchain): Validates package.json-like manifests for SEAL language packages.
+- **Implement testnet-only ERC-20 transfer function in AI lang** (Next, SC, smart-contract): Generates Solidity for basic transfer logic, testnet deployment only.
+- **Add Skynet kernel panic handler with stack dump** (Later, M0, code): Captures register state and memory map on kernel faults for debugging.
+- **Draft Reptilian local consensus test vector suite** (Later, SC, test): Defines expected outputs for local chain block validation tests.
+
+### 2026-W49
+- **Add MACD indicator to paper Krakenbot library** (Now, KRAKEN, code): Paper-only addition of MACD calculation for evolve fitness.
+- **Implement Monte Carlo simulation module for paper strategy robustness** (Now, KRAKEN, code): Paper-only Monte Carlo runs on historical BTC/USDT data.
+- **Add maximum drawdown penalty term to paper evolve fitness** (Now, KRAKEN, code): Extend existing fitness with drawdown metric, paper only.
+- **Paper study of overnight gap risk on Kraken historical feeds** (Now, KRAKEN, doc): Analysis report using public test data, no live feeds.
+- **Build equity curve generator for paper backtest reports** (Now, KRAKEN, code): Output PNG/CSV equity curves from paper walk-forward results.
+- **Draft M3 syscall ABI specification for CIOS kernel** (Now, M3, doc): Paper design doc for testnet-compatible syscall interface.
+- **Add basic VFS stub interface to Skynet language source** (Next, M4, code): Implementable VFS layer stub for later OS milestones, test only.
+- **Write unit tests for AI-lang type checker on testnet ERC20 patterns** (Now, SC, test): Local VM tests for sample contracts, no deployment.
+- **Extend SEAL stdlib with journal hook unit tests** (Next, LANG, test): Host-runnable tests matching existing SEAL style.
+- **Implement local VM test harness for Reptilian consensus vectors** (Later, SC, test): Paper test vectors only, stays under t3.micro limits.
+
+### 2026-W49
+- **Implement MACD divergence detector for paper krakenbot** (Now, KRAKEN, code): Add logic to detect bullish/bearish divergence in paper-only backtests.
+- **Add drawdown limit breaker to paper evolve fitness** (Now, KRAKEN, code): Penalize strategies exceeding max drawdown threshold in paper simulations.
+- **Generate synthetic volatility regime dataset for paper testing** (Now, KRAKEN, test): Create deterministic synthetic data to test regime detection robustness.
+- **Document paper-only risk management parameters** (Now, KRAKEN, doc): Define standard risk limits for paper trading experiments.
+- **Add unit tests for Skynet syscall argument validation** (Now, M0, test): Verify syscall stubs reject invalid arguments safely in host tests.
+- **Implement basic type checker for AI lang** (Next, LANG, code): Build core type inference logic for the AI language compiler.
+- **Add formatter for SEAL language** (Next, LANG, toolchain): Create consistent code formatting rules for SEAL source files.
+- **Draft M3 system call ABI specification** (Next, M3, doc): Define interface between userland and kernel syscalls.
+- **Implement testnet-only ERC-20 mint function** (Now, SC, smart-contract): Add mint capability restricted to testnet deployment only.
+- **Add linter rules for Reptilian consensus logic** (Later, LANG, toolchain): Detect common errors in consensus algorithm implementations.
+- **Create paper-only backtest report template** (Now, KRAKEN, doc): Standardize output format for paper trading performance metrics.
+- **Implement memory allocation tracker for Skynet** (Later, M1, code): Add instrumentation to track memory usage in kernel modules.
+- **Add unit tests for SEAL package manager** (Next, LANG, test): Verify package resolution and installation logic in host environment.
+- **Document AI lang closed-loop safety constraints** (Now, LANG, doc): Define safety boundaries for automated code generation.
+- **Implement paper-only position sizing calculator** (Now, KRAKEN, code): Calculate optimal position sizes based on paper account equity.
+
+### 2026-W49
+- **Add VWAP and volume profile indicators to paper strategy library** (Now, KRAKEN, code): Implement volume-weighted average price and rolling volume profile metrics for paper strategy signals.
+- **Implement Calmar ratio and maximum drawdown duration in paper evolve fitness** (Now, KRAKEN, code): Extend the paper fitness module to penalize extended drawdown periods and calculate Calmar ratio.
+- **Paper study of slippage modeling under synthetic order book depth** (Now, KRAKEN, doc): Document synthetic liquidity curves and simulated fill models for paper execution without live connections.
+- **Add negative-confluence signal veto module for paper bot** (Now, KRAKEN, code): Implement an indicator veto rule matrix to suppress trade entries during contradictory market signals.
+- **Unit test suite for paper walk-forward rolling window bounds checking** (Now, KRAKEN, test): Verify edge cases for start/end index slicing and lookahead bias prevention in backtest windows.
+- **SEAL stdlib: implement zero-allocation string slice utilities** (Now, LANG, code): Provide basic string slice parsing in SEAL standard library with no heap overhead for low-memory targets.
+- **Skynet OS: implement serial COM1 ring buffer for early kernel logging** (Now, M0, code): Add a simple circular buffer for early boot log collection before full tty initialization.
+- **AI lang: add static checks for uninitialized storage slots in testnet contracts** (Now, SC, code): Enhance the contract generator to emit compile-time warnings when storage slots lack default values.
+- **CIOS OS: write system call calling convention specification for M3** (Next, M3, doc): Specify register usage and error code mappings for future userland system calls.
+- **Recon: implement unit test suite for lexer numeric literal parsing** (Now, LANG, test): Add unit tests validating hex, binary, and integer literal parsing in the Recon reference runner.
