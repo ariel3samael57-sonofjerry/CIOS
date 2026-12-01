@@ -1,15 +1,23 @@
 //! Eligibility rules for native codegen.
 //!
-//! v0.8 accepts:
+//! The native subset accepts:
 //!   - Int, Float, Bool
 //!   - Str (pointer + length)
 //!   - structs of the above, size <= 128 bytes
-//!   - arithmetic, comparison, if/else/while
-//!   - direct calls to eligible functions
-//!   - `print` / `length` / `str_concat` / `int_to_str`
+//!   - arithmetic, comparison (including float and string
+//!     comparisons), if/else/while, `for` over ranges
+//!   - direct calls to eligible functions (including Str
+//!     parameters and Str returns)
+//!   - `print` (including struct values) / `length` /
+//!     `str_concat` / `int_to_str`
 //!   - `manual { alloc(n) / free(p) }`
+//!   - expression-bodied functions (the last expression is the
+//!     return value, as in the interpreter)
 //!
-//! Everything else falls back to the interpreter.
+//! Not yet supported (falls back to the interpreter): lists, maps,
+//! indexing, closures, agents/messaging, borrows (`&x`, `*p`,
+//! `move`, `shared`), arena blocks, method calls, struct
+//! parameters/returns.
 
 use rept_ast::nodes::{Expr, Stmt, TypeAnn};
 
@@ -67,6 +75,12 @@ fn body_eligible(stmts: &[Stmt]) -> bool {
                     && els.as_ref().map(|e| body_eligible(e)).unwrap_or(true)
             }
             Stmt::While { cond, body } => expr_eligible(cond) && body_eligible(body),
+            Stmt::For { iter, body, .. } => match iter {
+                Expr::Range { start, end, .. } => {
+                    expr_eligible(start) && expr_eligible(end) && body_eligible(body)
+                }
+                _ => false,
+            },
             _ => false,
         };
         if !ok { return false; }
@@ -76,7 +90,8 @@ fn body_eligible(stmts: &[Stmt]) -> bool {
 
 fn expr_eligible(e: &Expr) -> bool {
     match e {
-        Expr::Int(_) | Expr::Float(_) | Expr::Bool(_) | Expr::Str(_) | Expr::Ident(_) => true,
+        Expr::Int(_) | Expr::Float(_) | Expr::Bool(_) | Expr::Str(_) | Expr::Ident(_)
+        | Expr::Nil => true,
         Expr::Unary { rhs, .. } => expr_eligible(rhs),
         Expr::Binary { lhs, rhs, .. } => expr_eligible(lhs) && expr_eligible(rhs),
         Expr::Call { callee, args, .. } => {
@@ -91,7 +106,12 @@ fn expr_eligible(e: &Expr) -> bool {
             callee_ok && args.iter().all(expr_eligible)
         }
         Expr::Assign { target, value } => {
-            matches!(&**target, Expr::Ident(_)) && expr_eligible(value)
+            let target_ok = match &**target {
+                Expr::Ident(_) => true,
+                Expr::Member { obj, .. } => matches!(&**obj, Expr::Ident(_)),
+                _ => false,
+            };
+            target_ok && expr_eligible(value)
         }
         Expr::StructLit { fields, .. } => fields.iter().all(|(_, v)| expr_eligible(v)),
         Expr::Member { obj, .. } => expr_eligible(obj),

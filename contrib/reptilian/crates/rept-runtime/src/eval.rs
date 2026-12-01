@@ -242,6 +242,25 @@ impl Evaluator {
                             _ => return Err("length expects List or Str".into()),
                         }));
                     }
+                    if n == "str_concat" {
+                        if args.len() != 2 { return Err("str_concat expects 2 args".into()); }
+                        let a = Self::eval_expr(&args[0], env)?;
+                        let b = Self::eval_expr(&args[1], env)?;
+                        match (a, b) {
+                            (Value::Str(a), Value::Str(b)) => {
+                                return Ok(Value::Str(format!("{}{}", a, b)));
+                            }
+                            _ => return Err("str_concat expects Str arguments".into()),
+                        }
+                    }
+                    if n == "int_to_str" {
+                        if args.len() != 1 { return Err("int_to_str expects 1 arg".into()); }
+                        let v = Self::eval_expr(&args[0], env)?;
+                        match v {
+                            Value::Int(i) => return Ok(Value::Str(i.to_string())),
+                            _ => return Err("int_to_str expects an Int".into()),
+                        }
+                    }
                     if n == "alloc" {
                         if args.len() != 1 { return Err("alloc expects 1 arg".into()); }
                         let v = Self::eval_expr(&args[0], env)?;
