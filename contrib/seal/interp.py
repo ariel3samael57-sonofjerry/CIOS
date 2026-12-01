@@ -465,7 +465,12 @@ class FuncRefValue:
         return f"<fn {self.name}>"
 
 class Interpreter:
-    def __init__(self, program: Program, source_file: str | None = None):
+    def __init__(self, program: Program, source_file: str | None = None,
+                 argv: list | None = None):
+        # Program argv, explicit: args_count/args_get must see the Seal
+        # program's arguments, never sealc's own sys.argv (which used to
+        # leak in, so `sealc run cli_tool.seal` saw "run" as arg 0).
+        self.argv = list(argv) if argv is not None else []
         self.program = {f.name: f for f in program.functions}
         for m in program.modules:
             for mf in m.functions:
@@ -487,6 +492,9 @@ class Interpreter:
         self.mem_frees = 0
         self.mem_double_frees = 0
         self.mem_use_after_free = 0
+        # Spawned processes, kept alive so CPython's GC cannot reap a
+        # child (via Popen.__del__) before process_wait runs on its pid.
+        self._procs = {}
 
     def run(self):
         result = self.call("main", [])
@@ -968,10 +976,15 @@ class Interpreter:
                     raise SealError("runtime: process_spawn expects a command string")
                 # simple shell form for portability in interpreter
                 proc = subprocess.Popen(cmd, shell=True)
+                self._procs[int(proc.pid)] = proc
                 return int(proc.pid)
             if e.name == "process_wait":
                 import os, time
                 pid = int(args[0])
+                proc = self._procs.pop(pid, None)
+                if proc is not None:
+                    rc = proc.wait()
+                    return rc if rc >= 0 else -1
                 while True:
                     wpid, status = os.waitpid(pid, 0)
                     if wpid == pid:
@@ -983,12 +996,18 @@ class Interpreter:
                     return {"__enum__": "IoResult", "variant": "Err", "payload": "try_process_spawn: bad cmd"}
                 try:
                     proc = subprocess.Popen(cmd, shell=True)
+                    self._procs[int(proc.pid)] = proc
                     return {"__enum__": "IoResult", "variant": "Ok", "payload": int(proc.pid)}
                 except OSError as ex:
                     return {"__enum__": "IoResult", "variant": "Err", "payload": str(ex)}
             if e.name == "try_process_wait":
                 import os
                 pid = int(args[0])
+                proc = self._procs.pop(pid, None)
+                if proc is not None:
+                    rc = proc.wait()
+                    code = rc if rc >= 0 else -1
+                    return {"__enum__": "IoResult", "variant": "Ok", "payload": code}
                 try:
                     wpid, status = os.waitpid(pid, 0)
                     if wpid != pid:
@@ -1073,13 +1092,10 @@ class Interpreter:
                     return False
                 return bool(re.search(pat, s))
             if e.name == "args_count":
-                import sys
-                return max(0, len(sys.argv) - 1)
+                return len(self.argv)
             if e.name == "args_get":
-                import sys
                 i = int(args[0])
-                av = sys.argv[1:]
-                return av[i] if 0 <= i < len(av) else ""
+                return self.argv[i] if 0 <= i < len(self.argv) else ""
             if e.name == "path_join":
                 import os
                 a, b = args[0], args[1]
@@ -1326,6 +1342,12 @@ class Interpreter:
                         print(f"{v['__enum__']}.{v['variant']}")
                 elif isinstance(v, tuple):
                     print("(" + ", ".join(repr(x) for x in v) + ")")
+                elif isinstance(v, bool):
+                    # Match the native backend (seal_print_bool): the
+                    # language spells booleans true/false, not True/False.
+                    print("true" if v else "false")
+                elif v is None:
+                    print("()")
                 else:
                     print(v)
             elif isinstance(s, Return):

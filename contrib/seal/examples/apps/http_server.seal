@@ -14,7 +14,7 @@ fn main() -> Unit {
     match lr {
         Ok(listener) => {
             print("listening on :8080");
-            while true {
+            while 1 == 1 {  // NB: bare `true` is not a Seal expression
                 let ar = tcp_accept(listener);
                 match ar {
                     Ok(client) => {
