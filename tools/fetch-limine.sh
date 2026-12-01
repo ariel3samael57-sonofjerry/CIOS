@@ -1,6 +1,11 @@
 #!/bin/sh
 # Download the pinned Limine binary release and build its host installer.
 # The installer is a single C file shipped in that tarball (no cross toolchain).
+# NOTE: curl --retry alone only retries a fixed set of transient HTTP codes
+# (408/429/5xx). GitHub releases has returned non-standard codes (e.g. HTTP 618)
+# that --retry does NOT cover, failing the whole UEFI build. --retry-all-errors
+# makes every failure retryable; the Actions cache (build.yml) avoids the
+# download entirely on cache hits.
 set -eu
 
 ROOT=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)
@@ -23,7 +28,7 @@ fi
 
 if [ "$download" -eq 1 ]; then
     echo "fetch-limine: $LIMINE_URL"
-    curl -fsSL --retry 3 --retry-delay 2 -o "$TARBALL.partial" "$LIMINE_URL"
+    curl -fsSL --retry 5 --retry-delay 5 --retry-max-time 120 --retry-all-errors -o "$TARBALL.partial" "$LIMINE_URL"
     mv "$TARBALL.partial" "$TARBALL"
 fi
 
