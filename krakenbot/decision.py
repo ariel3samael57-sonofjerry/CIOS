@@ -650,3 +650,165 @@ class DecisionJournal:
                 json.dump(summary, f, indent=2)
         
         return summary
+
+
+"""
+Expected-value and confidence gating for Kraken spot bot.
+
+PAPER ONLY. No live orders. No secrets.
+"""
+
+from dataclasses import dataclass, field
+from typing import List, Optional, Dict, Any
+import math
+
+
+@dataclass
+class SetupStats:
+    """Historical statistics for a trading setup."""
+    wins: int = 0
+    losses: int = 0
+    total_pnl: float = 0.0
+    total_fees: float = 0.0
+    sample_size: int = 0
+
+    @property
+    def win_rate(self) -> float:
+        if self.sample_size == 0:
+            return 0.0
+        return self.wins / self.sample_size
+
+    @property
+    def avg_pnl(self) -> float:
+        if self.sample_size == 0:
+            return 0.0
+        return self.total_pnl / self.sample_size
+
+    @property
+    def avg_fees(self) -> float:
+        if self.sample_size == 0:
+            return 0.0
+        return self.total_fees / self.sample_size
+
+
+@dataclass
+class TradeDecision:
+    """Result of EV and confidence gating."""
+    should_trade: bool = False
+    expected_value: float = 0.0
+    confidence: float = 0.0
+    reason: str = ""
+    setup_stats: Optional[SetupStats] = None
+
+
+class EVConfidenceGate:
+    """
+    Gates trading decisions based on expected value after fees
+    and statistical confidence.
+    """
+
+    def __init__(
+        self,
+        min_sample_size: int = 30,
+        min_ev_after_fees: float = 0.0,
+        min_confidence: float = 0.6,
+        fee_rate: float = 0.0026,  # Kraken spot taker fee ~0.26%
+    ):
+        self.min_sample_size = min_sample_size
+        self.min_ev_after_fees = min_ev_after_fees
+        self.min_confidence = min_confidence
+        self.fee_rate = fee_rate
+
+    def compute_ev_after_fees(
+        self,
+        stats: SetupStats,
+        position_size: float,
+    ) -> float:
+        """
+        Compute expected value after fees for a given position size.
+
+        EV = (win_rate * avg_win - (1 - win_rate) * avg_loss) - fees
+        Simplified: use avg_pnl which already includes PnL, subtract avg_fees.
+        """
+        if stats.sample_size == 0:
+            return 0.0
+
+        # avg_pnl is net PnL per trade (before fees if not included)
+        # We assume total_pnl is gross PnL, total_fees is total fees paid
+        gross_ev = stats.avg_pnl
+        fee_cost = stats.avg_fees
+        net_ev = gross_ev - fee_cost
+
+        # Scale to position size if stats are per-unit
+        # For simplicity, assume stats are already for standard position
+        return net_ev
+
+    def compute_confidence(
+        self,
+        stats: SetupStats,
+    ) -> float:
+        """
+        Compute statistical confidence based on sample size and win rate stability.
+        Uses a simple heuristic: confidence increases with sample size,
+        penalized if win rate is near 0.5 (no edge).
+        """
+        if stats.sample_size < self.min_sample_size:
+            return 0.0
+
+        # Base confidence from sample size (saturates at 100 samples)
+        sample_confidence = min(1.0, stats.sample_size / 100.0)
+
+        # Edge confidence: how far win rate is from 0.5
+        edge = abs(stats.win_rate - 0.5)
+        edge_confidence = min(1.0, edge * 4.0)  # 0.25 edge -> 1.0 confidence
+
+        # Combined confidence
+        confidence = 0.5 * sample_confidence + 0.5 * edge_confidence
+        return confidence
+
+    def evaluate(
+        self,
+        setup_name: str,
+        stats: SetupStats,
+        position_size: float = 1000.0,
+    ) -> TradeDecision:
+        """
+        Evaluate whether to trade based on EV and confidence.
+        """
+        if stats.sample_size < self.min_sample_size:
+            return TradeDecision(
+                should_trade=False,
+                expected_value=0.0,
+                confidence=0.0,
+                reason=f"Insufficient sample size: {stats.sample_size} < {self.min_sample_size}",
+                setup_stats=stats,
+            )
+
+        ev_after_fees = self.compute_ev_after_fees(stats, position_size)
+        confidence = self.compute_confidence(stats)
+
+        if ev_after_fees <= self.min_ev_after_fees:
+            return TradeDecision(
+                should_trade=False,
+                expected_value=ev_after_fees,
+                confidence=confidence,
+                reason=f"EV after fees too low: {ev_after_fees:.4f} <= {self.min_ev_after_fees}",
+                setup_stats=stats,
+            )
+
+        if confidence < self.min_confidence:
+            return TradeDecision(
+                should_trade=False,
+                expected_value=ev_after_fees,
+                confidence=confidence,
+                reason=f"Confidence too low: {confidence:.4f} < {self.min_confidence}",
+                setup_stats=stats,
+            )
+
+        return TradeDecision(
+            should_trade=True,
+            expected_value=ev_after_fees,
+            confidence=confidence,
+            reason=f"EV={ev_after_fees:.4f}, confidence={confidence:.4f}",
+            setup_stats=stats,
+        )
