@@ -29,6 +29,7 @@ static uint64_t  total_frames;
 static uint64_t  free_frames;
 static uint64_t  bitmap_bytes;
 static uint64_t  hint;
+static uint32_t *refcounts;
 
 static inline void mark_used(uint64_t f)   { bitmap[f >> 3] |=  (1u << (f & 7)); }
 static inline void mark_free(uint64_t f)   { bitmap[f >> 3] &= ~(1u << (f & 7)); }
@@ -76,11 +77,13 @@ void pmm_init(uint64_t info) {
     total_frames = top / PAGE_SIZE;
     bitmap_bytes = (total_frames + 7) / 8;
 
-    /* Place bitmap after kernel image and Multiboot info */
+    /* Place bitmap and refcounts after kernel image and Multiboot info */
     uint64_t info_end = info + *(uint32_t *)info;
     uint64_t place = up((uint64_t)_kernel_end > info_end ?
                         (uint64_t)_kernel_end : info_end);
     bitmap = (uint8_t *)place;
+    uint64_t refcount_bytes = total_frames * sizeof(uint32_t);
+    refcounts = (uint32_t *)(place + bitmap_bytes);
 
     /* Everything used, then free available regions */
     for (uint64_t i = 0; i < bitmap_bytes; i++)
@@ -96,7 +99,8 @@ void pmm_init(uint64_t info) {
     mark_range(0, 0x100000, 0);
     mark_range(down((uint64_t)_kernel_start), up((uint64_t)_kernel_end), 0);
     mark_range(down(info), up(info_end), 0);
-    mark_range(place, up(place + bitmap_bytes), 0);
+    mark_range(place, up(place + bitmap_bytes + refcount_bytes), 0);
+    for (uint64_t i = 0; i < total_frames; i++) refcounts[i] = 0;
 
     free_frames = 0;
     for (uint64_t f = 0; f < total_frames; f++)
@@ -112,6 +116,7 @@ uint64_t pmm_alloc_frame(void) {
         if (!is_used(f)) {
             mark_used(f);
             free_frames--;
+            refcounts[f] = 1;
             hint = f + 1;
             return f * PAGE_SIZE;
         }
@@ -123,10 +128,14 @@ void pmm_free_frame(uint64_t paddr) {
     uint64_t f = paddr / PAGE_SIZE;
     if (f >= total_frames || !is_used(f))
         return;
-    mark_free(f);
-    free_frames++;
-    if (f < hint)
-        hint = f;
+    if (refcounts[f] > 0)
+        refcounts[f]--;
+    if (refcounts[f] == 0) {
+        mark_free(f);
+        free_frames++;
+        if (f < hint)
+            hint = f;
+    }
 }
 
 uint64_t pmm_free_count(void)  { return free_frames; }
