@@ -17,7 +17,7 @@ use crate::memory_map::MemoryMap;
 
 pub type KernelEntry = unsafe extern "C" fn(*mut MemoryMap) -> u64;
 
-/// Symbol the trampoline jumps to. Defined in `boot.s` (host side).
+// Symbol the trampoline jumps to. Defined in `boot.s` (host side).
 extern "C" {
     fn rept_jump_to_kernel(entry: u64, mmap: *mut MemoryMap) -> !;
 }
