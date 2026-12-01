@@ -2,11 +2,16 @@
 """
 AI Lang Solidity Emitter with ai.gen integration.
 
-Extends sol-emit (templates only) with AI generation through the Skynet
-ai.gen loop: the DSL spec is turned into a prompt, the prompt is sent to
-the on-demand llm CLI (the same backend Skynet ai.gen shells out to), and
-the reply is reviewed before anything is written. Review failures refuse
-to write output: review output before any compile.
+Generates complete Solidity contracts from an AI Lang DSL file: the DSL
+spec is turned into a prompt, the prompt is sent to the on-demand llm CLI
+(the same backend Skynet ai.gen shells out to), and the reply is reviewed
+before anything is written. Review failures refuse to write output:
+review output before any compile.
+
+This is the ONLY supported Solidity emitter for AI lang. The old
+template-only `sol-emit` was retired (A5): it emitted a TODO placeholder
+as the body of every function, so its output looked like a contract but
+did nothing. If you have a script that called `sol-emit`, call this instead.
 
 Usage:
     python3 sol-emit-aigen <dsl_file> [output_file] [--prompt-only]
@@ -22,8 +27,6 @@ pattern checks otherwise.
 """
 
 import argparse
-import importlib.machinery
-import importlib.util
 import os
 import re
 import subprocess
@@ -48,13 +51,54 @@ _BLOCKED_ENV_EXACT = {"AWS_SECRET_ACCESS_KEY", "AWS_ACCESS_KEY_ID", "AWS_SESSION
                       "GITHUB_TOKEN", "GH_TOKEN", "CIOS_EC2_GITHUB_TOKEN"}
 
 
-def load_sol_emit():
-    """Load the sibling sol-emit module (extensionless file)."""
-    loader = importlib.machinery.SourceFileLoader("sol_emit", str(HERE / "sol-emit"))
-    spec = importlib.util.spec_from_loader("sol_emit", loader)
-    module = importlib.util.module_from_spec(spec)
-    loader.exec_module(module)
-    return module
+def parse_dsl(dsl_text):
+    """
+    Parse AI Lang DSL text into a structured dictionary.
+
+    Moved here verbatim from the retired `sol-emit` (A5): this was its
+    only reusable piece (the emitter itself only produced TODO stubs).
+
+    Expected DSL format:
+        contract MyContract {
+            uint256 public counter;
+
+            function increment() public {
+                counter = counter + 1;
+            }
+        }
+
+    Returns:
+        dict with keys: 'name', 'state_vars', 'functions'
+    """
+    result = {
+        'name': 'Unknown',
+        'state_vars': [],
+        'functions': []
+    }
+
+    # Extract contract name
+    contract_match = re.search(r'contract\s+(\w+)', dsl_text)
+    if contract_match:
+        result['name'] = contract_match.group(1)
+
+    # Extract state variables (simplified)
+    state_pattern = r'(\w+)\s+public\s+(\w+);'
+    for match in re.finditer(state_pattern, dsl_text):
+        result['state_vars'].append({
+            'type': match.group(1),
+            'name': match.group(2)
+        })
+
+    # Extract functions (simplified)
+    func_pattern = r'function\s+(\w+)\s*\(([^)]*)\)\s*(\w+)?\s*\{'
+    for match in re.finditer(func_pattern, dsl_text):
+        result['functions'].append({
+            'name': match.group(1),
+            'params': match.group(2).strip(),
+            'visibility': match.group(3) or 'public'
+        })
+
+    return result
 
 
 def build_prompt(parsed, dsl_text):
@@ -183,8 +227,7 @@ def main(argv=None):
     except OSError as exc:
         print("sol-emit-aigen: cannot read %s: %s" % (args.dsl_file, exc), file=sys.stderr)
         return 1
-    sol_emit = load_sol_emit()
-    parsed = sol_emit.parse_dsl(dsl_text)
+    parsed = parse_dsl(dsl_text)
     if parsed["name"] == "Unknown":
         print("sol-emit-aigen: no contract declaration found in %s" % args.dsl_file, file=sys.stderr)
         return 1
