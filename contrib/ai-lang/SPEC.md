@@ -85,6 +85,8 @@ let x: T = infer<T>(prompt: "...");
 | AI0030 | Generated TypeScript failed type checking |
 | AI0031 | `for`/`in` iterable is not a `List` |
 | AI0032 | Type mismatch (includes Int/Float mixing — no implicit conversions) |
+| AI0033 | Module not found (including circular imports and unknown `std::` modules) |
+| AI0034 | Duplicate definition (same struct/function name in two modules) |
 | AI0099 | Internal compiler error |
 
 ## 7. Build Manifest
@@ -105,4 +107,12 @@ Every compile emits `{filename}.ai.build.json` with:
 
 Before emission, `aic` also runs its own static checker over each function (scoped type inference): it enforces the `Int`/`Float` split, assignment/argument/return/field type agreement, `Bool` conditions, and the no-implicit-conversion rule, failing with `AI0032` on the first provable mismatch. Anything it cannot determine statically is left to `tsc`.
 
-Caveats: `Int` and `Float` both map to `number` in the generated TypeScript (the split is enforced by the aic checker, not by the TS types); `Error`/`AIError` are shim types rather than language-declared structs; each file is checked standalone (no cross-module checking).
+Caveats: `Int` and `Float` both map to `number` in the generated TypeScript (the split is enforced by the aic checker, not by the TS types); `Error`/`AIError` are shim types rather than language-declared structs.
+
+## 10. Modules and Project Builds
+
+- `import foo;` loads `foo.ai` from the importing file's directory; `import foo::bar;` loads `foo/bar.ai`. Imports resolve transitively.
+- `import std::io;` is the built-in stdlib (no file). Unknown `std::` modules are error `AI0033`.
+- `aic build <entry.ai>` loads the entry file plus all transitive imports and checks them together as one program: cross-file calls, struct references, and effect propagation all work. The build manifest lists every module in `modules`.
+- A project is one namespace: a struct or function name defined in two modules is error `AI0034`. Circular imports are error `AI0033`.
+- `aic <file.ai>` (single-file mode) checks one file standalone and warns when the file has local imports; use `aic build` for multi-file projects.
