@@ -1,0 +1,15 @@
+[package]
+name = "rept-p2p"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+
+[dependencies]
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+rept-crypto = { path = "../rept-crypto" }
+snow = "0.9"
+rand = "0.8"
+x25519-dalek = { version = "2", features = ["static_secrets"] }
