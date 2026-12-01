@@ -5,7 +5,7 @@ enum NetResult {
 
 fn handle_client(client: Int) -> Unit {
     let req = tcp_recv(client, 1024);
-    tcp_send(client, "HTTP/1.0 200 OK\r\nContent-Type: text/plain\r\n\r\nHello from SEAL 2.8\n");
+    tcp_send(client, "HTTP/1.0 200 OK\r\nContent-Type: text/plain\r\n\r\nHello from SEAL 3.5.0\n");
     tcp_close(client);
 }
 
