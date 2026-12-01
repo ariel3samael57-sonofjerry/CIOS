@@ -132,6 +132,14 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Cache Limine bootloader
+        uses: actions/cache@v4
+        with:
+          path: build/limine
+          # fetch-limine.sh skips the download when this tarball is present
+          # with the pinned sha256, so a cache hit removes the network
+          # dependency entirely. Key changes when pin.env changes.
+          key: limine-${{ hashFiles('third_party/limine/pin.env') }}
       - name: Install deps
         run: |
           sudo apt-get update
