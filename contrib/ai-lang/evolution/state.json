@@ -1,1 +1,39 @@
-{"cycles":0,"items":{"A1":{"attempts":1,"commit":"96bd13d","status":"done"},"A2":{"attempts":1,"commit":"081fcf8","status":"done"},"A3":{"attempts":1,"commit":"402d8b4","status":"done"},"A4":{"attempts":1,"commit":"3f2ff86","status":"done"},"A5":{"attempts":1,"commit":"6f0fd69","status":"done"}},"version":1}
+{
+  "cycles": 3,
+  "items": {
+    "A1": {
+      "attempts": 1,
+      "commit": "96bd13d",
+      "status": "done"
+    },
+    "A2": {
+      "attempts": 1,
+      "commit": "081fcf8",
+      "status": "done"
+    },
+    "A3": {
+      "attempts": 1,
+      "commit": "402d8b4",
+      "status": "done"
+    },
+    "A4": {
+      "attempts": 1,
+      "commit": "3f2ff86",
+      "status": "done"
+    },
+    "A5": {
+      "attempts": 1,
+      "commit": "6f0fd69",
+      "status": "done"
+    },
+    "N1": {
+      "status": "pending",
+      "attempts": 0,
+      "lastAttempt": "2026-11-23T18:08:31.629Z",
+      "lastReason": "RESET by operator 2026-11-23: attempts 1-2 used the pre-context prompt (the model could not see the code, so no diff was possible); attempt 3 produced a diff but the repair call was killed by a backend outage (groq 429, all cios-model backends failed). N1 retries fresh with the full machinery (context + recount + fuzzy + apply-repair)."
+    }
+  },
+  "version": 1,
+  "lastCycle": "2026-11-23T18:08:31.629Z",
+  "lastItem": "N1"
+}
