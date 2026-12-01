@@ -491,14 +491,12 @@ check("list literals emit array literals and type-check", () => {
     if (!out.includes("const xs: number[] = [1, 2, 3];")) throw new Error("list literal not emitted: " + out);
 });
 
-check("mixed-type list literal fails the type check", () => {
-    const tsPath = transpileFile(`fn f() -> List<Int> {
+check("mixed-type list literal is rejected (AI0032 from the static checker)", () => {
+    expectAIError(() => transpileFile(`fn f() -> List<Int> {
     let xs: List<Int> = [1, "a"];
     return xs;
 }
-`, "list-mixed");
-    const result = typeCheckGenerated(tsPath);
-    if (result.ok) throw new Error("mixed-type list literal must fail the type check");
+`, "list-mixed"), "AI0032");
 });
 
 check("io inside a for body requires effect(io) (AI0025)", () => {
@@ -692,6 +690,168 @@ check("sol-emit-aigen still works after the retirement (--prompt-only, no model 
     if (!r.stdout.includes("no TODO placeholders")) {
         throw new Error("prompt must forbid TODO placeholders: " + r.stdout);
     }
+});
+
+// ---- Int/Float split (A3) ----
+
+check("Int + Float is AI0032 (no implicit conversions)", () => {
+    expectAIError(() => transpileFile(`fn f() -> Float {
+    let a: Int = 1;
+    let b: Float = 2.5;
+    return a + b;
+}
+`, "int-float-add"), "AI0032");
+    expectAIError(() => transpileFile(`fn f() -> Int {
+    return 1 + 2.5;
+}
+`, "int-float-lit"), "AI0032");
+});
+
+check("Float assigned to Int (and Int to Float) is AI0032", () => {
+    expectAIError(() => transpileFile(`fn f() -> Int {
+    let x: Int = 1.5;
+    return x;
+}
+`, "float-to-int"), "AI0032");
+    expectAIError(() => transpileFile(`fn f() -> Float {
+    let x: Float = 1;
+    return x;
+}
+`, "int-to-float"), "AI0032");
+    expectAIError(() => transpileFile(`fn f() -> Int {
+    var x: Int = 1;
+    x = 2.5;
+    return x;
+}
+`, "float-assign"), "AI0032");
+});
+
+check("Int compared with Float is AI0032", () => {
+    expectAIError(() => transpileFile(`fn f(a: Int, b: Float) -> Bool {
+    return a == b;
+}
+`, "int-float-eq"), "AI0032");
+});
+
+check("Int argument to a Float parameter (and vice versa) is AI0032", () => {
+    expectAIError(() => transpileFile(`fn g(x: Float) -> Float {
+    return x;
+}
+fn f() -> Float {
+    return g(1);
+}
+`, "int-arg-float-param"), "AI0032");
+});
+
+check("returning a Float from an Int function is AI0032", () => {
+    expectAIError(() => transpileFile(`fn f() -> Int {
+    return 1.5;
+}
+`, "float-return"), "AI0032");
+});
+
+check("struct field type mismatch is AI0032", () => {
+    expectAIError(() => transpileFile(`struct P {
+    x: Int,
+}
+fn f() -> P {
+    return P { x: 1.5 };
+}
+`, "struct-field-mismatch"), "AI0032");
+});
+
+check("non-Bool condition is AI0032", () => {
+    expectAIError(() => transpileFile(`fn f() -> Int {
+    if (1) { return 1; }
+    return 0;
+}
+`, "int-cond"), "AI0032");
+});
+
+check("mixed-type list literal is AI0032", () => {
+    expectAIError(() => transpileFile(`fn f() -> List<Int> {
+    let xs: List<Int> = [1, 2.5];
+    return xs;
+}
+`, "mixed-list"), "AI0032");
+});
+
+check("Int division truncates toward zero at runtime", () => {
+    const tsPath = transpileFile(`fn main() -> Result<(), Error> effect(io) {
+    io::println(7 / 2);
+    io::println(-7 / 2);
+    return Ok(());
+}
+`, "int-div");
+    const result = typeCheckGenerated(tsPath);
+    if (!result.ok) throw new Error("type errors: " + result.errors.join("; "));
+    const run = runJs(tsPath);
+    const lines = run.stdout.trim().split("\n");
+    if (lines[0] !== "3" || lines[1] !== "-3") throw new Error("expected 3 and -3, got: " + run.stdout);
+});
+
+check("Float division keeps the fractional part", () => {
+    const tsPath = transpileFile(`fn main() -> Result<(), Error> effect(io) {
+    io::println(7.0 / 2.0);
+    return Ok(());
+}
+`, "float-div");
+    const run = runJs(tsPath);
+    if (!run.stdout.includes("3.5")) throw new Error("expected 3.5, got: " + run.stdout);
+});
+
+check("String + String concatenation still works", () => {
+    const tsPath = transpileFile(`fn main() -> Result<(), Error> effect(io) {
+    io::println("a" + "b");
+    return Ok(());
+}
+`, "str-concat");
+    const result = typeCheckGenerated(tsPath);
+    if (!result.ok) throw new Error("type errors: " + result.errors.join("; "));
+    const run = runJs(tsPath);
+    if (!run.stdout.includes("ab")) throw new Error("expected ab, got: " + run.stdout);
+});
+
+check("null flows only into nullable and Option types", () => {
+    const okPath = transpileFile(`fn f() -> String? {
+    let a: String? = null;
+    let b: Option<Int> = None;
+    return a;
+}
+`, "null-ok");
+    const okResult = typeCheckGenerated(okPath);
+    if (!okResult.ok) throw new Error("null into nullable/Option must type-check: " + okResult.errors.join("; "));
+    expectAIError(() => transpileFile(`fn f() -> String {
+    let a: String = null;
+    return a;
+}
+`, "null-to-nonnull"), "AI0032");
+    expectAIError(() => transpileFile(`fn f() -> Int {
+    let a: Int = None;
+    return a;
+}
+`, "none-to-int"), "AI0032");
+});
+
+check("T widens into T? and Option<T>", () => {
+    const tsPath = transpileFile(`fn f() -> Int {
+    let a: Int? = 1;
+    let b: Option<Int> = 2;
+    if (a == null) { return 0; }
+    return 1;
+}
+`, "widen-ok");
+    const result = typeCheckGenerated(tsPath);
+    if (!result.ok) throw new Error("widening must type-check: " + result.errors.join("; "));
+});
+
+check("nullable compared with null is allowed", () => {
+    const tsPath = transpileFile(`fn f(x: Int?) -> Bool {
+    return x == null;
+}
+`, "null-cmp");
+    const result = typeCheckGenerated(tsPath);
+    if (!result.ok) throw new Error("type errors: " + result.errors.join("; "));
 });
 
 console.log(`\n${passed} passed, ${failed} failed`);

@@ -2,7 +2,7 @@
 
 A statically-typed, C-syntax programming language where LLM inference is a checked primitive (`infer<T>`), side effects are declared and enforced, and every program ships an auditable build manifest.
 
-**Status:** v0.1.1 — parser + TypeScript transpiler + type checker. All examples compile, pass type checking, and run; 61 conformance tests + 17 formatter tests + linter self-tests pass.
+**Status:** v0.1.1 — parser + TypeScript transpiler + type checker. All examples compile, pass type checking, and run; 75 conformance tests + 17 formatter tests + linter self-tests pass.
 
 ## Naming Convention
 
@@ -19,7 +19,7 @@ A statically-typed, C-syntax programming language where LLM inference is a check
 ```bash
 npm install
 npm run build
-npm test                                        # 61 conformance + 17 formatter + linter tests
+npm test                                        # 75 conformance + 17 formatter + linter tests
 node dist/src/index.js examples/hello.ai        # transpile + type-check all three examples
 node dist/src/index.js examples/greeting.ai
 node dist/src/index.js examples/error_demo.ai
@@ -37,6 +37,7 @@ Diagnostics come in two shapes: JSON (default) and the shared CIOS one-line form
 ## Design Principles
 
 - No implicit casts.
+- `Int` and `Float` are distinct types: mixing them (arithmetic, comparison, assignment, arguments, returns) is `AI0032`. `Int / Int` is integer division (truncates toward zero); `Float / Float` keeps the fraction.
 - No assignment inside expressions; assignment is a statement, and only `var` variables and struct fields may be assigned.
 - Keyword operators `and`, `or`, `not` (lowered to `&&`/`||`/`!` in the TS backend).
 - Immutable by default (`let` → `const`, enforced by the type checker); mutable via `var`.
@@ -61,7 +62,7 @@ Diagnostics come in two shapes: JSON (default) and the shared CIOS one-line form
 - `for`/`in` loops over `List<T>` (loop variable is `const`-scoped to the body; iterating a non-List is `AI0031`), plus list literals `[1, 2, 3]`
 - JSON Schema derivation for `infer<T>` structs (nested structs resolved; nullable fields stay **required**)
 - `infer<T>` runtime: provider call, schema validation, bounded retry, typed `Result` failure contract
-- 61-test conformance suite + 17 formatter tests + linter self-tests (`npm test`); examples double as tests; negative cases live in `tests/fixtures/`
+- 75-test conformance suite + 17 formatter tests + linter self-tests (`npm test`); examples double as tests; negative cases live in `tests/fixtures/`
 - `aic fmt` / `aic lint` developer tools (formatter is token-based; linter is a small C binary built by `npm run build`)
 
 ## Benchmark: authoring in ai vs TypeScript
@@ -90,7 +91,7 @@ the design rationale (including why tasks avoid `infer<T>`).
 - Full standard library (v0.1 ships `io::println`, `io::print`)
 - Match / pattern-matching statements (Result unwrapping is via `if (r.ok)` narrowing)
 - `for`/`in` iterates `List<T>` only (no ranges, no string iteration yet)
-- `Int` and `Float` both map to TypeScript `number`, so integer-only arithmetic is **not** enforced by the v0.1 type checker
+- `Int` and `Float` both map to TypeScript `number` in the generated code, but the aic static checker enforces the split before emission, so integer-only arithmetic **is** enforced (see SPEC.md §9)
 - `Error` and `AIError` are runtime-shim types, not language-declared structs
 - Cross-module checking: `aic` checks each file standalone; there is no project-wide build yet
 

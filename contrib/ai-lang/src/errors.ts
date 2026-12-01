@@ -42,5 +42,6 @@ export const ErrorCodes = {
     INVALID_MAIN: "AI0027",
     TYPECHECK_FAILED: "AI0030",
     FOR_NOT_ITERABLE: "AI0031",
+    TYPE_MISMATCH: "AI0032",
     INTERNAL: "AI0099"
 } as const;

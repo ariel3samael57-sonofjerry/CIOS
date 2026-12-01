@@ -25,6 +25,7 @@ fn struct let var return if else while for in true false null Ok Err Some None i
 ## 3. Types
 
 - Primitives: `Int`, `Float`, `Bool`, `String`
+- `Int` and `Float` are distinct types. Mixing them is error `AI0032`: arithmetic, comparison, assignment, arguments, and returns must match exactly. `Int / Int` is integer division (truncates toward zero); `Float / Float` keeps the fraction.
 - Unit type: `()` — the return type of functions that produce no value
 - Generics: `List<T>`, `Result<T, E>`, `Option<T>`
 - Nullable: `T?`
@@ -83,6 +84,7 @@ let x: T = infer<T>(prompt: "...");
 | AI0027 | Invalid `main` signature |
 | AI0030 | Generated TypeScript failed type checking |
 | AI0031 | `for`/`in` iterable is not a `List` |
+| AI0032 | Type mismatch (includes Int/Float mixing — no implicit conversions) |
 | AI0099 | Internal compiler error |
 
 ## 7. Build Manifest
@@ -101,4 +103,6 @@ Every compile emits `{filename}.ai.build.json` with:
 
 `aic` invokes the TypeScript compiler API (strict mode) on the generated `.ts`. Type errors fail the build with `AI0030`. This is what enforces immutability (`let` → `const`), non-nullability, and correct `Result` handling at compile time.
 
-Caveats: `Int` and `Float` both map to `number`, so integer-only arithmetic is not enforced; `Error`/`AIError` are shim types rather than language-declared structs; each file is checked standalone (no cross-module checking).
+Before emission, `aic` also runs its own static checker over each function (scoped type inference): it enforces the `Int`/`Float` split, assignment/argument/return/field type agreement, `Bool` conditions, and the no-implicit-conversion rule, failing with `AI0032` on the first provable mismatch. Anything it cannot determine statically is left to `tsc`.
+
+Caveats: `Int` and `Float` both map to `number` in the generated TypeScript (the split is enforced by the aic checker, not by the TS types); `Error`/`AIError` are shim types rather than language-declared structs; each file is checked standalone (no cross-module checking).
