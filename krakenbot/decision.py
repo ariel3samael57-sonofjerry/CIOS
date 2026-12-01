@@ -480,3 +480,173 @@ def compute_score(signals: Dict[str, float]) -> float:
         Weighted score
     """
     return get_learner().get_weighted_score(signals)
+
+
+# --- appended from PR #212 (KRAKEN D5) ---
+"""
+Decision journal for Kraken AI Spot Bot.
+
+Records every decision (taken or skipped) with inputs, score, regime, and reason.
+Paper-only mode. No live orders.
+"""
+
+import json
+import logging
+import os
+import time
+from dataclasses import dataclass, field, asdict
+from enum import Enum
+from typing import Any, Dict, List, Optional
+
+logger = logging.getLogger(__name__)
+
+
+class DecisionAction(Enum):
+    """Possible decision actions."""
+    TAKE = "take"
+    SKIP = "skip"
+
+
+class Regime(Enum):
+    """Market regime classification."""
+    TRENDING = "trending"
+    MEAN_REVERTING = "mean_reverting"
+    VOLATILE = "volatile"
+    QUIET = "quiet"
+    UNKNOWN = "unknown"
+
+
+@dataclass
+class DecisionRecord:
+    """A single decision record."""
+    timestamp: float
+    action: DecisionAction
+    symbol: str
+    score: float
+    regime: Regime
+    reason: str
+    inputs: Dict[str, Any] = field(default_factory=dict)
+    metadata: Dict[str, Any] = field(default_factory=dict)
+
+    def to_dict(self) -> Dict[str, Any]:
+        """Convert to dictionary for serialization."""
+        d = asdict(self)
+        d["action"] = self.action.value
+        d["regime"] = self.regime.value
+        return d
+
+    def to_json(self) -> str:
+        """Convert to JSON string."""
+        return json.dumps(self.to_dict(), default=str)
+
+
+class DecisionJournal:
+    """
+    Journal for recording decisions.
+    
+    Paper-only: No live orders, no real wallets.
+    """
+
+    def __init__(self, log_dir: Optional[str] = None):
+        """
+        Initialize the decision journal.
+        
+        Args:
+            log_dir: Directory for log files. Defaults to ./decision_logs
+        """
+        self.log_dir = log_dir or os.path.join(os.getcwd(), "decision_logs")
+        os.makedirs(self.log_dir, exist_ok=True)
+        self._records: List[DecisionRecord] = []
+        self._log_file = os.path.join(self.log_dir, "decisions.jsonl")
+
+    def record(
+        self,
+        action: DecisionAction,
+        symbol: str,
+        score: float,
+        regime: Regime,
+        reason: str,
+        inputs: Optional[Dict[str, Any]] = None,
+        metadata: Optional[Dict[str, Any]] = None
+    ) -> DecisionRecord:
+        """
+        Record a decision.
+        
+        Args:
+            action: TAKE or SKIP
+            symbol: Trading pair symbol
+            score: Decision score
+            regime: Market regime
+            reason: Human-readable reason
+            inputs: Input features/data
+            metadata: Additional metadata
+            
+        Returns:
+            The recorded DecisionRecord
+        """
+        record = DecisionRecord(
+            timestamp=time.time(),
+            action=action,
+            symbol=symbol,
+            score=score,
+            regime=regime,
+            reason=reason,
+            inputs=inputs or {},
+            metadata=metadata or {}
+        )
+        
+        self._records.append(record)
+        
+        # Append to JSONL file
+        try:
+            with open(self._log_file, "a") as f:
+                f.write(record.to_json() + "\n")
+        except IOError as e:
+            logger.error(f"Failed to write decision log: {e}")
+        
+        logger.debug(f"Decision recorded: {action.value} {symbol} score={score:.4f} regime={regime.value} reason={reason}")
+        
+        return record
+
+    def get_records(self, limit: Optional[int] = None) -> List[DecisionRecord]:
+        """
+        Get recorded decisions.
+        
+        Args:
+            limit: Maximum number of records to return (most recent first)
+            
+        Returns:
+            List of DecisionRecord
+        """
+        if limit is None:
+            return list(self._records)
+        return list(reversed(self._records[-limit:]))
+
+    def export_summary(self, output_path: Optional[str] = None) -> Dict[str, Any]:
+        """
+        Export a summary of decisions.
+        
+        Args:
+            output_path: Optional path to write summary JSON
+            
+        Returns:
+            Summary dictionary
+        """
+        summary = {
+            "total_decisions": len(self._records),
+            "take_count": sum(1 for r in self._records if r.action == DecisionAction.TAKE),
+            "skip_count": sum(1 for r in self._records if r.action == DecisionAction.SKIP),
+            "avg_score": sum(r.score for r in self._records) / len(self._records) if self._records else 0.0,
+            "regime_counts": {}
+        }
+        
+        for regime in Regime:
+            count = sum(1 for r in self._records if r.regime == regime)
+            if count > 0:
+                summary["regime_counts"][regime.value] = count
+        
+        if output_path:
+            with open(output_path, "w") as f:
+                json.dump(summary, f, indent=2)
+        
+        return summary
