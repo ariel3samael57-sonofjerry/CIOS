@@ -79,6 +79,55 @@ jobs:
       - name: IP checksum tests
         run: ./tests/ip-checksum.sh
 
+  # Gate generated-contract output on compilation: every Solidity template
+  # must compile with solc + OpenZeppelin. (X3)
+  solc_templates:
+    name: Solidity templates (solc)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Install solc 0.8.39 (checksum-verified against the official manifest)
+        run: |
+          set -euo pipefail
+          SOLC_VERSION=0.8.39
+          # binaries.soliditylang.org rejects urllib default User-Agent,
+          # so download with curl and let Python only parse the manifest.
+          curl -fsSL -o /tmp/solc-list.json \
+            https://binaries.soliditylang.org/linux-amd64/list.json
+          python3 - "$SOLC_VERSION" <<PY > /tmp/solc-build.txt
+          import json, sys
+          with open("/tmp/solc-list.json") as f:
+              manifest = json.load(f)
+          for build in manifest["builds"]:
+              if build["version"] == sys.argv[1]:
+                  # Manifest hashes carry a 0x prefix; sha256sum wants raw hex.
+                  print(build["path"], build["sha256"].removeprefix("0x"))
+                  break
+          else:
+              sys.exit("solc %s not in official manifest" % sys.argv[1])
+          PY
+          read -r BIN_PATH EXPECTED_SHA256 < /tmp/solc-build.txt
+          curl -fsSL -o /tmp/solc \
+            "https://binaries.soliditylang.org/linux-amd64/$BIN_PATH"
+          echo "$EXPECTED_SHA256  /tmp/solc" | sha256sum -c -
+          chmod +x /tmp/solc
+          sudo install -m 0755 /tmp/solc /usr/local/bin/solc
+          solc --version
+      - name: Install OpenZeppelin contracts (pinned)
+        run: |
+          mkdir -p /tmp/oz
+          cd /tmp/oz
+          npm init -y >/dev/null
+          npm install --no-audit --no-fund @openzeppelin/contracts@5.6.1
+      - name: Compile all Solidity templates
+        env:
+          SOLC: solc
+          OZ_NODE_MODULES: /tmp/oz/node_modules
+        run: bash tools/compile-solidity-templates.sh
+
   uefi_image:
     runs-on: ubuntu-latest
     steps:

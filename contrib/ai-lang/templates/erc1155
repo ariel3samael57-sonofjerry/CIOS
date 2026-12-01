@@ -66,7 +66,7 @@ contract CIOSERC1155 is ERC1155, Ownable {
      */
     function batchMint(address to, uint256[] memory ids, uint256[] memory amounts) external onlyOwner {
         require(ids.length == amounts.length, "Length mismatch");
-        _mintBatch(to, ids, amounts);
+        _mintBatch(to, ids, amounts, "");
         emit BatchMinted(to, ids, amounts);
     }
 
@@ -87,22 +87,19 @@ contract CIOSERC1155 is ERC1155, Ownable {
     // ------------------------------------------------------------------------
 
     /**
-     * @dev Hook that is called before any token transfer.
-     * @param operator The address that is initiating the transfer.
+     * @dev Hook that is called on every token transfer, mint, and burn.
+     *      (OpenZeppelin v5 replaced _beforeTokenTransfer with _update.)
      * @param from The address the tokens are being transferred from.
      * @param to The address the tokens are being transferred to.
      * @param ids The array of token identifiers being transferred.
      * @param values The array of amounts being transferred for each token ID.
-     * @param data Additional data with no specified format.
      */
-    function _beforeTokenTransfer(
-        address operator,
+    function _update(
         address from,
         address to,
         uint256[] memory ids,
-        uint256[] memory values,
-        bytes memory data
+        uint256[] memory values
     ) internal virtual override {
-        super._beforeTokenTransfer(operator, from, to, ids, values, data);
+        super._update(from, to, ids, values);
     }
 }
