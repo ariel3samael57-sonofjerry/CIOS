@@ -156,3 +156,152 @@ class KrakenResearch:
             "total_bid_volume": sum(size for _, size in snapshot.bids),
             "total_ask_volume": sum(size for _, size in snapshot.asks),
         }
+
+
+# --- appended from PR #205 (KRAKEN F6) ---
+"""
+Research module for Kraken AI Spot Bot.
+Provides sentiment and news filtering using free public data sources.
+"""
+
+import requests
+import logging
+from datetime import datetime, timedelta
+from typing import Optional, Dict, Any
+
+logger = logging.getLogger(__name__)
+
+class SentimentFilter:
+    """
+    Filter trading signals based on market sentiment from free sources.
+    Uses Fear & Greed Index and public news trend counts.
+    """
+    
+    def __init__(self, min_sentiment_score: float = 0.3, max_sentiment_score: float = 0.7):
+        """
+        Initialize the sentiment filter.
+        
+        Args:
+            min_sentiment_score: Minimum acceptable sentiment score (0.0 to 1.0)
+            max_sentiment_score: Maximum acceptable sentiment score (0.0 to 1.0)
+        """
+        self.min_sentiment_score = min_sentiment_score
+        self.max_sentiment_score = max_sentiment_score
+        self.last_update: Optional[datetime] = None
+        self.current_sentiment: Optional[float] = None
+        
+    def fetch_fear_greed_index(self) -> Optional[float]:
+        """
+        Fetch the current Fear & Greed Index from a free API.
+        
+        Returns:
+            Normalized sentiment score (0.0 to 1.0) or None if fetch fails
+        """
+        try:
+            # Using alternative.me's free Fear & Greed Index API
+            response = requests.get(
+                "https://api.alternative.me/fng/?limit=1",
+                timeout=5
+            )
+            response.raise_for_status()
+            
+            data = response.json()
+            if data.get("data") and len(data["data"]) > 0:
+                # Convert 0-100 scale to 0.0-1.0
+                value = int(data["data"][0]["value"])
+                return value / 100.0
+        except Exception as e:
+            logger.warning(f"Failed to fetch Fear & Greed Index: {e}")
+            return None
+    
+    def fetch_news_trend_score(self) -> Optional[float]:
+        """
+        Fetch a simple news trend score from free public sources.
+        This is a placeholder for integration with free news APIs.
+        
+        Returns:
+            Normalized sentiment score (0.0 to 1.0) or None if fetch fails
+        """
+        try:
+            # Placeholder: In production, this would query free news APIs
+            # For now, return a neutral score
+            return 0.5
+        except Exception as e:
+            logger.warning(f"Failed to fetch news trend score: {e}")
+            return None
+    
+    def get_combined_sentiment(self) -> Optional[float]:
+        """
+        Calculate combined sentiment score from multiple sources.
+        
+        Returns:
+            Combined sentiment score (0.0 to 1.0) or None if all sources fail
+        """
+        scores = []
+        
+        fng_score = self.fetch_fear_greed_index()
+        if fng_score is not None:
+            scores.append(fng_score)
+            
+        news_score = self.fetch_news_trend_score()
+        if news_score is not None:
+            scores.append(news_score)
+            
+        if not scores:
+            return None
+            
+        # Simple average of available scores
+        combined = sum(scores) / len(scores)
+        self.current_sentiment = combined
+        self.last_update = datetime.utcnow()
+        
+        return combined
+    
+    def is_signal_allowed(self, signal_type: str) -> bool:
+        """
+        Check if a trading signal is allowed based on current sentiment.
+        
+        Args:
+            signal_type: Type of signal ('buy' or 'sell')
+            
+        Returns:
+            True if signal is allowed, False otherwise
+        """
+        if self.current_sentiment is None:
+            # If no sentiment data, allow signals by default (fail-open for paper trading)
+            logger.debug("No sentiment data available, allowing signal by default")
+            return True
+            
+        if signal_type == 'buy':
+            # For buys, we want sentiment above minimum threshold
+            return self.current_sentiment >= self.min_sentiment_score
+        elif signal_type == 'sell':
+            # For sells, we want sentiment below maximum threshold
+            return self.current_sentiment <= self.max_sentiment_score
+        else:
+            logger.warning(f"Unknown signal type: {signal_type}")
+            return False
+
+def create_sentiment_filter(min_score: float = 0.3, max_score: float = 0.7) -> SentimentFilter:
+    """
+    Factory function to create a SentimentFilter instance.
+    
+    Args:
+        min_score: Minimum acceptable sentiment score
+        max_score: Maximum acceptable sentiment score
+        
+    Returns:
+        Configured SentimentFilter instance
+    """
+    return SentimentFilter(min_sentiment_score=min_score, max_sentiment_score=max_score)
+
+if __name__ == "__main__":
+    # Simple test
+    filter_instance = create_sentiment_filter()
+    sentiment = filter_instance.get_combined_sentiment()
+    if sentiment is not None:
+        print(f"Current sentiment: {sentiment:.3f}")
+        print(f"Buy allowed: {filter_instance.is_signal_allowed('buy')}")
+        print(f"Sell allowed: {filter_instance.is_signal_allowed('sell')}")
+    else:
+        print("Could not fetch sentiment data")
