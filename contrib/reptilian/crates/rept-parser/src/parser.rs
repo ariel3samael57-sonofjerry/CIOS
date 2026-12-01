@@ -20,6 +20,7 @@ impl Parser {
     }
 
     fn peek(&self) -> &Token { self.toks.get(self.pos).unwrap_or(&Token::Eof) }
+    fn peek_at(&self, off: usize) -> &Token { self.toks.get(self.pos + off).unwrap_or(&Token::Eof) }
     fn next(&mut self) -> Token {
         let t = self.toks.get(self.pos).cloned().unwrap_or(Token::Eof);
         self.pos += 1;
@@ -450,6 +451,25 @@ impl Parser {
         Ok(out)
     }
 
+    /// True when the tokens at the cursor look like a struct literal:
+    /// `{}` or `{ field: ... }`. Called with the cursor on `{`.
+    /// A bare `Ident {` is ambiguous: it may be a struct literal
+    /// (`Point { x: 1 }`) or an identifier followed by a block
+    /// (`if c { ... }`, `while c { ... }`, `for x in xs { ... }`).
+    /// Struct literals always start with a field initializer
+    /// (`ident :`), so require that shape instead of treating every
+    /// `Ident {` as a literal. Any `Ident { ... }` that fails this
+    /// check could never have parsed as a literal anyway (the field
+    /// loop demands `ident :`), so this only rescues the block cases.
+    fn looks_like_struct_lit(&self) -> bool {
+        if !self.check(&Token::LBrace) { return false; }
+        match self.peek_at(1) {
+            Token::RBrace => true,
+            Token::Ident(_) => matches!(self.peek_at(2), Token::Colon),
+            _ => false,
+        }
+    }
+
     fn parse_primary(&mut self) -> Result<Expr, String> {
         match self.peek().clone() {
             Token::Int(i)   => { self.next(); Ok(Expr::Int(i)) }
@@ -581,7 +601,10 @@ impl Parser {
             }
             Token::Ident(name) => {
                 self.next();
-                if self.check(&Token::LBrace) {
+                // Only a `{}` or `{ field: ... }` after the name is a
+                // struct literal; anything else (e.g. the body block
+                // of `if c { ... }`) leaves a plain identifier.
+                if self.looks_like_struct_lit() {
                     self.next();
                     let mut fields = Vec::new();
                     if !self.check(&Token::RBrace) {
