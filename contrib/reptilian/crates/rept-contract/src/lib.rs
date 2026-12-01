@@ -7,10 +7,12 @@
 mod compiler;
 mod parser;
 mod runtime;
+mod sol_emit;
 
 pub use compiler::{compile, CompiledContract, ContractAbi, ContractFunctionAbi, ContractStateAbi};
 pub use parser::{parse, ContractDecl, FunctionDecl, InstructionDecl, StateDecl, Visibility};
 pub use runtime::{ContractError, ContractInstance, ContractReceipt, ContractValue};
+pub use sol_emit::emit_erc20_solidity;
 
 #[cfg(test)]
 mod tests {

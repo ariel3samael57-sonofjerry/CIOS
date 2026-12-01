@@ -55,6 +55,47 @@ impl Finding {
     pub fn error(rule: &'static str, message: String) -> Self {
         Finding { rule, severity: Severity::Error, context: String::new(), message }
     }
+
+    /// Shared CIOS diagnostic code for this finding's rule
+    /// (see `parity/DIAGNOSTICS.md`).
+    pub fn code(&self) -> &'static str {
+        match self.rule {
+            "unused-let" => "REP1001",
+            "unused-param" => "REP1002",
+            "unused-loop-var" => "REP1003",
+            "shadowed-binding" => "REP1004",
+            "empty-fn" => "REP1005",
+            "empty-handler" => "REP1006",
+            "unreachable-after-return" => "REP1007",
+            "constant-condition" => "REP1008",
+            "unused-fn" => "REP1009",
+            "untyped-fn" => "REP1010",
+            "type-error" => "REP2001",
+            "borrow-error" => "REP2002",
+            "manual-error" => "REP2003",
+            "arena-error" => "REP2004",
+            "tensor-error" => "REP2005",
+            _ => "REP1000",
+        }
+    }
+
+    /// Render in the shared CIOS diagnostic shape `file: CODE: message`.
+    ///
+    /// The AST carries no source spans, so no `line:col` is available;
+    /// the scope context is folded into the message when present.
+    pub fn format(&self, path: &std::path::Path) -> String {
+        if self.context.is_empty() {
+            format!("{}: {}: {}", path.display(), self.code(), self.message)
+        } else {
+            format!(
+                "{}: {}: {}: {}",
+                path.display(),
+                self.code(),
+                self.context,
+                self.message
+            )
+        }
+    }
 }
 
 impl std::fmt::Display for Finding {
@@ -637,5 +678,52 @@ mod tests {
             f[0].to_string(),
             "warning[unused-let] at top level: let 'x' is never used"
         );
+    }
+
+    #[test]
+    fn finding_format_uses_shared_diagnostic_shape() {
+        let f = lint("let x = 1\n");
+        assert_eq!(f.len(), 1);
+        assert_eq!(f[0].code(), "REP1001");
+        assert_eq!(
+            f[0].format(std::path::Path::new("t.rep")),
+            "t.rep: REP1001: at top level: let 'x' is never used"
+        );
+    }
+
+    #[test]
+    fn finding_format_without_context_omits_it() {
+        let f = Finding::error("type-error", "mismatched types".to_string());
+        assert_eq!(f.code(), "REP2001");
+        assert_eq!(
+            f.format(std::path::Path::new("t.rep")),
+            "t.rep: REP2001: mismatched types"
+        );
+    }
+
+    #[test]
+    fn finding_code_covers_all_rules() {
+        let cases = [
+            ("unused-let", "REP1001"),
+            ("unused-param", "REP1002"),
+            ("unused-loop-var", "REP1003"),
+            ("shadowed-binding", "REP1004"),
+            ("empty-fn", "REP1005"),
+            ("empty-handler", "REP1006"),
+            ("unreachable-after-return", "REP1007"),
+            ("constant-condition", "REP1008"),
+            ("unused-fn", "REP1009"),
+            ("untyped-fn", "REP1010"),
+            ("type-error", "REP2001"),
+            ("borrow-error", "REP2002"),
+            ("manual-error", "REP2003"),
+            ("arena-error", "REP2004"),
+            ("tensor-error", "REP2005"),
+            ("no-such-rule", "REP1000"),
+        ];
+        for (rule, code) in cases {
+            let f = Finding::error(rule, String::new());
+            assert_eq!(f.code(), code, "rule {rule}");
+        }
     }
 }
