@@ -1,5 +1,10 @@
 // libc FFI — typed pointers for real linking
-extern fn memcpy(dst: *u8, src: *u8, n: usize) -> *u8;
+// NOTE: the raw libc byte-copy is libc_memcpy, not memcpy: memcpy is
+// a Seal builtin (copies n array ELEMENTS, returns n) in both
+// backends, and sharing the name used to silently change a call's
+// meaning depending on whether this module was imported. The C
+// backend maps libc_memcpy back to libc memcpy at the call site.
+extern fn libc_memcpy(dst: *u8, src: *u8, n: usize) -> *u8;
 extern fn memset(dst: *u8, val: i32, n: usize) -> *u8;
 extern fn malloc(n: usize) -> *u8;
 extern fn free(p: *u8) -> Unit;

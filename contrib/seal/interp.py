@@ -104,6 +104,17 @@ def check_program(program: Program, current_file: str | None = None):
     # extern declarations participate in call resolution
     for ex in program.externs:
         funcs[ex.name] = Function(ex.name, ex.params, ex.return_type, [])
+    # memcpy is a builtin (copies n array ELEMENTS, returns n) in both
+    # backends; a declaration of that name could never be called (the
+    # builtin wins in both backends) and only invites the old
+    # builtin/extern divergence. The raw libc binding is libc_memcpy
+    # (std/ffi). Reject loudly instead of silently shadowing.
+    if "memcpy" in funcs:
+        raise SealError(
+            "memcpy is a builtin (copies n array elements, returns n) "
+            "and cannot be redeclared; use libc_memcpy from std/ffi "
+            "for the raw libc byte-copy"
+        )
 
     def is_known_type(t: str) -> bool:
             base = t.lstrip("*")
