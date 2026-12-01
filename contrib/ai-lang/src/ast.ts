@@ -44,7 +44,8 @@ export type Stmt =
     | { kind: "return"; value: Expr }
     | { kind: "expr"; value: Expr }
     | { kind: "if"; cond: Expr; then: Stmt[]; else?: Stmt[] }
-    | { kind: "while"; cond: Expr; body: Stmt[] };
+    | { kind: "while"; cond: Expr; body: Stmt[] }
+    | { kind: "for"; variable: string; iterable: Expr; body: Stmt[] };
 
 export type Expr =
     | { kind: "number"; value: string }
@@ -57,6 +58,7 @@ export type Expr =
     | { kind: "qualified"; path: string[]; args: Arg[] }   // io::println(...)
     | { kind: "member"; object: Expr; name: string }        // g.message
     | { kind: "struct_literal"; name: string; fields: Arg[] } // Point { x: 1, y: 2 }
+    | { kind: "list_literal"; elements: Expr[] }               // [1, 2, 3]
     | { kind: "infer"; typeName: string; args: Arg[] }
     | { kind: "binary"; op: string; left: Expr; right: Expr }
     | { kind: "unary"; op: string; operand: Expr }
