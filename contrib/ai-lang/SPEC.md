@@ -1,4 +1,4 @@
-# ai Language Specification — v0.1.1
+# ai Language Specification — v1.1.0
 
 ## 1. File & Naming
 

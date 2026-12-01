@@ -1,0 +1,51 @@
+// Phase 4 Deep — hardware.ai with more complete surface
+// hardware.ai
+
+mod hardware;
+
+pub struct Device {
+  name: String,
+  kind: String,
+  driver: String?,
+}
+
+pub struct HardwareProfile {
+  arch: String,
+  cpu_features: List<String>,
+  memory_bytes: Int,
+  devices: List<Device>,
+  cios_version: String?,
+}
+
+pub fn probe() -> HardwareProfile effect(io) {
+  return HardwareProfile {
+    arch: "x86_64",
+    cpu_features: list::of("avx2", "aes"),
+    memory_bytes: 17179869184,
+    devices: list::of(
+      Device { name: "nvme0n1", kind: "disk", driver: Some("nvme") },
+      Device { name: "eth0", kind: "net", driver: Some("e1000") }
+    ),
+    cios_version: Some("0.73.0"),
+  }
+}
+
+prompt generate_patch =
+  "Produce a minimal, safe CIOS kernel adaptation module in ai syntax for the given HardwareProfile. Include early_init and a health_check. Only return valid source.";
+
+pub fn generate_adaptation(profile: HardwareProfile) -> Result<String, AIInferenceError> effect(infer) {
+  let src: String@ = infer(prompt: generate_patch, as: String, profile: profile)?;
+  return Ok(src)
+}
+
+pub enum UpgradeDecision {
+  Stay,
+  Switch,
+  Rollback,
+}
+
+pub fn decide(current_healthy: Bool, candidate_healthy: Bool) -> UpgradeDecision {
+  if candidate_healthy { return Switch }
+  if current_healthy { return Stay }
+  return Rollback
+}
