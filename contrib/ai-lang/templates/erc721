@@ -16,7 +16,7 @@ import "@openzeppelin/contracts/access/Ownable.sol";
  */
 contract CIOSERC721 is ERC721, Ownable {
     uint256 private _nextTokenId;
-    string private _baseURI;
+    string private _baseTokenURI;
 
     event TokenMinted(address indexed to, uint256 indexed tokenId, string metadataURI);
     event BaseURIUpdated(string newBaseURI);
@@ -32,7 +32,7 @@ contract CIOSERC721 is ERC721, Ownable {
         string memory symbol,
         string memory initialBaseURI
     ) ERC721(name, symbol) Ownable(msg.sender) {
-        _baseURI = initialBaseURI;
+        _baseTokenURI = initialBaseURI;
         _nextTokenId = 1;
     }
 
@@ -76,7 +76,7 @@ contract CIOSERC721 is ERC721, Ownable {
      * @param newBaseURI The new base URI.
      */
     function setBaseURI(string memory newBaseURI) external onlyOwner {
-        _baseURI = newBaseURI;
+        _baseTokenURI = newBaseURI;
         emit BaseURIUpdated(newBaseURI);
     }
 
@@ -85,7 +85,7 @@ contract CIOSERC721 is ERC721, Ownable {
      * @return The base URI.
      */
     function baseURI() external view returns (string memory) {
-        return _baseURI;
+        return _baseTokenURI;
     }
 
     /**
@@ -110,8 +110,8 @@ contract CIOSERC721 is ERC721, Ownable {
      * @return The metadata URI.
      */
     function tokenURI(uint256 tokenId) public view override returns (string memory) {
-        require(_exists(tokenId), "CIOS: query for nonexistent token");
-        return string(abi.encodePacked(_baseURI, _toString(tokenId)));
+        require(_ownerOf(tokenId) != address(0), "CIOS: query for nonexistent token");
+        return string(abi.encodePacked(_baseTokenURI, _toString(tokenId)));
     }
 
     /**

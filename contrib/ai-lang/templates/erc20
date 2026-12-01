@@ -42,15 +42,6 @@ contract ERC20Template {
     }
 
     /**
-     * @dev Returns the balance of the given account.
-     * @param account Address to query
-     * @return Balance of the account
-     */
-    function balanceOf(address account) public view returns (uint256) {
-        return balanceOf[account];
-    }
-
-    /**
      * @dev Transfers tokens from the caller to a recipient.
      * @param to Recipient address
      * @param value Amount to transfer
@@ -83,16 +74,6 @@ contract ERC20Template {
         _spendAllowance(from, msg.sender, value);
         _transfer(from, to, value);
         return true;
-    }
-
-    /**
-     * @dev Returns the remaining allowance from owner to spender.
-     * @param owner Token owner
-     * @param spender Address authorized to spend
-     * @return Remaining allowance
-     */
-    function allowance(address owner, address spender) public view returns (uint256) {
-        return allowance[owner][spender];
     }
 
     /**
