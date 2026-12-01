@@ -11,9 +11,11 @@ lang/skynet/
   SPEC.md          language specification
   STDLIB_FS.md     sandboxed fs stdlib (v0.1.1)
   STDLIB_AI.md     optional local-llm ai stdlib (v0.1.1)
+  STDLIB_HASH.md   sha256 hash stdlib (v0.1.1)
+  STDLIB_PROC.md   subprocess stdlib (v0.1.1)
   VERSION          0.1.1
   skynet/          lexer, parser, evaluator, REPL, CLI, formatter,
-                   fs and ai stdlib
+                   fs, ai, hash, and proc stdlib
   examples/        hello, fizzbuzz, closures, errors
   tests/           pytest suite, including fs and ai
   jobs/            optional server jobs written in Skynet
@@ -109,3 +111,21 @@ Credential-like paths are refused. See [STDLIB_FS.md](STDLIB_FS.md).
 CIOS EC2 workspace this shells out to `~/cios/bin/llm` for a single prompt
 and exits. The child environment is stripped of cloud and exchange tokens.
 See [STDLIB_AI.md](STDLIB_AI.md).
+
+## hash stdlib (v0.1.1)
+
+`import "hash"` gives SHA-256 for strings (`hash.sha256`, pure) and files
+(`hash.sha256_file`, streamed, returns a `Result`). Credential-like paths
+are refused, the same way `fs` refuses them. See
+[STDLIB_HASH.md](STDLIB_HASH.md).
+
+## proc stdlib (v0.1.1)
+
+`import "proc"` runs a child process (`proc.run(argv)`, no shell) and
+returns its exit code and captured output as a `Result` map. Stdin is
+closed, the child environment is stripped of tokens, output is capped at
+1 MiB per stream, and every run has a timeout. See
+[STDLIB_PROC.md](STDLIB_PROC.md).
+
+`hash` and `proc` are interpreter-only: the C backend rejects programs
+that import them.
