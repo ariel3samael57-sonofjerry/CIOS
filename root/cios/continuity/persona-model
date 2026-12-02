@@ -1,0 +1,6 @@
+# Persona Model
+
+<!-- drafted by the CIOS dev queue (job #1313, model tier mid); merged on green CI, reported -->
+## Design
+
+The Continuity C4 persona model is designed as a records-only system, ensuring that all user data and interactions are meticulously logged without any form of activation or execution. This model aims to provide a secure and transparent environment where every action taken by a persona is preserved for audit and review purposes. By focusing solely on recording actions, Continuity C4 ensures compliance with privacy regulations and maintains a high level of security by preventing unauthorized access or manipulation of stored data.
