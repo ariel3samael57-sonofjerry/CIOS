@@ -1,0 +1,12 @@
+# Reptilian
+
+<!-- drafted by the CIOS dev queue (job #1255, model tier mid); merged on green CI, reported -->
+## Design Overview
+
+The CIOS kernel is designed with simplicity and efficiency in mind, leveraging a microkernel architecture to minimize overhead while providing essential services. The core components include a lightweight scheduler, memory management unit, and device drivers tailored for embedded systems.
+
+The scheduler employs a cooperative multitasking approach, allowing processes to voluntarily yield control to other tasks. This design choice minimizes context switching overhead and ensures predictable performance. Memory management is handled through a simple slab allocator, which efficiently manages fixed-size objects without fragmentation issues.
+
+Device drivers are modular and designed to be easily integrated into the kernel. They provide a clean interface for hardware interaction, ensuring that the kernel remains agnostic of specific hardware implementations. This modularity enhances maintainability and scalability, making it easier to support new devices as they become available.
+
+Overall, the CIOS kernel's design aims to balance functionality with minimal resource consumption, making it suitable for a wide range of applications, from IoT devices to specialized embedded systems.
