@@ -1,0 +1,23 @@
+# Bridge
+
+<!-- drafted by the CIOS dev queue (job #946, model tier mid); merged on green CI, reported -->
+## Design Overview
+
+The design of the CIOS token-GPU bridge is centered around facilitating seamless interactions between the Sei-Sui live testnet and external GPU resources. This bridge enables users to perform end-to-end transactions involving token burns and mints, as well as report on burn events.
+
+### Architecture
+
+The architecture consists of several key components:
+1. **Bridge Service**: A central service responsible for coordinating all operations related to token burns, mints, and reports.
+2. **GPU Interface**: An interface layer that communicates with the GPU resources, ensuring they can handle the computational demands of the bridge operations.
+3. **Sei-Sui Integration**: A module that interfaces with the Sei-Sui blockchain to facilitate the transfer of tokens and manage state changes.
+4. **Reporting Mechanism**: A component designed to collect and report burn events to the Sei-Sui network, ensuring transparency and accountability.
+
+### Workflow
+
+1. **Token Burn**: Users initiate a token burn request through the Bridge Service. The service then validates the request and sends the corresponding transaction to the Sei-Sui blockchain.
+2. **GPU Processing**: Upon successful validation, the GPU Interface processes the computational requirements associated with the burn operation.
+3. **Mint Notification**: Once the GPU processing is complete, the Bridge Service receives a notification and proceeds to mint new tokens, which are then sent back to the user's wallet.
+4. **Burn Reporting**: The Bridge Service also collects and reports burn events to the Sei-Sui network, allowing for real-time monitoring and auditing.
+
+This design ensures efficient and secure interactions between the Sei-Sui live testnet and external GPU resources, providing a robust platform for paper trading and other advanced use cases.
