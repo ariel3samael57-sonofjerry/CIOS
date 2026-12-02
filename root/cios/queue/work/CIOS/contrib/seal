@@ -113,3 +113,13 @@ For communication between modules, CIOS uses a message-passing protocol. This pr
 In terms of security, CIOS incorporates a robust security framework. It includes features such as memory protection, encryption, and secure boot mechanisms to protect against unauthorized access and tampering. The security architecture is designed to be extensible, allowing for easy integration of additional security protocols as needed.
 
 Overall, the design of CIOS is centered around efficiency, modularity, and security, ensuring that it meets the needs of modern computing environments while maintaining simplicity and reliability.
+# Seal
+
+<!-- drafted by the CIOS dev queue (job #1227, model tier mid); merged on green CI, reported -->
+## Design Overview
+
+The CIOS kernel employs a novel approach to manage tasks and resources using bit-vector types. This design is integral to its efficient operation and scalability. Bit-vectors allow for compact representation of task states and dependencies, enabling fast computation and decision-making.
+
+Netlist IR version 1 serves as the hardware description language (HDL) foundation for CIOS. It provides a structured way to represent digital circuits, facilitating easier design, simulation, and synthesis. The IR supports various operations essential for CIOS's functionality, including arithmetic, logic, and control flow constructs.
+
+This design ensures that CIOS can handle complex systems while maintaining simplicity and ease of use. By leveraging bit-vector types and Netlist IR v1, CIOS achieves both performance and flexibility, making it suitable for a wide range of applications.
