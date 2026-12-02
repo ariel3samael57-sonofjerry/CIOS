@@ -1,0 +1,162 @@
+#include <stdint.h>
+#include <stddef.h>
+#include <string.h>
+
+/*
+ * Reptilian Encoding Utilities
+ * Pure C11 library for hex, RLP, and base58 encoding/decoding.
+ * No external dependencies.
+ */
+
+/* Hex Encoding */
+
+static const char hex_chars[] = "0123456789abcdef";
+
+int reptilian_hex_encode(const uint8_t *data, size_t len, char *out, size_t out_size) {
+    if (out_size < len * 2 + 1) return -1;
+    for (size_t i = 0; i < len; i++) {
+        out[i * 2] = hex_chars[(data[i] >> 4) & 0x0f];
+        out[i * 2 + 1] = hex_chars[data[i] & 0x0f];
+    }
+    out[len * 2] = '\0';
+    return 0;
+}
+
+int reptilian_hex_decode(const char *hex, uint8_t *out, size_t out_size) {
+    size_t hex_len = strlen(hex);
+    if (hex_len % 2 != 0) return -1;
+    size_t byte_len = hex_len / 2;
+    if (out_size < byte_len) return -1;
+    
+    for (size_t i = 0; i < byte_len; i++) {
+        char hi = hex[i * 2];
+        char lo = hex[i * 2 + 1];
+        
+        uint8_t hi_val, lo_val;
+        if (hi >= '0' && hi <= '9') hi_val = hi - '0';
+        else if (hi >= 'a' && hi <= 'f') hi_val = hi - 'a' + 10;
+        else if (hi >= 'A' && hi <= 'F') hi_val = hi - 'A' + 10;
+        else return -1;
+        
+        if (lo >= '0' && lo <= '9') lo_val = lo - '0';
+        else if (lo >= 'a' && lo <= 'f') lo_val = lo - 'a' + 10;
+        else if (lo >= 'A' && lo <= 'F') lo_val = lo - 'A' + 10;
+        else return -1;
+        
+        out[i] = (hi_val << 4) | lo_val;
+    }
+    return 0;
+}
+
+/* RLP Encoding */
+
+int reptilian_rlp_encode(const uint8_t *data, size_t len, uint8_t *out, size_t out_size) {
+    if (len == 0) {
+        if (out_size < 1) return -1;
+        out[0] = 0x80;
+        return 1;
+    }
+    
+    if (len == 1 && data[0] < 0x80) {
+        if (out_size < 1) return -1;
+        out[0] = data[0];
+        return 1;
+    }
+    
+    if (len < 56) {
+        if (out_size < len + 1) return -1;
+        out[0] = 0x80 + len;
+        memcpy(out + 1, data, len);
+        return len + 1;
+    }
+    
+    /* Length of length */
+    uint8_t len_bytes[8];
+    size_t len_bytes_count = 0;
+    uint64_t tmp = len;
+    while (tmp > 0) {
+        len_bytes[len_bytes_count++] = tmp & 0xff;
+        tmp >>= 8;
+    }
+    
+    if (out_size < len + 1 + len_bytes_count) return -1;
+    out[0] = 0xb7 + len_bytes_count;
+    for (size_t i = 0; i < len_bytes_count; i++) {
+        out[1 + len_bytes_count - 1 - i] = len_bytes[i];
+    }
+    memcpy(out + 1 + len_bytes_count, data, len);
+    return len + 1 + len_bytes_count;
+}
+
+/* Base58 Encoding */
+
+static const char b58_chars[] = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
+
+int reptilian_base58_encode(const uint8_t *data, size_t len, char *out, size_t out_size) {
+    if (out_size < len * 1.5 + 1) return -1;
+    
+    /* Count leading zeros */
+    size_t leading_zeros = 0;
+    while (leading_zeros < len && data[leading_zeros] == 0) leading_zeros++;
+    
+    /* Work with a copy */
+    uint8_t *work = malloc(len * 2);
+    if (!work) return -1;
+    memset(work, 0, len * 2);
+    memcpy(work, data, len);
+    
+    size_t out_pos = 0;
+    for (size_t i = 0; i < len; i++) {
+        uint32_t carry = data[i];
+        for (size_t j = 0; j < out_pos; j++) {
+            carry += (uint32_t)work[j] * 256;
+            work[j] = carry % 58;
+            carry /= 58;
+        }
+        while (carry > 0) {
+            work[out_pos++] = carry % 58;
+            carry /= 58;
+        }
+    }
+    
+    /* Add leading '1's for each leading zero byte */
+    for (size_t i = 0; i < leading_zeros; i++) {
+        out[i] = '1';
+    }
+    
+    for (size_t i = 0; i < out_pos; i++) {
+        out[leading_zeros + i] = b58_chars[work[out_pos - 1 - i]];
+    }
+    out[leading_zeros + out_pos] = '\0';
+    
+    free(work);
+    return 0;
+}
+
+/* Unit Tests */
+
+#ifdef REPTILIAN_TEST
+#include <stdio.h>
+
+void test_hex(void) {
+    uint8_t data[] = {0x00, 0xff, 0x12, 0x34};
+    char hex[16];
+    reptilian_hex_encode(data, 4, hex, sizeof(hex));
+    if (strcmp(hex, "00ff1234") != 0) {
+        printf("FAIL: hex encode\n");
+        return;
+    }
+    uint8_t decoded[4];
+    reptilian_hex_decode(hex, decoded, 4);
+    if (memcmp(data, decoded, 4) != 0) {
+        printf("FAIL: hex decode\n");
+        return;
+    }
+    printf("PASS: hex\n");
+}
+
+int main(void) {
+    test_hex();
+    return 0;
+}
+#endif
