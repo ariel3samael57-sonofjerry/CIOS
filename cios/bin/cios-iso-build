@@ -1,0 +1,59 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+ISO_NAME="cios.iso"
+ISO_PATH="${REPO_ROOT}/dist/${ISO_NAME}"
+
+if [[ ! -f "${REPO_ROOT}/cios.elf" ]]; then
+    echo "ERROR: cios.elf not found. Run build first." >&2
+    exit 1
+fi
+
+mkdir -p "${REPO_ROOT}/dist"
+
+# Create ISO using xorriso (standard for bootable ISOs)
+if ! command -v xorriso &> /dev/null; then
+    echo "ERROR: xorriso not found. Install xorriso." >&2
+    exit 1
+fi
+
+xorriso -as mkisofs \
+    -o "${ISO_PATH}" \
+    -b cios.elf \
+    -no-emul-boot \
+    -boot-load-size 4 \
+    -boot-info-table \
+    -V CIOS \
+    "${REPO_ROOT}/cios.elf"
+
+echo "ISO built: ${ISO_PATH}"
+
+# QEMU Test
+if ! command -v qemu-system-x86_64 &> /dev/null; then
+    echo "ERROR: qemu-system-x86_64 not found. Install qemu." >&2
+    exit 1
+fi
+
+echo "Starting QEMU test (timeout 10s)..."
+
+# Boot in QEMU, capture output, check for success marker
+# CIOS kernel prints "CIOS: OK" on successful boot
+QEMU_OUTPUT=$(timeout 10 qemu-system-x86_64 \
+    -m 64M \
+    -cdrom "${ISO_PATH}" \
+    -nographic \
+    -serial stdio \
+    -no-reboot \
+    2>&1 || true)
+
+if echo "${QEMU_OUTPUT}" | grep -q "CIOS: OK"; then
+    echo "QEMU test PASSED"
+    echo "ISO is ready for publication."
+    exit 0
+else
+    echo "QEMU test FAILED"
+    echo "Output:"
+    echo "${QEMU_OUTPUT}"
+    exit 1
+fi
