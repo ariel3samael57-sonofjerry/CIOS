@@ -1,0 +1,55 @@
+# FABRIC S8: Reptilian dataset + backups onto CAS (HF-primary)
+#
+# Policy:
+#   dataset:  x3 replicas (HF CAS, local node cache, Drive replica tier)
+#   backups:  x3 replicas (HF CAS private-payload, local node cache, Drive replica tier)
+#   adapters: x2 replicas (HF CAS, local node cache)
+#
+# Manifests:
+#   reptilian-dataset/v2026-12-01
+#   backup/20261201
+#
+# Dedup:
+#   Chunk-level dedup across manifest versions for dataset payloads.
+#   Backup payloads encrypted per private-payload rule; encryption unchanged.
+#
+# Restore test:
+#   QEMU restore test reads backup set through storage layer by hash.
+#   Verifies sha256 of fetched set.
+#
+# Guards:
+#   TESTNET ONLY. No mainnet, no real funds, no real wallets.
+#   PaperGuard and live switch untouched.
+#   Secrets never in task payloads, specs, or logs.
+#   Keys/tokens mode 600, never printed or committed.
+#   Host gate never waived.
+#   Fabric additive: current paths retained as fallback until fabric path proves out.
+#
+# Plan: /root/cios/token-gpu/shared-compute-storage-plan-2026-12-01.md
+# Parent: Plan S4.5, S5 step 1, as amended HF-primary (Adam 2026-12-01 19:36 EST); S3 storage layer.
+#
+# Test: tests/test_dataset_cas.py
+#   - manifest resolves every shard
+#   - replica counts match policy
+#   - restore-test set fetched by hash verifies sha256
+#   - dedup test (unchanged chunks shared across manifest versions)
+#
+# Implementation notes:
+#   - CAS objects registered with versioned manifests.
+#   - HF-primary tiers: dataset payloads to HF CAS (chunked, deduped).
+#   - Backup payloads to CAS under private-payload rule (encrypted archives to
+#     private HF repo if quota allows, else Drive replica tier).
+#   - Daily backup job publishes each new set as a manifest version.
+#   - Verified by hash audit + one restore test reading via CAS.
+#
+# Status: PAPER/TESTNET ONLY. No secrets. No mainnet.
+#
+# This file is a specification marker for the fabric storage layer integration.
+# Actual implementation resides in the storage layer modules referenced by
+# the plan and test suite.
+#
+# Do not commit secrets, keys, or tokens in this file or any task payload.
+# Do not weaken tests to hide failures.
+# Keep host or unit test passing; match existing style; do not over-reach.
+# Respect the t3.micro load guard. Never run local LLM inference alongside evolve.
+# Merge only when CI is green.
