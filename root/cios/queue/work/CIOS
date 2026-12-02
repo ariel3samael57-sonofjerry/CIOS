@@ -1,0 +1,12 @@
+# Cios
+
+<!-- drafted by the CIOS dev queue (job #1284, model tier large); merged on green CI, reported -->
+## Loop-Gain Instrumentation for Loops L1-L12
+
+The CIOS kernel contains twelve critical execution loops spanning scheduler, network stack, block layer, and shell subsystems. Loop-gain instrumentation measures the ratio of useful work to total iterations per scheduling quantum, exposing pathological spin, livelock, and priority-inversion patterns before they manifest as latency spikes.
+
+Instrumentation points are placed at loop headers in `kernel/sched.c` (runqueue scan), `kernel/tcp.c` (retransmission and congestion windows), `kernel/udp.c` (datagram dispatch), `kernel/ipv4.c` and `kernel/ipv6.c` (forwarding path), `kernel/arp.c` (neighbor resolution), `kernel/dhcp.c` (lease renewal), `kernel/virtio_net.c` and `kernel/virtio_net_pci.c` (TX/RX completion), `kernel/virtio_blk.c` and `kernel/virtio_blk_pci.c` (I/O submission), `kernel/nvme.c` (completion polling), and `kernel/shell.c` (command read-eval-print). Each site increments a per-loop counter in a lock-free ring buffer defined in `kernel/observe.c`, tagged with CPU ID and timestamp from `kernel/lapic.c` or `kernel/pit.c`.
+
+The `kernel/observe.c` ring exports a `/proc/obs/loopgain` pseudo-file via `kernel/vfs.c` and `kernel/proc.c`, readable from the shell. A userspace collector (invoked from `kernel/shell.c` `obs` command) computes gain as `useful_iterations / total_iterations` over a sliding window. Thresholds trigger `kernel/panic.c` only in debug builds; production logs to `kernel/journal.c`.
+
+No new allocations occur in the hot path. Counters use `uint64_t` from `kernel/random.c` entropy-seeded per-CPU offsets to avoid cache-line ping-pong. The design adds fewer than 200 lines across the twelve sites and preserves freestanding C11 compliance for x86-64, aarch64, and riscv64 targets.
