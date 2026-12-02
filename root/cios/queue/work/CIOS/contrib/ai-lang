@@ -1,0 +1,8 @@
+# Ai Lang
+
+<!-- drafted by the CIOS dev queue (job #1222, model tier mid); merged on green CI, reported -->
+## Design Overview
+
+The CIOS kernel employs an advanced AI language unit for dynamic task management and resource allocation. This unit is designed to facilitate efficient execution of tasks by leveraging dimensional analysis based on the International System of Units (SI). At compile time, the AI ensures that all operations adhere strictly to SI dimensions, preventing runtime errors related to incompatible data types.
+
+This design choice enhances the reliability and maintainability of the CIOS kernel, ensuring that developers can focus on application logic rather than worrying about low-level compatibility issues. By integrating dimensional analysis at the core, CIOS aims to provide a robust platform for developing high-performance, scalable systems.
