@@ -1,0 +1,6 @@
+# Ai Lang
+
+<!-- drafted by the CIOS dev queue (job #1221, model tier mid); merged on green CI, reported -->
+## Design Overview
+
+The CIOS kernel includes an AI language module designed to provide a standard library for mathematical operations essential for various applications. This library supports trigonometric functions (sin, cos, tan), logarithmic and exponential functions (log, exp), square root (sqrt), and power calculations (pow). Each function is rigorously tested for accuracy to ensure reliable performance within the CIOS environment.
