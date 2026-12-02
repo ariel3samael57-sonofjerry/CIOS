@@ -1,0 +1,10 @@
+# Reptilian
+
+<!-- drafted by the CIOS dev queue (job #1231, model tier mid); merged on green CI, reported -->
+## Design Overview
+
+The CIOS kernel employs a modular design philosophy to ensure flexibility and scalability. At its core, the system is built around a lightweight scheduler that manages task execution across multiple processors. This scheduler is designed to handle both real-time and background tasks efficiently.
+
+To support advanced thermal management, CIOS includes an integrated thermal solver. This solver models heat conduction in both 1D and 2D environments, providing accurate predictions of temperature distribution within the system. The solver also incorporates fin efficiency calculations to optimize cooling solutions, ensuring optimal performance under various operational conditions.
+
+This design ensures that CIOS can operate reliably in diverse environments, from high-performance computing clusters to embedded systems in consumer devices. By leveraging a modular architecture and advanced thermal modeling, CIOS aims to deliver a robust, efficient, and versatile operating environment.
