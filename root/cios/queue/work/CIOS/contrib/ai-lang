@@ -1,0 +1,14 @@
+# Ai Lang
+
+<!-- drafted by the CIOS dev queue (job #1230, model tier mid); merged on green CI, reported -->
+## Design Overview
+
+The CIOS kernel employs a modular design philosophy to ensure flexibility and scalability. At its core, CIOS is built around a lightweight scheduler that manages task execution across multiple processors. This scheduler is designed to handle both real-time and non-real-time tasks efficiently.
+
+To support advanced features such as machine learning and data analysis, CIOS includes an integrated development environment (IDE) that facilitates rapid prototyping and testing. The IDE provides tools for developing, debugging, and deploying applications directly onto the CIOS platform.
+
+In terms of hardware abstraction, CIOS uses a device tree to describe the system's hardware configuration. This allows for easy porting of the kernel to different hardware platforms without significant changes to the codebase.
+
+For communication between processes, CIOS implements a message passing protocol based on a publish-subscribe model. This model ensures loose coupling and improves the reliability of inter-process communication.
+
+Overall, the design of CIOS aims to provide a robust, efficient, and extensible platform for developing embedded systems and other resource-constrained environments.
