@@ -1,0 +1,12 @@
+# Cios
+
+<!-- drafted by the CIOS dev queue (job #1287, model tier mid); merged on green CI, reported -->
+## SINGULARITY S7: Verification-Throughput Scaling (Fabric-Parallel Host Gate)
+
+The verification pipeline splits the kernel test matrix into independent shards that run concurrently across a fabric of CI workers. Each shard executes a deterministic subset of unit tests, integration checks, and static-analysis passes against a hermetic build artifact. A lightweight coordinator assigns shards, collects signed result bundles, and enforces a quorum policy before promoting a build to the host gate.
+
+The host gate runs on a dedicated verification node that replays the aggregated test vectors against the final kernel image. It validates boot integrity, memory-safety invariants, and syscall conformance without network access. Results are recorded in an append-only log that feeds the release decision engine.
+
+Scaling is achieved by adding fabric workers without changing the coordinator protocol. Shard granularity is tuned so that no single test exceeds the per-worker time budget, preventing stragglers. The coordinator monitors worker health and reassigns orphaned shards automatically.
+
+Failure isolation ensures that a flaky test in one shard does not block unrelated verification work. The gate requires clean passes across all mandatory shards; optional shards contribute to confidence metrics but do not gate promotion. This design keeps verification latency sub-linear as the test suite grows while preserving the single-source-of-truth guarantee required for kernel releases.
