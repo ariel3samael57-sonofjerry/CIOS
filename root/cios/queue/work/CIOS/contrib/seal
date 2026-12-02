@@ -1,0 +1,10 @@
+# Seal
+
+<!-- drafted by the CIOS dev queue (job #1227, model tier mid); merged on green CI, reported -->
+## Design Overview
+
+The CIOS kernel employs a novel approach to manage tasks and resources using bit-vector types. This design is integral to its efficient operation and scalability. Bit-vectors allow for compact representation of task states and dependencies, enabling fast computation and decision-making.
+
+Netlist IR version 1 serves as the hardware description language (HDL) foundation for CIOS. It provides a structured way to represent digital circuits, facilitating easier design, simulation, and synthesis. The IR supports various operations essential for CIOS's functionality, including arithmetic, logic, and control flow constructs.
+
+This design ensures that CIOS can handle complex systems while maintaining simplicity and ease of use. By leveraging bit-vector types and Netlist IR v1, CIOS achieves both performance and flexibility, making it suitable for a wide range of applications.
