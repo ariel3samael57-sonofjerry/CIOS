@@ -1,0 +1,10 @@
+# Leaderboard
+
+<!-- drafted by the CIOS dev queue (job #954, model tier mid); merged on green CI, reported -->
+## Design Overview
+
+The CIOS token GPU pilot program aims to evaluate and optimize the performance of our new GPU architecture within the CIOS ecosystem. This design focuses on creating a leaderboard to track and compare the efficiency and capabilities of different GPU models. The leaderboard will provide real-time data on GPU performance metrics such as processing speed, memory bandwidth, and energy consumption.
+
+To ensure accurate and reliable data collection, we have developed a pilot status page that monitors various key performance indicators (KPIs). This page will display detailed information about each GPU's current state, including its workload, temperature, and power usage. By integrating these features into the leaderboard, we can identify trends and areas for improvement across different GPU models.
+
+This design ensures that the CIOS token GPU pilot program is well-equipped to drive innovation and enhance the overall performance of our operating system kernel. Through continuous monitoring and analysis, we aim to refine our GPU architecture and improve the user experience for all CIOS users.
