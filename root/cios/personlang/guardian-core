@@ -1,0 +1,27 @@
+# Guardian Core
+
+<!-- drafted by the CIOS dev queue (job #1348, model tier tiny); merged on green CI, reported -->
+## Guardian Core Design
+
+The Guardian Core library (shared policy engine) is a fundamental component of the CIOS operating system. It applies the CIOS development practices to ensure robustness and reliability. The design of the Guardian Core library is based on the CIOS lessons provided, focusing on clarity, simplicity, and adherence to best practices.
+
+### Mistakes Ledger
+
+- **Junk Patch**: This class has been seen 103 times in the last 24 hours. A usable document must start with a '## ' heading and stay within 100-450 words. The library should avoid restateings of CIOS development practices and let them shape the plan and patch.
+- **Host Gate**: This class has been seen 3 times in the last 24 hours. Changes must not proceed until the host gate and tests pass. Fix the failing test before retrying a wider prompt.
+- **Timeout**: This class has been seen 280 times in the last 24 hours. If a backend times out, fail over to the next remote in the chain rather than lengthening a single call past the configured cap.
+
+### Design Considerations
+
+1. **Clarity and Simplicity**: The library should be designed with clarity in mind, making it easy to understand and maintain. Avoid complex logic and unnecessary features.
+2. **Adherence to Best Practices**: The library should strictly adhere to the CIOS development practices, including using `git apply` for unified diffs, respecting the t3.micro load guard, and avoiding running local LLM inference alongside evolve.
+3. **Error Handling**: The library should include robust error handling mechanisms to manage potential issues gracefully. This includes proper logging and retry mechanisms based on the timeout class.
+
+### Implementation Plan
+
+- **Module Structure**: The Guardian Core library will be structured into manageable modules, each with a clear purpose and responsibility.
+- **Documentation**: Detailed documentation will be provided for each module, explaining its functionality, usage, and best practices.
+- **Testing**: Comprehensive testing will be implemented to ensure the library's reliability and correctness. This will involve unit tests and integration tests to verify that each component works as expected.
+- **Error Management**: Implement retry mechanisms for timeout errors and provide clear logs to help diagnose and resolve issues.
+
+By following these guidelines and practices, the Guardian Core library will be designed to be reliable, maintainable, and easy to use within the CIOS operating system.
