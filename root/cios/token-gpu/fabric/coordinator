@@ -1,0 +1,20 @@
+# Coordinator
+
+<!-- drafted by the CIOS dev queue (job #950, model tier mid); merged on green CI, reported -->
+## Design Overview
+
+The Coordinator v1 is a critical component of the CIOS token GPU fabric, designed to manage tasks, leases, and synchronize resources across multiple nodes efficiently. It acts as a central hub, coordinating task execution, lease management, and maintaining a marketplace mirror to ensure all nodes have up-to-date information.
+
+### Task Registry
+
+The task registry maintains a comprehensive list of all tasks currently running or scheduled within the fabric. Each task entry includes details such as task ID, owner, status, and resource requirements. This registry allows for quick lookups and updates, ensuring efficient task management.
+
+### Leases
+
+Lease management is another key feature of the Coordinator. It ensures that resources are allocated fairly and efficiently among nodes. When a node requests resources, the Coordinator checks if the request can be fulfilled based on current availability and lease policies. If approved, the Coordinator assigns the resources and sets up a lease agreement, which specifies the duration and conditions of the resource usage.
+
+### Marketplace Mirror
+
+To enhance scalability and reduce latency, the Coordinator maintains a marketplace mirror. This mirror keeps a copy of essential data and resources, allowing nodes to access them quickly without relying on external sources. The mirror is updated regularly to reflect changes in the marketplace, ensuring that all nodes have consistent and accurate information.
+
+Overall, the Coordinator v1 plays a pivotal role in managing the CIOS token GPU fabric by providing robust task management, efficient resource allocation, and fast access to shared resources. Its design ensures high availability, reliability, and performance, making it an integral part of the CIOS ecosystem.
