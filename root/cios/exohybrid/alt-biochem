@@ -1,0 +1,37 @@
+# Alt Biochem
+
+<!-- drafted by the CIOS dev queue (job #1049, model tier mid); merged on green CI, reported -->
+## EXOHYBRID X5: Alternative-biochemistry design study + agnostic detection logic
+
+This document outlines the design study for EXOHYBRID X5, focusing on silicon/ammonia/mirror-life/shadow-biosphere constraints. The goal is to develop an agnostic life-detection logic that adheres to established and active scientific principles while avoiding speculative elements.
+
+### Key Constraints:
+- **Silicon-Based Life**: Investigating the possibility of life based on silicon rather than carbon.
+- **Ammonia as a Solvent**: Exploring the potential for ammonia-based biochemistries.
+- **Mirror-Life Hypothesis**: Considering the existence of mirror-image molecules.
+- **Shadow-Biosphere**: Researching environments where life might exist without direct sunlight.
+
+### Scientific Status Labels:
+- **ESTABLISHED**: Based on well-established scientific evidence.
+- **ACTIVE**: Under investigation but supported by preliminary data.
+- **SPECULATIVE**: Proposed theories without substantial evidence.
+
+### Detection Logic Components:
+- **Disequilibrium Tests**: Identifying deviations from equilibrium states indicative of biological activity.
+- **Complexity Metrics**: Analyzing the complexity of detected systems to differentiate between organic and non-organic matter.
+- **Heredity Tests**: Examining the presence of hereditary material without assuming specific biochemical structures.
+- **Chirality-Agnostic Tests**: Developing methods that do not rely on handedness to detect life forms.
+
+### Contamination Controls:
+- **GFAJ-1 Contamination**: Implementing protocols to prevent false positives due to Earth-based contaminants.
+
+### Verification Checklist:
+- **Public Sources Only**: All references must come from publicly available sources.
+- **Established Science vs Speculation**: Clearly label each claim as ESTABLISHED, ACTIVE, or SPECULATIVE.
+- **No Classified Material**: Avoid any discussions related to classified materials or technologies.
+- **Research/Design/Persona Work Only**: Focus solely on research, design, and persona development.
+- **Host Gate Never Waived**: Ensure compliance with all host gate requirements.
+- **Coverage Standards Apply**: Adhere to the specified coverage standards throughout the document.
+- **Paper Trading Guards Untouched**: Maintain paper-only trading practices until further notice.
+
+This document serves as a foundational guide for the development of EXOHYBRID X5, ensuring that all aspects of its design adhere to rigorous scientific scrutiny and ethical guidelines.
