@@ -1,0 +1,40 @@
+---
+# Vault Configuration for YTSTUDY YT8: Private-data session spec — Adam-tap gated
+# This file contains configuration details for managing private data sessions under Adam's approval.
+#
+# Hard Rules:
+# - Agents never handle Adam credentials.
+# - Nothing private moves without Adam tap.
+# - Private class.
+---
+
+# Configuration Sections
+[adam_tap_gated]
+# Enable or disable Adam-tap gated private-data sessions.
+enabled = true
+
+[session_runbook]
+# Define the session runbook steps.
+steps = [
+    "Initiate session by Adam",
+    "Approve session by Adam",
+    "Receive approved exports by agents"
+]
+
+[privacy_classes]
+# Define privacy classes for exported data.
+private_class = {
+    "description": "Data that should not move without Adam's explicit approval.",
+    "export_allowed": false
+}
+
+[decision_hooks]
+# Define decision hooks for specific data types.
+unlisted_private_inclusion = {
+    "description": "Include unlisted/private videos based on Adam's decision.",
+    "allowed": false
+}
+analytics_inclusion = {
+    "description": "Include YouTube Analytics CSV exports based on Adam's decision.",
+    "allowed": false
+}
