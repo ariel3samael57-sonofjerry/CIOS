@@ -1,0 +1,12 @@
+# Vault
+
+<!-- drafted by the CIOS dev queue (job #1417, model tier large); merged on green CI, reported -->
+## design
+
+The vault subsystem provides tamper-evident storage for kernel integrity measurements, update signatures, and asymmetric key material. It builds on the existing CRC32-IEEE implementation in `update_sig.c` and the hardware random source in `random.c`. The vault stores a small number of fixed-size slots: a root public key for update verification, a kernel measurement log hash, and a sealed symmetric key for disk encryption. Each slot carries a version counter and a monotonic sequence number to detect rollback.
+
+On boot, the vault driver initializes before filesystems mount. It reads the raw vault region from a reserved partition identified by a GPT type GUID. The region is authenticated by verifying the root key signature over a manifest that lists slot hashes and versions. If verification fails, the kernel enters a measured recovery mode that allows only signed update capsules.
+
+The vault exposes a minimal syscall surface: `vault_read(slot, buf, len)`, `vault_write(slot, buf, len, version)`, and `vault_attest(nonce, out)`. Writes require a matching version and a valid signature from the corresponding private key; the kernel enforces this in `syscall.c` without exposing private key material. The attestation call returns a signed statement over the current slot digests and a caller-supplied nonce, enabling remote verification.
+
+The on-disk format uses a simple TLV structure with 4-byte type, 4-byte length, and payload aligned to 8 bytes. A trailing CRC32 covers the entire region except the CRC field itself. The vault region size is capped at 64 KiB to fit within a single erase block on typical flash devices. No dynamic allocation occurs; all buffers are static arrays in the `.bss` section.
