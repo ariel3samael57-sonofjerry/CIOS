@@ -1,0 +1,8 @@
+# Agent Training
+
+<!-- drafted by the CIOS dev queue (job #1499, model tier large); merged on green CI, reported -->
+## Design
+
+CIOS is a freestanding C11 kernel for x86-64, aarch64, and riscv64. The source tree in kernel/ separates architecture-specific code from portable subsystems. Early boot establishes page tables (fb.c), GDT (gdt.c), and IDT (idt.c) before entering the kernel proper. Physical memory is managed by a bitmap allocator (pmm.c, pmm_portable.c) with a simple free-list heap (heap.c) and slab caches (slab.c) for fixed-size objects. Virtual memory uses a recursive page-table map (vmm.c) and per-process VMA lists (vma.c).
+
+Scheduling (sched.c) runs a run-queue with priority bands; processes (proc.c) hold file-descriptor tables, address spaces, and signal state. The VFS layer (vfs.c) mounts AIFS (diskfs.c) and ext2 (ext2.c) images, while block devices are provided by virtio-blk (virtio_blk.c, virtio_blk_pci.c) and NVMe (nvme.c). Networking stacks ARP, IPv4, IPv6, UDP, TCP, and DHCP (arp.c, ipv4.c, ipv6.c, udp.c, tcp.c, dhcp.c) on top of virtio-net (virtio_net.c, virtio_net_pci.c) and ENA (ena.c, ena_desc.c). A minimal shell (shell.c, shell_port.c) and userspace loader (elf.c) complete the user-facing environment. Device drivers for framebuffer (fb.c, fb_hal.c), PS/2 (ps2.c), and GPU (virtio_gpu.c) enable a desktop compositor (gui.c). All code avoids dynamic linking and relies on compiler built-ins for freestanding compliance.
