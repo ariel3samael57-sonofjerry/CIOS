@@ -1,0 +1,6 @@
+# Tamper Response
+
+<!-- drafted by the CIOS dev queue (job #1300, model tier mid); merged on green CI, reported -->
+## Design
+
+The tamper-response mechanism in CIOS is designed to ensure survivability by providing a robust defense against unauthorized modifications. Upon detecting any tampering, the system switches to a monitoring mode where all critical operations are halted and logged. This allows for forensic analysis without risking further damage. If confirmed as malicious, the system zeroes out sensitive data and reboots into a secure state, ensuring that no residual information can be used by an attacker. This design ensures that even if the system is compromised, it can recover and maintain its integrity.
