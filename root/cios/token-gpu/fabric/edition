@@ -1,0 +1,12 @@
+# Edition
+
+<!-- drafted by the CIOS dev queue (job #966, model tier mid); merged on green CI, reported -->
+## Design
+
+The CIOS token-gpu fabric edition is designed to provide a flexible and secure platform for executing smart contracts and decentralized applications. It leverages a modular architecture that allows for easy integration of different blockchain technologies and traditional computing environments.
+
+At its core, the fabric edition includes an Edition Substrate Interface, which acts as a bridge between the various components of the system. This interface ensures seamless communication and data exchange across different layers of the architecture.
+
+Profiles are another key component of the fabric edition. Profiles define the specific configurations and settings required for different use cases. For example, a profile might specify the type of blockchain to use, the level of security required, and the performance characteristics needed.
+
+By combining the Edition Substrate Interface and profiles, the fabric edition provides a powerful and customizable solution for deploying and managing smart contracts and decentralized applications. This design enables developers to easily adapt the system to their specific needs, ensuring maximum flexibility and efficiency.
