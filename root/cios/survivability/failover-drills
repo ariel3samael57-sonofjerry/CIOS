@@ -1,0 +1,6 @@
+# Failover Drills
+
+<!-- drafted by the CIOS dev queue (job #1297, model tier mid); merged on green CI, reported -->
+## Design
+
+The failover drills for CIOS are designed to ensure high availability and reliability of the system. These quarterly exercises aim to measure Recovery Time Objective (RTO) by simulating critical failures and assessing the system's ability to recover within predefined time limits. The drills are automated to streamline the process, ensuring consistency and reducing human error. By regularly executing these failover drills, CIOS can identify weaknesses in its architecture and improve overall survivability.
