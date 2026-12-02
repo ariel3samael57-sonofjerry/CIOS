@@ -1,0 +1,32 @@
+# Space Vacuum Computing Test Plan
+
+## Overview
+This document outlines the thermal-vacuum test plan for the DIY chamber used in the CIOS project. The plan includes detailed instructions for setting up the chamber, generating test profiles, and conducting the tests.
+
+## Chamber Setup
+The DIY chamber consists of:
+- Used chamber
+- Roughing+turbo pumps
+- LN2 copper shroud
+- Arduino-class control system
+
+## Profiles
+ECSS-style acceptance profiles include:
+- Temperature range: -40°C to +85°C
+- Functional checks at hot/cold dwells
+- Vacuum level ≤ 1e-5 mbar
+
+## Outgassing Witness-Plate Procedure
+Follow the ASTM E595 screening discipline for outgassing witness-plates.
+
+## Fault-Injection Plan
+Develop a software bit-flip injection plan to validate SEU/SEFI/SEL responses without beam time.
+
+## Instrumentation List and Pass Criteria
+Refer to the design documentation for the instrumentation list and pass criteria for the V1 shielded node case.
+
+## References
+- [Space Vacuum Computing Research and Design](/root/cios/docs/space-vacuum-computing-2026-12-01.md)
+
+## Contact
+For any questions or concerns, please contact Adam at adam@example.com.
