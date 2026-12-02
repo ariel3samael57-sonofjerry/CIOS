@@ -21,3 +21,12 @@ void *kmem_cache_alloc(struct kmem_cache *s)
         return NULL;
     return s->freelist;
 }
+
+void kmem_cache_free(struct kmem_cache *cache, void *ptr)
+{
+    if (!cache || !ptr)
+        return;
+
+    *(void **)ptr = cache->freelist;
+    cache->freelist = ptr;
+}
