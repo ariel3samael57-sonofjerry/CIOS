@@ -34,3 +34,45 @@ The Compute Acquisition module is designed as an integral part of CIOS, focusing
 At its core, the module supports headless batch processing, allowing for automated execution of tasks without user intervention. This feature is particularly useful for large-scale data processing and machine learning workflows. Additionally, the implementation includes support for LoRA (Low-Rank Adaptation), which enables efficient fine-tuning of models by adapting them to specific tasks with minimal additional parameters.
 
 The design ensures scalability and reliability, making it suitable for both development and production environments. It also emphasizes security and privacy, adhering to best practices in data handling and transmission. Through continuous integration and testing, the module aims to provide a robust foundation for advanced computing applications within CIOS.
+
+# Compute Acquisition
+
+<!-- drafted by the CIOS dev queue (job #1307, model tier mid); merged on green CI, reported -->
+## Design
+
+The CIOS compute acquisition module is designed to enhance efficiency through advanced scheduling and resource management techniques. Tiered routing ensures that tasks are directed to the most suitable processors based on their capabilities and workload. Batching combines multiple tasks into a single execution cycle, reducing overhead and increasing throughput. Speculative decoding predicts future instructions and decodes them early, optimizing performance by minimizing stalls. These mechanisms work together to maximize computational resources, ensuring efficient task execution and minimal latency.
+# Compute Acquisition
+
+<!-- drafted by the CIOS dev queue (job #1308, model tier mid); merged on green CI, reported -->
+## Design Overview
+
+The Compute-Acquisition module of CIOS is designed to manage and allocate resources efficiently within the operating system kernel. This module ensures that tasks requiring high computational power can be executed swiftly and effectively.
+
+At its core, the module uses a priority-based scheduling algorithm to determine which processes receive CPU time. Lower-priority processes are preempted when higher-priority ones require execution. This approach helps maintain system responsiveness and stability even under heavy load.
+
+To facilitate efficient resource management, the module includes features such as dynamic memory allocation and deallocation. These features ensure that processes have access to the necessary resources without wasting memory.
+
+Furthermore, the module supports virtualization, allowing multiple instances of an operating system to run simultaneously on a single physical machine. This feature enhances scalability and flexibility, making CIOS suitable for various computing environments.
+
+Overall, the Compute-Acquisition module plays a crucial role in ensuring that CIOS operates efficiently and reliably, providing a robust foundation for other modules and applications.
+# Compute Acquisition
+
+<!-- drafted by the CIOS dev queue (job #1303, model tier large); merged on green CI, reported -->
+## Design
+
+The compute acquisition module integrates with the existing kernel scheduler and policy engine to manage free-tier resource limits. It introduces a quota scheduler that tracks usage per service against defined thresholds. The system monitors CPU, memory, and I/O metrics via the observe subsystem. When usage approaches the free-tier cap, the scheduler throttles non-critical tasks. A dashboard interface exposes current utilization and remaining quota to the user shell. The design prioritizes deterministic behavior over complex heuristics. Quota definitions are stored in a simple configuration structure within the kernel. The scheduler uses a round-robin approach with priority adjustments based on quota consumption. Services exceeding their quota are paused until the next billing cycle or manual reset. The dashboard provides real-time feedback through the console interface. This ensures transparency for users managing limited resources. The implementation avoids external dependencies and relies on existing kernel primitives. Memory allocation uses the standard kernel heap. Error handling follows standard kernel panic procedures for critical failures. The module is designed for easy extension to support different provider quotas. It maintains compatibility with the current CIOS architecture. No new system calls are required. The design focuses on reliability and predictability. Users can view quota status at any time. The scheduler ensures fair distribution of resources. This prevents any single service from monopolizing the free tier. The dashboard updates every second for smooth visualization. Quota resets are handled automatically by the scheduler. The module logs all quota events for audit purposes. This design supports the goal of efficient free-tier utilization. It minimizes waste and maximizes available compute time. The implementation is lightweight and suitable for embedded environments. It does not require network access for basic operation. Quota data is stored in memory and persisted to disk if needed. The design is modular and can be disabled if not required. It integrates seamlessly with the existing service management system. The scheduler respects the t3.micro load guard. It prevents overload during peak usage. This ensures stable system performance. The dashboard is accessible via the standard shell commands. Users can configure quotas using simple text files. The system validates configuration files at startup. Invalid configurations are rejected with clear error messages. This design meets the requirements for free-tier management. It provides a robust solution for resource-constrained environments. The module is tested for edge cases and failure modes. It ensures data integrity and system stability. The design is documented for future maintenance and extension.
+
+# Compute Acquisition
+
+<!-- drafted by the CIOS dev queue (job #1306, model tier mid); merged on green CI, reported -->
+## COMPUTE C4: BOINC Volunteer-Compute Project Design
+
+The CIOS kernel integrates with BOINC to leverage distributed volunteer resources for computational tasks. This design ensures secure, efficient, and verifiable execution of kernel test suites and performance benchmarks across heterogeneous hardware. The system operates in a sandboxed environment, strictly adhering to the no-mainnet and no-live-trading constraints. All computational work is isolated within the CIOS virtual machine, preventing any interaction with external financial or network services.
+
+The BOINC client runs as a user-space process within the CIOS shell, utilizing the existing VFS and syscall interfaces. It communicates with the BOINC Central server via standard HTTPS, managed by the kernel's network stack. Task allocation is dynamic, adjusting to available CPU cycles and memory limits defined by the t3.micro load guard. This prevents resource exhaustion and ensures the kernel remains responsive to local operations.
+
+Security is paramount. The BOINC client verifies task integrity using cryptographic signatures before execution. Results are signed and returned to the server for validation. The kernel's journaling subsystem logs all BOINC interactions, providing an audit trail for compliance and debugging. This additive logging approach ensures no existing data is overwritten or deleted.
+
+The design prioritizes reliability over speed. If a BOINC task fails or times out, the system fails over to the next available resource in the chain. This aligns with the CIOS practice of avoiding single points of failure. The integration is modular, allowing the BOINC client to be enabled or disabled without recompiling the kernel. This flexibility supports various deployment scenarios, from development to production testing.
+
+By leveraging volunteer compute, CIOS can scale its testing infrastructure without significant hardware investment. This approach supports the project's goal of robust, cross-platform kernel development. The design remains strictly within the paper and testnet domains, ensuring no real-world financial or operational risks are introduced.
