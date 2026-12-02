@@ -1,0 +1,12 @@
+# Mcp
+
+<!-- drafted by the CIOS dev queue (job #1262, model tier mid); merged on green CI, reported -->
+## Design Overview
+
+The CIOS kernel is designed as a lightweight, modular, and efficient operating system kernel tailored for embedded systems and resource-constrained environments. It leverages a microkernel architecture, which isolates critical system services into separate processes, enhancing security and reliability.
+
+At its core, CIOS provides essential services such as process management, memory allocation, device drivers, and inter-process communication (IPC). These services are implemented in C, ensuring compatibility and performance. The kernel's design emphasizes simplicity and clarity, making it easier for developers to understand and maintain.
+
+To support development and testing, CIOS includes an MCP server. This server facilitates paper trading by allowing developers to simulate interactions with hardware components without physical access. The MCP server acts as a bridge between the virtual environment and the actual hardware, enabling developers to test and debug their applications efficiently.
+
+Overall, the CIOS design aims to provide a robust, flexible, and easy-to-use platform for developing and deploying applications in constrained environments.
