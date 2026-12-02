@@ -1,0 +1,12 @@
+# Nvct
+
+<!-- drafted by the CIOS dev queue (job #1249, model tier mid); merged on green CI, reported -->
+## Design Overview
+
+The NVCT (Vacuum-channel Device Survey and Compact-Model Simulator) is a critical component of the CIOS hardware architecture. It is designed to accurately model and simulate vacuum-channel devices, ensuring optimal performance and reliability in various applications.
+
+The NVCT consists of two main parts:
+1. **Device Survey**: This module collects data on vacuum-channel devices, including their physical characteristics, operational parameters, and performance metrics. The collected data is essential for creating accurate models.
+2. **Compact-Model Simulator**: Based on the data gathered by the Device Survey, this module generates compact models of the vacuum-channel devices. These models can be used in simulations to predict the behavior of the devices under different conditions without requiring extensive computational resources.
+
+The NVCT is implemented as a set of C functions, providing a flexible and efficient way to integrate device modeling into the CIOS kernel. By leveraging advanced algorithms and data structures, the NVCT ensures high accuracy and scalability, making it an integral part of the CIOS hardware design.
