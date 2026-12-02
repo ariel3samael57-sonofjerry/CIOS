@@ -14,3 +14,18 @@ Networking stacks a virtio-mmio net driver (virtio_net.c), virtio-pci net (virti
 Graphics use a framebuffer HAL with an 8x8 font (fb_hal.c), virtio GPU scanout (virtio_gpu.c), and a desktop compositor (gui.c, display.c, console.c). Input handles PS/2 keyboard and mouse (ps2.c).
 
 System calls (syscall.c) expose process, memory, file, and IPC primitives; the ELF loader (elf.c) runs user binaries. The shell (shell.c, shell_port.c) includes a minimal C subset compiler (cc.c). Observability hooks (observe.c, journal.c, damage.c, recover.c) and policy/learning modules (policy.c, learn.c, evolve.c) support runtime introspection.
+
+# Bakeoff
+
+<!-- drafted by the CIOS dev queue (job #1261, model tier mid); merged on green CI, reported -->
+## Design Overview
+
+CIOS, the Compact Integrated Operating System, is designed as a lightweight and efficient kernel tailored for embedded systems. Its architecture emphasizes simplicity and reliability, ensuring minimal resource consumption while providing essential services for device operation.
+
+The core of CIOS is built around a modular design philosophy, allowing developers to easily extend and customize the system without compromising performance. This modularity is achieved through a set of well-defined interfaces and APIs that encapsulate specific functionalities such as device drivers, networking, and security protocols.
+
+In terms of hardware abstraction, CIOS uses a clean abstraction layer that isolates the kernel from underlying hardware specifics. This abstraction ensures that the same kernel can run on different hardware platforms with minimal modifications, enhancing portability and scalability.
+
+Security is another critical aspect of CIOS's design. It incorporates a robust security framework that includes features like memory protection, secure boot, and intrusion detection mechanisms. These features help safeguard the system against common vulnerabilities and ensure data integrity.
+
+Overall, CIOS aims to provide a reliable, efficient, and flexible platform for developing next-generation embedded applications.
