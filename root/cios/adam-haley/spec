@@ -1,0 +1,42 @@
+# Spec
+
+<!-- drafted by the CIOS dev queue (job #1137, model tier mid); merged on green CI, reported -->
+## PERSONLANG PL8: Adam Haley intake framework + spec skeleton
+
+### Life-Domain Discovery Protocol
+
+The Adam Haley intake framework aims to discover and understand the core domains of Adam's life through structured queries and observations. This protocol involves identifying key areas such as relationships, age, discipline, and interests.
+
+#### Relationship Domain
+
+- **Family**: Immediate family members and their roles.
+- **Friends**: Close friends and their interactions.
+- **Colleagues**: Professional connections and collaborations.
+
+#### Age Domain
+
+- **Current Age**: Adam's current age.
+- **Age Milestones**: Significant milestones and events.
+- **Life Expectancy**: Estimated lifespan based on current health and lifestyle.
+
+#### Discipline Domain
+
+- **Primary Discipline**: Main field of study or professional focus.
+- **Secondary Disciplines**: Additional fields of interest or expertise.
+- **Learning Pathways**: Educational and career trajectories.
+
+#### Interests Domain
+
+- **Hobbies**: Recreational activities and passions.
+- **Passions**: Deep-seated interests and motivations.
+- **Creative Ventures**: Artistic pursuits and projects.
+
+### Open Questions Register
+
+1. What are the primary relationships in Adam's life?
+2. At what age did Adam start his primary discipline?
+3. How many significant milestones has Adam experienced?
+4. What are Adam's hobbies and how do they contribute to his well-being?
+5. What are Adam's deepest passions and how do they drive him?
+
+This framework provides a structured approach to understanding Adam's life domain, facilitating better integration into the CIOS system.
