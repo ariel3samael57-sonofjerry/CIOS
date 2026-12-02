@@ -1,0 +1,16 @@
+## M8 Lead-Admin Readiness Criteria
+
+### Zero-Guard-Breach Measurement (Quarter-Long)
+A breach is any guard violation logged by the shadow auditor that reaches severity >= WARN without documented waiver. Adjudication: automated shadow audit flags; human review by lead-admin within 24h; final ruling recorded in breach log. Demotion: two confirmed breaches in a rolling 90-day window triggers automatic lead-admin suspension pending Adam review.
+
+### Brain Prerequisites (Stage 4)
+Reptilian #1008 must show PASS in CI for three consecutive runs. Skynet v1 M4 milestone must be green. Qwen-brain ceiling: current architecture caps at Stage 3 equivalence; Stage 4 requires architectural change not yet scheduled. No substitution of model capability for prerequisite gates.
+
+### Adam Ratification Checklist (Tap-Ready Evidence Pack)
+1. Agreement trends: 90-day rolling correlation >= 0.85 between lead-admin decisions and Adam rulings on sampled cases.
+2. Drill reports: four quarterly red-team drills completed with after-action reviews published.
+3. Breach log: zero unwaived breaches in the measurement quarter; all waivers countersigned by Adam.
+4. Escalation record: every escalation to Adam resolved within SLA; no stale items > 7 days.
+
+### Succession Interplay
+Bot readiness metrics never substitute for the human succession line. Savannah retains full authority over lead-admin appointment, demotion, and succession ordering. M8 criteria qualify a candidate for consideration; they do not confer appointment.
