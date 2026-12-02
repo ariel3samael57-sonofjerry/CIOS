@@ -1,0 +1,89 @@
+#!/bin/sh
+# cios-iso-build - Build and test CIOS ISO for weekly release
+# Runs xorriso build and QEMU test; exits non-zero on failure.
+# Intended for cios-scheduler weekly timer or systemd user timer.
+
+set -eu
+
+REPO_ROOT="${REPO_ROOT:-/root/cios}"
+BUILD_DIR="${BUILD_DIR:-$REPO_ROOT/build}"
+ISO_DIR="${ISO_DIR:-$BUILD_DIR/iso}"
+ARTIFACT_DIR="${ARTIFACT_DIR:-$REPO_ROOT/artifacts}"
+LOG_FILE="${LOG_FILE:-$ARTIFACT_DIR/iso-build-$(date -u +%Y%m%d-%H%M%S).log}"
+
+mkdir -p "$ARTIFACT_DIR"
+
+log() {
+    printf '[%s] %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$*" | tee -a "$LOG_FILE"
+}
+
+die() {
+    log "ERROR: $*"
+    exit 1
+}
+
+log "Starting CIOS ISO build"
+log "Repo: $REPO_ROOT"
+log "Build dir: $BUILD_DIR"
+log "Log: $LOG_FILE"
+
+# Build the kernel and ISO using existing builder (from PR #461)
+log "Running kernel build..."
+cd "$REPO_ROOT"
+make -j"$(nproc)" 2>&1 | tee -a "$LOG_FILE" || die "Kernel build failed"
+
+log "Building ISO with xorriso..."
+# Assumes builder script or make target exists from #461
+if [ -x "$REPO_ROOT/scripts/build-iso.sh" ]; then
+    "$REPO_ROOT/scripts/build-iso.sh" 2>&1 | tee -a "$LOG_FILE" || die "ISO build failed"
+elif make iso 2>&1 | tee -a "$LOG_FILE"; then
+    : # make target succeeded
+else
+    die "No ISO builder found (scripts/build-iso.sh or make iso)"
+fi
+
+# Locate the built ISO
+ISO_PATH=$(find "$BUILD_DIR" -name 'cios-*.iso' -type f | head -n1)
+[ -n "$ISO_PATH" ] || die "ISO not found after build"
+log "Built ISO: $ISO_PATH"
+
+# Compute checksum
+SHA256=$(sha256sum "$ISO_PATH" | awk '{print $1}')
+log "SHA256: $SHA256"
+
+# Run QEMU smoke test (boot to prompt, then shutdown)
+log "Running QEMU test..."
+QEMU_LOG="$ARTIFACT_DIR/qemu-test-$(date -u +%Y%m%d-%H%M%S).log"
+timeout 120 qemu-system-x86_64 \
+    -machine q35,accel=kvm:tcg \
+    -cpu host \
+    -m 256M \
+    -nographic \
+    -no-reboot \
+    -drive file="$ISO_PATH",format=raw,if=ide,readonly=on \
+    -serial stdio \
+    2>&1 | tee "$QEMU_LOG" || die "QEMU test failed (timeout or crash)"
+
+# Verify kernel booted (look for known banner)
+if grep -q "CIOS kernel" "$QEMU_LOG"; then
+    log "QEMU test PASSED - kernel banner detected"
+else
+    die "QEMU test FAILED - kernel banner not found in output"
+fi
+
+# Copy ISO and checksum to artifact dir with stable names
+RELEASE_ISO="$ARTIFACT_DIR/cios-latest.iso"
+RELEASE_SHA="$ARTIFACT_DIR/cios-latest.iso.sha256"
+cp "$ISO_PATH" "$RELEASE_ISO"
+printf '%s  %s\n' "$SHA256" "$(basename "$RELEASE_ISO")" > "$RELEASE_SHA"
+log "Release artifact: $RELEASE_ISO"
+log "Checksum file: $RELEASE_SHA"
+
+# Report schedule info
+NEXT_WEEK=$(date -u -d '+7 days' +%Y-%m-%d 2>/dev/null || date -u -v+7d +%Y-%m-%d)
+log "Schedule: Weekly (every Monday 00:00 UTC via cios-scheduler)"
+log "First release date: $(date -u +%Y-%m-%d)"
+log "Next scheduled run: $NEXT_WEEK"
+
+log "CIOS ISO build and test completed successfully"
+exit 0
