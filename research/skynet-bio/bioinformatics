@@ -1,0 +1,14 @@
+# Bioinformatics
+
+<!-- drafted by the CIOS dev queue (job #1246, model tier mid); merged on green CI, reported -->
+## Design Overview
+
+The design of SKYNET B5, a bioinformatics starter application running on CIOS, emphasizes simplicity and efficiency. Leveraging CIOS's lightweight nature, SKYNET B5 aims to provide a robust platform for bioinformatics tasks without sacrificing performance.
+
+At its core, SKYNET B5 is built around a modular architecture, allowing for easy expansion and customization. Each module handles specific tasks such as data processing, analysis, and visualization, ensuring that the application remains scalable and maintainable.
+
+To ensure reliability and security, SKYNET B5 incorporates advanced error handling mechanisms and follows best practices for data protection. This includes encryption of sensitive information and secure communication protocols.
+
+In terms of user experience, SKYNET B5 prioritizes ease of use and accessibility. The interface is designed to be intuitive, making it accessible even to users with varying levels of technical expertise.
+
+Overall, the design of SKYNET B5 is focused on delivering a powerful, efficient, and secure bioinformatics solution that can adapt to evolving needs while maintaining simplicity and ease of use.
