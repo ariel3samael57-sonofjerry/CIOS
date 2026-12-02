@@ -10,3 +10,17 @@ Training data flows through the virtual filesystem layer (vfs.c) into a ring buf
 Capability decomposition follows the kernel's modular driver architecture. Each capability - network stack (tcp.c, udp.c, ipv4.c), block storage (nvme.c, virtio_blk.c), graphics (fb.c, virtio_gpu.c) - exposes a stable C interface that the training harness can invoke deterministically. The evaluation suite comprises sixty scenarios covering boot sequencing, interrupt latency, memory pressure, network throughput, and filesystem consistency.
 
 Results are written to the journal (journal.c) with CRC32 checksums (update_sig.c) for integrity. A separate recovery path (recover.c) can replay journals to reconstruct training state after unexpected resets. The design avoids dynamic allocation during evaluation by pre-allocating fixed buffers in the kernel heap (heap.c) and slab caches (slab.c).
+# Agent Training
+
+<!-- drafted by the CIOS dev queue (job #1496, model tier large); merged on green CI, reported -->
+## Design
+
+The TGBOT CL3 grader and agreement dashboard serves as the primary promotion-bar tracker for CIOS agent training. This component evaluates model outputs against strict quality gates before allowing any changes to merge into the main branch. The design prioritizes deterministic scoring to ensure that only high-quality, verified patches proceed to the next stage of the development pipeline.
+
+The grader operates by analyzing the semantic content of proposed changes. It checks for adherence to the established development practices, such as ensuring that unified diffs are recountable and apply cleanly without requiring three-way merges. The system rejects any output that contains secrets, keys, or references to live mainnet operations. This strict filtering prevents the introduction of security vulnerabilities or operational risks into the kernel codebase.
+
+The agreement dashboard visualizes the historical success rates of different job types. It tracks metrics for smart contracts, documentation, code, and self-development tasks. By displaying these statistics, the dashboard helps operators identify which areas require more attention or different prompting strategies. The system uses a failover mechanism to handle backend timeouts, ensuring that the training pipeline remains responsive even under load.
+
+The promotion bar is dynamic, adjusting based on recent performance data. If a specific class of errors, such as junk patches or host gate failures, increases, the bar rises to demand higher quality. This adaptive approach ensures that the agent training process continuously improves. The dashboard provides a clear view of the current state of the system, allowing for quick identification of bottlenecks or regressions.
+
+This design supports the overall goal of building a robust, self-improving operating system kernel. By enforcing strict quality controls and providing transparent metrics, the TGBOT CL3 system ensures that every change contributes positively to the stability and functionality of CIOS. The integration of these tools creates a feedback loop that drives continuous improvement in the agent's capabilities.
