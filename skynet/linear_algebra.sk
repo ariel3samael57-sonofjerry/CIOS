@@ -1,0 +1,10 @@
+fn matmul(a: matrix, b: matrix) -> matrix {
+  // prototype matmul for engineering sim
+  let c = zeros(rows(a), cols(b))
+  for i in 0..rows(a) {
+    for j in 0..cols(b) {
+      for k in 0..cols(a) { c[i][j] += a[i][k] * b[k][j] }
+    }
+  }
+  c
+}
