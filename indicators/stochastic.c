@@ -40,3 +40,43 @@ double stochastic_get_k(const StochasticState *s) {
 double stochastic_get_d(const StochasticState *s) {
     return s->d;
 }
+#include <stdint.h>
+#include <stddef.h>
+
+typedef struct {
+    float k;
+    float d;
+} StochasticState;
+
+int stochastic_init(StochasticState *state, int period, int smooth_k, int smooth_d) {
+    if (!state || period <= 0 || smooth_k <= 0 || smooth_d <= 0) {
+        return -1;
+    }
+    state->k = 0.0f;
+    state->d = 0.0f;
+    return 0;
+}
+
+int stochastic_update(StochasticState *state, float price, float high, float low, int period) {
+    if (!state || period <= 0) {
+        return -1;
+    }
+    float range = high - low;
+    if (range <= 0.0f) {
+        state->k = 50.0f;
+    } else {
+        state->k = ((price - low) / range) * 100.0f;
+    }
+    state->d = state->d * 0.5f + state->k * 0.5f;
+    return 0;
+}
+
+float stochastic_get_k(const StochasticState *state) {
+    if (!state) return 0.0f;
+    return state->k;
+}
+
+float stochastic_get_d(const StochasticState *state) {
+    if (!state) return 0.0f;
+    return state->d;
+}
