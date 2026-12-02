@@ -29,6 +29,14 @@ long getticks(void) {
     return __syscall1(SYS_GETTICKS, 0);
 }
 
+void *mmap(void *addr, unsigned long len, int prot, int flags, int fd, long offset) {
+    return (void *)__syscall6(SYS_MMAP, (long)addr, (long)len, (long)prot, (long)flags, (long)fd, (long)offset);
+}
+
+int munmap(void *addr, unsigned long len) {
+    return (int)__syscall2(SYS_MUNMAP, (long)addr, (long)len);
+}
+
 void yield(void) {
     __syscall1(SYS_YIELD, 0);
 }
