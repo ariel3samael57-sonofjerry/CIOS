@@ -1,0 +1,6 @@
+# Skynet Research Agent
+
+<!-- drafted by the CIOS dev queue (job #1239, model tier mid); merged on green CI, reported -->
+## Design
+
+The SKYNET S6 long-horizon research agent prototype is designed as a bounded, public-source system aimed at advancing AI capabilities over an extended period. This design emphasizes security, transparency, and community involvement to ensure ethical development and use of advanced technologies. Key features include modular architecture, decentralized governance, and continuous learning algorithms. The system is intended to operate within strict ethical guidelines, promoting responsible innovation and collaboration among researchers worldwide.
