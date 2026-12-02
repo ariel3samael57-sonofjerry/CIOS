@@ -1,0 +1,9 @@
+## Simulation Stepper
+stepper time_step physics {
+  dt = 0.01
+  state pos, vel
+  update {
+    pos += vel * dt
+    vel += accel * dt
+  }
+}
