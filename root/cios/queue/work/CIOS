@@ -1,0 +1,25 @@
+#!/bin/bash
+
+# Direction-capture evaluation script for CIOS
+# This script measures the clarification rate and directive-to-outcome fidelity.
+# It feeds into the agency metric and compares against historical baselines.
+
+# Function to calculate clarification rate
+calculate_clarification_rate() {
+    # Implementation details here
+}
+
+# Function to evaluate directive-to-outcome fidelity
+evaluate_directive_fidelity() {
+    # Implementation details here
+}
+
+# Main execution flow
+if [ "$#" -eq 0 ]; then
+    echo "Usage: $0 <directive_set>"
+    exit 1
+fi
+
+DIRECTIVE_SET=$1
+calculate_clarification_rate "$DIRECTIVE_SET"
+evaluate_directive_fidelity "$DIRECTIVE_SET"
