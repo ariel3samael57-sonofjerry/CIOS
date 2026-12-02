@@ -1,0 +1,14 @@
+# Iso Edition
+
+<!-- drafted by the CIOS dev queue (job #972, model tier mid); merged on green CI, reported -->
+## Design
+
+The ISO edition profile system defines distinct build configurations for CIOS 0.99.0. Each profile specifies kernel features, filesystem layouts, and default network settings. The core logic resides in the build system, which selects the appropriate profile based on the target architecture and deployment environment. Profiles are additive, ensuring that base kernel functionality remains intact while optional modules are included or excluded.
+
+The GUI indicator provides visual feedback on the current active profile. This component integrates with the existing desktop environment in kernel/gui.c. It displays a small icon in the system tray area, reflecting the loaded edition. The indicator updates dynamically if the system reboots with a different profile. This ensures users can verify their configuration without accessing the command line.
+
+Implementation follows strict separation of concerns. Profile definitions are stored in a dedicated configuration file, parsed during the early boot phase. The parser validates entries against known valid options, rejecting malformed data to prevent boot failures. The GUI layer subscribes to kernel events for profile changes, updating the display state accordingly. This event-driven approach minimizes polling overhead and maintains system responsiveness.
+
+Security considerations include read-only access to profile data during runtime. Modifications require a full rebuild and signature verification. The update_sig.c module handles integrity checks for profile files, ensuring that only authorized configurations are loaded. This prevents unauthorized feature toggling that could compromise system stability or security.
+
+Testing focuses on profile switching scenarios. Automated tests verify that the correct modules load for each edition. The GUI indicator is tested for accurate state reflection across reboots. These tests run in the CI pipeline, ensuring that profile changes do not break existing functionality. The design prioritizes simplicity and reliability, avoiding complex runtime configuration mechanisms. This approach aligns with the kernel's freestanding C11 constraints, keeping the implementation lightweight and maintainable.
