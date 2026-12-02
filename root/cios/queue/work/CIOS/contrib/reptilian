@@ -1,0 +1,14 @@
+# Reptilian
+
+<!-- drafted by the CIOS dev queue (job #1224, model tier mid); merged on green CI, reported -->
+## Design Overview
+
+The CIOS kernel employs a novel approach to numerical computation, focusing on reptilian numerics rigor. This design ensures high precision and reliability in calculations critical to the OS's operation.
+
+At the core of this design is the implementation of float semantics, which adheres strictly to IEEE 754 standards. This guarantees consistent behavior across different hardware platforms, ensuring compatibility and predictability.
+
+To address the limitations of traditional floating-point arithmetic, CIOS introduces a decimal type. This type provides arbitrary precision, allowing for precise representation of monetary values and other applications requiring high accuracy.
+
+Uncertainty arithmetic is another key feature of the design. By incorporating error bounds into calculations, CIOS can provide more robust and reliable results, particularly in scenarios where precision is paramount.
+
+Overall, the reptilian numerics rigor design in CIOS aims to deliver a highly accurate and dependable numerical computing environment, essential for the efficient and reliable operation of the operating system.
