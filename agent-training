@@ -24,3 +24,21 @@ The agreement dashboard visualizes the historical success rates of different job
 The promotion bar is dynamic, adjusting based on recent performance data. If a specific class of errors, such as junk patches or host gate failures, increases, the bar rises to demand higher quality. This adaptive approach ensures that the agent training process continuously improves. The dashboard provides a clear view of the current state of the system, allowing for quick identification of bottlenecks or regressions.
 
 This design supports the overall goal of building a robust, self-improving operating system kernel. By enforcing strict quality controls and providing transparent metrics, the TGBOT CL3 system ensures that every change contributes positively to the stability and functionality of CIOS. The integration of these tools creates a feedback loop that drives continuous improvement in the agent's capabilities.
+# Agent Training
+
+<!-- drafted by the CIOS dev queue (job #1495, model tier large); merged on green CI, reported -->
+## Design
+
+The shadow harness hardening for live event ingestion focuses on decoupling observation from execution to ensure system stability. The design introduces a non-blocking event ring buffer that captures kernel state changes without interrupting the main execution flow. This approach prevents the harness from becoming a bottleneck during high-frequency event bursts.
+
+The ingestion pipeline validates incoming events against a strict schema before processing. Invalid or malformed events are dropped immediately to prevent memory corruption or logic errors in downstream consumers. This validation step is critical for maintaining the integrity of the shadow environment.
+
+Memory management for the event ring uses a fixed-size allocation to avoid dynamic heap pressure. The ring buffer operates on a first-in-first-out basis, ensuring that the oldest events are discarded if the buffer fills up. This deterministic behavior allows for predictable performance characteristics under load.
+
+The design also includes a failover mechanism for backend processing. If a processing thread stalls or times out, the system automatically routes subsequent events to an alternate handler. This prevents a single point of failure from halting the entire ingestion pipeline.
+
+Logging is integrated at each stage of the pipeline to provide full traceability. Each event is tagged with a sequence number and timestamp, enabling precise correlation between kernel actions and harness responses. This data supports post-mortem analysis and helps identify patterns in system behavior.
+
+The implementation prioritizes simplicity and reliability over feature richness. The codebase avoids complex state machines in favor of straightforward state transitions. This reduces the surface area for bugs and makes the system easier to audit and maintain.
+
+Testing focuses on edge cases such as buffer overflow, rapid event bursts, and backend failures. These tests ensure that the system degrades gracefully under stress. The goal is to create a robust foundation for future enhancements to the shadow harness.
