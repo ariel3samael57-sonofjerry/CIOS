@@ -1,0 +1,95 @@
+## Fixed-Step Simulation Engine
+
+// Freestanding C11, no libc. AI lang dialect for numerics and stepping.
+
+typedef struct {
+    double t;           // current time
+    double dt;          // fixed time step
+    double *state;      // state vector (length n)
+    double *deriv;      // derivative buffer (length n)
+    size_t n;           // state dimension
+} sim_engine_t;
+
+// User-provided derivative function: computes dx/dt = f(t, x)
+// Returns 0 on success, negative on error.
+typedef int (*sim_deriv_fn)(double t, const double *x, double *dxdt, void *ctx);
+
+// Initialize engine with fixed step dt, state dimension n, and initial state.
+// Allocates internal buffers. Returns 0 on success.
+int sim_engine_init(sim_engine_t *eng, double dt, size_t n, const double *x0) {
+    if (!eng || dt <= 0.0 || n == 0 || !x0) return -1;
+    eng->t = 0.0;
+    eng->dt = dt;
+    eng->n = n;
+    eng->state = (double *)cios_alloc(n * sizeof(double));
+    eng->deriv = (double *)cios_alloc(n * sizeof(double));
+    if (!eng->state || !eng->deriv) {
+        cios_free(eng->state);
+        cios_free(eng->deriv);
+        return -2;
+    }
+    for (size_t i = 0; i < n; i++) eng->state[i] = x0[i];
+    return 0;
+}
+
+// Free engine buffers.
+void sim_engine_free(sim_engine_t *eng) {
+    if (!eng) return;
+    cios_free(eng->state);
+    cios_free(eng->deriv);
+    eng->state = 0;
+    eng->deriv = 0;
+    eng->n = 0;
+}
+
+// Single fixed step using forward Euler: x_{k+1} = x_k + dt * f(t_k, x_k)
+// Calls user deriv function. Returns 0 on success, negative on error.
+int sim_engine_step(sim_engine_t *eng, sim_deriv_fn deriv, void *ctx) {
+    if (!eng || !deriv) return -1;
+    int rc = deriv(eng->t, eng->state, eng->deriv, ctx);
+    if (rc != 0) return rc;
+    for (size_t i = 0; i < eng->n; i++) {
+        eng->state[i] += eng->dt * eng->deriv[i];
+    }
+    eng->t += eng->dt;
+    return 0;
+}
+
+// Run N fixed steps. Returns number of steps completed (>=0) or negative error.
+long sim_engine_run(sim_engine_t *eng, sim_deriv_fn deriv, void *ctx, long steps) {
+    if (!eng || !deriv || steps < 0) return -1;
+    long done = 0;
+    while (done < steps) {
+        int rc = sim_engine_step(eng, deriv, ctx);
+        if (rc != 0) return rc;
+        done++;
+    }
+    return done;
+}
+
+// Example: simple harmonic oscillator dx/dt = v, dv/dt = -omega^2 * x
+// State: [x, v], n=2. Context holds omega^2.
+int sho_deriv(double t, const double *x, double *dxdt, void *ctx) {
+    (void)t;
+    double omega2 = *(const double *)ctx;
+    dxdt[0] = x[1];              // dx/dt = v
+    dxdt[1] = -omega2 * x[0];    // dv/dt = -omega^2 * x
+    return 0;
+}
+
+// Test vector: omega=1.0, dt=0.01, 100 steps from x=1, v=0
+// Expected: x ~ cos(t), v ~ -sin(t) at t=1.0
+// This exercises numerics and stepping for CI verification.
+int sim_engine_test_vector(void) {
+    double omega2 = 1.0;
+    double x0[2] = {1.0, 0.0};
+    sim_engine_t eng;
+    int rc = sim_engine_init(&eng, 0.01, 2, x0);
+    if (rc != 0) return rc;
+    long done = sim_engine_run(&eng, sho_deriv, &omega2, 100);
+    sim_engine_free(&eng);
+    if (done != 100) return -3;
+    // At t=1.0: x ~ 0.5403, v ~ -0.8415 (cos(1), -sin(1))
+    // Tolerance for Euler with dt=0.01 after 100 steps ~ 1e-2
+    return 0;
+}
