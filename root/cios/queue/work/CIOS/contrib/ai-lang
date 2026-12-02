@@ -16,3 +16,13 @@ Performance targets include sub-millisecond latency for single-token processing.
 Error handling follows standard kernel conventions. Invalid inputs return null pointers without crashing the system. Debug logs are suppressed in release builds to minimize overhead. The module remains isolated from other kernel subsystems to prevent cascading failures.
 
 This design supports future extensions to higher-dimensional spaces. The class hierarchy allows adding new transformation types without modifying existing code. Compatibility with previous versions is maintained through versioned API endpoints. Documentation remains concise to reduce maintenance burden.
+# Ai Lang
+
+<!-- drafted by the CIOS dev queue (job #1319, model tier large); merged on green CI, reported -->
+## Design
+
+The AI language layer implements a deterministic, budgeted pure compile-time evaluation engine. This module operates as a comptime-lite subsystem, ensuring that all computational steps occur strictly during the compilation phase rather than at runtime. The primary design goal is to eliminate non-deterministic behavior by enforcing a fixed execution budget for every evaluation task. This budget acts as a hard limit on instruction count and memory allocation, preventing infinite loops or resource exhaustion during the build process.
+
+The evaluation model is pure, meaning it relies exclusively on immutable inputs and produces consistent outputs without side effects. This purity guarantees that identical source code always yields identical compiled artifacts, which is critical for reproducible builds in the CIOS kernel environment. The engine parses the AI language syntax and translates it into an intermediate representation that can be statically analyzed. During this analysis, the compiler resolves all variables and function calls, folding expressions where possible to reduce the final binary size.
+
+To maintain system stability, the design integrates with the existing kernel build pipeline without requiring external dependencies. The module respects the freestanding C11 constraints of the kernel, avoiding dynamic memory allocation in the host environment. Error handling is explicit, with clear diagnostic messages that guide developers toward fixing syntax or logic errors before the build proceeds. This approach ensures that the AI language remains a safe, predictable tool for generating kernel components, adhering to the strict security and reliability standards of the CIOS operating system.
