@@ -1,0 +1,10 @@
+# Vault
+
+<!-- drafted by the CIOS dev queue (job #1420, model tier large); merged on green CI, reported -->
+## Design
+
+CIOS is a freestanding C11 operating system kernel targeting x86-64, aarch64, and riscv64 architectures. The design prioritizes minimalism, portability, and deterministic behavior for embedded and cloud environments. The kernel source tree resides in the kernel directory, containing core subsystems for memory management, process scheduling, and virtual file systems. Physical memory management uses a portable frame allocator, while virtual memory relies on page tables initialized during boot. The scheduler manages task execution, and the virtual file system provides a unified interface for storage devices.
+
+Storage support includes drivers for NVMe, AHCI, and virtio block devices, allowing the kernel to interact with various hardware backends. Network capabilities are provided through IPv4 and IPv6 stacks, with support for DHCP, ARP, and TCP/UDP protocols. Network interface drivers include ENA for EC2 Nitro instances and virtio-net for virtualized environments. The kernel also includes a minimal C subset compiler, cios-cc, which enables dynamic code generation within the kernel shell.
+
+System services are managed through a service framework, with process isolation handled by the VMM. The console subsystem provides text output via VGA or framebuffer interfaces, while input is handled by PS/2 and USB drivers. Security features include update signature verification using CRC32 and a journaling system for state recovery. The design avoids external dependencies, ensuring the kernel can be built and run in constrained environments. All components are structured to allow modular extension, with clear separation between architecture-specific code and portable logic. This approach supports the CIOS goal of providing a reliable, auditable foundation for smart contract execution and autonomous agent operations.
