@@ -93,3 +93,9 @@ For security, the CIOS kernel incorporates a robust security model. It uses a co
 In terms of performance, the CIOS kernel is optimized for speed and efficiency. It minimizes context switching overhead by using a preemptive scheduling algorithm and efficient memory management techniques. This ensures that applications run smoothly even under heavy load.
 
 Overall, the CIOS kernel's design aims to provide a reliable, secure, and performant platform for developing embedded systems and other resource-constrained environments.
+# Ai Lang
+
+<!-- drafted by the CIOS dev queue (job #1221, model tier mid); merged on green CI, reported -->
+## Design Overview
+
+The CIOS kernel includes an AI language module designed to provide a standard library for mathematical operations essential for various applications. This library supports trigonometric functions (sin, cos, tan), logarithmic and exponential functions (log, exp), square root (sqrt), and power calculations (pow). Each function is rigorously tested for accuracy to ensure reliable performance within the CIOS environment.
