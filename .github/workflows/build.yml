@@ -2,15 +2,25 @@ name: AIOS
 
 on:
   push:
+    branches: [main]
   pull_request:
   schedule:
     - cron: "41 5 * * 0"
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
   x86_smoke:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Cache apt archives
+        uses: actions/cache@v4
+        with:
+          path: /var/cache/apt/archives
+          key: apt-x86-${{ hashFiles('.github/workflows/build.yml') }}
       - name: Install deps
         run: |
           sudo apt-get update
@@ -53,6 +63,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+          cache: pip
+          cache-dependency-path: contrib/finance/requirements.txt
       - name: Finance arm (paper, offline)
         run: |
           python3 -m pip install -r contrib/finance/requirements.txt
@@ -89,6 +101,13 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "20"
+      - name: Cache solc binary + OpenZeppelin
+        uses: actions/cache@v4
+        with:
+          path: |
+            /tmp/solc
+            /tmp/oz/node_modules
+          key: solc-0.8.39-oz-5.6.1
       - name: Install solc 0.8.39 (checksum-verified against the official manifest)
         run: |
           set -euo pipefail
@@ -110,8 +129,12 @@ jobs:
               sys.exit("solc %s not in official manifest" % sys.argv[1])
           PY
           read -r BIN_PATH EXPECTED_SHA256 < /tmp/solc-build.txt
-          curl -fsSL -o /tmp/solc \
-            "https://binaries.soliditylang.org/linux-amd64/$BIN_PATH"
+          # Cache hit restores /tmp/solc; the manifest checksum below is
+          # still verified on every run either way.
+          if [ ! -x /tmp/solc ]; then
+            curl -fsSL -o /tmp/solc \
+              "https://binaries.soliditylang.org/linux-amd64/$BIN_PATH"
+          fi
           echo "$EXPECTED_SHA256  /tmp/solc" | sha256sum -c -
           chmod +x /tmp/solc
           sudo install -m 0755 /tmp/solc /usr/local/bin/solc
@@ -140,6 +163,11 @@ jobs:
           # with the pinned sha256, so a cache hit removes the network
           # dependency entirely. Key changes when pin.env changes.
           key: limine-${{ hashFiles('third_party/limine/pin.env') }}
+      - name: Cache apt archives
+        uses: actions/cache@v4
+        with:
+          path: /var/cache/apt/archives
+          key: apt-uefi-${{ hashFiles('.github/workflows/build.yml') }}
       - name: Install deps
         run: |
           sudo apt-get update
