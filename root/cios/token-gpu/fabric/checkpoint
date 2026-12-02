@@ -1,0 +1,15 @@
+# Checkpoint
+
+<!-- drafted by the CIOS dev queue (job #967, model tier mid); merged on green CI, reported -->
+## Design
+
+The Checkpoint Service (CAS) is a critical component of CIOS, designed to ensure data integrity and reliability through checkpointing mechanisms. This service utilizes a CAS (Conflict-Free Replicated Data Type) to manage memory images, ensuring consistency across multiple nodes in a distributed system.
+
+At its core, the CAS-based checkpointing mechanism allows for concurrent updates without conflicts, making it highly scalable and fault-tolerant. When a node needs to update its state, it proposes changes to the CAS. If there are no conflicting updates, the proposed changes are accepted, and the new state is replicated across all nodes. This ensures that all nodes have an identical copy of the memory image at any given time.
+
+To implement this, the Checkpoint Service includes several key components:
+- **Memory Manager**: Manages the allocation and deallocation of memory resources.
+- **CAS Layer**: Handles the conflict-free replication of memory images using CAS operations.
+- **Checkpoint Coordinator**: Orchestrates the checkpoint process, ensuring that all nodes are synchronized.
+
+This design ensures that the system can recover from failures gracefully, maintaining data consistency even in the presence of node crashes or network partitions. By leveraging the power of CAS, the Checkpoint Service provides a robust foundation for building reliable and scalable systems.
