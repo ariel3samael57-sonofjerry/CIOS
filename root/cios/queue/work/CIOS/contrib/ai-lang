@@ -1,0 +1,20 @@
+# Ai Lang
+
+<!-- drafted by the CIOS dev queue (job #1294, model tier mid); merged on green CI, reported -->
+## Design
+
+The CIOS kernel employs a modular design philosophy to ensure flexibility and scalability. At its core, CIOS consists of a lightweight scheduler, memory manager, and device drivers. Each component is designed to operate independently while coordinating through well-defined interfaces.
+
+### Scheduler
+
+The scheduler is responsible for managing process execution and resource allocation. It uses a priority-based preemptive scheduling algorithm to ensure efficient use of CPU resources. This design allows for real-time responsiveness and multitasking capabilities.
+
+### Memory Manager
+
+The memory manager handles dynamic memory allocation and deallocation. It supports both virtual and physical memory management, ensuring that processes have access to the necessary resources without overlapping. This design helps prevent memory leaks and segmentation faults.
+
+### Device Drivers
+
+Device drivers enable communication between the kernel and hardware components. They provide a standardized interface for accessing peripheral devices, such as keyboards, mice, and network adapters. This design ensures compatibility and ease of maintenance.
+
+Overall, the CIOS design prioritizes simplicity, efficiency, and extensibility. By breaking down the kernel into distinct modules, it becomes easier to update and maintain individual components without affecting the entire system.
