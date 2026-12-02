@@ -1,0 +1,10 @@
+# Gaze
+
+<!-- drafted by the CIOS dev queue (job #1274, model tier mid); merged on green CI, reported -->
+## Design
+
+The Gaze/attention system in CIOS is designed to enhance user experience by providing intuitive and responsive interactions. It utilizes advanced machine learning algorithms to track eye movements and infer user intent, enabling features such as context-aware notifications and hands-free navigation.
+
+To ensure privacy and security, the system incorporates a presence-sensing layer. This layer uses sensors to detect when a user is present in the environment, allowing the system to adjust its behavior accordingly. For example, if no user is detected, the system can automatically lock itself down or reduce sensitivity levels to minimize potential data exposure.
+
+Overall, the Gaze/attention system aims to provide a seamless and secure user experience while respecting user privacy and security.
