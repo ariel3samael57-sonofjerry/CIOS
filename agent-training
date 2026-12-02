@@ -1,0 +1,10 @@
+# Agent Training
+
+<!-- drafted by the CIOS dev queue (job #1497, model tier large); merged on green CI, reported -->
+## TGBOT CL4 Stage-2 Allowlist and Audit Log Specification
+
+The Stage-2 allowlist defines a static set of approved command identifiers that the Telegram bot may execute under supervised mode. Each entry maps a command name to a capability bitmask and a required approval level. The allowlist is compiled into the kernel image at build time and cannot be modified at runtime. This prevents unauthorized command injection and ensures that only vetted operations are available through the bot interface.
+
+The audit log records every supervised execution attempt with a fixed-format entry containing a monotonic sequence number, timestamp, user identifier, command identifier, approval decision, and outcome code. Entries are written to a dedicated kernel ring buffer that is exposed via a read-only virtual filesystem node. The buffer size is configured at compile time and overwrites oldest entries when full. Log integrity is maintained by a per-entry CRC32 checksum.
+
+Supervised execution requires a two-phase handshake. The bot receives a user request, validates it against the allowlist, and forwards a signed execution token to the kernel supervisor. The supervisor verifies the token signature, checks the command against the allowlist, and either executes the command or rejects it. Both the request and the supervisor decision are logged atomically. This design ensures that all privileged operations are traceable and that the attack surface remains bounded by the static allowlist.
