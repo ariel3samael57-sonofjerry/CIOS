@@ -1,0 +1,10 @@
+# Cios
+
+<!-- drafted by the CIOS dev queue (job #1283, model tier mid); merged on green CI, reported -->
+## design
+
+The SINGULARITY S1 dashboard exposes seven kernel-level metrics that track self-improvement capacity across CIOS subsystems. Each metric maps to an observable kernel component: scheduler latency variance from sched.c, heap fragmentation ratio from heap.c, page allocator stall count from pmm.c, syscall error rate from syscall.c, network retransmission ratio from tcp.c and udp.c, filesystem journal sync latency from journal.c, and exception handler invocation frequency from except.c.
+
+Data collection uses the existing observe.c ring buffer with per-CPU sequence counters to avoid lock contention. The shell.c diagnostics command reads the ring and formats a fixed-width ASCII table; no dynamic allocation occurs during sampling. A background task in evolve.c aggregates samples once per second and writes a compact binary snapshot to the AIFS volume via diskfs.c for post-boot analysis.
+
+Thresholds are defined in policy.c and enforced by the scheduler: when any metric exceeds its configured bound for three consecutive windows, the kernel logs a structured event and optionally triggers a controlled reboot through acpi_power_off. The dashboard itself adds no new dependencies; it reuses vfs.c for snapshot persistence, virtio_blk.c or nvme.c for block I/O, and console.c for headless output. All code paths remain within the freestanding C11 kernel and compile under the existing CI pipeline.
