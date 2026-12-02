@@ -1,0 +1,10 @@
+# Compute Acquisition
+
+<!-- drafted by the CIOS dev queue (job #1304, model tier mid); merged on green CI, reported -->
+## Design Overview
+
+The Compute Acquisition module is designed as an integral part of CIOS, focusing on integrating and managing compute resources efficiently. This module leverages the capabilities of the HF transport layer to facilitate seamless communication between different components of the system.
+
+At its core, the module supports headless batch processing, allowing for automated execution of tasks without user intervention. This feature is particularly useful for large-scale data processing and machine learning workflows. Additionally, the implementation includes support for LoRA (Low-Rank Adaptation), which enables efficient fine-tuning of models by adapting them to specific tasks with minimal additional parameters.
+
+The design ensures scalability and reliability, making it suitable for both development and production environments. It also emphasizes security and privacy, adhering to best practices in data handling and transmission. Through continuous integration and testing, the module aims to provide a robust foundation for advanced computing applications within CIOS.
