@@ -1,0 +1,16 @@
+## DAO Voting Template
+
+// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.0;
+
+contract DAOVoting {
+    // Emitter fills: proposal storage, vote tally, quorum
+    mapping(uint => uint) public votes;
+    uint public quorum;
+
+    function vote(uint proposalId) external {
+        votes[proposalId] += 1;
+    }
+
+    // TODO: add tally, execute hooks per Reptilian 1.6.2
+}
