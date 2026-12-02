@@ -1,0 +1,12 @@
+# Agent Training
+
+<!-- drafted by the CIOS dev queue (job #1498, model tier large); merged on green CI, reported -->
+## Design
+
+The agent-training subsystem in CIOS is structured around deterministic, repeatable evaluation cycles that mirror the kernel's own boot-to-idle progression. Each training run begins with a clean environment: no persisted state, no external network access, and a fixed toolchain installed via the allowlisted `cios-toolchain` script. The scheduler selects work items by kind - smart-contract, test_vectors, build, or kbot-selfdev - and applies the recorded high-score weights to prioritize tasks that have historically succeeded.
+
+Evaluation follows a strict gate sequence. First, the patch format is validated: unified diffs must apply cleanly with `git apply`, include complete hunks, and avoid three-way merges when blobs are missing. Second, the change is compiled and tested in the host environment; a failing host gate blocks promotion regardless of local test results. Third, the change is measured against the t3.micro load guard - disk usage under 70%, toolchain budget under 2 GB, and no concurrent LLM inference during evolve phases.
+
+Escalation discipline separates routine from critical paths. Routine iterations (doc, code, build kinds) proceed through the standard scheduler loop with automatic failover to the next remote on timeout. Critical paths (smart-contract, test_vectors) require explicit human acknowledgment before merge, and any host-gate failure triggers immediate rollback rather than retry. The junk-patch ledger records malformed submissions; three consecutive junk patches pause the kind until a maintainer clears the backlog.
+
+All artifacts are additive: Drive files are never deleted, logs are appended, and the mistake ledger grows monotonically. This design ensures that every training cycle either produces a verifiable improvement or a documented failure mode, with no hidden state or silent degradation.
