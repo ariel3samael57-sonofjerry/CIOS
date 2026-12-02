@@ -1,0 +1,14 @@
+# Compute Acquisition
+
+<!-- drafted by the CIOS dev queue (job #1306, model tier mid); merged on green CI, reported -->
+## COMPUTE C4: BOINC Volunteer-Compute Project Design
+
+The CIOS kernel integrates with BOINC to leverage distributed volunteer resources for computational tasks. This design ensures secure, efficient, and verifiable execution of kernel test suites and performance benchmarks across heterogeneous hardware. The system operates in a sandboxed environment, strictly adhering to the no-mainnet and no-live-trading constraints. All computational work is isolated within the CIOS virtual machine, preventing any interaction with external financial or network services.
+
+The BOINC client runs as a user-space process within the CIOS shell, utilizing the existing VFS and syscall interfaces. It communicates with the BOINC Central server via standard HTTPS, managed by the kernel's network stack. Task allocation is dynamic, adjusting to available CPU cycles and memory limits defined by the t3.micro load guard. This prevents resource exhaustion and ensures the kernel remains responsive to local operations.
+
+Security is paramount. The BOINC client verifies task integrity using cryptographic signatures before execution. Results are signed and returned to the server for validation. The kernel's journaling subsystem logs all BOINC interactions, providing an audit trail for compliance and debugging. This additive logging approach ensures no existing data is overwritten or deleted.
+
+The design prioritizes reliability over speed. If a BOINC task fails or times out, the system fails over to the next available resource in the chain. This aligns with the CIOS practice of avoiding single points of failure. The integration is modular, allowing the BOINC client to be enabled or disabled without recompiling the kernel. This flexibility supports various deployment scenarios, from development to production testing.
+
+By leveraging volunteer compute, CIOS can scale its testing infrastructure without significant hardware investment. This approach supports the project's goal of robust, cross-platform kernel development. The design remains strictly within the paper and testnet domains, ensuring no real-world financial or operational risks are introduced.
