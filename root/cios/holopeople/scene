@@ -1,0 +1,12 @@
+# Scene
+
+<!-- drafted by the CIOS dev queue (job #1282, model tier mid); merged on green CI, reported -->
+## Design Overview
+
+The HOLOPEOPLE H8 multi-person scene manager is designed to efficiently handle and coordinate interactions among multiple users within a virtual environment. This system ensures seamless communication and collaboration by managing various scenes and their respective states.
+
+At its core, the H8 manages different scenes through a hierarchical structure, where each scene can contain multiple entities such as avatars, objects, and environments. The system uses a distributed architecture to ensure scalability and reliability, allowing it to handle large numbers of concurrent users without performance degradation.
+
+Key features include real-time synchronization of scene data across all connected clients, automatic conflict resolution during collaborative editing, and support for custom plugins to extend functionality. The H8 also includes robust security measures to protect user data and maintain privacy.
+
+Overall, the design aims to provide a flexible, scalable, and secure platform for creating and managing complex multi-user scenarios, making it ideal for applications ranging from educational tools to social platforms.
