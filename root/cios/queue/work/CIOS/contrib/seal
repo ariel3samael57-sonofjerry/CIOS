@@ -1,0 +1,10 @@
+# Seal
+
+<!-- drafted by the CIOS dev queue (job #1233, model tier mid); merged on green CI, reported -->
+## Design
+
+The CIOS kernel incorporates a modular driver framework specifically tailored for sensor telemetry, including Borg sensors. This framework facilitates easy integration and management of various sensor types within the OS environment.
+
+Calibration is handled through a dedicated module that ensures accurate readings by compensating for environmental factors such as temperature and humidity. Calibration data is stored in a configuration file, which can be updated dynamically during runtime.
+
+Unit-tagged logging is implemented to provide detailed logs that include timestamps and sensor-specific units. This feature aids in debugging and monitoring the system's performance, ensuring reliability and accuracy in sensor data processing.
