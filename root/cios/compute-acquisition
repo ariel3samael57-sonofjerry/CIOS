@@ -1,0 +1,6 @@
+# Compute Acquisition
+
+<!-- drafted by the CIOS dev queue (job #1307, model tier mid); merged on green CI, reported -->
+## Design
+
+The CIOS compute acquisition module is designed to enhance efficiency through advanced scheduling and resource management techniques. Tiered routing ensures that tasks are directed to the most suitable processors based on their capabilities and workload. Batching combines multiple tasks into a single execution cycle, reducing overhead and increasing throughput. Speculative decoding predicts future instructions and decodes them early, optimizing performance by minimizing stalls. These mechanisms work together to maximize computational resources, ensuring efficient task execution and minimal latency.
