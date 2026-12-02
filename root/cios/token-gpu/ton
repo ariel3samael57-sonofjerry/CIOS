@@ -1,0 +1,12 @@
+# Ton
+
+<!-- drafted by the CIOS dev queue (job #948, model tier mid); merged on green CI, reported -->
+## Design Overview
+
+The CIOS token-gpu/ton module is designed as an adapter for integrating the TON Jetton protocol into the CIOS operating system kernel. This integration allows for the creation and management of TON jettons within the CIOS environment, facilitating decentralized applications and services.
+
+The design includes a local build process for compiling the TON Jetton adapter, ensuring compatibility and performance optimizations specific to the CIOS architecture. Comprehensive testing frameworks are implemented to validate the functionality and security of the adapter, including unit tests, integration tests, and stress tests.
+
+Deployment of the TON Jetton adapter requires coordination with a faucet service to ensure that test tokens can be obtained without real funds. This process involves setting up a temporary environment where developers can experiment with the TON Jetton protocol without financial risk.
+
+The development timeline includes paper trading phases to simulate market conditions and identify potential issues before full deployment. This approach ensures that the TON Jetton adapter is robust and reliable before being made available for public use.
