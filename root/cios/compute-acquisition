@@ -1,0 +1,16 @@
+# Compute Acquisition
+
+<!-- drafted by the CIOS dev queue (job #1305, model tier mid); merged on green CI, reported -->
+## Design
+
+The CIOS compute-acquisition module integrates a Hugging Face ZeroGPU burst adapter to handle transient, high-load inference requests. This design targets the specific use case of big-model spot-checks within the Space environment, where latency is critical but sustained throughput is not required. The adapter operates as a lightweight client that negotiates short-lived GPU sessions, ensuring that the kernel does not block on long-running allocations.
+
+The architecture follows a fail-over chain pattern to mitigate backend timeouts. If the primary ZeroGPU endpoint exceeds the configured latency cap, the system immediately fails over to the next remote in the chain. This prevents a single slow call from stalling the entire acquisition process. The logic is implemented in C11, adhering to the freestanding kernel constraints. No external dependencies are introduced beyond the existing network stack.
+
+State management is minimal. The adapter maintains a simple state machine with three states: idle, negotiating, and active. Transitions are triggered by network events or timeout signals. The idle state waits for a request. The negotiating state sends the burst request and waits for a response. The active state executes the spot-check and releases the session.
+
+Error handling is strict. Any network failure or timeout triggers an immediate transition to the idle state and logs the event to the journal. The system does not retry the same endpoint within a short window to avoid hammering a failing service. This approach ensures that the kernel remains responsive even under adverse network conditions.
+
+The design prioritizes simplicity and reliability over feature richness. It does not support complex scheduling or priority queues. Instead, it provides a direct, low-overhead path for burst compute. This aligns with the CIOS philosophy of keeping the kernel small and predictable. The adapter is isolated from the rest of the system, making it easy to test and maintain.
+
+This design ensures that the compute-acquisition module can handle the specific demands of big-model spot-checks without compromising the stability of the kernel. It provides a robust, fail-safe mechanism for accessing external GPU resources. The implementation is straightforward and easy to understand, reducing the risk of bugs and security vulnerabilities.
