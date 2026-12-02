@@ -1,0 +1,14 @@
+# Skynet
+
+<!-- drafted by the CIOS dev queue (job #1321, model tier large); merged on green CI, reported -->
+## Design
+
+The Skynet module implements an actor supervision pattern inspired by Erlang OTP to ensure kernel coordinator resilience. It defines a strict hierarchy where parent actors monitor child actors for unexpected termination or error states. When a child actor fails, the supervisor applies a configurable restart strategy, such as one-for-one or one-for-all, to restore system stability without halting the entire kernel.
+
+This design isolates faults within specific actor processes, preventing cascading failures across unrelated subsystems. Each actor maintains its own state and message queue, ensuring deterministic behavior during recovery. The supervision tree allows for granular control over restart limits and backoff timers, preventing rapid crash loops that could exhaust system resources.
+
+The implementation prioritizes simplicity and predictability over complex dynamic reconfiguration. Supervisors are static entities defined at boot time, reducing the risk of configuration drift during runtime. This approach aligns with the CIOS kernel philosophy of minimal, auditable code paths. By treating actor failures as manageable events rather than fatal errors, the system maintains high availability for critical services like network stacks and file system handlers.
+
+The pattern also supports graceful shutdown procedures, where supervisors signal children to flush state and release resources before termination. This ensures clean resource reclamation and prevents memory leaks during kernel updates or reboots. The design remains portable across supported architectures, relying only on standard C11 constructs and the existing kernel scheduler.
+
+Documentation for this module focuses on the supervision tree structure, restart policies, and integration points with the kernel event loop. Developers must define actor behaviors and supervision strategies explicitly, avoiding implicit state changes. This explicitness aids in debugging and security auditing, as all state transitions are traceable through the actor message log. The module does not introduce new system calls but leverages existing inter-process communication mechanisms to maintain architectural consistency.
