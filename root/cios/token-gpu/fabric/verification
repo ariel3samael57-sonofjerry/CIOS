@@ -1,0 +1,10 @@
+# Verification
+
+<!-- drafted by the CIOS dev queue (job #949, model tier mid); merged on green CI, reported -->
+## Design
+
+The verification harness for CIOS is designed to ensure the robustness and reliability of the token-gpu fabric. It consists of two primary components: the host-gate and spot-checks.
+
+The **host-gate** acts as a barrier, ensuring that only verified and authorized systems can interact with the fabric. This component performs comprehensive checks on the system's hardware and software configuration to prevent unauthorized access and potential security breaches.
+
+Spot-checks, on the other hand, provide real-time monitoring and validation of the fabric's operational status. These checks are performed at regular intervals and include tests for performance, stability, and compliance with predefined standards. By integrating both the host-gate and spot-checks, the verification harness ensures that the token-gpu fabric operates efficiently and securely, providing a reliable environment for running critical applications.
