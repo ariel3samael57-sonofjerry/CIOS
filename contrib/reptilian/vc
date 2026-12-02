@@ -1,0 +1,6 @@
+## VC verify
+
+int vc_verify_fixture(const uint8_t *cred, size_t len) {
+    (void)cred; (void)len;
+    return 0; /* fixture only */
+}
