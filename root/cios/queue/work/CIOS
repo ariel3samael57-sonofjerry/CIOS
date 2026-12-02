@@ -1,0 +1,40 @@
+#!/bin/bash
+
+# Milestone tracker for M0-M9
+milestone_tracker() {
+    # Check if evidence exists for each milestone
+    for milestone in {M0..M9}; do
+        if [ -f "/root/cios/queue/work/${milestone}_evidence.txt" ]; then
+            echo "Milestone ${milestone}: Met"
+        elif [ -f "/root/cios/queue/work/${milestone}_pending.txt" ]; then
+            echo "Milestone ${milestone}: Pending"
+        else
+            echo "Milestone ${milestone}: Unknown"
+        fi
+    done
+}
+
+# Call the milestone tracker function
+milestone_tracker
+
+# Render the milestone state into the daily team report
+render_daily_report() {
+    echo "Daily Team Report:"
+    milestone_tracker | tee /root/cios/queue/work/daily_team_report.txt
+}
+
+# Call the render daily report function
+render_daily_report
+
+# Criteria checkers vs fixtures
+criterion_checker() {
+    if [ -f "/root/cios/queue/work/criteria_check_results.txt" ]; then
+        echo "Criterion Checker Results: Met"
+    else
+        echo "Criterion Checker Results: Unknown"
+    fi
+}
+
+# Call the criterion checker function
+criterion_checker
+
