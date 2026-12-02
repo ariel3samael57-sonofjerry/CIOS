@@ -1,0 +1,6 @@
+# Orbital Node
+
+<!-- drafted by the CIOS dev queue (job #1252, model tier mid); merged on green CI, reported -->
+## Design
+
+The Orbital Node architecture is designed as a lightweight, high-performance computing unit tailored for CIOS's blockchain ecosystem. Leveraging advanced hardware components and optimized software, it ensures efficient data processing and secure transactions within Low Earth Orbit (LEO). This design facilitates scalability, reliability, and minimal latency, making it ideal for decentralized applications and real-time data processing tasks. The Orbital Node's modular design allows for easy updates and maintenance, ensuring long-term stability and adaptability to evolving technological standards.
