@@ -1,0 +1,12 @@
+# Dashboard
+
+<!-- drafted by the CIOS dev queue (job #1235, model tier mid); merged on green CI, reported -->
+## Design
+
+The SKYNET S2 capability-ladder tracking dashboard is designed to provide a comprehensive view of the progress and status of various stages within the system development lifecycle. This dashboard integrates stage gates and evidence tracking mechanisms to ensure that each phase meets predefined criteria before proceeding to the next.
+
+At the core of the dashboard is a visual representation of the capability ladder, which outlines the key milestones and deliverables required for successful deployment. Each stage gate is represented by a node on the ladder, and the evidence needed to pass through each gate is displayed alongside it. This allows developers and stakeholders to quickly assess the readiness of the system at any given point in time.
+
+To facilitate effective communication and collaboration, the dashboard includes features such as real-time notifications, alerts, and customizable dashboards. These features enable team members to stay informed about the current state of the project and take appropriate actions to address any issues that arise.
+
+Overall, the SKYNET S2 capability-ladder tracking dashboard is an essential tool for ensuring the timely and successful completion of system development projects. By providing a clear and intuitive interface for tracking progress and managing evidence, it helps to maintain high standards of quality and accountability throughout the development process.
