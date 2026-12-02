@@ -1,0 +1,6 @@
+# Evals
+
+<!-- drafted by the CIOS dev queue (job #1234, model tier mid); merged on green CI, reported -->
+## Design Overview
+
+The SKYNET S1 intelligence evaluation harness is designed to provide comprehensive capability benchmarks and guard probes for CIOS, ensuring robust security and performance. This version integrates advanced algorithms and real-time monitoring tools to assess various aspects of the operating system's functionality and resilience. The design includes modular components that can be easily updated and extended, facilitating ongoing improvements and maintenance.
