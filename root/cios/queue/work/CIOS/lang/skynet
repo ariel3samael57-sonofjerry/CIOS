@@ -1,0 +1,8 @@
+# Skynet
+
+<!-- drafted by the CIOS dev queue (job #1226, model tier mid); merged on green CI, reported -->
+## Design Overview
+
+The Skynet project aims to provide a comprehensive dataset and experiment tooling for evaluating machine learning models in the context of CIOS. This includes CSV and JSON formatted datasets designed to simulate various scenarios relevant to CIOS operations. Experiment manifests allow users to define and run experiments, specifying parameters such as model architecture, training data, and evaluation metrics.
+
+Skynet's design is modular, enabling easy integration with different ML frameworks and the ability to scale experiments across multiple nodes. The dataset repository contains a variety of synthetic and real-world datasets tailored to test the robustness and efficiency of CIOS applications. Experiment tooling supports automated execution, logging, and visualization, facilitating continuous improvement and optimization of CIOS systems.
