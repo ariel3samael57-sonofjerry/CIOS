@@ -1,0 +1,38 @@
+# Cios
+
+<!-- drafted by the CIOS dev queue (job #1023, model tier mid); merged on green CI, reported -->
+## BIOFUSION B1: Program Charter
+
+The BIOFUSION program aims to integrate biological systems with artificial intelligence, focusing on ethical, safe, and beneficial applications. This document outlines the dual-use review gate, containment classes, and track registry essential for managing the program's activities.
+
+### Dual-Use Review Gate
+The dual-use review gate ensures that all projects adhere to strict guidelines:
+- **Purpose Check**: Ensures the project aligns with ethical and safety standards.
+- **Capability Check**: Validates the project's technological capabilities.
+- **Containment Check**: Determines the appropriate containment level based on risk.
+- **Escalation to Adam**: Any project deemed high-risk requires immediate oversight.
+
+### Containment Classes
+Projects are categorized into three containment levels:
+- **Simulation**: Conducted entirely within controlled software environments.
+- **BSL-1 Contained**: Limited physical access, minimal risk.
+- **Cloud-Provider Contained**: Managed through secure cloud platforms.
+
+Each class has specific termination procedures if breaches occur.
+
+### Track Registry
+Six tracks are managed within the program, each with designated owners and phase gates:
+1. **Neuroscience Integration**
+2. **AI-Assisted Medical Diagnostics**
+3. **Biocompatible Materials Development**
+4. **Environmental Monitoring Systems**
+5. **Ethical AI Governance Framework**
+6. **Public Engagement and Awareness Campaign**
+
+### Ethics Notes
+Organoid pilots and BCI data handling must comply with stringent security protocols. Neural data is classified as secret-class information.
+
+### SATAN Weekly Audit Hook
+A weekly audit hook is integrated into the BIOFUSION specifications to ensure compliance and adherence to program guidelines.
+
+This charter ensures that all aspects of the BIOFUSION program are meticulously reviewed and governed, maintaining the highest standards of safety and ethics.
