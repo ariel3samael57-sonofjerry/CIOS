@@ -1,0 +1,11 @@
+name: CI
+on: [pull_request]
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+    - name: Install toolchain
+      run: ~/cios/bin/cios-toolchain install eslint@9
+    - name: Lint AI-lang TS
+      run: npx eslint --no-eslintrc --parser-options=ecmaVersion:2022 "ai-lang/**/*.ts"
