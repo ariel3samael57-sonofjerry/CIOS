@@ -1,0 +1,15 @@
+# Organoid Sim
+
+<!-- drafted by the CIOS dev queue (job #1243, model tier mid); merged on green CI, reported -->
+## Design Overview
+
+The SKYNET B2 organoid-computing survey and living-network simulator is designed to model and simulate complex biological systems at the cellular level using advanced computational techniques. This system integrates real-time data processing, machine learning algorithms, and high-performance computing resources to predict and analyze the behavior of organoids under various conditions.
+
+Key features include:
+- Real-time data ingestion and analysis pipelines.
+- Machine learning models for predicting organoid growth patterns and responses to stimuli.
+- High-performance computing clusters for large-scale simulations.
+- User-friendly interface for researchers to input parameters and view results.
+- Integration with existing bioinformatics tools for seamless data handling and visualization.
+
+This design aims to provide a comprehensive platform for researchers to explore the intricacies of organoid biology, facilitating discoveries and advancements in regenerative medicine and tissue engineering.
