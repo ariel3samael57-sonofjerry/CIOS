@@ -1,0 +1,17 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 CIOS Foundation
+
+#ifndef _REPTILIAN_DID_H
+#define _REPTILIAN_DID_H
+
+#include <stdint.h>
+#include <stdbool.h>
+
+// Verification function for DIDs
+bool verify_did(const char *did);
+
+// Generate a test DID
+const char *generate_test_did(void);
+
+#endif // _REPTILIAN_DID_H
+
