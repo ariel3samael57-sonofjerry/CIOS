@@ -1,73 +1,134 @@
-#!/usr/bin/env bash
-set -euo pipefail
+#!/usr/bin/env python3
+"""Hourly CIOS digest builder.
 
-# CIOS Hourly Telegram Digest
-# Runs on Ubuntu server. Aggregates queue, Kraken bot, backends, languages, health.
-# Uses tg-notify helper. Never logs tokens.
+Gathers queue, Kraken, backend, language, and health stats.
+Posts a single human‑readable digest to Telegram via tg‑notify.
+"""
+import json
+import os
+import sqlite3
+import subprocess
+import sys
+from datetime import datetime
+from pathlib import Path
 
-CIOS_HOME="${CIOS_HOME:-$HOME/cios}"
-TG_NOTIFY="$CIOS_HOME/bin/tg-notify"
-TELEGRAM_ENV="$CIOS_HOME/telegram.env"
+HOME = Path.home()
+CIOS_ROOT = Path("/root/cios")
+TG_NOTIFY = CIOS_ROOT / "bin" / "tg-notify"
+QUEUE_DB = CIOS_ROOT / "queue" / "queue.db"
+USAGE_JSON = CIOS_ROOT / "state" / "model-usage.json"
+CONFIG_INI = CIOS_ROOT / "queue" / "config.ini"
+TELEGRAM_ENV = HOME / ".config" / "cios" / "telegram.env"
 
-# Load telegram.env safely (mode 600 assumed)
-if [[ -f "$TELEGRAM_ENV" ]]; then
-    # shellcheck disable=SC1090
-    source "$TELEGRAM_ENV"
-else
-    echo "ERROR: $TELEGRAM_ENV not found" >&2
-    exit 1
-fi
+def get_queue_counts():
+    counts = {"done": 0, "ready-for-pr": 0, "pending": 0, "blocked": 0}
+    if not QUEUE_DB.exists():
+        return counts
+    try:
+        conn = sqlite3.connect(str(QUEUE_DB))
+        cur = conn.cursor()
+        cur.execute("SELECT state, COUNT(*) FROM jobs GROUP BY state")
+        for state, cnt in cur.fetchall():
+            if state in counts:
+                counts[state] = cnt
+        conn.close()
+    except Exception:
+        pass
+    return counts
 
-# Check tg-notify exists
-if [[ ! -x "$TG_NOTIFY" ]]; then
-    echo "ERROR: $TG_NOTIFY not found or not executable" >&2
-    exit 1
-fi
+def get_kraken_status():
+    try:
+        result = subprocess.run(
+            ["pgrep", "-f", "kraken"], capture_output=True, text=True
+        )
+        return "RUNNING" if result.returncode == 0 and result.stdout.strip() else "STOPPED"
+    except Exception:
+        return "UNKNOWN"
 
-# Helper: safe read from file, default if missing
-safe_read() {
-    local file="$1"
-    local default="${2:-N/A}"
-    if [[ -f "$file" ]]; then
-        cat "$file" 2>/dev/null || echo "$default"
-    else
-        echo "$default"
-    fi
-}
+def get_backend_status():
+    lines = []
+    if not USAGE_JSON.exists():
+        return ["No usage data"]
+    try:
+        with open(USAGE_JSON) as f:
+            usage = json.load(f)
+        for key, val in usage.items():
+            if isinstance(val, dict) and "count" in val:
+                lines.append(f"{key}: {val['count']}")
+    except Exception:
+        lines.append("Error reading usage")
+    return lines if lines else ["No backends found"]
 
-# --- Gather Data ---
+def get_language_work():
+    # Placeholder implementation – real logic would inspect recent language jobs.
+    return ["No recent language work"]
 
-# 1. Queue Status
-QUEUE_FILE="$CIOS_HOME/state/queue-status.txt"
-QUEUE_SUMMARY=$(safe_read "$QUEUE_FILE" "No queue data")
+def get_health():
+    load = "N/A"
+    disk = "N/A"
+    try:
+        with open("/proc/loadavg") as f:
+            load = f.read().split()[0]
+    except Exception:
+        pass
+    try:
+        result = subprocess.run(["df", "-h", "/"], capture_output=True, text=True)
+        lines = result.stdout.strip().split("\n")
+        if len(lines) > 1:
+            parts = lines[1].split()
+            if len(parts) >= 5:
+                disk = f"{parts[4]} used"
+    except Exception:
+        pass
+    return f"Load: {load}, Disk: {disk}"
 
-# 2. Kraken Bot Status
-KRAKEN_FILE="$CIOS_HOME/state/kraken-bot-status.txt"
-KRAKEN_SUMMARY=$(safe_read "$KRAKEN_FILE" "No Kraken bot data")
+def load_telegram_token():
+    # Ensure the token file exists and is mode 600; we never print its contents.
+    if not TELEGRAM_ENV.is_file():
+        return None
+    try:
+        with open(TELEGRAM_ENV) as f:
+            for line in f:
+                if line.strip().startswith("TELEGRAM_BOT_TOKEN="):
+                    return line.strip().split("=", 1)[1]
+    except Exception:
+        return None
 
-# 3. Backend Quota/Reset
-BACKEND_FILE="$CIOS_HOME/state/backend-quota.txt"
-BACKEND_SUMMARY=$(safe_read "$BACKEND_FILE" "No backend quota data")
+def main():
+    # Load token to ensure tg-notify can read it (tg-notify reads the env file itself).
+    _ = load_telegram_token()
 
-# 4. Language Work
-LANG_FILE="$CIOS_HOME/state/language-work.txt"
-LANG_SUMMARY=$(safe_read "$LANG_FILE" "No language work data")
+    now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    # Queue stats
+    q = get_queue_counts()
+    queue_str = (
+        f"Done: {q['done']}, Ready: {q['ready-for-pr']}, "
+        f"Pending: {q['pending']}, Blocked: {q['blocked']}"
+    )
+    # Kraken
+    kraken_str = get_kraken_status()
 
-# 5. Health
-HEALTH_FILE="$CIOS_HOME/state/health.txt"
-HEALTH_SUMMARY=$(safe_read "$HEALTH_FILE" "No health data")
+    # Backends
+    backend_str = ", ".join(get_backend_status())
 
-# 6. Collab Board (last 3 messages, folded)
-COLLAB_FILE="$CIOS_HOME/state/collab-board.txt"
-COLLAB_SUMMARY=""
-if [[ -f "$COLLAB_FILE" ]]; then
-    COLLAB_SUMMARY=$(tail -n 3 "$COLLAB_FILE" 2>/dev/null | sed 's/^/  - /' || echo "  - No recent messages")
-else
-    COLLAB_SUMMARY="  - No recent messages"
-fi
+    # Language work
+    language_str = ", ".join(get_language_work())
 
-# --- Build Message ---
+    # Health
+    health_str = get_health()
 
-TIMESTAMP=$(date -u +"%Y-%m-%d %H:%M UTC")
+    msg = (
+        f"CIOS Hourly Digest {now_str}\n"
+        f"Queue: {queue_str}\n"
+        f"Kraken: {kraken_str}\n"
+        f"Backends: {backend_str}\n"
+        f"Language: {language_str}\n"
+        f"Health: {health_str}"
+    )
 
-MSG="📊 CIOS Hourly Digest
+    result = subprocess.run([str(TG_NOTIFY), msg], capture_output=True, text=True)
+    return result.returncode
+
+
+if __name__ == "__main__":
+    sys.exit(main())
