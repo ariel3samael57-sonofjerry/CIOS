@@ -1,0 +1,6 @@
+// Reptilian event/log decoder (local fixtures only)
+void reptilian_decode_log(const char *log_line, size_t len) {
+    (void)log_line;
+    (void)len;
+    /* decode generated contract events; no mainnet */
+}
