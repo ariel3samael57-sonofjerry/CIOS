@@ -1,0 +1,10 @@
+# Control Plane Ha
+
+<!-- drafted by the CIOS dev queue (job #971, model tier mid); merged on green CI, reported -->
+## Design - Control-Plane Hot Standby & Failover Drill (PHASE5 D6)
+
+The control-plane runs as a pair of identical CIOS services on separate compute nodes. One node is designated **active** and holds the authoritative state; the other is **standby**, continuously mirroring the active state through a lightweight, append-only journal stored on the AIFS image file system. The journal is written by the active node using the existing `kernel/journal.c` API, guaranteeing crash-consistent ordering without additional locking.
+
+A dedicated watchdog thread in each node monitors a shared heartbeat key in the journal. The standby node validates the heartbeat interval; if the active node fails to update within the configured timeout, the standby atomically promotes itself to active by acquiring the exclusive lock defined in `kernel/policy.c`. Promotion triggers a one-shot re-initialisation of network adapters (ENA, virtio-net) and re-registration of services via the existing `kernel/service.c` mechanisms.
+
+Failover drills are executed by injecting a controlled fault into the active node's heartbeat timer. The standby's promotion path is exercised end-to-end, including re-binding of sockets, re-mounting of the AIFS root, and verification of kernel heap integrity via `kernel/heap.c`. All actions are logged through `kernel/panic.c` and `kernel/observe.c` to provide an audit trail for post-drill analysis. This design leverages existing kernel subsystems, avoids new dependencies, and respects the CIOS practice of additive changes and robust CI validation.
