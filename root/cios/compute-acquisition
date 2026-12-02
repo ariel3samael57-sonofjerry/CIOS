@@ -1,0 +1,12 @@
+# Compute Acquisition
+
+<!-- drafted by the CIOS dev queue (job #1309, model tier large); merged on green CI, reported -->
+## Design
+
+The compute-acquisition module implements a deterministic gate burn-down sequence for fabric onboarding. The system validates provider credentials against a local allowlist before initiating any network handshake. This prevents unauthorized access attempts and ensures compliance with strict security policies. The design prioritizes a provider-zero dry run, which simulates the full onboarding workflow without allocating actual compute resources. This phase verifies configuration integrity, network reachability, and authentication token validity.
+
+The gate burn-down process consists of three distinct stages. First, the system checks local configuration files for required parameters. Second, it performs a lightweight connectivity probe to the target fabric endpoint. Third, it executes a mock session establishment to confirm protocol compatibility. Each stage must complete successfully before the next begins. If any stage fails, the system logs the specific error code and halts the process. This prevents partial state corruption and ensures clean rollback capabilities.
+
+The provider-zero dry run operates in a sandboxed environment. It uses ephemeral identifiers and temporary storage locations. All data generated during this phase is discarded immediately upon completion. The system records performance metrics, including latency and throughput estimates, to help operators predict real-world behavior. These metrics are stored in a local journal for later analysis. The design avoids complex state machines, relying instead on a linear execution model for simplicity and debuggability.
+
+Error handling follows a fail-fast principle. Any unexpected condition triggers an immediate abort and generates a detailed diagnostic report. The report includes stack traces, configuration snapshots, and network diagnostics. This information aids in rapid troubleshooting and system recovery. The module integrates with the existing kernel logging infrastructure, ensuring consistent output formatting. No external dependencies are introduced beyond the standard CIOS networking stack. The implementation remains portable across supported architectures, using only standard C11 features. This approach minimizes maintenance overhead and reduces the risk of platform-specific bugs. The design supports future expansion to additional providers without modifying the core logic.
