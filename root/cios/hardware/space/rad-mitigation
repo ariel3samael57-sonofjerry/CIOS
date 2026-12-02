@@ -1,0 +1,14 @@
+# Rad Mitigation
+
+<!-- drafted by the CIOS dev queue (job #1247, model tier mid); merged on green CI, reported -->
+## Design
+
+The Radiation Effects Mitigation (REM) design for CIOS aims to ensure the robust operation of our satellite nodes in harsh space environments. Key components include:
+
+1. **Radiation-hardened processors**: Utilizing advanced semiconductor technologies that minimize radiation-induced errors and failures.
+2. **Dual-core architecture**: Provides redundancy and fault tolerance by enabling operations on two independent cores.
+3. **Error-correcting memory modules**: Implementing ECC (Error-Correcting Code) to detect and correct single-bit errors caused by cosmic rays.
+4. **Shielded power supply units**: Designed to withstand high-energy particles, ensuring stable power delivery even during solar flares.
+5. **Thermal management systems**: Efficient cooling mechanisms to maintain optimal operating temperatures within critical components.
+
+These design elements collectively enhance the reliability and longevity of CIOS-based orbital nodes, making them suitable for long-duration missions in space.
