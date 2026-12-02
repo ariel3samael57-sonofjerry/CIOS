@@ -1,0 +1,8 @@
+# Skynet
+
+<!-- drafted by the CIOS dev queue (job #1251, model tier mid); merged on green CI, reported -->
+## Design Overview
+
+The design of CIOS's language, Skynet, is centered around efficiency and simplicity. It leverages concepts from bioinformatics, such as FASTA/FASTQ formats and k-mers, to provide a robust framework for processing large datasets. The alignment seed feature ensures quick and accurate data alignment, making Skynet ideal for applications requiring high-performance computing.
+
+Skynet's architecture is modular, allowing for easy expansion and customization. This design choice enables developers to tailor the system to specific needs while maintaining overall stability and reliability. By integrating key bioinformatics tools, Skynet aims to become a versatile platform for various computational tasks, from genomic analysis to machine learning.
