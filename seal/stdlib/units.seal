@@ -1,0 +1,11 @@
+module units
+
+struct Dimension {
+    mass: i32,
+    length: i32,
+    time: i32
+}
+
+fn check_compatible(d1: Dimension, d2: Dimension) -> bool {
+    return d1.mass == d2.mass && d1.length == d2.length && d1.time == d2.time
+}
