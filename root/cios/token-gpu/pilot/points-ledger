@@ -1,0 +1,12 @@
+# Points Ledger
+
+<!-- drafted by the CIOS dev queue (job #953, model tier mid); merged on green CI, reported -->
+## Design
+
+The Points Ledger Service is an integral component of the CIOS token-gpu platform, designed to manage and track points efficiently. This service operates on an append-only, hash-chained epoch model, ensuring data integrity and security.
+
+Each epoch represents a period during which transactions occur. Transactions within an epoch are appended to a log, forming an immutable chain. Each transaction is hashed and linked to the previous one, creating a secure audit trail. This design prevents any alterations to past transactions, maintaining the reliability and trustworthiness of the ledger.
+
+The Points Ledger Service ensures that all operations are performed asynchronously, enhancing performance and scalability. It leverages efficient algorithms to handle large volumes of transactions without compromising speed or accuracy.
+
+This design choice aligns with the principles of decentralization and robustness, making the Points Ledger Service a cornerstone of the CIOS ecosystem.
