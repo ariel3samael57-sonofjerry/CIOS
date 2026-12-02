@@ -1,0 +1,25 @@
+#!/bin/bash
+
+# Weekly singularity review job script
+# This script reads S1/S2/S5 outputs and generates a proposal for Adam's review.
+
+# Function to read S1/S2/S5 outputs
+read_outputs() {
+    # Placeholder for reading outputs
+    echo "Reading outputs..."
+}
+
+# Function to generate proposals
+generate_proposals() {
+    # Placeholder for generating proposals
+    echo "Generating proposals..."
+}
+
+# Main function to execute the job
+main() {
+    read_outputs
+    generate_proposals
+}
+
+# Execute the main function
+main
