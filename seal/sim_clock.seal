@@ -1,0 +1,6 @@
+## sim clock
+clock: u64 = 0
+queue: list[event] = []
+fn tick() { clock += 1 }
+fn enqueue(e: event) { queue.append(e) }
+fn dequeue() -> event { queue.pop(0) }
