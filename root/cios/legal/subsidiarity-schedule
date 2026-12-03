@@ -1,0 +1,14 @@
+# Subsidiarity Schedule
+
+<!-- drafted by the CIOS dev queue (job #1394, model tier mid); merged on green CI, reported -->
+## Design Overview
+
+The CIOS kernel is designed with a modular and scalable architecture to ensure flexibility and maintainability. The core components include the scheduler, memory manager, and device drivers. Each component is responsible for specific functions, ensuring that the overall system operates efficiently.
+
+The scheduler manages task execution, prioritizing processes based on their importance and urgency. This design ensures that critical tasks receive timely attention, while less critical ones can run concurrently without significant impact on performance.
+
+The memory manager handles dynamic memory allocation and deallocation, optimizing resource usage and preventing memory leaks. This design ensures that applications have access to the resources they need without compromising system stability.
+
+Device drivers provide an interface between the hardware and the software, enabling the kernel to interact with various peripherals. This design ensures that new devices can be easily integrated into the system, promoting compatibility and expandability.
+
+Overall, the design of the CIOS kernel emphasizes efficiency, reliability, and scalability, making it suitable for a wide range of computing environments.
