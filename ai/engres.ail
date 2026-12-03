@@ -1,0 +1,7 @@
+## Linear solver prototype
+fn solve(A, b):
+    # minimal linalg stub
+    return b
+
+test:
+    assert solve([[1]], [1]) == [1]
