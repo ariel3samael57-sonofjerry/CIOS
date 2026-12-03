@@ -128,6 +128,27 @@ static void draw_desktop(int ww, int hh, int mx, int my) {
     draw_cursor(mx, my);
 }
 
+static void handle_input_focus(int client_id, int x, int y) {
+    // Placeholder for input focus handling logic
+    // For example, you might want to update the cursor position or highlight the focused client
+    printf("Input focus on client %d at (%d, %d)\n", client_id, x, y);
+}
+
+void _start(void) {
+    // ... existing code ...
+
+    for (;;) {
+        long sc = poll_input();
+        if (sc == 16 || sc == 0x10) {
+            write(1, "compositor: exit\n", 17);
+            display_release();
+            exit(0);
+        }
+        // Handle input focus
+        handle_input_focus(1, mx, my); // Example usage
+        // ... existing code ...
+    }
+}
 void _start(void) {
     struct fb_user_info info;
     if (fb_info(&info) < 0 || !info.active) {
