@@ -1,0 +1,17 @@
+# Vault
+
+<!-- drafted by the CIOS dev queue (job #1433, model tier mid); merged on green CI, reported -->
+## BORG BG7: Borg language gap-report pack (B-G1..B-G5 for ENGRES loop)
+
+To formalize Borg gap reports B-G1..B-G5 for the ENGRES AI-lang loop, we need to document each gap as an application need, corresponding language feature, and acceptance test. Each report should include capability IDs and be filed in the vault for planner visibility.
+
+The process involves:
+1. Identifying the application needs (app-need).
+2. Determining the required language features to address these needs.
+3. Creating runnable acceptance tests to validate the implementation.
+4. Assigning capability IDs to each gap report.
+5. Submitting the reports in the specified format within the ENGRES AI-lang loop.
+
+This task is dependent on BG2 #1428 and is governed by the Bitnation Absorption brief dated 2026-12-01. Compliance with the covenant, host gate, and standards outlined in STANDARDS.md is mandatory.
+
+By following these guidelines, we can ensure that all gaps are formally documented and addressed systematically, contributing to the overall stability and functionality of the CIOS kernel.
