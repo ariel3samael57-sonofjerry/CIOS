@@ -1,0 +1,12 @@
+# Pattern
+
+<!-- drafted by the CIOS dev queue (job #1347, model tier mid); merged on green CI, reported -->
+## Design
+
+The person-language pattern framework defines a shared core specification for CIOS kernel development. It establishes strict boundaries between architectural layers, ensuring that freestanding C11 components remain isolated from host-specific dependencies. The design prioritizes deterministic behavior, requiring that all state transitions be explicit and verifiable through the existing test vectors.
+
+Core modules must adhere to the additive-only principle, preventing destructive overwrites of existing kernel structures. This approach supports the incremental evolution of the system, allowing new features to be integrated without destabilizing the base kernel. The specification mandates that all patches be recountable unified diffs, ensuring that changes can be applied cleanly via git apply without relying on three-way merges. This reduces the risk of blob mismatches and maintains a clear audit trail for every modification.
+
+Performance constraints are embedded directly into the design. The t3.micro load guard is a hard limit, prohibiting local LLM inference from running concurrently with evolve processes. This ensures that the kernel remains responsive and that resource usage stays within the defined budget. Similarly, the toolchain installation process is restricted to an allowlist, preventing unauthorized or unverified dependencies from entering the build environment.
+
+The framework also addresses failure modes by defining clear failover strategies. When a backend times out, the system must immediately switch to the next remote in the chain rather than extending a single call. This resilience is critical for maintaining continuous integration stability. By enforcing these practices, the design ensures that every change is minimal, testable, and aligned with the overall goal of a robust, portable kernel. The result is a development environment where quality is maintained through structural constraints rather than manual oversight.
