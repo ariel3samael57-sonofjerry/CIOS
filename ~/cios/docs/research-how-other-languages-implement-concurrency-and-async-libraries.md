@@ -1,0 +1,8 @@
+# Research How Other Languages Implement Concurrency And Async Libraries
+
+<!-- drafted by the CIOS dev queue (job #497, model tier mid); merged on green CI, reported -->
+## Research: how other languages implement concurrency and async libraries
+
+C relies on POSIX threads and condition variables, requiring manual memory management and explicit synchronization primitives. Rust uses ownership and lifetimes to prevent data races, offering threads, channels, and an async runtime built on futures. Go provides goroutines and channels, abstracting thread management through a scheduler that multiplexes lightweight tasks onto OS threads. Python uses the asyncio event loop for single-threaded concurrency, relying on cooperative multitasking and non-blocking I/O. Java combines threads with the Executor framework and the CompletableFuture API for asynchronous composition. Zig offers a similar thread model to C but with stricter safety checks.
+
+For CIOS, a native library should expose a unified task scheduler that supports both preemptive threads and cooperative coroutines. Core types include a task handle, a channel for message passing, and a future for deferred results. The scheduler must integrate with the existing kernel heap and physical memory manager. Scope includes a minimal runtime that can run on x86-64 and aarch64, with a portable interface for other architectures. Test ideas involve verifying channel deadlock detection, task cancellation, and memory safety under concurrent load. The library should avoid external dependencies, using only kernel-provided services. This design allows higher-level languages to share the same concurrency primitives, reducing duplication and improving consistency across the CIOS ecosystem.
