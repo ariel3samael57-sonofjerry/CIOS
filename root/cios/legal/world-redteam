@@ -1,0 +1,8 @@
+# World Redteam
+
+<!-- drafted by the CIOS dev queue (job #1410, model tier mid); merged on green CI, reported -->
+## Design
+
+The CIOS kernel is designed with a focus on security and reliability, employing a microkernel architecture to minimize attack surface. The core components include a lightweight scheduler, memory manager, and device drivers, all of which operate in a secure environment. The failure-mode red-team approach is integral to our design philosophy, ensuring that the system can gracefully handle unexpected conditions without compromising security.
+
+This methodology involves identifying potential vulnerabilities through simulated attacks and implementing robust mitigation strategies. By regularly testing the system's resilience against various threats, we aim to build a more secure and reliable CIOS kernel. This iterative process ensures that the kernel remains up-to-date with the latest security standards and practices.
