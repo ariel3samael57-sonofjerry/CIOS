@@ -86,3 +86,17 @@ The simulator runs in the CIOS userspace shell and uses the existing VFS layer t
 Outputs are written to the kernel journal ring buffer and optionally exported via the virtio-serial console for automated collection. A minimal JSON schema captures inspection ID, timestamp, model name, score, and action taken. Unit tests exercise each model against a fixed corpus of fifty scenarios and assert exact score parity with reference values stored in the test vector directory.
 
 The build adds two source files under contrib/seal and extends the existing test target. No new kernel interfaces are required. The change set stays under the 70 percent disk budget and uses only the allowlisted toolchain. CI runs the simulator in headless QEMU with the virtio-blk backend to verify end-to-end execution before merge.
+# Seal
+
+<!-- drafted by the CIOS dev queue (job #1364, model tier mid); merged on green CI, reported -->
+## SEALNAVY SN8 Design: Space-Jurisdiction Analog Module
+
+The SEALNAVY SN8 module implements a space-jurisdiction analog for CIOS, providing registry, launching state, and liability tracking for orbital operations. The design follows CIOS kernel patterns: freestanding C11, minimal dependencies, and deterministic resource bounds.
+
+Registry component maintains a compact hash table of registered space objects keyed by international designator. Each entry stores launching state identifier, registration timestamp, and liability limit. The table uses open addressing with linear probing, sized to a power of two for fast modulo via bitmask. Maximum entries are capped at 1024 to bound memory use within the kernel heap.
+
+Launching state machine tracks object lifecycle through pre-launch, ascent, orbital insertion, operational, and deorbit phases. State transitions are validated against registry constraints and timestamp ordering. A per-object sequence counter provides monotonic ordering for concurrent updates from multiple ground stations.
+
+Liability module computes exposure based on orbital parameters, mass, and jurisdictional treaties. Calculations use fixed-point arithmetic to avoid floating-point in kernel context. Results are cached per object and invalidated on state change or orbital element update.
+
+All components expose a syscall interface via the existing VFS layer, with capability-based access control. The module integrates with the kernel event ring for audit logging and with the network stack for ground-station telemetry ingestion. Unit tests cover state transitions, registry collision handling, and liability edge cases at treaty boundaries.
