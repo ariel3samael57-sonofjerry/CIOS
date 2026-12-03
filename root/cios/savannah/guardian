@@ -1,0 +1,12 @@
+# Guardian
+
+<!-- drafted by the CIOS dev queue (job #1337, model tier mid); merged on green CI, reported -->
+## Design
+
+The Guardian policy engine is a critical component of CIOS, designed to enforce strict access controls and resource management policies. It operates at the kernel level, ensuring that all operations adhere to predefined rights and burden caps. This prevents unauthorized modifications and ensures the integrity and security of the system.
+
+The engine uses a modular architecture, allowing for easy updates and expansion of policy rules. Each rule is evaluated against the current state of the system, and actions are taken accordingly. For instance, if a process attempts to exceed its allocated resources, the Guardian will intervene, either by limiting further usage or terminating the process.
+
+Anti-manipulation features are integrated into the engine to detect and prevent malicious activities. These include checksum verification, signature checks, and anomaly detection algorithms. By continuously monitoring system behavior, the Guardian can identify potential threats and take preemptive measures to mitigate them.
+
+Overall, the Guardian policy engine plays a vital role in maintaining the stability and security of CIOS, ensuring that it operates within safe parameters and protects against external threats.
