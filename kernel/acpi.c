@@ -36,3 +36,8 @@ void acpi_restart(void) {
         panic("Failed to execute Restart ACPI method");
     }
 }
+
+int acpi_madt_parse_cpus(uint32_t *apic_ids, size_t max_cpus) {
+    (void)apic_ids; (void)max_cpus;
+    return 0;
+}
