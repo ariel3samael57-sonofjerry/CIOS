@@ -1,0 +1,16 @@
+# Registry
+
+<!-- drafted by the CIOS dev queue (job #1354, model tier large); merged on green CI, reported -->
+## Design
+
+The person-language registry defines a standardized protocol for instantiating and managing distinct linguistic personas within the CIOS kernel environment. This design ensures that each persona maintains strict isolation while sharing the underlying system resources. The registry acts as a central authority for mapping persona identifiers to their specific grammatical and semantic rules.
+
+Instantiation follows a deterministic sequence. First, the system allocates a unique slot for the new persona. Next, it loads the persona definition from the persistent storage layer. The definition includes vocabulary constraints, tone parameters, and structural templates. Once loaded, the persona enters an active state where it can process input and generate output.
+
+The protocol enforces strict state management. Each persona instance tracks its current context and interaction history. This state is stored in a dedicated memory region to prevent cross-contamination between different personas. The registry provides APIs for querying, updating, and deactivating personas. Deactivation releases the associated memory resources and removes the persona from the active list.
+
+Security is a primary concern in this design. The registry validates all persona definitions against a strict schema before instantiation. This prevents malformed or malicious definitions from compromising the kernel. Access controls ensure that only authorized processes can modify the registry or instantiate new personas.
+
+Performance is optimized through lazy loading. Persona definitions are loaded only when first requested. This reduces initial boot time and memory usage. The registry also caches frequently accessed personas to minimize disk I/O.
+
+This design supports scalability by allowing dynamic addition and removal of personas without rebooting the system. It provides a robust foundation for multi-persona applications within the CIOS operating system. The protocol is designed to be extensible, allowing for future enhancements such as persona migration and versioning.
