@@ -1,0 +1,10 @@
+# Interop
+
+<!-- drafted by the CIOS dev queue (job #1355, model tier large); merged on green CI, reported -->
+## DesignThe person-language interop layer (PL10) provides a structured interface between CIOS kernel services and the holopeople society runtime. It exposes a minimal set of syscalls and shared-memory protocols so that user-space agents can request scheduling, memory, network, and storage resources without direct kernel coupling.
+
+The design centers on three contracts. First, a capability-based handle table maps opaque identifiers to kernel objects (vma regions, socket endpoints, block queues). Agents acquire handles through `sys_person_create` and release them with `sys_person_destroy`; the kernel validates ownership on every use. Second, a lock-free ring buffer per agent carries asynchronous events - timer expirations, packet arrivals, block completions - using the existing `observe.c` ring infrastructure. Third, a policy module (`policy.c`) enforces per-agent quotas for CPU time, physical frames, and network bandwidth, preventing any single persona from starving the system.
+
+Integration points reuse current kernel subsystems: `sched.c` exports a `sched_yield_to(person_id)` variant for cooperative multitasking; `vmm.c` and `pmm.c` provide `vma_map_person` and `pmm_alloc_person` that tag allocations with the caller's persona ID; `virtio_net.c` and `virtio_blk.c` grow a per-queue submission path keyed by handle. The shell (`shell.c`) gains a `person` builtin to spawn, inspect, and terminate agents from the console.
+
+No new hardware drivers are required. The layer compiles only when `CONFIG_PERSONLANG=y` and adds roughly 1.2 KB of kernel text. All interfaces are versioned through a `person_abi_version` symbol so future extensions can be detected at load time.
