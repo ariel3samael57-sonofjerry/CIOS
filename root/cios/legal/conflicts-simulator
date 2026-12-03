@@ -1,0 +1,14 @@
+# Conflicts Simulator
+
+<!-- drafted by the CIOS dev queue (job #1386, model tier mid); merged on green CI, reported -->
+## Design
+
+The design of the Conflict-of-Laws Simulator (COLS) aims to provide a comprehensive framework for simulating legal conflicts across different jurisdictions. This simulator is designed to help legal professionals and researchers understand how laws interact and resolve conflicts in various scenarios.
+
+At its core, COLS incorporates a modular architecture that allows for easy integration of different legal systems and rules. Each jurisdiction's law is represented as a set of rules and regulations, which can be dynamically loaded into the simulator. This modularity ensures that the simulator can adapt to changes in legal frameworks without requiring significant modifications to its core structure.
+
+The simulator also includes features for modeling complex interactions between parties, such as multinational corporations and individuals. It supports multiple user interfaces, including a graphical user interface (GUI) for non-technical users and a command-line interface (CLI) for advanced users who prefer automation.
+
+In terms of performance, COLS has been optimized for speed and efficiency. It uses efficient data structures and algorithms to handle large datasets and perform complex calculations quickly. Additionally, the simulator is designed to scale horizontally, allowing it to handle simulations involving thousands of parties and jurisdictions simultaneously.
+
+Overall, the design of COLS is focused on providing a powerful, flexible, and scalable tool for simulating legal conflicts. By leveraging modern software engineering principles, COLS aims to deliver accurate and reliable results that can inform policy decisions and improve legal practice.
