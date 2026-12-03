@@ -16,3 +16,16 @@ static ichimoku_t ichimoku_calc(const int32_t *high, const int32_t *low, size_t 
     r.span_a = (r.tenkan + r.kijun) / 2;
     return r;
 }
+#include <stdint.h>
+
+void ichimoku_components(const double *high, const double *low, const double *close,
+                         size_t len, double *tenkan, double *kijun,
+                         double *span_a, double *span_b) {
+    if (len < 52) return;
+    for (size_t i = 0; i < len; ++i) {
+        if (i >= 8)  *tenkan = (high[i] + low[i-8]) / 2.0;
+        if (i >= 25) *kijun  = (high[i] + low[i-25]) / 2.0;
+        if (i >= 25) *span_a = (*tenkan + *kijun) / 2.0;
+        if (i >= 51) *span_b = (high[i] + low[i-51]) / 2.0;
+    }
+}
