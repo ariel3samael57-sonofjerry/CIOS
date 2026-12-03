@@ -1,0 +1,12 @@
+# Contract Law
+
+<!-- drafted by the CIOS dev queue (job #1383, model tier mid); merged on green CI, reported -->
+## design
+
+The contract-law comparison engine (LEGALSYS LS6) provides a deterministic, side-by-side analysis of contractual clauses across jurisdictions. The design follows CIOS kernel principles: freestanding C11, no dynamic allocation in hot paths, and explicit error returns. Input documents are parsed into a normalized clause graph where each node carries a stable hash, jurisdiction tag, and semantic fingerprint. Comparison runs as a pure function over two graphs, producing a diff report with matched, divergent, and missing clauses.
+
+The parser uses the existing kernel shell lexer (kernel/cc.c) extended with a minimal legal grammar. Clause boundaries are detected by numbered headings, defined terms, and cross-references. Fingerprints are derived from a rolling hash over normalized token sequences - stop words removed, synonyms collapsed via a compact lookup table stored in the kernel image. The table fits in 64 KiB and is built at compile time from a curated CSV.
+
+Matching uses a two-phase algorithm: exact hash match first, then fuzzy match within a configurable edit distance. The fuzzy phase runs only on unmatched nodes and caps work at O(n log n) via a BK-tree over fingerprints. Results are emitted as a structured log (kernel/journal.c format) consumable by the shell or a userspace tool.
+
+No network I/O, no filesystem access during comparison. All state lives in the kernel heap (kernel/heap.c) with a fixed arena per invocation. The engine integrates with the CIOS service framework (kernel/service.c) so it can be invoked via syscall or shell command. Tests live in the test_vectors suite and exercise parser determinism, fingerprint stability, and match precision against a golden corpus.
