@@ -1,0 +1,10 @@
+# Families Corpus
+
+<!-- drafted by the CIOS dev queue (job #1372, model tier mid); merged on green CI, reported -->
+## Design
+
+The Legal-Families Corpus v1 defines a structured schema for representing legal systems, their sources, and court hierarchies as typed records. This design prioritizes data integrity and machine readability to support automated legal analysis within the CIOS environment. The core entity is the legal family, which categorizes jurisdictions by their foundational legal traditions, such as civil law or common law. Each family record links to specific statutory sources and case law repositories, ensuring traceability of legal authority.
+
+Court structures are modeled as hierarchical graphs where nodes represent judicial bodies and edges denote appellate relationships. This structure allows the system to map jurisdictional authority and procedural pathways accurately. The schema uses strict typing to prevent ambiguous data entry, ensuring that every record conforms to predefined validation rules. This approach minimizes errors during data ingestion and processing.
+
+The design supports extensibility by allowing new legal families and court levels to be added without modifying the core schema. It also includes metadata fields for versioning and provenance, which are critical for auditing and compliance. By separating structural data from interpretive content, the corpus remains neutral and adaptable to various analytical tasks. This modular design facilitates integration with other CIOS components, such as the shell and file system, enabling seamless access to legal data. The focus on typed records ensures that downstream applications can rely on consistent data formats, reducing the need for complex parsing logic. This foundational structure supports future enhancements, including natural language processing integration and cross-jurisdictional comparison tools. The design adheres to CIOS development practices by emphasizing clarity, maintainability, and strict adherence to defined interfaces.
