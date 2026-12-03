@@ -1,0 +1,8 @@
+# Vault
+
+<!-- drafted by the CIOS dev queue (job #1435, model tier tiny); merged on green CI, reported -->
+## Mistakes Ledger (2026-12-02 ET)
+
+- **class `junk-patch`**: Seen 103 times in the last 24 hours. A usable document must start with a '## ' heading. Use plain ASCII punctuation, and avoid code fences. A mid-remote over a rushed easy/local path is preferred when the last reply was junk.
+- **class `host-gate`**: Seen 3 times in the last 24 hours. A change is not done until the host gate and tests pass. Fix the failing test before retrying a wider prompt.
+- **class `timeout`**: Seen 280 times in the last 24 hours. If a backend times out, fail over to the next remote in the chain rather than lengthening a single call past the configured cap.
