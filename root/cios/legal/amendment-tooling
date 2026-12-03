@@ -1,0 +1,6 @@
+# Amendment Tooling
+
+<!-- drafted by the CIOS dev queue (job #1392, model tier mid); merged on green CI, reported -->
+## Design
+
+The amendment-procedure tooling is designed to facilitate updates and modifications to the CIOS kernel efficiently and securely. This tooling includes automated scripts and tools that ensure compliance with legal requirements and maintain the integrity of the kernel during development and deployment phases. It supports version control, change management, and rollback capabilities, ensuring that any amendments can be easily tracked and reverted if necessary. The design ensures that all changes adhere to the established coding standards and security protocols, thereby enhancing the reliability and stability of the CIOS kernel.
