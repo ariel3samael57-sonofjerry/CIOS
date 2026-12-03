@@ -124,3 +124,16 @@ The CIOS kernel is designed with simplicity and efficiency in mind, leveraging C
 ## Design Overview
 
 The CIOS kernel is designed with simplicity and efficiency in mind, leveraging C language features to create a lightweight and performant operating system. The architecture is modular, allowing for easy expansion and maintenance. Key components include a scheduler, memory manager, and device drivers, each designed to handle specific tasks efficiently. The design emphasizes security and reliability, incorporating checks and balances at various levels of the system. This approach ensures that CIOS can run on a variety of hardware platforms while maintaining high performance and stability.
+# Agent Training
+
+<!-- drafted by the CIOS dev queue (job #1463, model tier mid); merged on green CI, reported -->
+## Design Overview
+
+The CIOS kernel is designed with simplicity and efficiency in mind, leveraging a microkernel architecture to minimize overhead while providing essential services. The core components include a scheduler, memory manager, and device drivers, all implemented in C for optimal performance.
+
+At the heart of the design is a continuous distillation loop, which operates as follows:
+1. **Reflection**: The current state of the system is analyzed to identify areas for improvement.
+2. **Teacher**: A feedback mechanism evaluates the effectiveness of recent changes, providing insights and recommendations.
+3. **Re-Distillation**: Based on the feedback, the system undergoes iterative refinement, ensuring stability and reliability.
+
+This loop ensures that CIOS remains agile and responsive to evolving requirements, making it suitable for various applications ranging from embedded systems to specialized kernels.
