@@ -102,6 +102,7 @@ static void draw_desktop(int ww, int hh, int mx, int my) {
     draw_client_window(1, 40, 50, 280, 160, COL_ACCENT);
     fb_text(56, 80, "Client 1", COL_TEXT);
     fb_text(56, 100, "posts damage id=1", COL_DIM);
+    fb_text(56, 120, "Z-order: 1", COL_DIM); // New line to indicate z-order
     if (hits[1]) {
         fb_fill(last_x[1], last_y[1], last_w[1] > 0 ? last_w[1] : 20, last_h[1] > 0 ? last_h[1] : 12, COL_GREEN);
         fb_text(56, 120, "damage OK", COL_GREEN);
@@ -111,6 +112,7 @@ static void draw_desktop(int ww, int hh, int mx, int my) {
     draw_client_window(2, 360, 50, 280, 160, COL_WARN);
     fb_text(376, 80, "Client 2", COL_TEXT);
     fb_text(376, 100, "posts damage id=2", COL_DIM);
+    fb_text(376, 120, "Z-order: 2", COL_DIM); // New line to indicate z-order
     if (hits[2]) {
         fb_fill(last_x[2], last_y[2], last_w[2] > 0 ? last_w[2] : 20, last_h[2] > 0 ? last_h[2] : 12, COL_GREEN);
         fb_text(376, 120, "damage OK", COL_GREEN);
