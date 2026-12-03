@@ -62,3 +62,15 @@ Input validation rejects routes that cross unmapped boundaries or lack required 
 The checklist generator walks the jurisdiction stack and emits mandatory items: certificates, reporting windows, equipment standards, and crew qualifications. Each item carries a due date derived from the segment entry timestamp and the regime's grace period. Items are deduplicated across contiguous segments sharing the same regime.
 
 Error paths return structured codes: INVALID_ROUTE, POLICY_MISSING, BUFFER_SMALL, and INTERNAL. The host gate requires a passing unit test that exercises a full polar transit with three regime transitions before the planner is merged. CI runs the test on every push; the merge gate blocks on red.
+# Seal
+
+<!-- drafted by the CIOS dev queue (job #1357, model tier mid); merged on green CI, reported -->
+## SEALNAVY SN3 Design: UNCLOS Corpus Structuring
+
+SEALNAVY SN3 structures the United Nations Convention on the Law of the Sea as a versioned, provenance-tracked corpus suitable for law-as-code execution. Each article, annex, and amendment becomes an addressable node with a stable identifier, source citation, and effective date range. Nodes reference their treaty basis (original 1982 text, 1994 Implementation Agreement, subsequent state practice) so that automated reasoning can distinguish binding obligation from interpretive guidance.
+
+The corpus uses a content-addressed store keyed by SHA-256 of the canonical text. Version vectors track amendments and reservations per state party. A provenance graph links each node to its documentary source - official UN publications, certified translations, depositary notifications - with retrieval timestamps and verifier signatures. This enables audit trails from executable rule back to primary text.
+
+Rules are expressed in a restricted predicate language (SEAL-DRL) that compiles to decision procedures. Each rule carries metadata: originating article, temporal scope, jurisdictional scope, and dependency set. The compiler emits verification conditions checked against the corpus at build time; CI fails if a rule references a non-existent node or creates a circular dependency.
+
+Distribution uses signed Merkle trees over the corpus snapshot. Consumers verify inclusion proofs and check the root against a published transparency log. Updates append new leaves; revocations mark nodes superseded without deletion. The system runs on CIOS kernel services (vfs, journal, observe) for persistence and audit, with no external dependencies.
