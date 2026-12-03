@@ -1,0 +1,42 @@
+#include <stdint.h>
+
+typedef struct {
+    double k;
+    double d;
+} StochasticState;
+
+void stochastic_init(StochasticState *s) {
+    s->k = 0.0;
+    s->d = 0.0;
+}
+
+void stochastic_update(StochasticState *s, double price, double high, double low, int period, int smooth_k, int smooth_d) {
+    if (period <= 0 || smooth_k <= 0 || smooth_d <= 0) return;
+    
+    double raw_k = 0.0;
+    if (high > low) {
+        raw_k = 100.0 * (price - low) / (high - low);
+    } else {
+        raw_k = 50.0;
+    }
+
+    if (smooth_k == 1) {
+        s->k = raw_k;
+    } else {
+        s->k = (s->k * (smooth_k - 1) + raw_k) / smooth_k;
+    }
+
+    if (smooth_d == 1) {
+        s->d = s->k;
+    } else {
+        s->d = (s->d * (smooth_d - 1) + s->k) / smooth_d;
+    }
+}
+
+double stochastic_get_k(const StochasticState *s) {
+    return s->k;
+}
+
+double stochastic_get_d(const StochasticState *s) {
+    return s->d;
+}
