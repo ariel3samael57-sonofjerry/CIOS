@@ -1,0 +1,10 @@
+# Ethics Core
+
+<!-- drafted by the CIOS dev queue (job #1349, model tier large); merged on green CI, reported -->
+## DesignThe ethics-core module implements deception-refused proof types at the type-system level. Every public interface carries a proof obligation: callers must supply evidence that preconditions hold, and the type checker rejects code that cannot discharge those obligations. This eliminates runtime trust assumptions and makes deception unrepresentable in well-typed programs.
+
+The design follows CIOS kernel practice: minimal surface area, explicit contracts, and zero hidden state. Proof terms are first-class values constructed only by verified primitives. The module exports three type families - `Honest`, `Verified`, and `Audited` - each strengthening the previous with additional proof requirements. `Honest` requires a witness that inputs satisfy declared invariants. `Verified` adds a machine-checkable derivation that the implementation matches its specification. `Audited` bundles an independent review certificate signed by a distinct verification key.
+
+Kernel subsystems adopt these types incrementally. The scheduler accepts `Verified` task descriptors; the VFS requires `Audited` filesystem drivers; the network stack demands `Honest` packet parsers. Migration proceeds file by file without flag days, mirroring the CIOS additive-only drive policy.
+
+Proof construction uses the existing `cc` compiler subset extended with dependent pattern matching on kernel data structures. No external provers or runtime reflection are introduced. The trusted computing base remains the compiler, the type checker, and the small set of primitive proof constructors - all auditable within the existing 400-line compiler footprint.
