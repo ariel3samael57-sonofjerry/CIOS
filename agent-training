@@ -24,3 +24,15 @@ The agreement dashboard visualizes the historical success rates of different job
 The promotion bar is dynamic, adjusting based on recent performance data. If a specific class of errors, such as junk patches or host gate failures, increases, the bar rises to demand higher quality. This adaptive approach ensures that the agent training process continuously improves. The dashboard provides a clear view of the current state of the system, allowing for quick identification of bottlenecks or regressions.
 
 This design supports the overall goal of building a robust, self-improving operating system kernel. By enforcing strict quality controls and providing transparent metrics, the TGBOT CL3 system ensures that every change contributes positively to the stability and functionality of CIOS. The integration of these tools creates a feedback loop that drives continuous improvement in the agent's capabilities.
+# Agent Training
+
+<!-- drafted by the CIOS dev queue (job #1464, model tier large); merged on green CI, reported -->
+## Design
+
+The CIOS agent training subsystem integrates with the kernel's scheduling, memory, and networking layers to provide a lightweight, deterministic environment for model inference and self-development loops. The scheduler (sched.c) exposes fixed-priority run queues with time-slice accounting, allowing training workloads to yield predictably under the t3.micro load guard. Physical memory is allocated through the portable frame allocator (pmm_portable.c) and the slab cache (slab.c), ensuring zero-copy buffers between the network stack (virtio_net.c, ena.c) and the inference engine.
+
+Training data flows through the virtual filesystem (vfs.c) backed by AIFS (diskfs.c) or ext2 (ext2.c), with journaling (journal.c) providing crash consistency for checkpoint writes. The shell (shell.c, shell_port.c) hosts the control plane, exposing commands to start, pause, and inspect training jobs via the syscall interface (syscall.c). Inter-process communication uses eventfd (eventfd.c) and shared memory (shm.c) for low-latency tensor exchange between the host agent and the kernel-side learner (learn.c).
+
+Network drivers (virtio_net_pci.c, ena.c, arp.c, dhcp.c, ipv4.c, tcp.c) implement a polled RX/TX path compatible with the CIOS networking model, enabling model weight fetches and gradient pushes without interrupt overhead. The PCI subsystem (pci.c) enumerates virtio and ENA devices at boot (mb2.c), while the framebuffer (fb.c, fb_hal.c) and GUI (gui.c) provide optional visual debugging of loss curves.
+
+All components are freestanding C11, built with the minimal compiler (cc.c), and tested via the test_vectors harness. The design avoids dynamic linking, runtime code generation, and mainnet dependencies, keeping the trusted computing base small and auditable.
