@@ -1,0 +1,8 @@
+# Spec Cios Native Standard Libraries For The Satan Language
+
+<!-- drafted by the CIOS dev queue (job #514, model tier mid); merged on green CI, reported -->
+## Spec: CIOS-native standard libraries for the Satan language
+
+Define initial Satan standard libraries mapped to CIOS kernel capabilities. Collections module provides arrays and maps backed by kernel heap. Strings module handles ASCII buffers using VFS primitives. I/O module wraps console and file descriptors for safe text output. Concurrency module exposes task spawning via the scheduler, avoiding raw thread creation. Errors module defines typed error structs compatible with kernel panic handlers. Time module reads system ticks from the PIT driver. Parsing module offers basic tokenizers for shell commands. Testing module provides assertion helpers for unit tests. Logging module writes to the journal subsystem. Modules system manages dynamic loading of Satan libraries.
+
+Borrow concepts from Rust for error handling and Go for concurrency primitives. Reject complex garbage collection in favor of explicit memory management aligned with CIOS heap. Avoid dynamic linking features that conflict with the static kernel build. All libraries must compile to freestanding C11 without external dependencies. No network calls or external system interactions are permitted in these initial libraries. Keep API surface minimal to reduce attack surface. Ensure all public functions are pure or have clearly defined side effects. Document all assumptions about kernel state. This scope excludes any live trading, secret management, or network port binding. The goal is a stable foundation for future Satan language development within the CIOS environment.
