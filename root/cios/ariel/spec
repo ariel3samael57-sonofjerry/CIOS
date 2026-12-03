@@ -1,0 +1,14 @@
+# Spec
+
+<!-- drafted by the CIOS dev queue (job #1352, model tier large); merged on green CI, reported -->
+## Design
+
+Ariel is a minimal founder and command language for the CIOS kernel. It targets interactive use in the kernel shell and scripted automation for system bring-up, diagnostics, and service control. The grammar is intentionally small: a line-oriented syntax with commands, arguments, redirection, and pipelines. No complex control structures are included; flow control is delegated to the host shell or external tooling.
+
+The type system is absent. Values are byte strings. Parsing produces a flat argument vector; quoting follows POSIX-like rules with single quotes, double quotes, and backslash escapes. Variables are not part of the core language; environment interaction occurs through explicit builtins that read or write the kernel's configuration store.
+
+Builtins cover device enumeration, memory inspection, network configuration, filesystem operations, and process control. Each builtin returns a structured result encoded as JSON on stdout and an exit code. Errors are reported via stderr with a stable error-code prefix. This allows higher layers to parse output reliably without brittle text scraping.
+
+The interpreter is a single-pass, recursive-descent parser written in freestanding C11. It avoids dynamic allocation during parsing by using a fixed-size arena tied to the command line length. Execution dispatches to a table of builtin handlers; unknown commands fall through to the kernel's ELF loader for on-disk binaries.
+
+Concurrency is not expressed in the language. Parallelism is achieved by spawning multiple shell instances or by using the kernel's eventfd and socket interfaces directly from compiled programs. Ariel remains a thin, auditable glue layer between the operator and the kernel's capability surface.
