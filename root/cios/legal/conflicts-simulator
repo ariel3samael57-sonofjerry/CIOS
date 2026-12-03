@@ -1,0 +1,6 @@
+# Conflicts Simulator
+
+<!-- drafted by the CIOS dev queue (job #1402, model tier mid); merged on green CI, reported -->
+## Design
+
+The CIOS kernel is designed with simplicity and efficiency in mind, leveraging C language features to ensure minimal resource usage. The architecture is modular, allowing for easy expansion and maintenance. Key components include a lightweight scheduler, memory management unit, and device drivers tailored for embedded systems. The design prioritizes security and reliability, incorporating mechanisms to prevent common vulnerabilities such as buffer overflows and race conditions. This approach ensures that CIOS can run efficiently on resource-constrained devices while providing a robust platform for various applications.
