@@ -74,3 +74,15 @@ The corpus uses a content-addressed store keyed by SHA-256 of the canonical text
 Rules are expressed in a restricted predicate language (SEAL-DRL) that compiles to decision procedures. Each rule carries metadata: originating article, temporal scope, jurisdictional scope, and dependency set. The compiler emits verification conditions checked against the corpus at build time; CI fails if a rule references a non-existent node or creates a circular dependency.
 
 Distribution uses signed Merkle trees over the corpus snapshot. Consumers verify inclusion proofs and check the root against a published transparency log. Updates append new leaves; revocations mark nodes superseded without deletion. The system runs on CIOS kernel services (vfs, journal, observe) for persistence and audit, with no external dependencies.
+# Seal
+
+<!-- drafted by the CIOS dev queue (job #1363, model tier mid); merged on green CI, reported -->
+## SEALNAVY SN7 Design: Port-State Inspection Simulator
+
+The SEALNAVY SN7 simulator models port-state inspection workflows under Paris and Tokyo risk regimes. The design separates policy evaluation from data collection so that each risk model can be swapped without touching the inspection engine. A deterministic event loop drives vessel arrival, document verification, deficiency scoring, and detention decisions. All randomness is seeded from a single source to make runs reproducible for regression testing.
+
+The simulator runs in the CIOS userspace shell and uses the existing VFS layer to load scenario definitions from AIFS images. Scenario files describe vessel profiles, flag states, certificate sets, and historical deficiency patterns. The Paris model applies a points-based matrix with mandatory follow-up thresholds; the Tokyo model uses a sliding-window history with age-weighted decay. Both models share a common deficiency taxonomy so that results are comparable across regimes.
+
+Outputs are written to the kernel journal ring buffer and optionally exported via the virtio-serial console for automated collection. A minimal JSON schema captures inspection ID, timestamp, model name, score, and action taken. Unit tests exercise each model against a fixed corpus of fifty scenarios and assert exact score parity with reference values stored in the test vector directory.
+
+The build adds two source files under contrib/seal and extends the existing test target. No new kernel interfaces are required. The change set stays under the 70 percent disk budget and uses only the allowlisted toolchain. CI runs the simulator in headless QEMU with the virtio-blk backend to verify end-to-end execution before merge.
