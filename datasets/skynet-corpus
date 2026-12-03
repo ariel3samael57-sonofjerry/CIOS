@@ -1,0 +1,12 @@
+# Skynet Corpus
+
+<!-- drafted by the CIOS dev queue (job #1468, model tier large); merged on green CI, reported -->
+## Design
+
+CIOS is a freestanding C11 kernel targeting x86-64, aarch64, and riscv64. The architecture separates mandatory early-boot subsystems from optional drivers and user-facing services. Entry code in assembly hands control to `kernel.c`, which initializes the GDT, IDT, physical memory manager, and the kernel heap before starting the scheduler.
+
+Memory management uses a two-level scheme. The portable frame allocator (`pmm_portable.c`) manages physical pages across architectures, while `vmm.c` builds page tables for the higher-half kernel mapping and per-process address spaces. The slab allocator (`slab.c`) provides object caches atop the page allocator, and `heap.c` offers a simple free-list for general allocations.
+
+Scheduling is cooperative with voluntary yield points; `sched.c` maintains a run queue and context-switches on interrupt return. Processes are described in `proc.c` with support for `fork`, `exec` (ELF loading via `elf.c`), and a minimal syscall interface (`syscall.c`). The VFS layer (`vfs.c`) abstracts multiple filesystems: AIFS (`diskfs.c`), ext2 (`ext2.c`), and a virtio block backend (`virtio_blk.c`, `virtio_blk_pci.c`). Networking stacks IPv4, IPv6, ARP, DHCP, UDP, and TCP across `ipv4.c`, `ipv6.c`, `arp.c`, `dhcp.c`, `udp.c`, and `tcp.c`, with virtio-net and ENA drivers for I/O.
+
+Device drivers follow a polled or interrupt-driven model. The console (`console.c`), framebuffer (`fb.c`, `fb_hal.c`), PS/2 (`ps2.c`), PCI enumeration (`pci.c`), APIC/IOAPIC (`lapic.c`, `ioapic.c`), and NVMe (`nvme.c`) drivers provide core platform support. The shell (`shell.c`, `shell_port.c`) and GUI (`gui.c`) run as user-space programs loaded via the ELF loader. Observability hooks (`observe.c`, `journal.c`) and a recovery path (`recover.c`) aid debugging without external tooling.
