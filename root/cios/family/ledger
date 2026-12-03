@@ -1,0 +1,12 @@
+# Ledger
+
+<!-- drafted by the CIOS dev queue (job #1345, model tier large); merged on green CI, reported -->
+## F5 Restitution Ledger Design
+
+The restitution ledger records every recovery attempt across kernel subsystems, mapping each failure class to a corrective action and a confidence score. Entries are append-only, indexed by timestamp and subsystem tag, and stored in a compact binary format under the AIFS volume. Each record captures the fault vector, the mitigation applied, the test gate result, and the elapsed wall time. A background scanner aggregates scores per class, promoting mitigations that pass the host gate on first try and demoting those that require retries or remote fallbacks.
+
+The ledger drives the scheduler's high-score table. When a subsystem reports a fault, the scheduler consults the ledger for the highest-scoring mitigation that matches the current architecture and toolchain state. If the top entry has a score above the promotion threshold, it is applied automatically; otherwise the scheduler escalates to the next remote in the chain. This avoids long single-call timeouts and prevents junk patches from entering the tree.
+
+Ledger compaction runs during idle periods, collapsing consecutive entries with identical fault vectors and outcomes into a single weighted record. The compaction algorithm preserves the first and last timestamps, the maximum confidence, and the count of occurrences. Compaction metadata is checksummed and written atomically to survive power loss.
+
+The design assumes no persistent secrets, no mainnet connectivity, and no live trading logic. All operations are testable in the CI pipeline with the existing unit-test harness.
