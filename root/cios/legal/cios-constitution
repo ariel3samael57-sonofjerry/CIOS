@@ -1,0 +1,10 @@
+# Cios Constitution
+
+<!-- drafted by the CIOS dev queue (job #1387, model tier large); merged on green CI, reported -->
+## Design
+
+The CIOS kernel is a freestanding C11 operating system designed for x86-64, aarch64, and riscv64 architectures. It prioritizes minimalism, portability, and deterministic behavior. The core design separates architecture-specific code from portable logic, allowing shared subsystems to run across different hardware targets. Memory management uses a simple free-list heap and a portable physical frame allocator. The virtual file system provides a unified interface for storage drivers, including ext2, AIFS, and virtio block devices.
+
+Networking is implemented via a modular stack supporting IPv4, IPv6, TCP, and UDP. Drivers for ENA, virtio-net, and generic MMIO interfaces allow connectivity on cloud and virtualized environments. The kernel includes a built-in shell and a minimal C compiler for in-kernel scripting. Process management is handled by a scheduler that supports multiple execution contexts. Security features include a journaling system for state recovery and a policy engine for access control.
+
+The design emphasizes testability and observability. A dedicated observation ring logs kernel events for debugging. The system supports hot-reloading of modules and dynamic service management. All components are designed to be independently testable without requiring a full system boot. The kernel avoids external dependencies, ensuring it can run in constrained environments. This approach supports rapid iteration and reliable deployment in embedded and cloud scenarios. The architecture is modular, allowing developers to extend functionality without modifying core subsystems. This design ensures long-term maintainability and ease of integration with external tools.
