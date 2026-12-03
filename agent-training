@@ -112,3 +112,9 @@ The CIOS kernel is designed with simplicity and efficiency in mind, leveraging C
 Security is a top priority, with mechanisms such as mandatory access control and secure boot processes ensuring that the system remains robust against unauthorized access and tampering. The design also emphasizes performance, utilizing efficient data structures and algorithms to optimize resource utilization and execution speed.
 
 Documentation plays a crucial role in the development process, with comprehensive guides and tutorials available to help developers understand and utilize the CIOS kernel effectively. This includes detailed API references, setup instructions, and troubleshooting tips to ensure smooth integration and deployment.
+# Agent Training
+
+<!-- drafted by the CIOS dev queue (job #1459, model tier mid); merged on green CI, reported -->
+## Design Overview
+
+The CIOS kernel is designed with simplicity and efficiency in mind, leveraging C's low-level capabilities to provide a lightweight foundation for various operating systems. The architecture is modular, allowing for easy expansion and customization. Key components include a minimalist scheduler, a basic filesystem interface, and a device driver framework. The design emphasizes security and reliability, ensuring robust operation even in resource-constrained environments.
