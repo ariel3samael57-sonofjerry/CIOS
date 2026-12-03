@@ -1,0 +1,6 @@
+# Rights Checker
+
+<!-- drafted by the CIOS dev queue (job #1403, model tier mid); merged on green CI, reported -->
+## Design Overview
+
+The CIOS kernel is designed with simplicity and efficiency in mind, leveraging the C programming language for its performance and portability. The architecture is modular, allowing for easy expansion and maintenance. Key components include a lightweight scheduler, memory management subsystem, and device drivers tailored for embedded systems. The design prioritizes security, ensuring robust protection mechanisms against common vulnerabilities. This approach aims to provide a reliable foundation for various applications, from IoT devices to specialized embedded systems.
