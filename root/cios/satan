@@ -1,0 +1,14 @@
+# Satan
+
+<!-- drafted by the CIOS dev queue (job #1327, model tier large); merged on green CI, reported -->
+## Design
+
+The SATAN module implements a bounded logic and constraint rule engine designed for deterministic verification within the CIOS kernel environment. It operates on a finite state space, ensuring that all logical deductions terminate within a strict computational budget. This prevents unbounded recursion or resource exhaustion, which is critical for a freestanding C11 kernel operating without a general-purpose operating system scheduler.
+
+The core architecture separates rule definition from execution. Rules are expressed as declarative constraints that map input states to valid output states. The engine evaluates these constraints using a backtracking search algorithm, but with hard limits on depth and node expansion. This bounded approach guarantees that the engine will either find a valid solution or exhaust its search space, returning a definitive failure status.
+
+Proof traces are generated for every successful deduction. These traces record the sequence of rule applications and state transitions that led to the final result. Each trace entry includes the rule identifier, the input state hash, and the resulting state hash. This data structure allows external auditors to verify the correctness of the engine's output without re-executing the logic. The traces are stored in a ring buffer to manage memory usage, ensuring that the most recent proofs are always available for inspection.
+
+Integration with the kernel's event system allows SATAN to respond to state changes in real time. When a subsystem reports a new state, the engine checks it against the active constraint set. If a violation is detected, the engine triggers a panic or logs a detailed error message. This proactive validation helps maintain system integrity by catching logical inconsistencies early.
+
+The module is written in static C11, avoiding dynamic memory allocation to ensure predictable performance. All data structures are pre-allocated at boot time. The design prioritizes safety and verifiability over raw speed, making it suitable for security-critical tasks such as validating configuration files or checking access control policies. By keeping the logic bounded and the proofs explicit, SATAN provides a reliable foundation for automated reasoning within the CIOS kernel.
