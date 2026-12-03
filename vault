@@ -315,3 +315,12 @@ Documentation and community support are integral parts of the CIOS development p
 The CIOS kernel is designed as a lightweight and efficient operating system kernel, tailored for embedded systems and resource-constrained environments. The architecture is modular, allowing for easy customization and extension. Key components include a minimalist scheduler, a simple memory manager, and a basic device driver framework.
 
 The development process follows a disciplined approach using version control and continuous integration to ensure stability and reliability. Documentation is an integral part of the project, with detailed design documents and user manuals generated automatically from the source code comments. This ensures that all stakeholders have access to up-to-date information about the system's architecture and functionality.
+
+# Vault
+
+<!-- drafted by the CIOS dev queue (job #1415, model tier mid); merged on green CI, reported -->
+## Design Overview
+
+The CIOS kernel is designed as a lightweight, modular, and efficient operating system kernel tailored for embedded systems and resource-constrained environments. It leverages a microkernel architecture to minimize overhead and maximize flexibility. Key components include a scheduler, memory manager, device drivers, and a simple filesystem interface.
+
+The design emphasizes simplicity and clarity, making it accessible for developers and researchers alike. It includes comprehensive documentation and a straightforward build system to facilitate integration into various hardware platforms. The goal is to provide a robust foundation for developing custom operating systems while maintaining ease of use and maintainability.
