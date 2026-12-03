@@ -50,3 +50,15 @@ Integration points include the syscall entry path, VFS permission checks, and ne
 Testing uses a property-based suite that generates random policy stacks and contexts, verifying that decisions are monotonic with respect to stack extension and that audit trails reconstruct the decision logic exactly. The test harness runs in the kernel CI pipeline without external dependencies.
 
 Performance targets: sub-microsecond latency for cached decisions, under 500 cycles for cold evaluation on x86-64. Memory footprint stays below 64 KiB for the resolver plus policy bytecode.
+# Seal
+
+<!-- drafted by the CIOS dev queue (job #1362, model tier mid); merged on green CI, reported -->
+## SEALNAVY SN6: Voyage Compliance Planner Design
+
+The voyage compliance planner accepts a planned route as a sequence of waypoints with timestamps and emits a jurisdiction stack for each segment. Each stack entry identifies the applicable flag state, coastal state, port state, and any regional regime (e.g., IMO Polar Code, EU MRV, US VGP). The planner resolves overlaps by precedence rules codified in a static policy table that is versioned with the kernel.
+
+Input validation rejects routes that cross unmapped boundaries or lack required waypoint density. The policy table is compiled into a read-only section at build time; runtime loads only the selected version. No dynamic allocation occurs during planning - output buffers are pre-allocated by the caller.
+
+The checklist generator walks the jurisdiction stack and emits mandatory items: certificates, reporting windows, equipment standards, and crew qualifications. Each item carries a due date derived from the segment entry timestamp and the regime's grace period. Items are deduplicated across contiguous segments sharing the same regime.
+
+Error paths return structured codes: INVALID_ROUTE, POLICY_MISSING, BUFFER_SMALL, and INTERNAL. The host gate requires a passing unit test that exercises a full polar transit with three regime transitions before the planner is merged. CI runs the test on every push; the merge gate blocks on red.
