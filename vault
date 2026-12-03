@@ -1,0 +1,6 @@
+# Vault
+
+<!-- drafted by the CIOS dev queue (job #1421, model tier mid); merged on green CI, reported -->
+## Design Overview
+
+CIOS, designed as a lightweight and efficient operating system kernel, prioritizes simplicity and performance. The architecture is modular, allowing for easy extension and customization. Key components include a minimalistic scheduler, a robust memory manager, and a versatile device driver framework. CIOS aims to provide a secure and reliable environment while minimizing resource consumption. This design philosophy ensures that CIOS can run efficiently on a variety of hardware platforms, making it suitable for both embedded systems and specialized applications.
