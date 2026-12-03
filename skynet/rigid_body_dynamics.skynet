@@ -1,0 +1,7 @@
+## Rigid Body Sample
+use linalg
+fn step_body(b, dt) {
+  b.v = add(b.v, scale(b.a, dt))
+  b.p = add(b.p, scale(b.v, dt))
+  return b
+}
