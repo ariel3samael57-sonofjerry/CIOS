@@ -67,3 +67,43 @@ double fitness_multi(double sharpe, double max_drawdown, double win_rate) {
     }
     return total;
 }
+#include <math.h>
+#include <stdint.h>
+
+typedef struct {
+    double peak;
+    double max_dd;
+    double annual_return;
+} FitnessState;
+
+void fitness_init(FitnessState *s) {
+    s->peak = 0.0;
+    s->max_dd = 0.0;
+    s->annual_return = 0.0;
+}
+
+void fitness_update(FitnessState *s, double equity, double annualized_ret) {
+    if (equity > s->peak) {
+        s->peak = equity;
+    }
+    if (s->peak > 0.0) {
+        double dd = (s->peak - equity) / s->peak;
+        if (dd > s->max_dd) {
+            s->max_dd = dd;
+        }
+    }
+    s->annual_return = annualized_ret;
+}
+
+double fitness_calmar(const FitnessState *s) {
+    if (s->max_dd < 1e-9) {
+        return 0.0;
+    }
+    return s->annual_return / s->max_dd;
+}
+
+double fitness_score(const FitnessState *s) {
+    double calmar = fitness_calmar(s);
+    double dd_penalty = s->max_dd * 10.0;
+    return calmar - dd_penalty;
+}
