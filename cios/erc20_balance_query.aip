@@ -1,0 +1,16 @@
+## ERC-20 Balance Query Helper
+
+This document outlines a testnet-only ERC-20 balance query helper in AI lang.
+
+### Usage
+
+To use this helper, call `erc20_balance_query` with the token contract address and the wallet address.
+
+### Example
+
+```ai
+erc20_balance_query("0x1234567890123456789012345678901234567890", "0x9876543210987654321098765432109876543210")
+```
+
+This will return the balance of the specified wallet address for the specified ERC-20 token contract.
+
