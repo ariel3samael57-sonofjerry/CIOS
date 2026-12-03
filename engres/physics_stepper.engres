@@ -1,0 +1,5 @@
+step(l, s) {
+  v = l.mul(s.vel, s.dt)
+  p = l.add(s.pos, v)
+  return {pos:p, vel:s.vel}
+}
