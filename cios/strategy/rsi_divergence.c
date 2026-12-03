@@ -49,3 +49,50 @@ int detect_divergences(const Bar *bars, size_t n, int period, Divergence *out, i
     }
     return count;
 }
+#include <stdint.h>
+#include <stdbool.h>
+
+typedef struct {
+    double price;
+    double rsi;
+} RsiPoint;
+
+typedef struct {
+    bool bullish;
+    bool bearish;
+} RsiDivergence;
+
+static double rsi_calc(const double *closes, size_t n, size_t period) {
+    if (n < period + 1) return 50.0;
+    double gain = 0.0, loss = 0.0;
+    for (size_t i = n - period; i < n; i++) {
+        double diff = closes[i] - closes[i - 1];
+        if (diff > 0) gain += diff;
+        else loss -= diff;
+    }
+    if (loss == 0.0) return 100.0;
+    double rs = (gain / period) / (loss / period);
+    return 100.0 - (100.0 / (1.0 + rs));
+}
+
+RsiDivergence rsi_divergence_detect(const RsiPoint *data, size_t n, size_t lookback) {
+    RsiDivergence result = {false, false};
+    if (n < lookback * 2) return result;
+
+    size_t idx1 = n - lookback;
+    size_t idx2 = n - 1;
+
+    if (data[idx1].price < data[idx2].price && data[idx1].rsi > data[idx2].rsi) {
+        result.bullish = true;
+    } else if (data[idx1].price > data[idx2].price && data[idx1].rsi < data[idx2].rsi) {
+        result.bearish = true;
+    }
+
+    return result;
+}
+
+bool rsi_filter_active(const RsiPoint *data, size_t n, size_t lookback, double rsi_period) {
+    (void)rsi_period;
+    RsiDivergence div = rsi_divergence_detect(data, n, lookback);
+    return div.bullish || div.bearish;
+}
