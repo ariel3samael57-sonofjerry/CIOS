@@ -1,0 +1,8 @@
+# Vault
+
+<!-- drafted by the CIOS dev queue (job #1415, model tier mid); merged on green CI, reported -->
+## Design Overview
+
+The CIOS kernel is designed as a lightweight, modular, and efficient operating system kernel tailored for embedded systems and resource-constrained environments. It leverages a microkernel architecture to minimize overhead and maximize flexibility. Key components include a scheduler, memory manager, device drivers, and a simple filesystem interface.
+
+The design emphasizes simplicity and clarity, making it accessible for developers and researchers alike. It includes comprehensive documentation and a straightforward build system to facilitate integration into various hardware platforms. The goal is to provide a robust foundation for developing custom operating systems while maintaining ease of use and maintainability.
