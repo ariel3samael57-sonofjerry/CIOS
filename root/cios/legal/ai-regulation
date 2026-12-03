@@ -1,0 +1,12 @@
+# Ai Regulation
+
+<!-- drafted by the CIOS dev queue (job #1382, model tier mid); merged on green CI, reported -->
+## AI Regulation Compliance Design
+
+The CIOS kernel operates as a freestanding C11 system without user-space AI inference, which places it outside the high-risk categories defined by the EU AI Act Annex III. The kernel's deterministic scheduling, memory management, and device drivers constitute general-purpose system software rather than AI systems. However, the evolve subsystem and learn module implement adaptive behaviors that may intersect with transparency and logging requirements under Article 12 and Article 13.
+
+The design adopts a documentation-first approach: every adaptive component exposes its decision logic through the journal and observe rings, enabling audit trails without runtime overhead. The eventfd sequence-number mechanism provides tamper-evident ordering for multi-subscriber event streams, satisfying traceability expectations. Network stack components (ARP, DHCP, IPv4, IPv6, TCP, UDP) remain pure protocol implementations with no automated decision-making.
+
+For US state and sectoral frameworks, the kernel's lack of biometric processing, credit scoring, or employment screening eliminates most triggered obligations. The virtio and NVMe drivers process only block I/O; the ENA and virtio-net drivers handle packet forwarding without payload inspection. The shell and compiler (cc) are developer tools, not deployed AI services.
+
+Compliance evidence consists of: source-level annotations marking non-AI modules, the journal ring as immutable log, and the CI gate that rejects builds introducing undeclared adaptive logic. The test_vectors milestone validates that observable outputs remain deterministic given fixed inputs. No runtime classification or risk-tier switching exists in the kernel image.
