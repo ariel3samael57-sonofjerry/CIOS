@@ -1,0 +1,12 @@
+# Vault
+
+<!-- drafted by the CIOS dev queue (job #1378, model tier large); merged on green CI, reported -->
+## Design
+
+The CIOS kernel is a freestanding C11 system targeting x86-64, aarch64, and riscv64. Boot begins in entry.asm which establishes page tables and hands control to kernel.c for early initialization. The physical memory manager (pmm.c, pmm_portable.c) tracks frames between _kernel_start and _kernel_end, while the virtual memory manager (vmm.c) builds page tables for higher-half mappings. A simple free-list heap (heap.c) and slab allocator (slab.c) serve kernel allocations.
+
+Interrupt handling uses a packed IDT (idt.c) with a common exception_handler in except.c. The GDT (gdt.c) provides a 64-bit code/data segment pair. Local APIC (lapic.c) and I/O APIC (ioapic.c) route timer and device interrupts on x86; the PIT (pit.c) supplies a legacy tick. Scheduling (sched.c) runs a cooperative round-robin with per-process VMA lists (vma.c) describing user address spaces.
+
+Device drivers follow a polling model where practical. The console (console.c) writes directly to VGA at 0xB8000. Virtio block (virtio_blk.c, virtio_blk_pci.c) and NVMe (nvme.c) provide storage; a block layer (block.c) exposes struct block_dev. Networking stacks include virtio-net (virtio_net.c, virtio_net_pci.c), ENA (ena.c, ena_desc.c), and a generic MMIO net driver (net.c) with ARP, IPv4, IPv6, UDP, TCP, DHCP, and TFTP implementations.
+
+Filesystems include AIFS (diskfs.c) and ext2 (ext2.c) behind a VFS (vfs.c). The shell (shell.c, shell_port.c) and a minimal C subset compiler (cc.c) run in userspace via syscall.c. ELF loading (elf.c), shared memory (shm.c), eventfd (eventfd.c), and a journal (journal.c) complete the userspace ABI. ACPI (acpi.c), PCI (pci.c), and CPU identification (cpu.c) handle platform enumeration.
