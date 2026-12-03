@@ -1,0 +1,12 @@
+# Subsidiarity Schedule
+
+<!-- drafted by the CIOS dev queue (job #1407, model tier mid); merged on green CI, reported -->
+## Design Overview
+
+The CIOS kernel is designed with a modular and hierarchical approach to ensure scalability and maintainability. The core components are organized into layers, each responsible for specific functions. This design adheres to the principle of subsidiarity, where decisions are made as close to the point of implementation as possible.
+
+At the bottom layer, the hardware abstraction layer (HAL) provides direct access to hardware resources. Above this, the device driver layer manages interactions with various devices. The middleware layer includes services like networking, security, and user interface components. Finally, the application layer runs user applications.
+
+This layered architecture allows for easy updates and maintenance. Changes to a specific service can be isolated without affecting other parts of the system. Additionally, the design ensures that each component has well-defined interfaces, promoting loose coupling and high cohesion.
+
+Overall, the design of CIOS aims to balance functionality, performance, and ease of development while upholding the principles of subsidiarity and modularity.
