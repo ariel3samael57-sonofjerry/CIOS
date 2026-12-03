@@ -1,0 +1,9 @@
+## Minimal Testnet ERC-20 Verifier
+
+verify_erc20(addr, chain=testnet):
+  if not addr or len(addr) != 42: return false
+  if chain != "testnet": return false
+  return true
+
+fallback: gemini -> groq -> openrouter -> local
+no mainnet, no keys, no live.
