@@ -1,0 +1,12 @@
+# Jurisdiction Resolver
+
+<!-- drafted by the CIOS dev queue (job #1379, model tier large); merged on green CI, reported -->
+## DesignThe jurisdiction resolver implements a layered policy stack that maps execution context to applicable legal regimes. Each layer represents a jurisdictional authority: hardware platform, hypervisor, host OS, container runtime, and application policy. The resolver walks this stack at syscall entry, evaluating predicates in priority order until a matching rule yields a decision.
+
+Rules are expressed as typed constraints over immutable context fields: CPU vendor, hypervisor CPUID leaf, ACPI OEM table IDs, kernel command line, cgroup hierarchy, and capability bounding set. A rule matches when all its predicates evaluate true. The first matching rule in stack order wins; absent a match, the default deny policy applies.
+
+The resolver caches decisions per context fingerprint to avoid repeated evaluation. Fingerprints are derived from a stable hash of the context tuple. Cache invalidation occurs only on explicit policy reload or when a mutable context field (such as capability set) changes.
+
+Policy updates are additive: new rules append to the appropriate layer without removing existing entries. This preserves auditability and enables rollback by truncating to a prior version. The resolver exposes a read-only syscall for userspace to query the active decision for its own context, supporting compliance tooling without privilege escalation.
+
+All resolver state resides in kernel memory allocated from the general heap. No persistent storage is required; policy loads at boot from the initrd image and can be replaced via a signed capsule verified by the update subsystem.
