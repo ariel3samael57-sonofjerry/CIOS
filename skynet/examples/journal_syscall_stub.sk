@@ -1,0 +1,36 @@
+// journal_syscall_stub.sk
+//
+// Standalone, paper/testnet-only example of a kernel-shaped journal
+// syscall stub. It does not perform I/O, allocate, or enter the kernel.
+
+pub const SYS_JOURNAL_WRITE: u64 = 0x4a57;
+
+pub enum JournalError {
+    BadFd,
+    BadBuffer,
+    TooLarge,
+}
+
+pub struct JournalWrite {
+    fd: u32,
+    buf: &[u8],
+    len: usize,
+}
+
+pub fn journal_syscall_stub(req: JournalWrite) -> Result<usize, JournalError> {
+    if req.fd != 1 && req.fd != 2 {
+        return Err(JournalError::BadFd);
+    }
+    if req.len > req.buf.len() {
+        return Err(JournalError::BadBuffer);
+    }
+    if req.len > 4096 {
+        return Err(JournalError::TooLarge);
+    }
+    // Kernel-shaped boundary: no syscall is issued in this example.
+    Ok(req.len)
+}
+
+pub fn log_line(msg: &[u8]) -> Result<usize, JournalError> {
+    journal_syscall_stub(JournalWrite { fd: 2, buf: msg, len: msg.len() })
+}
