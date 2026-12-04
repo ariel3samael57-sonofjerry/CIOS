@@ -1,0 +1,5 @@
+# Traceability_Backfill
+
+<!-- drafted by the CIOS dev queue (job #1888, model tier large); merged on green CI, reported -->
+## Design
+The traceability backfill script supplies missing audit records for CIOS kernel development jobs. It processes outcomes from logged executions across kinds such as smart-contract, test_vectors, and build. diff_files performs SHA-first comparison of source changes against stored baselines to detect modifications without timestamp dependence. find_run_md scans for associated markdown summaries that capture execution context and results. derive_stamps generates stable identifiers from content hashes to link related entries across sessions. The gate stage evaluates each candidate and honors explicit reject markers to exclude invalid or incomplete records. All operations remain additive, preserving existing Drive contents and workflow files. The design aligns with observed success patterns, favoring high-scoring categories while avoiding repeated attempts on low-yield paths. This produces consistent traceability without introducing new dependencies or altering kernel sources in kernel/.
