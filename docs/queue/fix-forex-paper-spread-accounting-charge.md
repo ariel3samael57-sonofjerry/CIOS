@@ -1,0 +1,6 @@
+# Fix Forex Paper Spread Accounting Charge
+
+<!-- drafted by the CIOS dev queue (job #1930, model tier large); merged on green CI, reported -->
+## Fix forex paper spread accounting: charge per-unit spread, not fixed 10k-unit spread
+
+Analysis of the paper trading simulation identified an error in spread cost calculation. The current implementation applies a fixed spread based on ten thousand units regardless of the actual position size. This leads to understated costs for larger trades typical in the backtest range of four hundred thousand to seven hundred fifty thousand units. As a result, reported profit and loss figures are overstated by tens of thousands over the full period. The correction requires multiplying the per pip spread by the actual position units before conversion to USD for relevant pairs. Both closing paths in the simulation require this update. A unit test must confirm linear scaling of spread charges with position size. The backtest statistics will include a note on the restated values. No changes to the underlying strategy or configuration files are needed. The paper guard component remains unmodified. This adjustment yields a revised strategy expectancy of negative zero point zero one seven R.
