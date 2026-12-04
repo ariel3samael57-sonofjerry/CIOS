@@ -1,0 +1,14 @@
+# Worthiness
+
+<!-- drafted by the CIOS dev queue (job #1339, model tier large); merged on green CI, reported -->
+## Worthiness-Gate Evaluator Design
+
+The worthiness gate evaluates candidate changes against sealed rubrics before they enter the merge pipeline. Evidence assembly collects test results, CI status, static analysis output, and resource metrics into an immutable record. Each rubric defines a pass threshold and a weight; the gate computes a composite score and compares it to the promotion threshold.
+
+Records are append-only and stored in the Savannah log. A record contains the change identifier, rubric version, per-criterion scores, composite score, timestamp, and the evaluator signature. Records are never modified; a re-evaluation creates a new record with a new timestamp and a link to the prior record.
+
+The evaluator runs in a sandboxed environment with no network access and a fixed CPU and memory budget. It reads evidence artifacts from the local workspace, applies the rubric, and writes the sealed record. The sandbox enforces the t3.micro load guard and the 2 GB tool budget.
+
+Rubrics are versioned and stored alongside the kernel source. A rubric change requires its own worthiness evaluation. The gate rejects any candidate that lacks a complete evidence set, that exceeds the resource budget, or that fails the host-gate test suite.
+
+Promotion requires a composite score above the threshold and a passing host gate. The merge automation reads the latest sealed record and proceeds only when both conditions hold. This design ensures that every merged change has a verifiable, auditable trail from evidence to decision.
