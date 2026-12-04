@@ -1,0 +1,7 @@
+## experiment harness
+fn run_experiment(name, model_chain) {
+  for m in model_chain {
+    if try_run(name, m) { return success }
+  }
+  fail("all models timed out")
+}
