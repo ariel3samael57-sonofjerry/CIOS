@@ -1,0 +1,16 @@
+# Bakeoff
+
+<!-- drafted by the CIOS dev queue (job #1466, model tier large); merged on green CI, reported -->
+## design
+
+CIOS is a freestanding C11 kernel for x86-64, aarch64, and riscv64. The boot path parses Multiboot2 tags (mb2.c) and establishes initial page tables (fb.c). Physical memory uses a portable frame allocator (pmm_portable.c) with an architecture-specific overlay (pmm.c); virtual memory manages page tables and VMA ranges (vmm.c, vma.c). A simple free-list heap (heap.c) and slab caches (slab.c) serve kernel allocations.
+
+Scheduling is a run-queue design with per-CPU state (sched.c, proc.c). Interrupts route through a packed IDT (idt.c) with local APIC and I/O APIC support (lapic.c, ioapic.c) on x86; timer services use the PIT (pit.c). GDT setup is minimal (gdt.c).
+
+The VFS layer (vfs.c) mounts AIFS (diskfs.c) and ext2 (ext2.c) over a block device abstraction (block.c). Block drivers include virtio-mmio (virtio_blk.c), virtio-pci (virtio_blk_pci.c), and a polled NVMe driver (nvme.c); AHCI and xHCI remain placeholders.
+
+Networking stacks a virtio-mmio net driver (virtio_net.c), virtio-pci net (virtio_net_pci.c), and Amazon ENA (ena.c, ena_desc.c) with ARP, IPv4, IPv6, TCP, UDP, DHCP, and TFTP (arp.c, ipv4.c, ipv6.c, tcp.c, udp.c, dhcp.c, tftp.c). Sockets and netcfg provide the user-facing API (socket.c, netcfg.c).
+
+Graphics use a framebuffer HAL with an 8x8 font (fb_hal.c), virtio GPU scanout (virtio_gpu.c), and a desktop compositor (gui.c, display.c, console.c). Input handles PS/2 keyboard and mouse (ps2.c).
+
+System calls (syscall.c) expose process, memory, file, and IPC primitives; the ELF loader (elf.c) runs user binaries. The shell (shell.c, shell_port.c) includes a minimal C subset compiler (cc.c). Observability hooks (observe.c, journal.c, damage.c, recover.c) and policy/learning modules (policy.c, learn.c, evolve.c) support runtime introspection.
