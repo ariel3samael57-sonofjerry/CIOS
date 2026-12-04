@@ -1,0 +1,7 @@
+#include <stdint.h>
+static int read_mempool(const char *txid, uint8_t *out, int max) {
+    (void)txid; (void)out; (void)max;
+    /* mocked: no net, no keys, testnet only */
+    return 0;
+}
+int main(void) { return read_mempool(0,0,0); }
