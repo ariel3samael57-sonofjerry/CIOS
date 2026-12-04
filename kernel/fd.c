@@ -381,6 +381,26 @@ int fd_close(int fd) {
 }
 
 
+int fd_lseek(int fd, int64_t offset, int whence) {
+    if (fd < 0 || fd >= FD_MAX || !ftab()[fd].used)
+        return -1;
+    if (ftab()[fd].kind != FD_KIND_FILE)
+        return -1;
+    int64_t new_offset;
+    if (whence == 0) {
+        new_offset = offset;
+    } else if (whence == 1) {
+        new_offset = (int64_t)ftab()[fd].offset + offset;
+    } else if (whence == 2) {
+        new_offset = (int64_t)ftab()[fd].size + offset;
+    } else {
+        return -1;
+    }
+    if (new_offset < 0) return -1;
+    ftab()[fd].offset = (uint32_t)new_offset;
+    return (int)new_offset;
+}
+
 int fd_set_flags(int fd, int flags) {
     if (fd < 0 || fd >= FD_MAX || !ftab()[fd].used) return -1;
     ftab()[fd].flags = flags;
