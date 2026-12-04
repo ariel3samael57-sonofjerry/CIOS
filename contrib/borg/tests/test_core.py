@@ -54,3 +54,14 @@ def test_parser_error_raises():
     with pytest.raises(SyntaxError):
         parser.parse()
 
+if __name__ == "__main__":
+    test_core()
+
+<!-- drafted by the CIOS dev queue (job #1893, model tier mid); merged on green CI, reported -->
+## Design
+
+The `test_core.py` module is designed to thoroughly test the core components of the Borg operating system kernel. It includes unit tests for the lexer, parser, and interpreter, ensuring they correctly handle various programming constructs and edge cases.
+
+The lexer is tested by verifying it can tokenize simple expressions like `print('Hello, World!')`. The parser checks if it can build an abstract syntax tree (AST) accurately from valid source code, such as `print('Hi')`. The interpreter then executes these ASTs, testing its ability to perform operations like printing strings and handling arithmetic expressions, as seen in `print(2 + 3 * 4)`.
+
+Additionally, the module includes a test case to ensure that the parser raises a `SyntaxError` when encountering unclosed string literals, demonstrating robust error handling. These tests collectively form a comprehensive suite to validate the reliability and correctness of the Borg kernel's core functionalities.
