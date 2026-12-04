@@ -1,0 +1,12 @@
+# Timeline
+
+<!-- drafted by the CIOS dev queue (job #1342, model tier large); merged on green CI, reported -->
+## Design
+
+The timeline reconstruction subsystem builds a deterministic event log from kernel ring buffers, scheduler traces, and driver completion records. Each event carries a monotonic sequence number, a source identifier, and a payload hash. The pattern analyzer consumes this log in a single pass, maintaining sliding windows for frequency, latency, and error-rate metrics. Windows are sized by event count rather than wall time to remain meaningful under variable scheduler tick rates.
+
+Correlation rules are expressed as small deterministic finite automata. A rule matches when its automaton reaches an accepting state within the current window. Matches emit a finding record that includes the rule identifier, the window bounds, and the contributing event sequence numbers. Findings are appended to a separate findings ring that the shell can query without locking the primary event log.
+
+The analyzer runs as a low-priority kernel thread. It wakes on a configurable event-count threshold or a periodic timer, whichever fires first. Backpressure is handled by dropping the oldest window when the findings ring is full; a dropped-window counter is exposed so userspace can detect loss.
+
+All data structures are preallocated at boot. No dynamic allocation occurs after initialization. The design avoids locks by using sequence-number ordering and single-writer rings. The shell command `timeline analyze` prints the last N findings in human-readable form.
