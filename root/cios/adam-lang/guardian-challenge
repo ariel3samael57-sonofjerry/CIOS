@@ -1,0 +1,16 @@
+# Guardian Challenge
+
+<!-- drafted by the CIOS dev queue (job #1351, model tier large); merged on green CI, reported -->
+## Guardian-Challenge Design
+
+The guardian-challenge framework implements a two-party verification protocol where a guardian process validates challenge responses from a subordinate agent. The guardian holds policy state and issues time-bound challenges; the agent computes responses using only kernel-provided primitives. Communication occurs over a dedicated eventfd channel with sequence-number ordering to prevent replay.
+
+Policy rules are expressed as a static decision table compiled into the guardian at build time. Each rule maps a challenge type to a required capability bitmask. The agent presents a capability token signed by the kernel's update_sig module; the guardian verifies the signature using the embedded CRC32-IEEE routine before evaluating the rule table.
+
+Memory for challenge buffers is allocated from the kernel slab allocator with a fixed-size cache (KMALLOC_CHALLENGE). The guardian pins one page per active challenge; the agent maps the same physical frame read-only via the VMA subsystem. This avoids copies and enforces lifetime bounds through the reference-counted page structure.
+
+Timeouts are driven by the PIT on x86 and the architected timer on aarch64/riscv64. The guardian registers a one-shot timer per challenge; expiry triggers a forced cleanup path that releases the slab object and notifies the scheduler. No dynamic allocation occurs in the hot path.
+
+The design assumes a single guardian per CPU core. Cross-core challenges are forwarded through the IPI mechanism in lapic.c (x86) or the GIC distributor (aarch64). The forwarding path reuses the existing socket buffer pool to avoid additional memory pressure.
+
+Verification logs are written to the kernel journal ring buffer with a dedicated facility code. Log entries include challenge ID, agent PID, capability hash, and pass/fail status. The journal consumer in userspace can reconstruct audit trails without kernel assistance.
