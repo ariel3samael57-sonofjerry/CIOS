@@ -1,0 +1,15 @@
+#include <stdint.h>
+
+typedef enum {
+    ENGINE_MODE_INTERPRETER = 0,
+    ENGINE_MODE_JIT = 1
+} EngineMode;
+
+typedef struct {
+    EngineMode mode;
+    uint32_t stack_size;
+} EngineConfig;
+
+EngineConfig engine_default_config(void) {
+    return (EngineConfig){ .mode = ENGINE_MODE_INTERPRETER, .stack_size = 65536 };
+}
