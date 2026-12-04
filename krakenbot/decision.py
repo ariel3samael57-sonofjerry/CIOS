@@ -114,6 +114,9 @@ def should_trade(regime: str, confidence: float = 0.5) -> bool:
     Returns:
         True if trading should proceed
     """
+    if hour_et in [12,16) or [16,20):
+        return False
+
     # Never trade in low liquidity
     if regime == 'low_liquidity':
         return False
