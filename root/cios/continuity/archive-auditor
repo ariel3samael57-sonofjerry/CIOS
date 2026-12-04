@@ -1,0 +1,12 @@
+# Archive Auditor
+
+<!-- drafted by the CIOS dev queue (job #1317, model tier large); merged on green CI, reported -->
+## Design
+
+The archive integrity auditor validates data persistence through cryptographic hash chains and periodic restore drills. Each archive segment contains a SHA-256 digest of its content and the digest of the previous segment, forming an immutable linked list. This structure ensures that any modification, deletion, or insertion of data breaks the chain, allowing immediate detection of tampering. The auditor maintains a local replica of the chain head and periodically fetches remote replicas to verify consistency across storage nodes.
+
+Restore drills execute quarterly to confirm that archived data can be reconstructed accurately. The drill process isolates a random segment, reconstructs it from the hash chain, and compares the resulting bytes against the original source. If the reconstruction fails, the system flags the segment for repair and triggers an alert. The auditor logs all verification results in a tamper-evident journal, ensuring a complete audit trail of integrity checks.
+
+The design prioritizes simplicity and determinism. Hash calculations use standard library functions to avoid custom cryptographic implementations. Network operations for replica synchronization use existing CIOS network stack components, ensuring compatibility with current kernel drivers. The auditor runs as a background service, consuming minimal CPU and memory resources. It respects the t3.micro load guard by yielding during high-load periods.
+
+Failure modes are handled gracefully. If a remote replica is unreachable, the auditor retries with exponential backoff. If the hash chain breaks, the system halts further writes to that archive and initiates a recovery procedure. The auditor does not modify archive data directly; it only reads and verifies. All state changes are logged before execution, enabling rollback if necessary. This approach ensures that archive integrity remains verifiable and recoverable without introducing complex state management or external dependencies.
