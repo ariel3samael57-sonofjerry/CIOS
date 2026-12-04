@@ -1,0 +1,6 @@
+# Worker Heartbeat Atomic Claim Stop Stale
+
+<!-- drafted by the CIOS dev queue (job #1927, model tier large); merged on green CI, reported -->
+## Worker heartbeat + atomic claim: stop stale-requeue double-claims
+
+The design centers on a heartbeat mechanism paired with atomic claim operations inside the kernel scheduler. Each worker records a timestamp on every cycle. A separate claim routine uses a single atomic exchange to acquire ownership of a task. If the exchange succeeds the worker proceeds. If it fails the task remains untouched. Stale entries are detected by comparing the recorded timestamp against a fixed threshold. Only the claim that succeeds on a fresh timestamp may requeue work. This ordering prevents two workers from both marking the same stale task as active. The approach relies on existing process and scheduling structures to store the heartbeat value and the claim flag. No additional global locks are introduced. All operations remain within the freestanding C11 constraints already present in the kernel. The result is that double claims on requeued work are eliminated while heartbeat updates continue at their normal rate. Implementation stays additive and follows the rule that changes must keep CI green before any merge.
