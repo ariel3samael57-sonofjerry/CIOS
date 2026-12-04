@@ -1,0 +1,12 @@
+# Agent Training
+
+<!-- drafted by the CIOS dev queue (job #1494, model tier large); merged on green CI, reported -->
+## Design
+
+The CIOS agent training subsystem is built around the kernel's existing learning and evolution modules. The learn.c module provides a lightweight inference engine that operates on fixed-point tensors, avoiding floating-point dependencies in the freestanding environment. The evolve.c module implements a generational search over program space, using the kernel's shell as an evaluation harness.
+
+Training data flows through the virtual filesystem layer (vfs.c) into a ring buffer managed by observe.c. Each observation event carries a scenario identifier, input tensor, and expected output tensor. The scheduler (sched.c) allocates CPU time to training workers at a lower priority than interrupt handling and network processing, ensuring system responsiveness.
+
+Capability decomposition follows the kernel's modular driver architecture. Each capability - network stack (tcp.c, udp.c, ipv4.c), block storage (nvme.c, virtio_blk.c), graphics (fb.c, virtio_gpu.c) - exposes a stable C interface that the training harness can invoke deterministically. The evaluation suite comprises sixty scenarios covering boot sequencing, interrupt latency, memory pressure, network throughput, and filesystem consistency.
+
+Results are written to the journal (journal.c) with CRC32 checksums (update_sig.c) for integrity. A separate recovery path (recover.c) can replay journals to reconstruct training state after unexpected resets. The design avoids dynamic allocation during evaluation by pre-allocating fixed buffers in the kernel heap (heap.c) and slab caches (slab.c).
