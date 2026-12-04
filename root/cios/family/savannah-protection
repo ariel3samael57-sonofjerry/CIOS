@@ -1,0 +1,12 @@
+# Savannah Protection
+
+<!-- drafted by the CIOS dev queue (job #1346, model tier large); merged on green CI, reported -->
+## Design
+
+The Savannah protection layer integrates a guardian module into the CIOS kernel to monitor system integrity and defend against exploitation attempts. This design leverages existing kernel components, specifically the journal and observe modules, to log security events without introducing new external dependencies. The guardian operates in a passive monitoring mode, scanning for anomalous syscall patterns that indicate potential buffer overflows or privilege escalation attempts.
+
+To maintain performance, the guardian uses a lightweight heuristic engine that runs within the scheduler context. It does not block critical I/O paths but instead flags suspicious activity for asynchronous review. The system relies on the existing VFS layer to access protected configuration files, ensuring that only authorized processes can modify security policies.
+
+Memory safety is enforced through the slab allocator, which tracks allocation metadata to detect use-after-free vulnerabilities. The design avoids complex cryptographic operations in the hot path, reserving heavy computation for background tasks. This approach ensures that the protection layer adds minimal latency to standard kernel operations.
+
+Integration with the shell allows administrators to query the guardian status and review recent security events. The interface remains simple, using standard console output to display alerts. This design prioritizes stability and predictability, aligning with the CIOS philosophy of minimal, verifiable code. By reusing existing infrastructure, the Savannah layer reduces the attack surface and simplifies future maintenance. The guardian does not replace hardware security features but complements them by providing software-level oversight. This dual-layer approach enhances overall system resilience without requiring significant changes to the core kernel architecture.
