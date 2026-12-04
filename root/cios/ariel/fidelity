@@ -1,0 +1,8 @@
+# Fidelity
+
+<!-- drafted by the CIOS dev queue (job #1353, model tier large); merged on green CI, reported -->
+## DesignThe fidelity checker validates that CIOS patches and documents conform to the project's development practices before they reach the host gate. It operates as a stateless filter in the Ariel pipeline, examining each proposed change against a compact rule set derived from the mistakes ledger and CIOS lessons. Rules cover patch format, secret handling, test discipline, and toolchain boundaries.
+
+Input is a unified diff or markdown document. The checker parses the diff header to confirm `--- a/` and `+++ b/` paths, verifies hunk counts match the declared line ranges, and rejects three-way merges when base blobs are absent. It scans for `.env`, key material, or wallet references and blocks any occurrence. Test-related hunks must preserve existing test style and pass the current suite; weakening assertions is treated as a failure. Toolchain changes are limited to the allowlisted installer (`~/cios/bin/cios-toolchain`) with checksum verification and disk budget checks.
+
+Output is a structured verdict: pass, fail with categorized violations, or defer for human review when heuristics are inconclusive. The checker itself is built from the same allowlisted toolchain, runs in under two seconds on the t3.micro guard, and emits no telemetry beyond the verdict. Integration points are the Ariel remote chain and the local pre-commit hook; both enforce the same rule set so that a green CI run predicts a clean host gate.
