@@ -1,0 +1,14 @@
+# Reptilian
+
+<!-- drafted by the CIOS dev queue (job #1322, model tier large); merged on green CI, reported -->
+## Design
+
+The Reptilian module implements rank-polymorphic tensor operations for the CIOS kernel. It supports dynamic rank inference and shape validation without requiring static type definitions at compile time. This approach reduces binary size and improves flexibility for evolving data structures. The core design separates shape metadata from data storage, allowing efficient memory management within the kernel heap.
+
+A fusion cost model guides the optimization of consecutive tensor operations. The model estimates execution time based on memory bandwidth, cache locality, and arithmetic intensity. It selects fusion strategies that minimize data movement between kernel memory and cache. This prevents redundant reads and writes during complex computations. The cost model uses simple heuristics to avoid expensive runtime profiling.
+
+The implementation integrates with the existing CIOS scheduler. Tensor operations are scheduled as independent tasks that can run concurrently on available cores. The scheduler respects the t3.micro load guard to prevent system instability. Memory allocation uses the slab allocator for small tensors and the free-list heap for larger buffers. This ensures predictable memory usage and prevents fragmentation.
+
+Error handling follows standard CIOS practices. Invalid shapes or memory access violations trigger kernel panics with descriptive messages. The module does not support dynamic resizing of tensors after creation. Users must allocate sufficient memory upfront. This constraint simplifies the implementation and improves performance.
+
+The design prioritizes simplicity and reliability over maximum performance. It targets embedded and edge computing scenarios where resources are limited. The module provides a stable foundation for future enhancements. It does not depend on external libraries or proprietary hardware features. All operations are implemented in freestanding C11. This ensures portability across supported architectures. The module is currently in experimental status and requires further testing before production use.
