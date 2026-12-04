@@ -1,0 +1,12 @@
+# Seal
+
+<!-- drafted by the CIOS dev queue (job #1358, model tier large); merged on green CI, reported -->
+## SEALNAVY SN8 Design: Space-Jurisdiction Analog Module
+
+The SEALNAVY SN8 module provides a kernel-space framework for modeling space-jurisdiction concepts within CIOS. It implements three core abstractions: a registry of space objects, a launching-state machine, and a liability attribution system. These analogs map to terrestrial kernel constructs: the registry behaves like a device tree with immutable identifiers, the launching-state machine mirrors process lifecycle transitions, and liability follows capability-based accounting.
+
+The registry assigns each space object a 64-bit globally unique identifier at registration time. Entries store orbital parameters, operator credentials, and jurisdictional tags. The data structure uses a lock-free hash table with RCU-style reads to avoid blocking interrupt contexts. Registration requires a signed manifest verified against a root-of-trust stored in the kernel image.
+
+The launching-state machine defines five states: GROUND, ASCENT, ORBITAL, DEORBIT, and TERMINATED. Transitions are triggered by telemetry events or explicit operator commands validated against the registry. Each transition emits an audit record to the kernel journal with timestamp, actor, and cryptographic proof. The machine enforces invariants: no direct GROUND-to-ORBITAL jump, mandatory DEORBIT before TERMINATED, and operator authority checks at each edge.
+
+Liability attribution binds each registry entry to a capability token representing financial and legal responsibility. Tokens are transferred only through explicit delegation syscalls that record chain-of-custody. The kernel enforces that every active orbital object holds a valid liability token; revocation triggers automatic DEORBIT sequencing. This design keeps policy decisions in userspace while the kernel provides tamper-evident primitives.
