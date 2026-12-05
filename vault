@@ -1,0 +1,6 @@
+# Vault
+
+<!-- drafted by the CIOS dev queue (job #1425, model tier mid); merged on green CI, reported -->
+## Design
+
+The CIOS kernel is designed with simplicity and efficiency in mind, leveraging C's low-level capabilities to create a lightweight operating system. The architecture is modular, allowing for easy expansion and customization. Key components include a minimalistic scheduler, a robust memory management system, and a simple device driver framework. The design prioritizes security and reliability, ensuring that the kernel can handle various hardware configurations without compromising performance.
