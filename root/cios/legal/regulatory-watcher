@@ -1,0 +1,6 @@
+# Regulatory Watcher
+
+<!-- drafted by the CIOS dev queue (job #1401, model tier mid); merged on green CI, reported -->
+## Design
+
+The CIOS kernel is designed with a modular and extensible architecture to ensure flexibility and scalability. It incorporates a lightweight scheduler, memory management subsystem, and device drivers tailored for embedded systems. The kernel's design emphasizes security, reliability, and performance, making it suitable for resource-constrained environments. By adhering to open-source principles, CIOS aims to foster collaboration and innovation within the developer community.
