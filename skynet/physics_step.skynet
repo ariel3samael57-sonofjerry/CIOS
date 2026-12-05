@@ -1,0 +1,6 @@
+## ENGRES physics step
+fn step(s, dt):
+    s.p = s.p + s.v * dt
+    s.v = s.v + s.a * dt
+    return s
+end
