@@ -13,3 +13,51 @@ void mat_mul(const mat_t *a, const mat_t *b, mat_t *c) {
         }
     }
 }
+#include <stdint.h>
+#include <stddef.h>
+
+typedef struct {
+    size_t rows;
+    size_t cols;
+    double *data;
+} Matrix;
+
+Matrix *matrix_alloc(size_t rows, size_t cols) {
+    Matrix *m = (Matrix *)calloc(1, sizeof(Matrix));
+    if (!m) return NULL;
+    m->rows = rows;
+    m->cols = cols;
+    m->data = (double *)calloc(rows * cols, sizeof(double));
+    if (!m->data) {
+        free(m);
+        return NULL;
+    }
+    return m;
+}
+
+void matrix_free(Matrix *m) {
+    if (m) {
+        free(m->data);
+        free(m);
+    }
+}
+
+void matrix_identity(Matrix *m) {
+    for (size_t i = 0; i < m->rows; i++) {
+        for (size_t j = 0; j < m->cols; j++) {
+            m->data[i * m->cols + j] = (i == j) ? 1.0 : 0.0;
+        }
+    }
+}
+
+void matrix_multiply(const Matrix *a, const Matrix *b, Matrix *out) {
+    for (size_t i = 0; i < a->rows; i++) {
+        for (size_t j = 0; j < b->cols; j++) {
+            double sum = 0.0;
+            for (size_t k = 0; k < a->cols; k++) {
+                sum += a->data[i * a->cols + k] * b->data[k * b->cols + j];
+            }
+            out->data[i * out->cols + j] = sum;
+        }
+    }
+}
