@@ -13,18 +13,23 @@ struct passwd {
 
 int parse_passwd(const char *line, struct passwd *pwd) {
     char *copy = strdup(line);
-    if (!copy)
-        return -1;
+    if (!copy) return -1;
+    char *base = copy;
 
-    pwd->pw_name = strsep(&copy, ":");
-    pwd->pw_passwd = strsep(&copy, ":");
-    pwd->pw_uid = (uid_t)strtol(strsep(&copy, ":"), NULL, 10);
-    pwd->pw_gid = (gid_t)strtol(strsep(&copy, ":"), NULL, 10);
-    pwd->pw_gecos = strsep(&copy, ":");
-    pwd->pw_dir = strsep(&copy, ":");
-    pwd->pw_shell = strsep(&copy, ":");
+    char *f0 = strsep(&copy, ":");
+    char *f1 = strsep(&copy, ":");
+    char *f2 = strsep(&copy, ":");
+    char *f3 = strsep(&copy, ":");
+    char *f4 = strsep(&copy, ":");
+    char *f5 = strsep(&copy, ":");
+    char *f6 = strsep(&copy, ":");
+    if (!f0 || !f1 || !f2 || !f3 || !f4 || !f5 || !f6) { free(base); return -1; }
+    pwd->pw_name = f0; pwd->pw_passwd = f1;
+    pwd->pw_uid = (uid_t)strtol(f2, NULL, 10);
+    pwd->pw_gid = (gid_t)strtol(f3, NULL, 10);
+    pwd->pw_gecos = f4; pwd->pw_dir = f5; pwd->pw_shell = f6;
 
-    free(copy);
+    free(base);
     return 0;
 }
 
