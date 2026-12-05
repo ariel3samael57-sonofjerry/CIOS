@@ -10,3 +10,14 @@ double macd(double* closes, int len) {
     if (len < 26) return 0.0;
     return ema(closes, 12, len) - ema(closes, 26, len);
 }
+static double ema(double price, double prev, double alpha) {
+    return alpha * price + (1.0 - alpha) * prev;
+}
+
+double mtf_ema_filter(double p1, double p5, double p15,
+                      double *e1, double *e5, double *e15) {
+    *e1 = ema(p1, *e1, 0.1);
+    *e5 = ema(p5, *e5, 0.05);
+    *e15 = ema(p15, *e15, 0.02);
+    return (*e1 > *e5 && *e5 > *e15) ? 1.0 : 0.0;
+}
