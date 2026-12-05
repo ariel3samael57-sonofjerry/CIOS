@@ -8,3 +8,8 @@ double paper_vwap_dev(const double *prices, const double *vols, size_t n) {
     for (size_t i = 0; i < n; i++) dev += (prices[i] - vwap) * vols[i];
     return v > 0.0 ? dev / v : 0.0;
 }
+
+double paper_kelly(double p, double b) {
+    if (b <= 0.0) return 0.0;
+    return p - (1.0 - p) / b;
+}
