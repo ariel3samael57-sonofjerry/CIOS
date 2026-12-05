@@ -1,0 +1,4 @@
+recon_lsp_1: fn main(){}
+recon_lsp_2: if cond { stmt }
+recon_lsp_3: let x: u32 = 0
+recon_lsp_4: struct S { f: i32 }
