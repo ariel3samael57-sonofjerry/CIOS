@@ -26,3 +26,13 @@ Liability attribution binds each registry entry to a capability token representi
 - (ledger:junk-patch:2026-12-02) class `junk-patch` seen 103 time(s) in the last 24h. A usable document must start with a '## ' heading, stay in 100-450 words, use plain ASCII punctuation, and avoid code fences. Prefer a mid remote over a rushed easy/local path when the last reply was junk.
 - (ledger:host-gate:2026-12-02) class `host-gate` seen 3 time(s) in the last 24h. A change is not done until the host gate and tests pass. Fix the failing test before retrying a wider prompt.
 - (ledger:timeout:2026-12-02) class `timeout` seen 280 time(s) in the last 24h. If a backend times out, fail over to the next remote in the chain rather than lengthening a single call past the configured cap.
+# Seal
+
+<!-- drafted by the CIOS dev queue (job #1356, model tier mid); merged on green CI, reported -->
+## SEALNAVY SN1 Design: Jurisdiction Data Model and Flag Registry Corpus v1
+
+The SEALNAVY SN1 subsystem provides a jurisdiction-aware data model and a Tier 1 flag registry for CIOS. The jurisdiction model encodes sovereign or administrative boundaries as immutable records keyed by a stable identifier. Each record carries a canonical name, a two-letter code aligned with ISO 3166-1 alpha-2 where applicable, a numeric code, and a status field indicating active, deprecated, or reserved. Parent-child relationships form a shallow hierarchy (country, subdivision, special zone) to support policy inheritance without deep recursion.
+
+The Tier 1 flag registry defines a fixed set of boolean and enumerated flags that attach to jurisdiction records. Flags cover legal regime (data residency, export control, sanctions), operational posture (audit required, encryption mandate, logging level), and runtime behavior (scheduler affinity, memory isolation tier, network egress policy). Each flag has a unique slug, a human-readable label, a type (bool, enum, bitmask), and a default value. The registry is versioned; v1 is frozen at kernel build time and loaded into a read-only section.
+
+At boot, the kernel parses a compiled-in jurisdiction table and flag registry, validates checksums, and exposes a minimal query API: `jurisdiction_lookup(code)`, `flag_get(jurisdiction, slug)`, and `flag_effective(jurisdiction, slug)` which resolves inheritance. No dynamic registration or mutation is permitted after early init. The design avoids heap allocation during lookup by using perfect hash tables generated at compile time. All structures are `const` and placed in `.rodata`. The subsystem has no external dependencies and compiles on x86_64, aarch64, and riscv64.
