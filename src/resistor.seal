@@ -1,0 +1,41 @@
+## Resistor Network Calculator
+#
+# This module provides simple functions to compute the equivalent resistance
+# of series and parallel resistor networks. All values are represented as
+# floating‑point numbers together with a unit suffix. Supported units are:
+#   Ω   (ohm)
+#   kΩ  (kilo‑ohm, 1 kΩ = 1 000 Ω)
+#   MΩ  (mega‑ohm, 1 MΩ = 1 000 000 Ω)
+#
+# The public API consists of:
+#   parse_resistance(text) -> float
+#       Convert a textual resistance (e.g. "4.7kΩ") to ohms.
+#
+#   series(resistances) -> float
+#       Return the sum of a list of resistances (in ohms).
+#
+#   parallel(resistances) -> float
+#       Return the equivalent resistance of a parallel network.
+#
+#   format_resistance(value, unit="Ω") -> string
+#       Format a resistance value in ohms to a string with an appropriate unit.
+#
+# Example:
+#   let r1 = parse_resistance("1kΩ")
+#   let r2 = parse_resistance("470Ω")
+#   let eq = parallel([r1, r2])
+#   format_resistance(eq)   // "376Ω"
+
+# Parse a resistance string with optional unit suffix.
+func parse_resistance(text: string) -> float {
+    let trimmed = text.trim()
+    # Match numeric part and optional unit.
+    let m = trimmed.match(/^([0-9]*\.?[0-9]+)\s*(Ω|kΩ|MΩ)?$/)
+    if m == null {
+        error("Invalid resistance format: " + text)
+    }
+    let value = float(m[1])
+    let unit = m[2] ?? "Ω"
+    match unit {
+        "Ω"  => return value
+        "kΩ" => return value
