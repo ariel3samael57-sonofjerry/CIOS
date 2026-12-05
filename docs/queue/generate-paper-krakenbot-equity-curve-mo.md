@@ -1,0 +1,6 @@
+# Generate Paper Krakenbot Equity Curve Mo
+
+<!-- drafted by the CIOS dev queue (job #2125, model tier large); merged on green CI, reported -->
+## Generate paper krakenbot equity-curve Monte-Carlo summary report
+
+This document describes the controlled generation of equity-curve Monte-Carlo summaries under paper conditions only. All work stays within testnet or simulated data sets. No live orders, wallets, or external accounts are referenced at any stage. The workflow starts by invoking cios-model and follows the ordered fallback of gemini, groq, openrouter, then local execution when earlier stages are unavailable. Input equity sequences are drawn from existing kernel modules that compute max_drawdown_penalty and related fitness values. Each Monte-Carlo run produces summary statistics on drawdown distributions, success rates, and variance without altering source files. Output remains additive and is recorded only after CI checks pass. The process avoids rushed local paths when prior attempts produced incomplete results. Reports stay between 120 and 300 words, use plain punctuation, and contain no embedded scripts or fences. Final artifacts are placed in the queue directory for later review against logged job outcomes.
