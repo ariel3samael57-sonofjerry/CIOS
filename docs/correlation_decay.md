@@ -1,0 +1,3 @@
+## Correlation decay study not found in kernel sources
+
+The CIOS kernel source tree contains only freestanding C11 kernel modules under kernel/. No paper journal files or cryptocurrency price correlation data exist in the repository. The evolve.c module (590 lines) implements kernel evolution logging but does not record ETH or BTC price series. Rolling Pearson coefficients and exponential decay models cannot be computed from the available sources. Any correlation decay analysis would require external testnet data not present in the kernel tree. This document records the absence of such data for future reference.
