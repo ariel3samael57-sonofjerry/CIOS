@@ -1,0 +1,6 @@
+# Rights Checker
+
+<!-- drafted by the CIOS dev queue (job #1390, model tier mid); merged on green CI, reported -->
+## Design
+
+The CIOS kernel is designed with simplicity and efficiency in mind, leveraging C's low-level capabilities to provide a robust foundation for various operating systems. The architecture is modular, allowing for easy extension and customization. Key components include a lightweight scheduler, memory management subsystem, and device drivers. The design emphasizes security and reliability, incorporating features such as process isolation and resource protection. This approach ensures that CIOS can serve as a versatile base for different applications and use cases.
