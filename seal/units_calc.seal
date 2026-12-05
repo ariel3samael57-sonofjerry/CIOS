@@ -1,0 +1,4 @@
+## units calc
+fn add_units(a: u64, b: u64, unit: str) -> u64 {
+    a + b
+}
