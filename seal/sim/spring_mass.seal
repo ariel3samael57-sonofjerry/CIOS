@@ -1,0 +1,9 @@
+unit Mass = kg
+unit Length = m
+unit Time = s
+unit SpringK = kg/s^2
+fn step(x: Length, v: Length/Time, k: SpringK, m: Mass, dt: Time) -> (Length, Length/Time):
+    a = -k * x / m
+    v2 = v + a * dt
+    x2 = x + v2 * dt
+    return (x2, v2)
