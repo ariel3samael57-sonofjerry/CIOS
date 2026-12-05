@@ -1,0 +1,6 @@
+# Vault
+
+<!-- drafted by the CIOS dev queue (job #1437, model tier mid); merged on green CI, reported -->
+## Design Overview
+
+CIOS, designed as a lightweight and efficient operating system kernel, prioritizes simplicity and performance. Leveraging the C programming language ensures compatibility across various hardware platforms. The architecture is modular, allowing for easy expansion and customization. Security is a core focus, incorporating features such as secure boot and memory protection. CIOS aims to provide a robust foundation for both desktop and embedded systems, ensuring reliability and scalability.
