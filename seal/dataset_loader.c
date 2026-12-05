@@ -31,3 +31,56 @@ int load_dataset(const char *dataset_path, void **data, size_t *size) {
     fclose(file);
     return 0;
 }
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+typedef struct {
+    char *name;
+    char **features;
+    int *labels;
+    size_t count;
+} Dataset;
+
+Dataset *dataset_load_csv(const char *path) {
+    FILE *f = fopen(path, "r");
+    if (!f) return NULL;
+
+    char line[1024];
+    size_t cap = 16;
+    char **features = malloc(cap * sizeof(char*));
+    int *labels = malloc(cap * sizeof(int));
+    size_t count = 0;
+
+    while (fgets(line, sizeof(line), f)) {
+        if (line[0] == '#') continue;
+        if (count == cap) {
+            cap *= 2;
+            features = realloc(features, cap * sizeof(char*));
+            labels = realloc(labels, cap * sizeof(int));
+        }
+        char *comma = strchr(line, ',');
+        if (!comma) continue;
+        *comma = '\0';
+        features[count] = strdup(line);
+        labels[count] = atoi(comma + 1);
+        count++;
+    }
+    fclose(f);
+
+    Dataset *ds = malloc(sizeof(Dataset));
+    ds->name = strdup(path);
+    ds->features = features;
+    ds->labels = labels;
+    ds->count = count;
+    return ds;
+}
+
+void dataset_free(Dataset *ds) {
+    if (!ds) return;
+    for (size_t i = 0; i < ds->count; i++) free(ds->features[i]);
+    free(ds->features);
+    free(ds->labels);
+    free(ds->name);
+    free(ds);
+}
