@@ -17,3 +17,11 @@ int prune_candidate(double corr_threshold, const double *series, unsigned assets
                 return 0;
     return 1;
 }
+
+int corr_filter(const double *rets, size_t assets, size_t bars, double thresh, int *mask) {
+    for(size_t i=0;i<assets;i++)mask[i]=1;
+    for(size_t i=0;i<assets;i++)for(size_t j=i+1;j<assets;j++){
+        if(corr(rets+i*bars,rets+j*bars,bars)>thresh){mask[j]=0;}
+    }
+    return 0;
+}
