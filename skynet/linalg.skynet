@@ -1,0 +1,5 @@
+## linalg units
+fn vec_add(a, b, unit) {
+  assert(a.unit == unit && b.unit == unit)
+  return [a[0]+b[0], a[1]+b[1]]
+}
