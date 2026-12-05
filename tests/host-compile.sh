@@ -4,7 +4,7 @@ cd "$(dirname "$0")/.."
 
 CC="${CC:-cc}"
 CFLAGS="${CFLAGS:--std=c11 -ffreestanding -fno-builtin -O2}"
-INCLUDES="${INCLUDES:--Iinclude -I.}"
+INCLUDES="${INCLUDES:--Iinclude -I. -Ikernel/include -Ithird_party/monocypher -Ibuild/x86_64}"
 
 sources=()
 if [[ -n "${C_SRCS:-}" ]]; then
@@ -25,6 +25,12 @@ fi
 if ((${#sources[@]} == 0)); then
   echo "host-compile: no C sources found" >&2
   exit 1
+fi
+
+# kernel/evolve.c includes the generated update_pub.inc; materialize it
+# (ephemeral build/keys, gitignored) when a fresh checkout lacks it.
+if [[ ! -f build/x86_64/update_pub.inc ]]; then
+  make build/x86_64/update_pub.inc >/dev/null
 fi
 
 tmpdir="$(mktemp -d)"
