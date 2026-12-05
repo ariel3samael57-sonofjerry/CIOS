@@ -1,0 +1,12 @@
+# Dossier
+
+<!-- drafted by the CIOS dev queue (job #1341, model tier mid); merged on green CI, reported -->
+## Design
+
+The CIOS kernel is designed with simplicity and security in mind. It employs a microkernel architecture, minimizing the attack surface by isolating critical components. The design includes a modular system where each component has a single responsibility, enhancing maintainability and scalability.
+
+Security is paramount, with a focus on least privilege principles. Access control mechanisms ensure that only authorized processes can interact with system resources. The kernel uses a custom scheduler to manage process execution, prioritizing responsiveness and fairness.
+
+For accountability, the kernel maintains an event log that records all significant actions taken within the system. This log serves as both an audit trail and a debugging tool, allowing administrators to trace events back to their origins and understand system behavior.
+
+In summary, the CIOS kernel is meticulously designed to balance performance, security, and accountability, ensuring a robust and reliable operating environment.
