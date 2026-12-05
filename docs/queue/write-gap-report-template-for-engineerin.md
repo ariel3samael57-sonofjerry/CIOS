@@ -12,3 +12,14 @@ Reports are stored under `docs/gaps/` with the naming pattern `gap-<component>-<
 The template enforces CIOS development practices: additive-only documentation, no secrets in reports, and CI-green merge gates. Simulation stubs live in `kernel/sim/` and follow the existing HAL pattern - minimal, architecture-neutral, and testable via the kernel shell. Stubs must not allocate persistent kernel state or modify scheduler behavior.
 
 Reviewers verify that the stub satisfies the behavior contract using the kernel shell test harness. Failed validations block merge until the stub or the primitive implementation passes. This process closes the loop between language-level engineering requirements and kernel simulation coverage.
+
+<!-- drafted by the CIOS dev queue (job #1699, model tier large); merged on green CI, reported -->
+## Gap Report Template for Engineering Applications Targeting CIOS Languages
+
+This template supports engineering research on applications that target CIOS kernel interfaces and C11 language subsets. It requires paper or testnet evaluation only. All analysis stays within simulated environments and avoids any live deployment paths.
+
+The report opens with a summary of the target application scope, followed by a list of observed gaps in compatibility with kernel modules such as vfs, proc, and shell. Each gap receives a severity rating, a reproduction outline using only documented source facts, and a proposed minimal change set that respects additive drive rules and unified diff format.
+
+Next sections cover fallback model usage starting with cios-model, then gemini, groq, openrouter, and local as needed. Results from each model are recorded separately with token counts and outcome status. Integration notes address scheduler priorities for test vectors and build milestones.
+
+The template closes with a risk assessment limited to documented constraints, including t3.micro load limits and CI green requirements before any merge. All entries remain factual and under 300 words to maintain precision.
