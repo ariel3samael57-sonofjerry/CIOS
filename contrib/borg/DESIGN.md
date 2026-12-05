@@ -34,3 +34,13 @@ The interpreter evaluates the AST produced by the parser. It executes the comman
 The CLI provides a user interface for interacting with the BORG core. It accepts user input, passes it through the lexer and parser, and then executes the command using the interpreter. The CLI also displays the results of the command execution, providing feedback to the user. This component ensures that users can easily interact with the system and perform various tasks.
 
 Overall, the BORG core's design emphasizes modularity and separation of concerns, making it easy to extend and maintain. Each component plays a critical role in ensuring the system's functionality and reliability.
+
+## Test Design
+
+<!-- drafted by the CIOS dev queue (job #1894, model tier mid); relocated 2026-12-05 from contrib/borg/tests/test_iota.py, where it had been appended as raw markdown inside a Python file -->
+
+The Borg test suite validates the core functionalities of the Borg IOTA and IoT modules by running unit tests (test_iota.py, test_iot.py, test_core.py) and end-to-end tests (test_e2e.py). These tests are crucial for ensuring the reliability and correctness of the Borg components.
+
+To achieve this, the test runners point directly at the relevant modules within the Borg source tree. This approach ensures that the tests are executed against the actual implementation rather than mock objects, providing a more accurate representation of the system behavior in a production-like environment.
+
+By automating these tests, we can catch regressions early and maintain high standards of quality for the Borg language. This systematic testing strategy is essential for continuous integration and delivery pipelines, enabling developers to make informed decisions based on reliable test results.
