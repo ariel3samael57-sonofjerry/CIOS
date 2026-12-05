@@ -47,3 +47,50 @@ int correlation_matrix(const double *prices, size_t n_assets, size_t n_periods, 
     free(returns);
     return 0;
 }
+#include <math.h>
+#include <string.h>
+
+typedef struct {
+    double *data;
+    size_t len;
+} Series;
+
+static double mean(const double *d, size_t n) {
+    double s = 0.0;
+    for (size_t i = 0; i < n; i++) s += d[i];
+    return n ? s / (double)n : 0.0;
+}
+
+static double variance(const double *d, size_t n, double m) {
+    double s = 0.0;
+    for (size_t i = 0; i < n; i++) {
+        double diff = d[i] - m;
+        s += diff * diff;
+    }
+    return n > 1 ? s / (double)(n - 1) : 0.0;
+}
+
+static double covariance(const double *a, const double *b, size_t n, double ma, double mb) {
+    double s = 0.0;
+    for (size_t i = 0; i < n; i++) {
+        s += (a[i] - ma) * (b[i] - mb);
+    }
+    return n > 1 ? s / (double)(n - 1) : 0.0;
+}
+
+double cios_correlation(const Series *strat, const Series *btc) {
+    if (!strat || !btc || strat->len != btc->len || strat->len < 2) return 0.0;
+    size_t n = strat->len;
+    double ms = mean(strat->data, n);
+    double mb = mean(btc->data, n);
+    double vs = variance(strat->data, n, ms);
+    double vb = variance(btc->data, n, mb);
+    if (vs <= 0.0 || vb <= 0.0) return 0.0;
+    double cov = covariance(strat->data, btc->data, n, ms, mb);
+    double denom = sqrt(vs * vb);
+    if (denom <= 0.0) return 0.0;
+    double r = cov / denom;
+    if (r > 1.0) r = 1.0;
+    if (r < -1.0) r = -1.0;
+    return r;
+}
