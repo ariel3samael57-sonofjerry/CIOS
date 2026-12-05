@@ -1,0 +1,5 @@
+fn cov_sim(m: matrix) -> matrix {
+  let mu = mean(m)
+  let centered = m - mu
+  linalg::mul(centered, transpose(centered)) / (rows(m) - 1)
+}
