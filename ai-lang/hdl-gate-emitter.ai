@@ -1,0 +1,5 @@
+## HDL gate primitive emitter
+emit-and for testnet circuit model
+emit-or for testnet circuit model
+emit-not for testnet circuit model
+emit-xor for testnet circuit model
