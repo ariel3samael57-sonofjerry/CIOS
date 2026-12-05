@@ -1,5 +1,18 @@
 #include <stdint.h>
 
+static double session_volatility_filter(const double *prices, size_t n, double thresh) {
+    if (n < 2) return 0.0;
+    double sum = 0.0, sq = 0.0;
+    for (size_t i = 0; i < n; i++) {
+        sum += prices[i];
+        sq += prices[i] * prices[i];
+    }
+    double mean = sum / n;
+    double var = (sq / n) - (mean * mean);
+    return (var > thresh) ? 0.0 : 1.0;
+}
+#include <stdint.h>
+
 static double ema(double* p, int n, int len) {
     double k = 2.0 / (n + 1), e = p[0];
     for (int i = 1; i < len; i++) e = p[i] * k + e * (1 - k);
