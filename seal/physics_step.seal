@@ -1,0 +1,5 @@
+fn step(pos: (f64,m), vel: (f64,m/s), dt: (f64,s)) -> ((f64,m),(f64,m/s)) {
+    let new_pos = pos + vel * dt
+    let new_vel = vel
+    (new_pos, new_vel)
+}
