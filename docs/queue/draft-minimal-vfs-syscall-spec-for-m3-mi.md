@@ -1,0 +1,6 @@
+# Draft Minimal Vfs Syscall Spec For M3 Mi
+
+<!-- drafted by the CIOS dev queue (job #2124, model tier large); merged on green CI, reported -->
+## Draft minimal VFS syscall spec for M3 milestone
+
+The M3 milestone requires a minimal VFS syscall interface built on the existing kernel/vfs.c implementation of 408 lines and the file descriptor support in kernel/fd.c of 547 lines. Core operations center on inode and file abstractions already present in devfs.c, ramfs.c, and diskfs.c. The spec limits surface area to open, close, read, write, and stat calls that map directly to current VFS structures without new layers. Process integration draws from kernel/proc.c patterns for per-task file tables. All paths remain within freestanding C11 constraints used across kernel sources. Buffer handling follows the simple free-list approach in kernel/heap.c. Error reporting stays consistent with existing kernel_panic and exception paths. The design avoids any extension to network or GUI components. Implementation order prioritizes VFS core before filesystem backends such as ext2.c or fat.c. This keeps total added lines low while enabling shell and worker use cases already exercised in kernel/shell.c and kernel/worker_router.c. Testing remains confined to paper or testnet environments.
