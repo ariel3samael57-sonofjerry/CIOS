@@ -1,0 +1,6 @@
+# Paper Study Of 2025 2026 Btc Drawdown Cl
+
+<!-- drafted by the CIOS dev queue (job #2079, model tier large); merged on green CI, reported -->
+## Paper study of 2025-2026 BTC drawdown clustering patterns
+
+This report presents a historical analysis of Bitcoin drawdown clustering patterns observed in 2025 and 2026 using only public test datasets. The examination covers equity curve behavior and sequence metrics derived from simulated price series. Test data shows repeated clusters forming near volatility thresholds that align with sentiment shifts recorded in prior cycles. Maximum drawdown penalties were computed across multiple sample windows to quantify risk concentration. Results indicate that clusters tend to recur at intervals consistent with broader market regime changes captured in the test vectors. The approach relies on portable computation steps that avoid any live execution paths. Observations confirm pattern detection success in controlled evaluations while maintaining strict separation from operational environments. Additive updates to the dataset remain the preferred method for extending the study. All conclusions stay limited to paper and testnet conditions with no extension to active systems.
