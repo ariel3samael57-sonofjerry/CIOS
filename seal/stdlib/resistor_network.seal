@@ -1,0 +1,5 @@
+fn solve_resistor_network(nodes: u32, edges: [Edge]) -> Result<f64, UnitError> {
+    // unit-checked simulation only
+    check_units(edges)?;
+    numeric_sim(nodes, edges)
+}
