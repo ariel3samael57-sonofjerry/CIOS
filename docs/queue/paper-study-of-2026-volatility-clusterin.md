@@ -1,0 +1,6 @@
+# Paper Study Of 2026 Volatility Clusterin
+
+<!-- drafted by the CIOS dev queue (job #2059, model tier tiny); merged on green CI, reported -->
+## Paper study of 2026 volatility clustering across 5 major pairs
+
+This section records a historical data study of volatility clustering observed across five major pairs in 2026 records. The work supplies fitness weighting inputs for kernel components under test conditions only. All activity stays restricted to paper and testnet environments. No mainnet access, real wallets, keys, secrets, or live orders are involved at any point. Model selection follows the cios-model with an ordered fallback chain that begins at gemini, proceeds to groq, then openrouter, and ends at local execution when required. Data sets are drawn exclusively from archived sources to identify clustering patterns that inform weighting adjustments. The study favors stable remote model paths over immediate local runs when recent outputs have shown reduced reliability. Results are logged as additive documentation updates that support later kernel refinements without altering existing files. The process maintains strict separation between analysis and any operational deployment.
