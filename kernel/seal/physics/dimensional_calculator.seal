@@ -1,0 +1,171 @@
+## Dimensional Analysis Calculator for Physics Simulation Stepping
+## Provides compile-time unit checking and dimensional analysis for simulation kernels.
+
+module physics.dimensional_calculator
+
+import kernel.seal.units.si
+import kernel.seal.linalg.matrix
+import kernel.seal.linalg.vector
+
+## Base dimensions for physics quantities
+dimension Length      = [L: 1]
+dimension Mass        = [M: 1]
+dimension Time        = [T: 1]
+dimension Current     = [I: 1]
+dimension Temperature = [Θ: 1]
+dimension Amount      = [N: 1]
+dimension Luminous    = [J: 1]
+
+## Derived dimensions
+dimension Velocity     = Length / Time
+dimension Acceleration = Velocity / Time
+dimension Force        = Mass * Acceleration
+dimension Energy       = Force * Length
+dimension Power        = Energy / Time
+dimension Pressure     = Force / (Length * Length)
+dimension Frequency    = 1 / Time
+dimension AngularVel   = 1 / Time
+dimension AngularAccel = AngularVel / Time
+
+## Quantity types with dimension annotations
+type Quantity<D: dimension> = struct {
+    value: f64
+    unit:  Unit<D>
+}
+
+## Unit system for SI base and derived units
+unit meter      : Length      = si.meter
+unit kilogram   : Mass        = si.kilogram
+unit second     : Time        = si.second
+unit ampere     : Current     = si.ampere
+unit kelvin     : Temperature = si.kelvin
+unit mole       : Amount      = si.mole
+unit candela    : Luminous    = si.candela
+
+unit m_per_s    : Velocity     = meter / second
+unit m_per_s2   : Acceleration = meter / (second * second)
+unit newton     : Force        = kilogram * m_per_s2
+unit joule      : Energy       = newton * meter
+unit watt       : Power        = joule / second
+unit pascal     : Pressure     = newton / (meter * meter)
+unit hertz      : Frequency    = 1 / second
+unit rad_per_s  : AngularVel   = 1 / second
+unit rad_per_s2 : AngularAccel = rad_per_s / second
+
+## Dimensional arithmetic operators
+fn add<D>(a: Quantity<D>, b: Quantity<D>) -> Quantity<D> {
+    assert_same_dimension(a.unit, b.unit)
+    return Quantity<D>{value: a.value + b.value, unit: a.unit}
+}
+
+fn sub<D>(a: Quantity<D>, b: Quantity<D>) -> Quantity<D> {
+    assert_same_dimension(a.unit, b.unit)
+    return Quantity<D>{value: a.value - b.value, unit: a.unit}
+}
+
+fn mul<D1, D2>(a: Quantity<D1>, b: Quantity<D2>) -> Quantity<D1 * D2> {
+    return Quantity<D1 * D2>{value: a.value * b.value, unit: a.unit * b.unit}
+}
+
+fn div<D1, D2>(a: Quantity<D1>, b: Quantity<D2>) -> Quantity<D1 / D2> {
+    return Quantity<D1 / D2>{value: a.value / b.value, unit: a.unit / b.unit}
+}
+
+## Physics simulation step types
+type StateVector = Vector<Quantity<Length>, 6>  # [x, y, z, vx, vy, vz]
+type ForceVector = Vector<Quantity<Force>, 3>   # [Fx, Fy, Fz]
+type MassMatrix  = Matrix<Quantity<Mass>, 3, 3> # Inertia tensor
+
+## Simulation step with dimensional correctness
+fn simulation_step(
+    state:    StateVector,
+    forces:   ForceVector,
+    mass:     Quantity<Mass>,
+    dt:       Quantity<Time>
+) -> StateVector {
+    # Acceleration = Force / Mass
+    let accel: Vector<Quantity<Acceleration>, 3> = forces / mass
+
+    # Velocity update: v_new = v_old + a * dt
+    let vel_old = state[3..6]
+    let vel_new: Vector<Quantity<Velocity>, 3> = vel_old + accel * dt
+
+    # Position update: x_new = x_old + v * dt
+    let pos_old = state[0..3]
+    let pos_new: Vector<Quantity<Length>, 3> = pos_old + vel_new * dt
+
+    return StateVector::concat(pos_new, vel_new)
+}
+
+## Runge-Kutta 4th order step with dimensional tracking
+fn rk4_step<D, F>(
+    y:    Quantity<D>,
+    f:    F,
+    t:    Quantity<Time>,
+    dt:   Quantity<Time>
+) -> Quantity<D>
+where F: Fn(Quantity<Time>, Quantity<D>) -> Quantity<D / Time> {
+    let k1 = f(t, y)
+    let k2 = f(t + dt/2, y + k1 * dt/2)
+    let k3 = f(t + dt/2, y + k2 * dt/2)
+    let k4 = f(t + dt,   y + k3 * dt)
+
+    return y + (k1 + k2*2 + k3*2 + k4) * dt / 6
+}
+
+## Energy conservation check
+fn check_energy_conservation(
+    ke_before: Quantity<Energy>,
+    ke_after:  Quantity<Energy>,
+    pe_before: Quantity<Energy>,
+    pe_after:  Quantity<Energy>,
+    tolerance: Quantity<Energy>
+) -> bool {
+    let total_before = ke_before + pe_before
+    let total_after  = ke_after + pe_after
+    let diff = abs(total_after - total_before)
+    return diff <= tolerance
+}
+
+## Dimensional analysis validator for compile-time checking
+fn validate_dimensions() -> bool {
+    # Verify base dimensions are independent
+    assert_dimension_independent(Length, Mass, Time, Current, Temperature, Amount, Luminous)
+
+    # Verify derived dimensions
+    assert_dimension_equal(Velocity, Length / Time)
+    assert_dimension_equal(Acceleration, Velocity / Time)
+    assert_dimension_equal(Force, Mass * Acceleration)
+    assert_dimension_equal(Energy, Force * Length)
+    assert_dimension_equal(Power, Energy / Time)
+    assert_dimension_equal(Pressure, Force / (Length * Length))
+
+    return true
+}
+
+## Unit conversion with dimensional safety
+fn convert<D>(q: Quantity<D>, target_unit: Unit<D>) -> Quantity<D> {
+    let factor = conversion_factor(q.unit, target_unit)
+    return Quantity<D>{value: q.value * factor, unit: target_unit}
+}
+
+## Example: Pendulum simulation with full dimensional tracking
+fn pendulum_step(
+    angle:     Quantity<dimensionless>,
+    ang_vel:   Quantity<AngularVel>,
+    length:    Quantity<Length>,
+    gravity:   Quantity<Acceleration>,
+    dt:        Quantity<Time>
+) -> (Quantity<dimensionless>, Quantity<AngularVel>) {
+    # Angular acceleration = -g/L * sin(angle)
+    let ang_accel: Quantity<AngularAccel> = -(gravity / length) * sin(angle)
+
+    # Update using symplectic Euler (energy preserving)
+    let new_ang_vel = ang_vel + ang_accel * dt
+    let new_angle   = angle + new_ang_vel * dt
+
+    return (new_angle, new_ang_vel)
+}
+
+## Compile-time dimension verification
+const _: () = assert(validate_dimensions())
