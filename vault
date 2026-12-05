@@ -6,3 +6,17 @@
 - (ledger:junk-patch:2026-12-02) class `junk-patch` seen 103 time(s) in the last 24h. A usable document must start with a '## ' heading, stay in 100-450 words, use plain ASCII punctuation, and avoid code fences. Prefer a mid remote over a rushed easy/local path when the last reply was junk.
 - (ledger:host-gate:2026-12-02) class `host-gate` seen 3 time(s) in the last 24h. A change is not done until the host gate and tests pass. Fix the failing test before retrying a wider prompt.
 - (ledger:timeout:2026-12-02) class `timeout` seen 280 time(s) in the last 24h. If a backend times out, fail over to the next remote in the chain rather than lengthening a single call past the configured cap.
+# Vault
+
+<!-- drafted by the CIOS dev queue (job #1373, model tier large); merged on green CI, reported -->
+## Vault Design
+
+The CIOS vault provides persistent, tamper-evident storage for kernel state, configuration, and audit logs. It is built on the AIFS image filesystem (diskfs.c) with a journaling layer (journal.c) for crash consistency. The vault exposes a simple key-value interface through the VFS (vfs.c) and integrates with the shell (shell.c) for interactive inspection.
+
+On boot, the vault mounts the AIFS partition identified by the Multiboot2 tag (mb2.c). The journal replays pending transactions before the vault becomes writable. Each vault entry carries a CRC32 checksum (update_sig.c) and a monotonically increasing sequence number to detect corruption or replay attacks.
+
+Access control follows the capability model in proc.c and shm.c: a process must hold a vault capability token to read or write. The token is granted at spawn time by the init task and inherited across fork. The vault enforces a per-process quota tracked in the slab allocator (slab.c) to prevent denial of service.
+
+The vault supports three namespaces: config (kernel parameters, network policy), state (scheduler run-queues, memory maps, device registers), and audit (syscall log, exception records, panic history). The audit namespace is append-only; entries are immutable once committed.
+
+A background scrub task (sched.c) verifies checksums and repairs single-bit errors using the ECC layer in pmm.c. On unrecoverable error, the vault seals itself and triggers a controlled shutdown via acpi_power_off (acpi.c). The design avoids dynamic allocation after mount; all metadata structures are preallocated in the kernel heap (heap.c) at init time.
