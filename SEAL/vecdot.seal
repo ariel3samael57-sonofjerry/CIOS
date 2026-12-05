@@ -1,0 +1,6 @@
+fn dot(a: vec<f64>, b: vec<f64>) -> f64 {
+    if a.len != b.len { panic("shape") }
+    let mut s: f64 = 0.0
+    for i in 0..a.len { s += a[i] * b[i] }
+    s
+}
