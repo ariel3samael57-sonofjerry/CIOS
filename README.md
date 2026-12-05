@@ -1,3 +1,4 @@
+# CIOS Kernel: Multi-objective Evolve Weighting Addition
 # Conscious Intelligence Operating System (CIOS)
 
 Canonical source for the Conscious Intelligence Operating System (CIOS) — a freestanding multi-arch kernel and userland, with signed updates, agent messaging, and telemetry as the hub other projects (SEAL, Reptilian, ai-lang, admin tools) should build against.
