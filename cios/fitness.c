@@ -44,3 +44,26 @@ double fitness_score(const FitnessMetrics *m) {
     if (score < 0.0) score = 0.0;
     return score;
 }
+#include <math.h>
+
+double fitness_score(double sharpe, double max_drawdown) {
+    if (max_drawdown <= 0.0) {
+        return 0.0;
+    }
+    double dd_penalty = max_drawdown * 10.0;
+    double score = sharpe - dd_penalty;
+    if (score < 0.0) {
+        score = 0.0;
+    }
+    return score;
+}
+
+double fitness_multi(double sharpe, double max_drawdown, double win_rate) {
+    double base = fitness_score(sharpe, max_drawdown);
+    double wr_bonus = win_rate * 2.0;
+    double total = base + wr_bonus;
+    if (total < 0.0) {
+        total = 0.0;
+    }
+    return total;
+}
