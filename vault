@@ -20,3 +20,13 @@ Access control follows the capability model in proc.c and shm.c: a process must 
 The vault supports three namespaces: config (kernel parameters, network policy), state (scheduler run-queues, memory maps, device registers), and audit (syscall log, exception records, panic history). The audit namespace is append-only; entries are immutable once committed.
 
 A background scrub task (sched.c) verifies checksums and repairs single-bit errors using the ECC layer in pmm.c. On unrecoverable error, the vault seals itself and triggers a controlled shutdown via acpi_power_off (acpi.c). The design avoids dynamic allocation after mount; all metadata structures are preallocated in the kernel heap (heap.c) at init time.
+# Vault
+
+<!-- drafted by the CIOS dev queue (job #1375, model tier mid); merged on green CI, reported -->
+## design
+
+The vault subsystem provides sealed storage for small secrets such as disk encryption keys, TLS private material, and update signing keys. It builds on the existing physical memory manager (pmm.c), virtual memory manager (vmm.c), and the journal (journal.c) for audit records. Vault objects reside in a dedicated page pool allocated at boot from the reserved region after the kernel image. Each object carries a type tag, a monotonically increasing version, and an integrity MAC computed with a per-boot key derived from the hardware RNG (random.c) and the TPM PCR state when available.
+
+Access is mediated by a capability token returned from vault_create. The token encodes the object identifier, allowed operations (read, write, seal, unseal), and a lifetime bound to the creating process vma (vma.c). The kernel validates the token on every vault_read and vault_write call and revokes it on process exit or explicit vault_close. Sealing encrypts the payload with a key that never leaves the vault page pool; unsealing decrypts only when the current PCR policy matches the policy recorded at seal time.
+
+The on-disk format uses the AIFS image filesystem (diskfs.c) with a dedicated vault partition. A journal entry records every seal, unseal, and policy change. Recovery (recover.c) replays the journal to reconstruct the vault index after an unclean shutdown. The design avoids dynamic allocation after boot; all metadata structures are fixed-size arrays sized at compile time (CONFIG_VAULT_MAX_OBJECTS). This keeps the trusted code base small and auditable.
