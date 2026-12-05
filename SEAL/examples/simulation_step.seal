@@ -1,0 +1,6 @@
+unit step_example() {
+  sim = new Simulation()
+  u = new Unit(id=1)
+  sim.add(u)
+  sim.step()
+}
