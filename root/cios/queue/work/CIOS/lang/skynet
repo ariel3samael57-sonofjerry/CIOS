@@ -12,3 +12,15 @@ The implementation prioritizes simplicity and predictability over complex dynami
 The pattern also supports graceful shutdown procedures, where supervisors signal children to flush state and release resources before termination. This ensures clean resource reclamation and prevents memory leaks during kernel updates or reboots. The design remains portable across supported architectures, relying only on standard C11 constructs and the existing kernel scheduler.
 
 Documentation for this module focuses on the supervision tree structure, restart policies, and integration points with the kernel event loop. Developers must define actor behaviors and supervision strategies explicitly, avoiding implicit state changes. This explicitness aids in debugging and security auditing, as all state transitions are traceable through the actor message log. The module does not introduce new system calls but leverages existing inter-process communication mechanisms to maintain architectural consistency.
+# Skynet
+
+<!-- drafted by the CIOS dev queue (job #1288, model tier mid); merged on green CI, reported -->
+## Design Overview
+
+The Skynet module is designed as a robust claim registry and evidence-grading engine integral to the CIOS operating system kernel. This component facilitates the validation and management of claims within the system, ensuring integrity and reliability.
+
+At its core, Skynet maintains a decentralized ledger of all claims made within the CIOS environment. Each claim is uniquely identified and timestamped, providing a verifiable history. The evidence-grading engine assesses the credibility and relevance of each piece of evidence submitted with a claim. This process uses advanced algorithms to evaluate factors such as authenticity, context, and potential bias.
+
+To ensure security and privacy, Skynet employs encryption and access controls. Only authorized users can submit claims or view evidence. Additionally, the system implements regular audits and backups to prevent data loss and maintain operational continuity.
+
+Overall, Skynet plays a crucial role in maintaining the trustworthiness and functionality of the CIOS kernel by providing a reliable framework for managing claims and validating evidence.
