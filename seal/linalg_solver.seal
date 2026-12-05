@@ -1,0 +1,7 @@
+## linalg sparse solver
+fn solve_sparse(A, b) {
+  gap = report_gap(A)
+  x = basic_solver(A, b, gap)
+  return x
+}
+fn report_gap(A) { return 0 }
