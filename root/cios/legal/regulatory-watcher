@@ -12,3 +12,9 @@ Memory management uses the slab allocator for fixed-size event structures. This 
 Integration with the shell allows manual queries. Operators can list pending alerts or view the current baseline. The interface is text-based and minimal. It follows the existing CIOS shell conventions. No graphical elements are used. The module is compiled as part of the main kernel image. It does not require dynamic loading. This simplifies the build process and reduces attack surface.
 
 Security is maintained through strict input validation. All external data is treated as untrusted. Buffer overflows are prevented by length checks. The system does not execute any code from external sources. It only processes text data. This aligns with the CIOS principle of minimalism. The watcher is a tool for awareness, not automation. It supports compliance without compromising kernel integrity.
+# Regulatory Watcher
+
+<!-- drafted by the CIOS dev queue (job #1401, model tier mid); merged on green CI, reported -->
+## Design
+
+The CIOS kernel is designed with a modular and extensible architecture to ensure flexibility and scalability. It incorporates a lightweight scheduler, memory management subsystem, and device drivers tailored for embedded systems. The kernel's design emphasizes security, reliability, and performance, making it suitable for resource-constrained environments. By adhering to open-source principles, CIOS aims to foster collaboration and innovation within the developer community.
