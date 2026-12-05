@@ -1,0 +1,12 @@
+fn matmul(a: Matrix, b: Matrix) -> Matrix {
+    check_units(a, b)
+    let c = zero_matrix(rows(a), cols(b))
+    for i in 0..rows(a) {
+        for j in 0..cols(b) {
+            for k in 0..cols(a) {
+                c[i][j] += a[i][k] * b[k][j]
+            }
+        }
+    }
+    c
+}
