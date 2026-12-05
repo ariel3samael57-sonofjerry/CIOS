@@ -1,3 +1,4 @@
 ## linalg
 fn dot(u, v) { sum(u[i]*v[i] for i in 0..len(u)) }
+  if d == 0.0 { return [0.0;4]; }
 fn norm(v) { sqrt(dot(v, v)) }
