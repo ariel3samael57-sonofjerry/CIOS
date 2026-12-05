@@ -1,0 +1,6 @@
+# Draft Numerics Rigor Spec For Floating P
+
+<!-- drafted by the CIOS dev queue (job #2130, model tier mid); merged on green CI, reported -->
+## Draft numerics rigor spec for floating-point contracts in Skynet (ENGRES)
+
+This section defines the precision and rounding rules that engineering applications must follow when executing under Skynet contracts in the CIOS kernel. All floating point operations use IEEE 754 binary64 representation. The default rounding mode is round to nearest ties to even. Mantissa precision remains fixed at 53 bits with no extended precision intermediates permitted. Denormal numbers are supported and must not flush to zero. Engineering apps exercise these contracts via deterministic test sequences that check addition, multiplication, division, and square root results against reference vectors. Any deviation in computed output triggers an immediate contract rejection. Paper and testnet environments only apply. No mainnet activity, real wallets, keys, or live orders are involved. The specification favors remote model evaluation through the ordered fallback chain of gemini, groq, openrouter, then local when required. Changes remain additive and must pass all existing CI checks before merge. The rules ensure reproducible numeric behavior across kernel builds without introducing nondeterministic artifacts.
