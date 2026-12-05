@@ -1,0 +1,8 @@
+# Fidelity Evals
+
+<!-- drafted by the CIOS dev queue (job #1314, model tier mid); merged on green CI, reported -->
+## Design
+
+The Continuity C5 fidelity evaluation harness is designed to rigorously test and validate the core functionalities of the CIOS kernel. This harness employs held-out Adam decisions to ensure that the kernel adheres strictly to its intended design principles. The evaluation process focuses on maintaining high levels of consistency, reliability, and performance across various operational scenarios.
+
+The style and values of the CIOS kernel are integral to its design, emphasizing simplicity, efficiency, and security. By using the fidelity eval harness, developers can confidently assess whether the kernel meets these critical criteria. This ensures that CIOS remains a robust and trustworthy platform for future development and deployment.
