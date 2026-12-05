@@ -1,0 +1,4 @@
+## units calc
+use units
+use linalg
+fn main() { calc(1.0*m, 2.0*kg) }
