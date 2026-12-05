@@ -93,6 +93,8 @@ jobs:
         run: ./tests/ena-desc.sh
       - name: IP checksum tests
         run: ./tests/ip-checksum.sh
+      - name: Host tests
+        run: make host-test
 
   # Gate generated-contract output on compilation: every Solidity template
   # must compile with solc + OpenZeppelin. (X3)
