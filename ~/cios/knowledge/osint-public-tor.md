@@ -25,3 +25,11 @@ These sources are suitable for automated fetching via Tor. No large corpora shou
 Status: Pending review.
 
 A Tor SOCKS client can reach public web services when tools are configured for SOCKS5 with remote DNS, such as socks5h, so name resolution stays inside Tor. Useful public methods include querying public search engines that allow Tor, reading public WHOIS and RDAP records, checking certificate transparency logs, and reviewing public DNS records. Public web archives, RSS and Atom feeds, sitemaps, and robots.txt files can reveal published structure without authentication. Open government data portals, public gazettes, public academic preprints, and free company registries are also suitable when no login or payment is required. Public map, weather, transit, and radio endpoints may be used if they are openly accessible. For each source, record the URL, access time, and a short note. Respect robots.txt, rate limits, and site terms. Do not bypass blocks, paywalls, or authentication. Skip any source that requires a login, payment, or appears non-public. Do not collect leaked, classified, weapons, or exploit material. Do not make purchases. Keep all work paper-only and store findings under Pending review. No GitHub push before 2026-12-01 06:00 ET.
+# Osint Public Tor
+
+<!-- drafted by the CIOS dev queue (job #549, model tier tiny); merged on green CI, reported -->
+## Mistakes ledger (2026-11-27)
+
+A usable document must start with a '## ' heading, stay in 100-450 words, use plain ASCII punctuation, and avoid code fences. Prefer a mid remote over a rushed easy/local path when the last reply was junk.
+
+## Mistakes ledger (2026-11-
