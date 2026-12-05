@@ -1,0 +1,8 @@
+# Ethics
+
+<!-- drafted by the CIOS dev queue (job #1336, model tier mid); merged on green CI, reported -->
+## Design
+
+The CIOS kernel is designed with a focus on ethical principles and user safety. It incorporates a Persuasion-Ethics Checker (PEC) as part of its core functionality. This PEC uses disclosure proofs to ensure that all software components are transparent and free from harmful practices. Additionally, it employs dark-pattern rejection algorithms to prevent deceptive user interfaces that could manipulate or exploit users.
+
+By integrating these ethical safeguards, CIOS aims to provide a secure and trustworthy environment for both developers and end-users. This approach aligns with the broader goal of promoting responsible technology use and fostering a safer digital landscape.
