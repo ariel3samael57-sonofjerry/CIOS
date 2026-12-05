@@ -13,3 +13,19 @@ typedef struct {
 EngineConfig engine_default_config(void) {
     return (EngineConfig){ .mode = ENGINE_MODE_INTERPRETER, .stack_size = 65536 };
 }
+# CIOS Engine Platform Layer
+
+## Overview
+
+This file defines the platform abstraction layer for the CIOS kernel. It provides the necessary hooks for integrating a modern web engine (Ladybird, WPE WebKit, or Chromium) into the freestanding C11 environment.
+
+## Requirements
+
+- Must be freestanding C11 compatible.
+- No libc dependencies.
+- Supports x86_64, aarch64, and riscv64 architectures.
+- Provides minimal system call wrappers for the engine.
+
+## Status
+
+Initial platform layer definition.
