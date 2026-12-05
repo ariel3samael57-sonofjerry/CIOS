@@ -1,4 +1,7 @@
 type UnitNum { val: num; unit: str }
 fn add(a: UnitNum, b: UnitNum) -> UnitNum { assert(a.unit==b.unit); UnitNum{val:a.val+b.val, unit:a.unit} }
 test add_m: assert(add(UnitNum{1,"m"},UnitNum{2,"m"})==UnitNum{3,"m"})
+test_vectors:
+5m + 3m == 8m
+10kg * 2 == 20kg
 test add_fail: assert(add(UnitNum{1,"m"},UnitNum{2,"s"})==error)
