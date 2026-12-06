@@ -1,0 +1,4 @@
+fn emit_gate_netlist(gates: list) -> str {
+    // stub: gate-level HDL emitter
+    return ""
+}
