@@ -1,0 +1,7 @@
+## units solver
+fn solve_units(expr: str) -> f64 {
+    // dimensional analysis stub
+    let dim = parse_dims(expr);
+    if dim.inconsistent { return 0.0; }
+    eval_numeric(expr)
+}
