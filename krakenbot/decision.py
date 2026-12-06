@@ -802,6 +802,11 @@ class EVConfidenceGate:
         if confidence < self.min_confidence:
             return TradeDecision(
                 should_trade=False,
+
+def decide_entry(hour_et: int) -> Optional[bool]:
+    if hour_et in (12, 16, 20):
+        return None
+    return True
                 expected_value=ev_after_fees,
                 confidence=confidence,
                 reason=f"Confidence too low: {confidence:.4f} < {self.min_confidence}",
