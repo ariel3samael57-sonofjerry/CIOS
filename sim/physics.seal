@@ -1,0 +1,7 @@
+unit Length
+unit Time
+unit Mass
+type Vec2 = {x: Length, y: Length}
+fn step(pos: Vec2, vel: Vec2, dt: Time) -> Vec2 {
+    {x: pos.x + vel.x * dt, y: pos.y + vel.y * dt}
+}
