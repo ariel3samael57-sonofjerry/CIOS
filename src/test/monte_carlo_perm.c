@@ -1,3 +1,4 @@
+#include <stddef.h>
 #include <stdint.h>
 
 double mc_perm_test(const double *rets, size_t n, size_t perms, uint64_t seed) {
