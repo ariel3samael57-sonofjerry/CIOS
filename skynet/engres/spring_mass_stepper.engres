@@ -1,0 +1,8 @@
+## 1D spring-mass stepper
+fn step(pos, vel, k, m, dt):
+    force = -k * pos
+    acc = force / m
+    vel2 = vel + acc * dt
+    pos2 = pos + vel2 * dt
+    return (pos2, vel2)
+## gap: vector ops missing; report filed
