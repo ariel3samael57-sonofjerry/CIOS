@@ -1,0 +1,13 @@
+#include <stdint.h>
+
+static int rsi_divergence_filter(const int32_t *prices, int n, int period) {
+    if (n < period + 2) return 0;
+    int up = 0, down = 0;
+    for (int i = n - period; i < n; i++) {
+        int d = prices[i] - prices[i-1];
+        if (d > 0) up += d; else down -= d;
+    }
+    int rsi = (up + down) ? (100 * up) / (up + down) : 50;
+    int prev_rsi = 50;
+    return (rsi > 70 && prev_rsi < 30) || (rsi < 30 && prev_rsi > 70) ? 1 : 0;
+}
