@@ -1,0 +1,3 @@
+## Escrow Template
+
+Solidity escrow template the emitter can fill. Use only on Sepolia or Bitcoin testnet. No mainnet, no real wallets, no private keys, no automated sends. Ephemeral test keys only, chmod 600, never committed. Faucet funding manual via Ariel. Documented for Reptilian 1.6.2 contrib. Keep host gate and tests passing. Plain ASCII. No code fences. 100-450 words total.
