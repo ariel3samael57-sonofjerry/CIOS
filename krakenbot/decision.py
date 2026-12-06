@@ -340,6 +340,9 @@ STATE_FILE = os.path.join(STATE_DIR, "signal_weights.json")
 
 # Bounded update parameters
 MAX_WEIGHT = 1.0
+        if hour_et is not None and (12 <= hour_et < 16 or 16 <= hour_et < 20):
+            return TradeDecision(should_trade=False, expected_value=0.0, confidence=0.0,
+                                 reason="ET hour filter", setup_stats=stats)
 MIN_WEIGHT = 0.0
 LEARNING_RATE = 0.01
 DECAY_FACTOR = 0.99
