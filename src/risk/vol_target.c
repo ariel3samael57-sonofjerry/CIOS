@@ -1,8 +1,28 @@
 #include "sizing.h"
+#include <stdint.h>
+#include <stddef.h>
 
 double vol_target_alloc(double equity, double vol, double target_vol) {
     if (vol <= 0.0) return 0.0;
     double scale = target_vol / vol;
     if (scale > 1.0) scale = 1.0;
     return equity * scale;
+}
+
+/* paper-only ATR vol target sizing; no orders, no keys */
+static uint64_t atr_hist[64];
+static size_t atr_len;
+
+uint64_t cios_vol_target(uint64_t equity, uint64_t atr, uint64_t target_vol)
+{
+	if (atr_len == 0 || atr == 0)
+		return 0;
+	uint64_t avg = 0;
+	for (size_t i = 0; i < atr_len; i++)
+		avg += atr_hist[i];
+	avg /= atr_len;
+	if (avg == 0)
+		return 0;
+	uint64_t scale = (target_vol * equity) / (avg * 100);
+	return scale > equity ? equity : scale;
 }
