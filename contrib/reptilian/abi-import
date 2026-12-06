@@ -1,0 +1,3 @@
+## Reptilian Solidity ABI Importer
+
+Task imports solc ABI JSON and emits typed C11 bindings for freestanding kernel use on x86_64 aarch64 riscv64. Offline fixtures only. No libc. Restrict to testnets Sepolia Bitcoin testnet. Ephemeral keys only chmod 600 never committed. Manual faucet. One function scope: parse minimal ABI array produce struct defs and call wrappers. Match existing Reptilian 1.6.2 crate style in contrib. Drive additive. CI green before merge. Host gate and unit tests must pass first.
