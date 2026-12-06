@@ -55,7 +55,7 @@ def fetch_candles(
     dict
         Parsed JSON response from OANDA.
     """
-    [REDACTED]
+    token = os.getenv("OANDA_API_KEY")
     account_id = os.getenv("OANDA_ACCOUNT_ID")
     if not token or not account_id:
         raise RuntimeError("OANDA credentials not found in environment")
@@ -80,4 +80,21 @@ def sweep_forex(
     symbols: list[str],
     granularity: str = "M5",
     count: int = 100,
-    practice
+    practice: bool = True,
+) -> dict:
+    """Fetch candles for each symbol in *symbols*.
+
+    Returns a dict mapping symbol -> parsed candle response. A symbol
+    whose fetch raises is mapped to an ``{"error": ...}`` entry so one
+    bad instrument does not abort the whole sweep. Read-only; practice
+    endpoint by default.
+    """
+    results: dict = {}
+    for symbol in symbols:
+        try:
+            results[symbol] = fetch_candles(
+                symbol, granularity=granularity, count=count, practice=practice
+            )
+        except Exception as exc:  # keep sweeping the remaining symbols
+            results[symbol] = {"error": str(exc)}
+    return results

@@ -1,20 +1,23 @@
-import crypto
+"""Borg IoT CoAP message authentication helper.
 
-def send_coap(data, address, port):
-    message = crypto.hmac.new(
-        data.encode(),
-        crypto.constants.HIGH_PRIME,
-        crypto.constants.AES_GCM_SHA256
-    ).digest()
+Provides an HMAC-SHA256 digest over a CoAP payload so receivers can
+verify authenticity. The previous version imported a nonexistent
+crypto module and wrote the digest to a file named by the network
+address; both were doc-job stub artifacts. Real CoAP UDP transport is
+Borg repair-chain work (gate #1878 cleared 2026-12-06).
+"""
 
-    with open(address, "wb") as f:
-        f.write(message)
+import hashlib
+import hmac
 
-    return message
 
-<!-- drafted by the CIOS dev queue (job #1892, model tier mid); merged on green CI, reported -->
-## Design
+def send_coap(data, address, port, key=b""):
+    """Return the HMAC-SHA256 digest of *data* for a CoAP message.
 
-The `send_coap` function is designed to securely transmit data using the COAP protocol by encrypting it with AES-GCM-SHA256 encryption and sending it to a specified address. The function uses the `crypto` module to generate an HMAC digest of the data, which serves as the encrypted payload. This ensures that the data is both authenticated and confidential during transmission.
-
-However, the current implementation has a critical flaw: it imports a non-existent module named `crypto`. This discrepancy indicates that the intended cryptographic library was not correctly referenced or installed, leading to potential security vulnerabilities and runtime errors. To resolve this issue, the correct cryptographic library should be identified and imported, ensuring that all cryptographic operations are performed securely and efficiently.
+    ``address``/``port`` identify the intended peer; transport is not
+    yet wired (see module docstring), so this only computes and
+    returns the authenticated digest.
+    """
+    if isinstance(data, str):
+        data = data.encode()
+    return hmac.new(key, data, hashlib.sha256).digest()

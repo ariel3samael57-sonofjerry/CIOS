@@ -42,4 +42,3 @@ foo = ">=1.0"
     deps = result.get("dependencies", {})
     assert "foo" in deps
     assert deps["foo"] == ">=1.0"
-```

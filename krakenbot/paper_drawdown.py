@@ -86,4 +86,3 @@ def max_adverse_excursion(trades: Sequence[Mapping[str, float | str]]) -> float:
         if ae > max_ae:
             max_ae = ae
     return max_ae
-```
