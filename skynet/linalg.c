@@ -1,3 +1,14 @@
+#include <stddef.h>
+
+double skynet_linalg_dot(const double *u, const double *v, size_t n) {
+    double s = 0.0;
+    for (size_t i = 0; i < n; i++) s += u[i] * v[i];
+    return s;
+}
+
+double skynet_linalg_norm2(const double *u, size_t n) {
+    return skynet_linalg_dot(u, u, n);
+}
 void mat_mul(int n, double *a, double *b, double *c) {
   for (int i = 0; i < n; i++) for (int j = 0; j < n; j++) {
     c[i*n+j] = 0; for (int k = 0; k < n; k++) c[i*n+j] += a[i*n+k] * b[k*n+j];
