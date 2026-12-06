@@ -1,0 +1,4 @@
+fn hw_syscall_stub(eda: EDA) {
+    // hardware-interfacing syscall stub
+    syscall(0xEDA, eda)
+}
