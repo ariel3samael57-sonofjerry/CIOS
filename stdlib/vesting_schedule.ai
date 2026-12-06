@@ -1,0 +1,6 @@
+fn vesting_schedule(principal: u64, start: u64, cliff: u64, duration: u64, now: u64) -> u64 {
+    if now < start + cliff { return 0 }
+    let elapsed = now - start
+    if elapsed >= duration { return principal }
+    (principal * elapsed) / duration
+}
