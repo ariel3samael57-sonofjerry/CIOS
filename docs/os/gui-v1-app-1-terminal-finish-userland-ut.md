@@ -49,7 +49,7 @@ When `fb_info` reports a new size, or a future window-resize event arrives:
 
 ### 2.4 Cursor blink
 
-There is no timer syscall in `libc.h` today, so count idle `yield()` iterations: toggle every N polls, with N tuned so it blinks about twice a second under QEMU. Mark only the cursor row dirty. When a real `SYS_TIME` exists, switch to ticks.
+Use the existing timer: `libc.h` has `getticks()` (`SYS_GETTICKS`, syscall 3), and `kernel/kernel.c` starts the PIT with `pit_init(100)`, so ticks are 100 Hz. Toggle the cursor every 50 ticks, about 0.5 s, checked in the idle `poll_input()` path, and mark only the cursor row dirty. (Correction: an earlier revision of this doc said there was no timer syscall. That was wrong. #2489 uses `getticks()`.)
 
 ### 2.5 Input
 
