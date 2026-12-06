@@ -27,4 +27,3 @@ def test_format_headers():
     # Order of dict iteration is deterministic in Python 3.7+
     expected = "Host: example.com\r\nUser-Agent: test\r\n\r\n"
     assert formatted == expected
-```

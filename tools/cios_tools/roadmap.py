@@ -42,4 +42,3 @@ def harvest_proposals(proposals: Iterable[Dict[str, Any]]) -> List[Any]:
         if "item" in prop:
             items.append(prop["item"])
     return items
-```

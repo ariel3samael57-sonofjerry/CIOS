@@ -68,6 +68,16 @@ jobs:
           python-version: "3.12"
           cache: pip
           cache-dependency-path: contrib/finance/requirements.txt
+      - name: Python + shell syntax gate
+        run: |
+          fail=0
+          while IFS= read -r -d '' f; do
+            python3 -m py_compile "$f" || { echo "SYNTAX FAIL: $f"; fail=1; }
+          done < <(git ls-files -z '*.py')
+          while IFS= read -r -d '' f; do
+            bash -n "$f" || { echo "SHELL SYNTAX FAIL: $f"; fail=1; }
+          done < <(git ls-files -z '*.sh')
+          exit $fail
       - name: Finance arm (paper, offline)
         run: |
           python3 -m pip install -r contrib/finance/requirements.txt
