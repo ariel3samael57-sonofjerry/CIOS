@@ -1,5 +1,5 @@
 /* CIOS 0.31 — userspace file browser (Phase J5) */
-#include "libc.h"
+#include "gui.h"
 
 #define COL_BG     0x1A1B26
 #define COL_PANEL  0x24283B
@@ -16,6 +16,7 @@
 #define VIEW_COLS   56
 
 static char names[MAX_ENTRIES][NAME_LEN];
+static char path[256];
 static int nfiles;
 static int selected;
 static int mode; /* 0=list 1=view */
@@ -26,6 +27,7 @@ static int dirty = 1;
 static void parse_list(char *buf) {
     nfiles = 0;
     int i = 0;
+    strcpy(path, "/");
     while (buf[i] && nfiles < MAX_ENTRIES) {
         while (buf[i] == ' ' || buf[i] == '\n' || buf[i] == '\r') i++;
         if (!buf[i]) break;
@@ -43,6 +45,7 @@ static void parse_list(char *buf) {
 static void load_list(void) {
     static char buf[1024];
     for (int i = 0; i < 1024; i++) buf[i] = 0;
+    strcat(path, "/");
     long n = listdir(buf, 1023);
     if (n < 0) {
         nfiles = 0;
@@ -51,6 +54,7 @@ static void load_list(void) {
     buf[n < 1023 ? n : 1023] = 0;
     parse_list(buf);
     dirty = 1;
+    selected = 0;
 }
 
 static void open_selected(void) {
@@ -93,6 +97,7 @@ static void open_selected(void) {
         while (empty[c]) { view_lines[0][c] = empty[c]; c++; }
         while (c < VIEW_COLS) view_lines[0][c++] = ' ';
         view_lines[0][VIEW_COLS] = 0;
+        selected = 0;
         view_nlines = 1;
     }
     mode = 1;
@@ -185,6 +190,7 @@ void _start(void) {
                 if (selected > 0) { selected--; dirty = 1; }
             } else if (sc == 0x50 || sc == 0x1F) { /* down / s */
                 if (selected + 1 < nfiles) { selected++; dirty = 1; }
+                selected = min(selected, nfiles - 1);
             } else if (sc == 0x1C) { /* enter */
                 open_selected();
             } else if (sc == 0x13) { /* r */
@@ -196,6 +202,7 @@ void _start(void) {
                 dirty = 1;
             }
         }
+        selected = max(0, selected);
         if (dirty)
             draw_ui(ww, hh);
         yield();
