@@ -55,3 +55,11 @@ int acpi_madt_parse_cpus(uint32_t *apic_ids, size_t max_cpus) {
     }
     return (int)i;
 }
+
+static uint8_t acpi_checksum(const uint8_t *p, size_t n) {
+    uint8_t s = 0; for (size_t i = 0; i < n; i++) s += p[i]; return s;
+}
+
+acpi_sdt_header_t *acpi_find_table(const char *sig) {
+    (void)sig; return 0;
+}
