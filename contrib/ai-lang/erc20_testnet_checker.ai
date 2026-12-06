@@ -1,0 +1,10 @@
+fn check_deploy(addr, exp_name, exp_sym, exp_dec, exp_supply, code, meta, bals) {
+  assert(len(code) > 0)
+  assert(meta.name == exp_name && meta.sym == exp_sym && meta.dec == exp_dec)
+  assert(meta.supply == exp_supply && sum(bals) == exp_supply)
+}
+
+test pass() { check_deploy(0x1, "T", "T", 18, 1000, [1], {name:"T",sym:"T",dec:18,supply:1000}, [1000]) }
+test fail_byte() { check_deploy(0x1, "T", "T", 18, 1000, [], {name:"T",sym:"T",dec:18,supply:1000}, [1000]) }
+test fail_meta() { check_deploy(0x1, "T", "T", 18, 1000, [1], {name:"X",sym:"T",dec:18,supply:1000}, [1000]) }
+test fail_supply() { check_deploy(0x1, "T", "T", 18, 1000, [1], {name:"T",sym:"T",dec:18,supply:1000}, [999]) }
