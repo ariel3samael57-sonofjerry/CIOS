@@ -24,3 +24,10 @@ void editor_save(Buffer *buf) { buffer_save(buf); }
 void app_register(void) {
   register_app("editor", editor_render, editor_edit, editor_save);
 }
+
+int editor_run(void) {
+	gui_open();
+	gui_edit();
+	gui_save();
+	return 0;
+}
