@@ -1,0 +1,5 @@
+## ENGRES matrix inversion with units
+func invert(m: Matrix[dim]) -> Matrix[dim] {
+  require square(m) && det(m) != 0
+  return adj(m) / det(m)
+}
