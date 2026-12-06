@@ -1,0 +1,8 @@
+## fixed matrix
+fn matmul_fixed(a: fixed, b: fixed, units: dim) -> fixed {
+  let r = fixed(0);
+  for i in 0..a.rows {
+    r += a[i] * b[i] * units.scale;
+  }
+  r
+}
