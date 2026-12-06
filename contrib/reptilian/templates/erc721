@@ -1,0 +1,99 @@
+// SPDX-License-Identifier: MIT
+// ERC-721 Template for Reptilian emitter
+// Fill in: {{NAME}}, {{SYMBOL}}, {{BASE_URI}}, {{CONTRACT_NAME}}
+
+pragma solidity ^0.8.20;
+
+import "@openzeppelin/contracts/token/ERC721/ERC721.sol";
+import "@openzeppelin/contracts/token/ERC721/extensions/ERC721URIStorage.sol";
+import "@openzeppelin/contracts/token/ERC721/extensions/ERC721Enumerable.sol";
+import "@openzeppelin/contracts/access/Ownable.sol";
+import "@openzeppelin/contracts/utils/Counters.sol";
+
+contract {{CONTRACT_NAME}} is ERC721, ERC721URIStorage, ERC721Enumerable, Ownable {
+    using Counters for Counters.Counter;
+    Counters.Counter private _tokenIds;
+
+    string private _baseURI;
+
+    constructor(
+        string memory name_,
+        string memory symbol_,
+        string memory baseURI_
+    ) ERC721(name_, symbol_) Ownable(msg.sender) {
+        _baseURI = baseURI_;
+    }
+
+    function _baseURI() internal view override returns (string memory) {
+        return _baseURI;
+    }
+
+    function safeMint(address to) external onlyOwner returns (uint256 tokenId) {
+        tokenId = _tokenIds.current();
+        _tokenIds.increment();
+        _safeMint(to, tokenId);
+        return tokenId;
+    }
+
+    function safeMintWithURI(address to, string memory uri) external onlyOwner returns (uint256 tokenId) {
+        tokenId = _tokenIds.current();
+        _tokenIds.increment();
+        _safeMint(to, tokenId);
+        _setTokenURI(tokenId, uri);
+        return tokenId;
+    }
+
+    function burn(uint256 tokenId) external onlyOwner {
+        _burn(tokenId);
+    }
+
+    function setBaseURI(string memory newBaseURI) external onlyOwner {
+        _baseURI = newBaseURI;
+    }
+
+    function tokenURI(uint256 tokenId)
+        public
+        view
+        override(ERC721, ERC721URIStorage)
+        returns (string memory)
+    {
+        return super.tokenURI(tokenId);
+    }
+
+    function supportsInterface(bytes4 interfaceId)
+        public
+        view
+        override(ERC721, ERC721URIStorage, ERC721Enumerable)
+        returns (bool)
+    {
+        return super.supportsInterface(interfaceId);
+    }
+
+    function _update(address to, uint256 tokenId, address auth)
+        internal
+        override(ERC721, ERC721Enumerable)
+        returns (address)
+    {
+        return super._update(to, tokenId, auth);
+    }
+
+    function _increaseBalance(address account, uint128 value)
+        internal
+        override(ERC721, ERC721Enumerable)
+    {
+        super._increaseBalance(account, value);
+    }
+}
+
+// Emitter fill-in guide:
+// {{NAME}}        -> Human-readable token name (e.g., "My NFT Collection")
+// {{SYMBOL}}      -> Short symbol (e.g., "MNFT")
+// {{BASE_URI}}    -> Base URI for token metadata (e.g., "ipfs://Qm.../")
+// {{CONTRACT_NAME}} -> Contract identifier (e.g., "MyNFT")
+
+// Deployment notes:
+// - Constructor args: name, symbol, baseURI
+// - Only owner can mint/burn/setBaseURI
+// - Uses Counters for sequential token IDs
+// - Inherits ERC721Enumerable for on-chain enumeration
+// - Inherits ERC721URIStorage for custom per-token URIs
