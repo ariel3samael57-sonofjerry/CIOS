@@ -1,0 +1,3 @@
+## GUI post-v1 prep: NetSurf job 235 state
+
+Job 235 target third_party/netsurf absent on main as of 2026-12-05. PR 300 merge state shows no directory addition; branch ec2/q-235-* not present in tree. Main tree lacks NetSurf framebuffer bits entirely. No files from the frontend landed despite done marker. Post-v1 browser phase (M12, grok.com target) therefore starts from clean slate after v1 gate. Requires fresh NetSurf import, QEMU-only verification, multiple rapid screendumps, and manifest updates. Kernel/gui.c remains untouched per recovery rule. All work additive; no deletions. Verification package covers decision and app manifest only. Total words controlled to fit constraints.
