@@ -1,0 +1,142 @@
+// std/linalg — exact integer matrix routines (job #2384).
+//
+// SEAL has no floating point, so inversion is exact and fraction-free:
+// mat_inverse() writes R and returns d such that  A * R == d * I,
+// i.e. A^-1 == R / d.  d == 0 means A is singular (R is then undefined).
+// mat_det() returns det(A) exactly.
+//
+// Matrices are row-major buffers of n*n Int (buf_new / buf_push), element
+// (i, j) at index i*n + j.  Callers allocate outputs with mat_zero(n) and
+// free them with buf_free.  Interpreter backend only for now: the native
+// backend cannot pass buffers as function arguments yet
+// (see docs/FEATURE_MATRIX.md).  Algorithm: Bareiss fraction-free
+// Gauss-Jordan elimination on [A | I]; every division is exact.
+
+pub fn mat_zero(n: Int) -> Any {
+    let mut m = buf_new(n * n);
+    for k in 0..(n * n) { buf_push(m, 0); }
+    return m;
+}
+
+pub fn mat_get(m: Any, n: Int, i: Int, j: Int) -> Int {
+    return buf_get(m, i * n + j);
+}
+
+pub fn mat_set(m: Any, n: Int, i: Int, j: Int, v: Int) -> Int {
+    return buf_set(m, i * n + j, v);
+}
+
+pub fn mat_identity(n: Int) -> Any {
+    let m = mat_zero(n);
+    for i in 0..n { mat_set(m, n, i, i, 1); }
+    return m;
+}
+
+// out = a * b  (all n x n). Returns n.
+pub fn mat_mul(a: Any, b: Any, n: Int, out: Any) -> Int {
+    for i in 0..n {
+        for j in 0..n {
+            let mut s = 0;
+            for k in 0..n { s = s + mat_get(a, n, i, k) * mat_get(b, n, k, j); }
+            mat_set(out, n, i, j, s);
+        }
+    }
+    return n;
+}
+
+// Swap rows r1 and r2 of an n-row, w-column buffer.
+fn _mat_swap_rows(m: Any, w: Int, r1: Int, r2: Int) -> Int {
+    for j in 0..w {
+        let t = buf_get(m, r1 * w + j);
+        buf_set(m, r1 * w + j, buf_get(m, r2 * w + j));
+        buf_set(m, r2 * w + j, t);
+    }
+    return w;
+}
+
+// Bareiss Gauss-Jordan on aug = [A | I] (n rows, 2n cols), in place.
+// Returns the final pivot d (d == sign * det(A), 0 if singular) and writes
+// the row-swap sign into info[0] and d into info[1]. Afterwards the left
+// block is d * I and the right block is R with A * R == d * I.
+fn _mat_bareiss(aug: Any, n: Int, info: Any) -> Int {
+    let w = 2 * n;
+    let mut prev = 1;
+    let mut sign = 1;
+    for k in 0..n {
+        if buf_get(aug, k * w + k) == 0 {
+            let mut p = k + 1;
+            while p < n && buf_get(aug, p * w + k) == 0 { p = p + 1; }
+            if p == n {
+                buf_set(info, 0, sign);
+                buf_set(info, 1, 0);
+                return 0;
+            }
+            _mat_swap_rows(aug, w, k, p);
+            sign = 0 - sign;
+        }
+        let piv = buf_get(aug, k * w + k);
+        for i in 0..n {
+            if i != k {
+                let f = buf_get(aug, i * w + k);
+                for j in 0..w {
+                    if j != k {
+                        let x = buf_get(aug, i * w + j);
+                        let y = buf_get(aug, k * w + j);
+                        let v = piv * x - f * y;
+                        buf_set(aug, i * w + j, v / prev);
+                    }
+                }
+                buf_set(aug, i * w + k, 0);
+            }
+        }
+        prev = piv;
+    }
+    buf_set(info, 0, sign);
+    buf_set(info, 1, prev);
+    return prev;
+}
+
+fn _mat_augment(a: Any, n: Int) -> Any {
+    let w = 2 * n;
+    let mut aug = buf_new(n * w);
+    for i in 0..n {
+        for j in 0..n { buf_push(aug, mat_get(a, n, i, j)); }
+        for j in 0..n {
+            if i == j { buf_push(aug, 1); } else { buf_push(aug, 0); }
+        }
+    }
+    return aug;
+}
+
+// Writes R into out (n x n, from mat_zero) and returns d with A*R == d*I.
+// Returns 0 when A is singular.
+pub fn mat_inverse(a: Any, n: Int, out: Any) -> Int {
+    let aug = _mat_augment(a, n);
+    let mut info = buf_new(2);
+    buf_push(info, 1);
+    buf_push(info, 0);
+    let d = _mat_bareiss(aug, n, info);
+    if d != 0 {
+        for i in 0..n {
+            for j in 0..n {
+                mat_set(out, n, i, j, buf_get(aug, i * 2 * n + n + j));
+            }
+        }
+    }
+    buf_free(aug);
+    buf_free(info);
+    return d;
+}
+
+// Exact determinant.
+pub fn mat_det(a: Any, n: Int) -> Int {
+    let aug = _mat_augment(a, n);
+    let mut info = buf_new(2);
+    buf_push(info, 1);
+    buf_push(info, 0);
+    _mat_bareiss(aug, n, info);
+    let det = buf_get(info, 0) * buf_get(info, 1);
+    buf_free(aug);
+    buf_free(info);
+    return det;
+}

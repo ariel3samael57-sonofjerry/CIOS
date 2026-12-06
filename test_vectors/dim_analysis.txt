@@ -1,0 +1,7 @@
+## dim typecheck vectors
+add_len_len: [L]+[L] -> [L]
+mul_len_time: [L]*[T] -> [L*T]
+div_len_len: [L]/[L] -> []
+bad_add_len_time: [L]+[T] -> ERR
+pow_len_2: [L]^2 -> [L^2]
+root_len2: sqrt([L^2]) -> [L]

@@ -1,0 +1,5 @@
+fn sim_2body() {
+  let p = linalg::vec2(0.0, 0.0)
+  let v = linalg::vec2(1.0, 0.0)
+  step(p, v)
+}

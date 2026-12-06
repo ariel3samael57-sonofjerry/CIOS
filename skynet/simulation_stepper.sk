@@ -1,0 +1,8 @@
+fn step(state, dt fixed) {
+  integrate(state, dt)
+}
+
+fn integrate(s, dt) {
+  s.pos += s.vel * dt
+  s.vel += s.acc * dt
+}

@@ -1,0 +1,6 @@
+## stat
+load dataset
+mean = avg(dataset)
+var = variance(dataset)
+print mean var
+## end

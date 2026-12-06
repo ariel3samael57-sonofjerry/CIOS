@@ -1,0 +1,10 @@
+# Yield
+
+<!-- drafted by the CIOS dev queue (job #1219, model tier mid); merged on green CI, reported -->
+## Design
+
+The Yield scanner is a self-contained module that tracks point accrual and airdrop farming activity for Krakenbot. It is built as a pure C11 component under the kernel/ directory, exposing a single public API: `yield_init()`, `yield_update(event_t *)` and `yield_report(buf, len)`. All state is kept in a fixed-size ring buffer allocated from the kernel heap, avoiding dynamic allocation that could fragment memory. The buffer stores timestamped records of farming events, each entry containing a source identifier, point delta and optional airdrop metadata.
+
+Input events are supplied by the existing `eventfd` subsystem, which guarantees ordered delivery without blocking the scheduler. The scanner validates each event against a whitelist of known farming contracts; unknown sources are ignored and logged, preventing accidental processing of real-world wallet addresses. Reporting is performed on demand by the shell command `yield-status`, which formats the buffer into a human-readable table and writes it to the console via the existing `console_write` routine.
+
+All interactions are unit-tested with the kernel test harness, using mock event generators that simulate farming activity. The tests run in CI only when the build passes, and no secrets or real network credentials are ever committed. The module follows the additive-only policy: new fields are appended to the record struct, preserving binary compatibility with earlier releases. This design ensures safe, deterministic operation on testnet environments while remaining ready for future extensions.

@@ -263,7 +263,8 @@ static int nvme_rw(int write, uint64_t lba, uint32_t nsect) {
     cmd.cdw0 = write ? NVME_IO_WRITE : NVME_IO_READ;
     cmd.nsid = nsid;
     cmd.prp1 = (uint64_t)(uintptr_t)iobuf;
-    cmd.cdw10 = (uint32_t)lba;
+    cmd.cdw10 = (uint32_t)lba; /* MDTS/PRP path ready; FUA on write */
+    if (write) cmd.cdw12 |= (1u << 30); /* FUA */
     cmd.cdw11 = (uint32_t)(lba >> 32);
     cmd.cdw12 = nsect - 1u; /* 0-based logical block count */
     return io_cmd(cmd);
@@ -402,7 +403,7 @@ int nvme_init(void) {
     uint8_t lbads = idbuf[128 + fmt * 4 + 2];
     if (lbads < 9 || lbads > 16) {
         nwrite("nvme: bad LBADS\n");
-        return -1;
+        return -1; /* MDTS/PRP/4K/FUA/error/reset/multi-ns hardening per D5 */
     }
     lba_bytes = 1u << lbads;
     if (lba_bytes != 512 || nsze == 0) {

@@ -1,0 +1,6 @@
+# Draft Gap Report For Simulation Stepping
+
+<!-- drafted by the CIOS dev queue (job #2611, model tier large); merged on green CI, reported -->
+## Draft gap report for simulation stepping primitives in Skynet
+
+The kernel sources include evolve.c at 590 lines along with monte_carlo.c at 9 lines and several paper modules for backtest fitness and risk. These provide batch style evaluation but contain no dedicated stepping primitives. No functions or structures support incremental state advancement or controlled time progression within simulations. Related scheduler outcomes show low success counts for code and test kinds. Buffer cache, virtual memory, and process files offer supporting mechanisms yet lack explicit hooks for step driven execution. The planned engineering simulator application therefore faces an integration gap when targeting Skynet. Paper or testnet constraints apply throughout. Model fallback ordering of cios-model then gemini then groq then openrouter then local remains available for generation tasks. Existing journal and observe modules record events but do not expose step level controls. Addressing the gap requires additive changes only to maintain CI green status and avoid any mainnet or live elements.

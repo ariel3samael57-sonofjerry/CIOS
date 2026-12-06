@@ -1,0 +1,6 @@
+# Drivers D11 Virtio Pci Transport
+
+<!-- drafted by the CIOS dev queue (job #2258, model tier large); merged on green CI, reported -->
+## DRIVERS D11 Virtio PCI Transport Design
+
+The CIOS kernel implements modern virtio PCI transport to support block and network devices on x86_64 under QEMU. PCI capability lists provide discovery of common configuration, notify, ISR, device-specific, and MSI-X structures without fixed BAR assumptions. Driver initialization follows the virtio specification sequence: reset, acknowledge, driver, feature negotiation, FEATURES_OK, and driver OK. MSI-X vectors are allocated and enabled for separate queue and configuration change events, reducing polling overhead compared with legacy interrupt mechanisms. The existing virtio_blk_pci and virtio_net_pci modules are rebound to the shared transport layer so that both legacy and modern PCI layouts share the same capability parser and queue setup code. This rebinding preserves the portable shell and VFS interfaces while allowing the block and network stacks to attach to PCI-backed devices. All operations remain within the freestanding C11 environment and respect the t3.micro load limits during build and test cycles. The design avoids mainnet or live hardware paths and records outcomes only for paper or testnet verification.

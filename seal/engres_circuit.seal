@@ -1,0 +1,9 @@
+module engres_circuit
+  input a, b
+  output y
+  y = and(a, b)  # ENGRES HDL primitive
+end
+
+fn simulate() {
+  print("circuit sim ready")
+}

@@ -114,6 +114,17 @@ class World:
         self.modules[key] = module
         return module
 
+    def load_stdlib_linalg(self) -> Module:
+        key = "<stdlib:linalg>"
+        cached = self.modules.get(key)
+        if cached is not None:
+            return cached
+        from skynet.stdlib_linalg import make_linalg_module
+
+        module = make_linalg_module()
+        self.modules[key] = module
+        return module
+
     def load_stdlib_proc(self) -> Module:
         key = "<stdlib:proc>"
         cached = self.modules.get(key)
@@ -374,6 +385,14 @@ class Interpreter:
         if stmt.path == "hash":
             try:
                 module = self.world.load_stdlib_hash()
+            except SkynetError as err:
+                err.attach(stmt.line, stmt.column, self.filename)
+                raise
+            self.env.define(alias, module, False, stmt.line, stmt.column, self.filename)
+            return
+        if stmt.path == "linalg":
+            try:
+                module = self.world.load_stdlib_linalg()
             except SkynetError as err:
                 err.attach(stmt.line, stmt.column, self.filename)
                 raise

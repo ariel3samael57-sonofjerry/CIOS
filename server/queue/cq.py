@@ -88,14 +88,31 @@ def deps_done(c, row):
     return True
 
 
+IMPL_KINDS = ("code", "test")
+LANDED = ("done", "ready-for-pr")
+
+
 def rollup(c):
-    """A split parent is done only when all its children are done (merged)."""
+    """A split parent is done only when all its children are done (merged).
+
+    A code parent additionally needs at least one code/test child landed
+    (done or ready-for-pr); its children may be done or ready-for-pr. A
+    doc-only landing never closes a code parent (b76 verify, 2026-12-05).
+    """
     changed = True
     while changed:
         changed = False
         for p in c.execute("SELECT * FROM jobs WHERE state='split'").fetchall():
             ch = children(c, p["id"])
-            if ch and all(x["state"] == "done" for x in ch):
+            if not ch:
+                continue
+            if p["kind"] == "code":
+                if not all(x["state"] in LANDED for x in ch):
+                    continue
+                if not any(x["kind"] in IMPL_KINDS and x["state"] in LANDED for x in ch):
+                    continue
+                set_state(c, p["id"], "done", result="all children landed incl. implementation"); changed = True
+            elif all(x["state"] == "done" for x in ch):
                 set_state(c, p["id"], "done", result="all children merged"); changed = True
 
 
@@ -147,8 +164,9 @@ def apply_children(c, plan_path):
         par = get(c, pid)
         if par is None or children(c, pid):
             continue
-        pspec = json.loads(par["spec"]); pdeps = json.loads(par["deps"])
+        pspec = json.loads(par["spec"] or "{}"); pdeps = json.loads(par["deps"] or "[]")
         prev = None
+        made_ids = []  # (real job id, kind) of every inserted child
         for seq, kind, mm, dep_prev, target, uname, title in sorted(kids):
             unit = next((u for u in pspec.get("units", []) if u["name"] == uname), {})
             spec = {"target": target, "unit": uname, "context": unit.get("context", pspec.get("context", [])),
@@ -157,8 +175,25 @@ def apply_children(c, plan_path):
             if dep_prev and prev:
                 deps.append(prev)
             prev = add_job(c, title, "S", mm, kind, par["milestone"], par["morder"], pid, seq, deps, spec)
+            made_ids.append((prev, kind))
             made += 1
-        set_state(c, pid, "split", result=f"decomposed into {len(kids)} S jobs")
+        n_kids = len(kids)
+        if par["kind"] == "code" and not any(k in IMPL_KINDS for _, k in made_ids):
+            # Design-only decomposition of a code parent: add the implementation
+            # child after the emitted kids so it can depend on their real ids.
+            mm = par["min_model"] if par["min_model"] in TIERS else "tiny"
+            seq = max(k[0] for k in kids) + 1
+            design_ids = [jid for jid, _ in made_ids]
+            spec = {"target": pspec.get("target", ""), "unit": "implementation",
+                    "context": pspec.get("context", []), "parent_goal": par["title"],
+                    "detail": (f"Implement the parent goal: {par['title']}. {pspec.get('detail', '')} "
+                               "Acceptance: real logic in the target (no stubs, comment-only or "
+                               "scaffolding diffs), tests that fail without the change, host gate + CI green.").strip()}
+            add_job(c, "Implement: " + par["title"], "S", mm, "code", par["milestone"], par["morder"],
+                    pid, seq, list(pdeps) + design_ids, spec)
+            made += 1
+            n_kids += 1
+        set_state(c, pid, "split", result=f"decomposed into {n_kids} S jobs")
     return made
 
 

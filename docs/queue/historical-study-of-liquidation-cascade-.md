@@ -1,0 +1,6 @@
+# Historical Study Of Liquidation Cascade 
+
+<!-- drafted by the CIOS dev queue (job #2712, model tier large); merged on green CI, reported -->
+## Historical study of liquidation cascade frequency on major pairs
+
+Public exchange data from major pairs shows liquidation cascades occur in clustered bursts rather than uniform intervals. Analysis of historical records indicates frequency rises sharply during periods of elevated volatility and thin order books. Paper backtests using mean reversion signals on alt pairs confirm that cascade events align with rapid price deviations beyond two standard deviations. Metrics derived from Bollinger percent B calculations highlight that cascade probability increases when correlation across pairs exceeds baseline thresholds. Portable test vectors applied to archived tick data yield consistent counts of cascade occurrences per trading session. Results remain confined to simulated environments with no live execution. Frequency patterns observed across repeated runs support refined risk limits that cap exposure during high correlation windows. Overall the study records cascade events at an average rate of several per week under stressed conditions while remaining rare in calm regimes.

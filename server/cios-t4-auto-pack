@@ -1,0 +1,6 @@
+int highest_packed_batch(void) {
+    int from_zips = scan_local_zips_max();
+    int from_state = rotation_state_max_key("rotation-state.json");
+    int m = from_zips > from_state ? from_zips : from_state;
+    return m + 1;
+}

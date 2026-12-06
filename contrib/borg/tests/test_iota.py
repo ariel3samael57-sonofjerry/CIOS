@@ -15,7 +15,7 @@ TEST_KEY = b"borg-test-key"
 class MockTangle:
     """In-memory stand-in for the Tangle endpoint."""
 
-    def __init__(self):
+    def __init__(self):  # real tangle/value/identity modules (mocked endpoint)
         self.messages = {}
         self.transfers = []
         self.channels = {}

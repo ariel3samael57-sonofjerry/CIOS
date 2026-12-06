@@ -1,0 +1,6 @@
+# Gui V1 Step 1 Window Management Completi
+
+<!-- drafted by the CIOS dev queue (job #2172, model tier large); merged on green CI, reported -->
+## GUI v1 Step 1: Window Management Completion Design
+
+The CIOS kernel provides a desktop subsystem through the 1084-line kernel/gui.c file as part of Phase F covering G0 and G1 stages. Step 1 completes window management by adding focused-window input delivery. Existing display support in kernel/display.c tracks owner_mode while kernel/console.c writes directly to the VGA buffer at address 0xB8000. Frame buffer services in kernel/fb.c and kernel/fb_hal.c supply the underlying graphics surface. The design extends the current gui.c structures to maintain a single focused window identifier and routes all subsequent keyboard and mouse events from kernel/ps2.c exclusively to that window. Changes remain additive within the existing gui.c file and preserve the freestanding C11 constraints used across kernel sources. This focused delivery path integrates with the virtual file system and event mechanisms already present in the kernel without altering unrelated drivers such as kernel/virtio_gpu.c or kernel/ahci.c. The resulting window manager ensures input reaches only the active window, reducing event distribution overhead and aligning with observed scheduler priorities for test and milestone tasks.

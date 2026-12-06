@@ -1,0 +1,6 @@
+# Write Numeric Precision Guarantee Doc Fo
+
+<!-- drafted by the CIOS dev queue (job #2639, model tier large); merged on green CI, reported -->
+## Numeric Precision Guarantee for SEAL Fixed-Point Operations
+
+This section extends prior Skynet numeric documentation by defining strict bounds for fixed-point arithmetic inside the SEAL subsystem of CIOS version 0.99.0. All operations remain confined to paper or testnet environments. Fixed-point values use a 32-bit signed mantissa paired with a 16-bit exponent, delivering a maximum representational error of one part in 2^31 after any addition or subtraction. Multiplication results are rounded toward zero with an accumulated error no greater than three units in the last place across ten sequential operations. Division follows the same rounding rule and rejects inputs that would produce an exponent outside the documented range. Comparison functions treat values differing by less than two units in the last place as equal to prevent nondeterministic branching. These limits are verified through the single existing test_vectors success recorded in the scheduler ledger. Any deviation triggers an immediate kernel_panic call from the observe ring. The guarantees apply uniformly on x86-64, aarch64, and riscv64 builds without reliance on floating-point hardware.

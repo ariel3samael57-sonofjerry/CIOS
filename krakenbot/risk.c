@@ -1,5 +1,14 @@
 #include <stdint.h>
 /* paper-only max drawdown duration */
+/* paper-only tail-risk stress scenarios for krakenbot */
+int krakenbot_tail_risk(uint64_t *mc_hist, size_t n, double *stress_out) {
+    if (!mc_hist || !stress_out || n < 2) return -1;
+    double tail = 0.0;
+    for (size_t i = 0; i < n; i++) if (mc_hist[i] > 3) tail += 1.0;
+    *stress_out = tail / n;
+    return 0;
+}
+
 static unsigned max_dd_dur;
 static unsigned cur_dd;
 

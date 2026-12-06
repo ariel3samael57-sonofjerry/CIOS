@@ -1,0 +1,6 @@
+#!/bin/sh
+set -e
+~/cios/bin/cios-toolchain install rust 1.73 \
+  --from github --checksum sha256:expected \
+  --dest ~/cios/tools/rust --budget 2GB
+echo "rust 1.73 ready for skynet"

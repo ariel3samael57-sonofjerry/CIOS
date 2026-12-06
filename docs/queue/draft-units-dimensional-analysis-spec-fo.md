@@ -8,3 +8,12 @@ This section outlines a paper design for adding units and dimensional analysis t
 The design keeps the implementation inside existing kernel structures already present in files such as kernel/learn.c and kernel/evolve.c. No new device drivers or network stacks are required. Dimension tables remain small and are stored in read-only kernel memory after boot. Conversion between compatible units occurs through simple scalar multiplication factors that are also held in static tables. Error paths return a distinct invalid-dimension status rather than numeric results.
 
 All processing stays within the freestanding C11 environment used by the rest of the kernel. The feature is intended for offline calculator sessions only and never interacts with external networks or persistent storage beyond the journal already provided by kernel/journal.c. Future test vectors can exercise the dimension checker without altering scheduler behavior or heap layout. The approach favors minimal added code paths and reuses the existing expression evaluator.
+
+<!-- drafted by the CIOS dev queue (job #2778, model tier large); merged on green CI, reported -->
+## Draft units/dimensional analysis spec for AI lang numerics module
+
+This research document outlines a minimal units and dimensional analysis feature for the numerics module in the AI language. The goal is to support future compiler work on cios-cc while remaining restricted to paper and testnet environments. The module will attach unit metadata to numeric values at the type level. Supported base units include length, mass, time, and current. Derived units form through multiplication and division rules enforced during expression evaluation.
+
+The analysis pass runs after parsing and before code generation. It tracks dimensions in a compact table stored alongside existing numeric literals. Mismatched dimensions trigger a compile-time diagnostic without altering runtime behavior. Fallback model chain for any external review steps uses cios-model first, then gemini, groq, openrouter, and local only when prior options are unavailable.
+
+Integration targets the existing kernel numerics paths in shell and cc modules. No new runtime storage is introduced. The design keeps changes additive and limited to the compiler front end. Validation occurs through static test vectors that exercise unit propagation on simple arithmetic expressions. All work stays within documented CIOS constraints for documentation artifacts.

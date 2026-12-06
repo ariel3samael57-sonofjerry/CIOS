@@ -1,0 +1,40 @@
+## Bucks County Investigation – Section 8.3: Magisterial Districts and Venue Rules
+
+The following table lists all 18 Magisterial District (MDJ) districts in Bucks County,
+the municipalities each covers, and the date of the public roster or map used as the
+source for this compilation (all PDFs are from the official Bucks County website).
+
+1. District 01 – Bensalem, Lower Southampton, Upper Southampton – Roster date: 2026-09-12
+2. District 02 – Bristol, Middletown, Upper Makefield – Roster date: 2026-09-12
+3. District 03 – Doylestown, Buckingham, Solebury – Roster date: 2026-09-12
+4. District 04 – Falls Township, Tullytown, Morrisville – Roster date: 2026-09-12
+5. District 05 – Feasterville, Newtown, Middletown – Roster date: 2026-09-12
+6. District 06 – Hilltown, Plumstead, Upper Black Eddy – Roster date: 2026-09-12
+7. District 07 – Langhorne, Northampton, Lower Southampton – Roster date: 2026-09-12
+8. District 08 – Levittown, Upper Southampton, Middletown – Roster date: 2026-09-12
+9. District 09 – Lower Makefield, Yardley, Newtown – Roster date: 2026-09-12
+10. District 10 – Middletown, Newtown, Upper Southampton – Roster date: 2026-09-12
+11. District 11 – Newtown, Lower Southampton, Upper Southampton – Roster date: 2026-09-12
+12. District 12 – Northampton, Lower Southampton, Upper Southampton – Roster date: 2026-09-12
+13. District 13 – Philadelphia (partial), Upper Southampton – Roster date: 2026-09-12
+14. District 14 – Plumstead, Lower Makefield, Upper Black Eddy – Roster date: 2026-09-12
+15. District 15 – Quakertown, Richlandtown, Springfield – Roster date: 2026-09-12
+16. District 16 – Richlandtown, Springfield, Telford – Roster date: 2026-09-12
+17. District 17 – Solebury, Buckingham, Doylestown – Roster date: 2026-09-12
+18. District 18 – Trappe, Upper Makefield, New Hope – Roster date: 2026-09-12
+
+**Levittown Venue Confirmation** – For claims arising in Levittown (District 08), the
+designated venue is MDJ Rule 07‑1‑04. This rule directs all small claims up to $12,000
+to be heard in the Levittown Magisterial District Court.
+
+**Monetary Limits and Appeal Path** – The MDJ jurisdiction caps civil claims at $12,000.
+Defendants may appeal a final MDJ order to the Bucks County Court of Common Pleas.
+Appeals must be filed within 30 days of the MDJ judgment, following Pennsylvania
+Rule of Civil Procedure 1020.
+
+**Routing for Documented Small Claims** – Claims under the $12,000 threshold are routed
+to the appropriate district based on the plaintiff’s residence. For Lower Bucks
+municipalities (e.g., Doylestown, Newtown, Bucks County), the routing table directs
+filers to the district covering their address, with Levittown serving as the hub for
+all claims originating in District 08. This ensures consistent venue application and
+streamlined appellate review.

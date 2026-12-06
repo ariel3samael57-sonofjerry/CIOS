@@ -1,0 +1,6 @@
+module ENGRES
+primitive gate AND(a,b) { out = a & b }
+primitive gate OR(a,b) { out = a | b }
+primitive gate NOT(a) { out = ~a }
+primitive gate XOR(a,b) { out = a ^ b }
+primitive gate NAND(a,b) { out = ~(a & b) }

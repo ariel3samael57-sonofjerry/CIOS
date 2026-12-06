@@ -1,0 +1,5 @@
+# Gui V1 Step 0 Land Phase 1 B94A145 A8Bc1
+
+<!-- drafted by the CIOS dev queue (job #2171, model tier large); merged on green CI, reported -->
+## Design
+GUI v1 step 0 lands Phase 1 changes from commits b94a145 and a8bc18f onto main through a hardened rebase process. The approach keeps all modifications additive and verifies every step against the existing kernel sources in kernel/gui.c and supporting files. Rebase occurs only after CI reports green status on the target branch. This sequence avoids direct merges that could introduce conflicts with current console, display, and fb modules. The plan isolates GUI updates to maintain freestanding C11 constraints and portable shell interfaces. Each intermediate state receives review for line count stability and absence of redundant structures. Final integration follows the scheduler priority for milestone BORG tasks, ensuring the desktop phase advances without altering unrelated drivers such as virtio or nvme. The result produces a documented baseline that future steps can extend while preserving the 1084-line gui module footprint.

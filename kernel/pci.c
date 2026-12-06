@@ -56,6 +56,16 @@ void pci_cfg_write8(uint8_t bus, uint8_t dev, uint8_t fn, uint8_t off, uint8_t v
     pci_cfg_write32(bus, dev, fn, off & 0xfc, cur);
 }
 
+uint32_t pci_ecam_read32(uintptr_t mcfg, uint8_t bus, uint8_t dev, uint8_t fn, uint8_t off) {
+    volatile uint32_t *p = (volatile uint32_t *)(mcfg + ((bus << 20) | (dev << 15) | (fn << 12) | (off & 0xfc)));
+    return *p;
+}
+
+void pci_ecam_write32(uintptr_t mcfg, uint8_t bus, uint8_t dev, uint8_t fn, uint8_t off, uint32_t v) {
+    volatile uint32_t *p = (volatile uint32_t *)(mcfg + ((bus << 20) | (dev << 15) | (fn << 12) | (off & 0xfc)));
+    *p = v;
+}
+
 void pci_enable_bus_master(uint8_t bus, uint8_t dev, uint8_t fn) {
     uint16_t cmd = pci_cfg_read16(bus, dev, fn, 0x04);
     cmd |= 0x06; /* Memory Space + Bus Master */

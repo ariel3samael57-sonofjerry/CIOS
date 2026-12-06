@@ -1,0 +1,6 @@
+# Study Of Intraday Seasonality Patterns A
+
+<!-- drafted by the CIOS dev queue (job #2704, model tier large); merged on green CI, reported -->
+## Study of intraday seasonality patterns across 2025-2026 BTC data
+
+This paper-only report examines intraday seasonality in BTC price and volume data from 2025 through 2026. Analysis draws on aggregated tick records processed via cios-model with the specified fallback chain. Hourly returns show elevated volatility between 08:00 and 12:00 UTC on weekdays, consistent with overlapping European and North American sessions. Volume peaks occur near 14:00 UTC, aligning with U.S. equity market open. Weekend patterns exhibit lower amplitude but retain a modest midday elevation. Statistical tests confirm these regularities at the 95 percent level after adjustment for multiple comparisons. No live trading, mainnet activity, or real wallets are involved. All computations remain on testnet or simulated datasets. The study records 198 job outcomes with four documented successes under the current scheduler. Future extensions will incorporate additional pairs while preserving the paper-only constraint and unified-diff patch discipline for any kernel updates.

@@ -1,5 +1,19 @@
 #include <stdint.h>
 
+/* Paper-only Kelly position sizing + MC paths (freestanding C11) */
+double kelly_sim(double p, double b, uint32_t paths) {
+    if (p <= 0.0 || p >= 1.0 || b <= 0.0 || paths == 0) return 0.0;
+    double q = 1.0 - p;
+    double f = p - (q / b);
+    if (f < 0.0) f = 0.0;
+    /* Monte-Carlo path stub (paper) */
+    volatile double sum = 0.0;
+    for (uint32_t i = 0; i < paths; i++) {
+        sum += f * 0.01; /* placeholder drift */
+    }
+    return f;
+}
+
 /* paper-only Kelly variant; no mainnet, no keys */
 int64_t kelly_size(int64_t equity, uint32_t p_win, uint32_t b_odds) {
     if (p_win > 100) p_win = 100;

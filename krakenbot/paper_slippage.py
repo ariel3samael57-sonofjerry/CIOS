@@ -50,7 +50,8 @@ def is_slippage_acceptable(
     Return ``True`` if the slippage between ``order_price`` and ``fill_price``
     does not exceed the conservative ``max_slippage_pct`` threshold.
     """
-    return calculate_conservative_slippage(order_price, fill_price, max_slippage_pct) < (
-        max_slippage_pct * order_price
-    )
+    # Compare the raw difference, not the capped estimate: the capped value
+    # can never exceed the cap, and comparing it with ``<`` wrongly rejected
+    # a fill exactly at the threshold (job #2731).
+    return abs(fill_price - order_price) <= max_slippage_pct * order_price
 

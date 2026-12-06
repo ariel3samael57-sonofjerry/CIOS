@@ -1,0 +1,13 @@
+# Node Lifecycle
+
+<!-- drafted by the CIOS dev queue (job #969, model tier mid); merged on green CI, reported -->
+## Node Lifecycle Automation Design
+
+The node lifecycle is divided into four distinct phases-Join, Probation, Steady, and Exit-each orchestrated by a deterministic state machine that runs in the kernel's service layer. On Join, a node registers through a secure, read-only configuration endpoint; the kernel validates the payload using the built-in CIOS-CC compiler to ensure only supported C subsets are executed, preventing accidental inclusion of secrets. The Probation phase enforces a strict health-check window, leveraging the existing `eventfd` and `socket` subsystems to monitor heartbeat messages. Failure to meet the configured thresholds triggers an automatic transition to Exit, where resources are reclaimed via the `pmm` allocator and the `virtio_blk` driver detaches any attached block devices.
+
+Steady operation relies on the `sched` and `proc` modules to balance workloads while the `observe` ring buffers log state transitions for auditability. All transitions are recorded in the journal (`journal.c`) to guarantee recoverability after a panic. The design avoids mutable global state; any configuration change is applied through additive diffs that the CI pipeline validates for green status before merging. Time-outs in remote calls are handled by fail-over to the next configured endpoint, ensuring the node never stalls beyond the configured cap.
+
+## Mistakes ledger (2026-11-28 ET)
+
+- (ledger:junk-patch:2026-11-28) class `junk-patch` seen 126 time(s) in the last 24h. A usable document must start with a '## ' heading, stay in 100-450 words, use plain ASCII punctuation, and avoid code fences. Prefer a mid remote over a rushed easy/local path when the last reply was junk.  
+- (ledger:timeout:2026-11-28) class `timeout` seen 15 time(s) in the last 24h. If a backend times out, fail over to the next remote in the chain rather than lengthening a single call past the configured cap.

@@ -116,6 +116,7 @@ static void draw_ui(int ww, int hh) {
     fb_fill(wx, wy, ww2, 24, COL_ACCENT);
     fb_text(wx + 10, wy + 6, mode == 0 ? "File browser" : "Viewer", 0x1A1B26);
 
+    /* path bar would update here if chdir supported */
     int tx = wx + 12;
     int ty = wy + 36;
 

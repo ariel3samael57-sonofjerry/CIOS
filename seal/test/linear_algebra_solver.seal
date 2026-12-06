@@ -1,0 +1,6 @@
+fn test_linear_solver() {
+  let a = [[2.0,1.0],[1.0,2.0]]
+  let b = [1.0,1.0]
+  let x = solve(a, b)
+  assert(x[0] == 0.333 && x[1] == 0.333)
+}

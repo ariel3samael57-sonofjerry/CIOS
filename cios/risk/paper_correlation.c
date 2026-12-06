@@ -1,5 +1,9 @@
+/* Paper-only pairwise return correlation for simulated risk limits. */
 #include <math.h>
+#include <stdlib.h>
 #include <string.h>
+
+#include "paper_correlation.h"
 
 typedef struct {
     double *data;
@@ -8,7 +12,8 @@ typedef struct {
 } Matrix;
 
 int cios_compute_correlation(const double *returns, size_t n_assets, size_t n_periods, double *out_corr) {
-    if (n_assets == 0 || n_periods == 0 || !returns || !out_corr) return -1;
+    /* Sample (n - 1) statistics need at least two periods. */
+    if (n_assets == 0 || n_periods < 2 || !returns || !out_corr) return -1;
 
     double *means = (double *)calloc(n_assets, sizeof(double));
     if (!means) return -1;
@@ -47,4 +52,23 @@ int cios_compute_correlation(const double *returns, size_t n_assets, size_t n_pe
 
     free(means);
     return 0;
+}
+
+int cios_correlation_limit_breached(const double *corr, size_t n_assets, double limit,
+                                    size_t *out_i, size_t *out_j) {
+    if (!corr || n_assets == 0 || !(limit >= 0.0)) return -1;
+    double worst = -1.0;
+    int breached = 0;
+    for (size_t i = 0; i < n_assets; i++) {
+        for (size_t j = i + 1; j < n_assets; j++) {
+            double c = fabs(corr[i * n_assets + j]);
+            if (c > limit && c > worst) {
+                worst = c;
+                breached = 1;
+                if (out_i) *out_i = i;
+                if (out_j) *out_j = j;
+            }
+        }
+    }
+    return breached;
 }

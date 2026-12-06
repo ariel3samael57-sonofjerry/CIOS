@@ -1,0 +1,12 @@
+load_dataset(path):
+  return read_csv(path)
+
+experiment_harness(model, dataset):
+  data = load_dataset(dataset)
+  gaps = find_missing_numerics(data)
+  report = cios_model(gaps, fallback="gemini")
+  return report
+
+main():
+  harness = experiment_harness("stem", "kit.csv")
+  write_report(harness)

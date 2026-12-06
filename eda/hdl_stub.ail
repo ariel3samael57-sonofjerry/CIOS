@@ -1,0 +1,4 @@
+## EDA HDL stub generator
+fn hdl_stub(name: str) -> str {
+    "module " + name + " ();\nendmodule"
+}

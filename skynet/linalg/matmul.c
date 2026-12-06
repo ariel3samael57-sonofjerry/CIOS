@@ -1,3 +1,12 @@
+// linalg: matrix_multiply primitive (numerics exercise)
+void skynet_matmul(double *C, const double *A, const double *B, int n) {
+    for (int i = 0; i < n; i++)
+        for (int j = 0; j < n; j++) {
+            C[i * n + j] = 0.0;
+            for (int k = 0; k < n; k++)
+                C[i * n + j] += A[i * n + k] * B[k * n + j];
+        }
+}
 #include <stddef.h>
 
 void skynet_matmul_f64(double *restrict C, const double *restrict A,

@@ -1,4 +1,23 @@
+/* paper-only parabolic SAR trailing stop simulator */
+double psar_trail(double high, double low, double close, double af) {
+    static double sar = 0, ep = 0;
+    if (sar == 0) { sar = low; ep = high; }
+    double next = sar + af * (ep - sar);
+    if (close > ep) ep = close;
+    if (next > low) next = low;
+    sar = next;
+    return sar;
+}
 #include <stdint.h>
+
+static double regime_gate_min = 25.0;
+static double regime_gate_max = 45.0;
+
+int regime_gate_sweep(double adx, double ema) {
+    if (adx < regime_gate_min || adx > regime_gate_max) return 0;
+    (void)ema;
+    return 1;
+}
 
 static double session_volatility_filter(const double *prices, size_t n, double thresh) {
     if (n < 2) return 0.0;

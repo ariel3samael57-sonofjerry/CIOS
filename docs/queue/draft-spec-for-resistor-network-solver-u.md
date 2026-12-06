@@ -1,0 +1,6 @@
+# Draft Spec For Resistor Network Solver U
+
+<!-- drafted by the CIOS dev queue (job #2595, model tier large); merged on green CI, reported -->
+## Draft spec for resistor network solver using AI-lang units
+
+This document outlines a resistor network solver built as an engineering application within CIOS version 0.99.0. The solver processes circuit graphs through AI-lang units that name and compose required language features including matrix inversion, sparse graph traversal, and iterative convergence checks. All execution remains restricted to paper or testnet environments with no mainnet activity, real wallets, keys, secrets, or live starts permitted. Model selection follows the cios-model primary path with explicit fallback order of gemini then groq then openrouter then local. The design applies CIOS lessons by producing only minimal complete text that begins with a heading, stays within word limits, uses plain ASCII punctuation, and omits code fences. Development favors mid-remote evaluation paths over local shortcuts. The resulting specification supports verification through test vectors alone and avoids any junk-patch patterns observed in prior runs. Implementation targets kernel integration via additive changes only after CI passes.

@@ -1,3 +1,9 @@
+#include <stddef.h>
+
+int dataset_load(const char *path, void *buf, size_t len) {
+    (void)path; (void)buf; (void)len;
+    return 0;
+}
 #include "dataset_loader.h"
 #include <stdio.h>
 

@@ -1,0 +1,5 @@
+## ENGRES resistor net
+fn solve(Rs: [ohm]) -> gap {
+  let v = sum(Rs) * 1A
+  report(v.units != ohm)
+}

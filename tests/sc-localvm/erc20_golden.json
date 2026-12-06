@@ -1,0 +1,21 @@
+{
+  "constructor": ["Parity Token", "PRT", 1000],
+  "steps": [
+    {"call": "name", "expect": "Parity Token"},
+    {"call": "decimals", "expect": 18},
+    {"call": "totalSupply", "expect": 1000},
+    {"call": "balanceOf", "args": ["$deployer"], "expect": 1000},
+    {"tx": "transfer", "args": ["$1", 100], "expect": true, "expect_event": "Transfer"},
+    {"call": "balanceOf", "args": ["$1"], "expect": 100},
+    {"tx": "transfer", "from": "$1", "args": ["$2", 101], "expect_revert": "InsufficientBalance"},
+    {"tx": "transfer", "args": ["$zero", 1], "expect_revert": "ZeroAddress"},
+    {"tx": "approve", "args": ["$2", 50], "expect": true, "expect_event": "Approval"},
+    {"call": "allowance", "args": ["$deployer", "$2"], "expect": 50},
+    {"tx": "transferFrom", "from": "$2", "args": ["$deployer", "$3", 51], "expect_revert": "InsufficientAllowance"},
+    {"tx": "transferFrom", "from": "$2", "args": ["$deployer", "$3", 50], "expect": true},
+    {"call": "allowance", "args": ["$deployer", "$2"], "expect": 0},
+    {"call": "balanceOf", "args": ["$deployer"], "expect": 850},
+    {"call": "balanceOf", "args": ["$3"], "expect": 50},
+    {"call": "totalSupply", "expect": 1000}
+  ]
+}

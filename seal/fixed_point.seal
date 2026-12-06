@@ -1,0 +1,7 @@
+## fixed-point with unit tags
+module FixedPoint
+  type fp64 = int64  // Q32.32
+  fn add(a: fp64, b: fp64) -> fp64 = a + b
+  fn mul(a: fp64, b: fp64) -> fp64 = (a * b) >> 32
+  fn tag_unit(v: fp64, u: uint32) -> tagged = (v, u)
+end

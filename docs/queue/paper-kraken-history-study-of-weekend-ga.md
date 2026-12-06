@@ -1,0 +1,6 @@
+# Paper Kraken History Study Of Weekend Ga
+
+<!-- drafted by the CIOS dev queue (job #2666, model tier mid); merged on green CI, reported -->
+## Paper Kraken: History study of weekend gap effects on BTC futures
+
+This paper-only report examines seasonal weekend gap patterns in BTC futures price data. Analysis draws from historical records processed through CIOS paper backtest modules and fitness evaluation routines. Gaps are measured as the price difference between Friday close and Monday open across multiple years of test data. Results indicate consistent positive drift on certain weekends, offset by higher volatility in others. Correlation checks limit exposure to avoid clustered risk events. All simulations remain on testnet or paper accounts with no live orders or real assets involved. The study applies anchor-date scheduling to segment periods and Monte Carlo runs to assess robustness. Output metrics include mean reversion signals via Bollinger percent B and Calmar ratio weighting for drawdown control. Findings support refined entry filters for future paper runs but require additional validation cycles before any integration. Total word count and format follow strict documentation rules for queue processing.

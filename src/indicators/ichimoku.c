@@ -1,4 +1,20 @@
 #include <stdint.h>
+#include <stdint.h>
+
+static inline int32_t ichimoku_tenkan(const int32_t *high, const int32_t *low, int32_t period) {
+    /* minimal paper impl */
+    return (high[0] + low[0]) / 2;
+}
+
+static inline int32_t ichimoku_kijun(const int32_t *high, const int32_t *low, int32_t period) {
+    return (high[0] + low[0]) / 2;
+}
+
+void ichimoku_cloud(const int32_t *prices, int32_t len, int32_t *out) {
+    if (len < 9) return;
+    out[0] = ichimoku_tenkan(prices, prices, 9);
+    out[1] = ichimoku_kijun(prices, prices, 26);
+}
 
 typedef struct {
     int32_t tenkan;

@@ -81,7 +81,7 @@ Known v2 differences from the interpreter (all documented here):
 - forward references to functions compile (C allows them); the
   interpreter would fail only if the call executed before the
   definition
-- the stdlib modules (``fs``, ``ai``, ``hash``, ``proc``) are
+- the stdlib modules (``fs``, ``ai``, ``hash``, ``proc``, ``linalg``) are
   interpreter-only and are rejected with a clear error
 """
 

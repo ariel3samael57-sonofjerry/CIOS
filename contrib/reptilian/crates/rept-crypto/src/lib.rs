@@ -3,6 +3,8 @@
 //! This crate deliberately exposes primitives, not wallet-file management or
 //! transaction signing policy. Callers must protect secret key material.
 
+pub mod address;
+
 use thiserror::Error;
 
 #[derive(Debug, Error, PartialEq, Eq)]
@@ -20,6 +22,8 @@ pub enum CryptoError {
 }
 
 pub type Hash32 = [u8; 32];
+
+pub mod abi;
 
 /// SHA-256 digest.
 pub fn sha256(data: &[u8]) -> Hash32 {

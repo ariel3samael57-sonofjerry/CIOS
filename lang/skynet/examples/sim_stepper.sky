@@ -1,0 +1,68 @@
+// Simulation stepper harness (job #2583).
+// A state is a list of floats. A system is fn(t, state) -> derivative list.
+// A stepper is fn(f, t, state, dt) -> next state. `simulate` runs any stepper
+// for n fixed steps and returns the final state.
+
+fn axpy(a, x, y) {
+    // a * x + y, element-wise
+    let out = [];
+    for i in range(0, len(x)) {
+        push(out, a * x[i] + y[i]);
+    }
+    return out;
+}
+
+fn euler(f, t, s, dt) {
+    return axpy(dt, f(t, s), s);
+}
+
+fn midpoint(f, t, s, dt) {
+    let k1 = f(t, s);
+    let k2 = f(t + dt / 2.0, axpy(dt / 2.0, k1, s));
+    return axpy(dt, k2, s);
+}
+
+fn rk4(f, t, s, dt) {
+    let k1 = f(t, s);
+    let k2 = f(t + dt / 2.0, axpy(dt / 2.0, k1, s));
+    let k3 = f(t + dt / 2.0, axpy(dt / 2.0, k2, s));
+    let k4 = f(t + dt, axpy(dt, k3, s));
+    let out = [];
+    for i in range(0, len(s)) {
+        push(out, s[i] + dt / 6.0 * (k1[i] + 2.0 * k2[i] + 2.0 * k3[i] + k4[i]));
+    }
+    return out;
+}
+
+fn simulate(stepper, f, s0, t0, dt, n) {
+    let mut s = s0;
+    for i in range(0, n) {
+        s = stepper(f, t0 + float(i) * dt, s, dt);
+    }
+    return s;
+}
+
+// Harmonic oscillator x'' = -x as [x, v]. Energy (x^2 + v^2) / 2 is conserved.
+fn oscillator(t, s) {
+    return [s[1], -s[0]];
+}
+
+// Exponential decay y' = -k y with k = 0.5.
+fn decay(t, s) {
+    return [-0.5 * s[0]];
+}
+
+fn energy(s) {
+    return (s[0] * s[0] + s[1] * s[1]) / 2.0;
+}
+
+let tau = 6.283185307179586;
+let steppers = { "euler": euler, "midpoint": midpoint, "rk4": rk4 };
+for name in steppers {
+    for n in [100, 200] {
+        let s = simulate(steppers[name], oscillator, [1.0, 0.0], 0.0, tau / float(n), n);
+        print("osc " + name + " " + str(n) + " " + str(s[0]) + " " + str(s[1]) + " " + str(energy(s)));
+    }
+    let y = simulate(steppers[name], decay, [1.0], 0.0, 0.1, 40);
+    print("decay " + name + " " + str(y[0]));
+}

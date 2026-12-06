@@ -1,0 +1,6 @@
+# Borg 1884 Code Rewrite Test Iota Test E2
+
+<!-- drafted by the CIOS dev queue (job #2770, model tier mid); merged on green CI, reported -->
+## Design for Borg 1884 Test Rewrite
+
+The rewrite of test_iota and test_e2e focuses on direct calls into active kernel modules instead of isolated simulations. Real module entry points handle initialization, data movement, and shutdown sequences during each test run. Interfaces already present in the kernel tree supply the required functions for block access, network handling, and memory management. Test flow proceeds through ordered steps that mirror production usage patterns while preserving module boundaries. Coverage extends to error paths by exercising conditions that occur in actual operation. Resource tracking relies on the kernel allocators so that leaks or contention appear under test conditions. Metrics collected include completion status, timing, and state consistency after each phase. The approach favors incremental integration of modules over broad replacement to limit disruption. All changes remain additive and follow review gates before any merge. This produces test outcomes that align more closely with observed kernel behavior across supported architectures.
