@@ -1,5 +1,6 @@
 #include <stdio.h>
 #include <string.h>
+#include "a11y.h"
 
 static int gui_enabled = 1;
 
@@ -27,3 +28,5 @@ void settings_gui_toggle(int on) {
 void settings_net_status(const char *link, const char *ip) {
     printf("net: %s %s\n", link, ip);
 }
+
+int settings_main(void) { a11y_palette_switch(); return 0; }
