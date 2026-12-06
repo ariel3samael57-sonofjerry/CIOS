@@ -1,0 +1,5 @@
+## Fuzz skip reason
+Foundry fuzz does not fit RAM under t3.micro load guard.
+Documented skip per CIOS goal. No network, no mainnet.
+Reptilian 1.6.2 target remains contrib/reptilian.
+Host gate and tests must pass before wider change.
