@@ -14,3 +14,12 @@ void stoch_osc(double *k, double *d, const double *close, const double *high, co
     *k = stoch_k(close[n-1], high[n-1], low[n-1], hh, ll);
     *d = *k; /* signal line placeholder */
 }
+
+int stoch_cross(double* highs, double* lows, double* closes, int n, double* k, double* d) {
+    if (n < 14) return 0;
+    double hh = highs[n-1], ll = lows[n-1];
+    for (int i = n-14; i < n; i++) { if (highs[i] > hh) hh = highs[i]; if (lows[i] < ll) ll = lows[i]; }
+    *k = ((closes[n-1] - ll) / (hh - ll)) * 100.0;
+    *d = *k * 0.3 + *d * 0.7; /* smoothed */
+    return (*k > *d) ? 1 : ((*k < *d) ? -1 : 0);
+}
