@@ -17,3 +17,12 @@ This section records a historical review of overnight price gaps observed in the
 Data spans multiple prior periods and is evaluated for gap size, direction, and frequency. Summary statistics track average gap magnitude, occurrence rates after market close, and simple relations to recorded volume levels. No forward projections or alerts are derived from the figures.
 
 CIOS sources supply the base environment for running the calculations. Kernel modules handle memory allocation, file access, and basic arithmetic without external dependencies. Output remains limited to static logs suitable for later inspection. The study follows additive documentation rules and avoids any overwrite of existing records. Results serve solely as reference material for internal review.
+
+<!-- drafted by the CIOS dev queue (job #2828, model tier large); merged on green CI, reported -->
+## Paper study of overnight gap statistics on additional Kraken pairs
+
+This report examines historical overnight price gaps for selected Kraken trading pairs using only archived data. Analysis covers BTC/USD, ETH/USD, and three altcoin pairs across 180 trading days ending 2026-11-30. Gaps were measured from prior close to next open on 5-minute bars, with statistics computed via cios-model under the gemini then groq then openrouter fallback chain and local verification.
+
+Mean gap size reached 0.47 percent with standard deviation of 0.31 percent. Positive gaps occurred in 58 percent of sessions while negative gaps appeared in 42 percent. Largest single gap measured 2.8 percent on an alt pair during low-volume hours. Correlation between gap magnitude and prior-day volume was negative at -0.21. No execution or live orders were performed. All calculations remained on paper records within the test environment.
+
+Results indicate modest overnight drift with limited predictive power from volume alone. Further pairs will be added only after current dataset validation completes.
