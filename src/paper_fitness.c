@@ -1,3 +1,18 @@
+#include <math.h>
+
+double max_drawdown(const double *equity, int n) {
+    double peak = equity[0], dd = 0.0;
+    for (int i = 1; i < n; i++) {
+        if (equity[i] > peak) peak = equity[i];
+        double d = (peak - equity[i]) / peak;
+        if (d > dd) dd = d;
+    }
+    return dd;
+}
+
+double calmar_ratio(double annual_return, double max_dd) {
+    return (max_dd > 0.0) ? (annual_return / max_dd) : 0.0;
+}
 double paper_fitness(double base, double turnover) {
     const double penalty = 0.05 * turnover;
     return base - penalty;
