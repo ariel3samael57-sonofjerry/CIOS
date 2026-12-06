@@ -1,0 +1,7 @@
+## vesting closed-loop vectors
+input: template vest 1000 30d
+expect: pass compile loop=1
+input: template vest 0 0d
+expect: pass compile loop=1
+input: template vest -1 30d
+expect: fail compile loop=0
