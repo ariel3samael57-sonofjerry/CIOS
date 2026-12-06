@@ -34,3 +34,12 @@ Combinational logic is fundamental in digital design and forms the basis of many
 These primitives form the building blocks for more complex combinational circuits. By providing a clear and concise syntax, we enable designers to focus on the logic rather than the underlying hardware details.
 
 Future research will explore how these primitives can be integrated into an EDA (Electronic Design Automation) toolchain, leveraging CIOS's model with fallback chains to ensure compatibility across different hardware platforms. This will facilitate the development of efficient and reliable digital systems.
+
+<!-- drafted by the CIOS dev queue (job #2938, model tier large); merged on green CI, reported -->
+## Draft spec for HDL gate primitives in AI lang (testnet only)
+
+This section defines a minimal set of gate primitives for hardware description language work inside the AI language layer of CIOS. All activity remains restricted to paper studies and testnet environments. No mainnet deployment, live hardware, or external keys are permitted at any stage.
+
+Primitives cover basic boolean operations, registers, and simple combinational blocks. Each primitive carries explicit size, latency, and power annotations expressed as numeric attributes. The design supports incremental composition through named ports and explicit wiring rules. Fallback model chain uses cios-model first, followed by gemini, groq, openrouter, and local execution only when prior options return errors.
+
+Documentation must remain under 300 words, use plain ASCII, and avoid any fenced content. Changes follow additive drive rules and require green CI before merge. The spec targets EDA tooling research only, with all verification limited to simulation vectors inside the kernel test harness.
