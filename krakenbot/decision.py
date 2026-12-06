@@ -130,8 +130,15 @@ def get_strategy_for_regime(regime: str) -> str:
     return strategy_map.get(regime, 'stand_aside')
 
 
+# Standard entry-confidence floor for should_trade(). Matches the repo's own
+# EVConfidenceGate default (min_confidence=0.6). High volatility needs 0.7.
+MIN_TRADE_CONFIDENCE = 0.6
+HIGH_VOL_MIN_CONFIDENCE = 0.7
+
+
 def should_trade(regime: str, confidence: float = 0.5,
-                 now: Optional[datetime] = None) -> bool:
+                 now: Optional[datetime] = None,
+                 min_confidence: float = MIN_TRADE_CONFIDENCE) -> bool:
     """
     Determine if trading should proceed based on regime and confidence.
     
@@ -139,6 +146,7 @@ def should_trade(regime: str, confidence: float = 0.5,
         regime: Market regime
         confidence: Confidence score (0.0 to 1.0)
         now: Decision time (aware, or naive UTC); default is the current time
+        min_confidence: Standard confidence floor (default MIN_TRADE_CONFIDENCE)
         
     Returns:
         True if trading should proceed
@@ -153,10 +161,10 @@ def should_trade(regime: str, confidence: float = 0.5,
     
     # Require higher confidence for high volatility
     if regime == 'high_vol':
-        return confidence >= 0.7
+        return confidence >= max(HIGH_VOL_MIN_CONFIDENCE, min_confidence)
     
-    # Standard confidence threshold
-    return confidence >= confidence
+    # Standard confidence threshold (was `confidence >= confidence`, always True)
+    return confidence >= min_confidence
 
 
 if __name__ == '__main__':
