@@ -1,5 +1,13 @@
 #include <stddef.h>
 
+/* paper-only Kelly variant */
+double paper_kelly_size(double p, double b) {
+    double q = 1.0 - p;
+    if (b <= 0.0) return 0.0;
+    double f = (b * p - q) / b;
+    return f > 0.0 ? f : 0.0;
+}
+
 double paper_max_adverse_excursion(const double *equity, size_t n) {
     if (!equity || n < 2) return 0.0;
     double peak = equity[0], mae = 0.0;
