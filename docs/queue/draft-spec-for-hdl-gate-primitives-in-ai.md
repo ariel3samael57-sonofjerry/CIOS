@@ -1,0 +1,36 @@
+# Draft Spec For Hdl Gate Primitives In Ai
+
+<!-- drafted by the CIOS dev queue (job #1655, model tier mid); merged on green CI, reported -->
+## Draft Spec for HDL Gate Primitives in AI Lang (Part A: Combinational Logic)
+
+Combinational logic is fundamental in digital design and forms the basis of many hardware components. In CIOS, we aim to provide a high-level abstraction for designing combinational circuits using a domain-specific language (DSL). This draft specification outlines the basic gate primitives available in our AI language for creating combinational logic.
+
+### Basic Gate Primitives
+
+1. **AND Gate**: Performs a logical AND operation on two inputs.
+   - Syntax: `output = AND(input1, input2)`
+
+2. **OR Gate**: Performs a logical OR operation on two inputs.
+   - Syntax: `output = OR(input1, input2)`
+
+3. **NOT Gate**: Inverts the input.
+   - Syntax: `output = NOT(input)`
+
+4. **XOR Gate**: Performs a logical XOR operation on two inputs.
+   - Syntax: `output = XOR(input1, input2)`
+
+5. **NAND Gate**: Performs a logical NAND operation on two inputs.
+   - Syntax: `output = NAND(input1, input2)`
+
+6. **NOR Gate**: Performs a logical NOR operation on two inputs.
+   - Syntax: `output = NOR(input1, input2)`
+
+7. **Mux (Multiplexer)**: Selects one of several inputs based on a control signal.
+   - Syntax: `output = MUX(select, input0, input1, ..., inputN)`
+
+8. **Demux (De-multiplexer)**: Distributes a single input to multiple outputs based on a control signal.
+   - Syntax: `outputs = DEMUX(select, input)`
+
+These primitives form the building blocks for more complex combinational circuits. By providing a clear and concise syntax, we enable designers to focus on the logic rather than the underlying hardware details.
+
+Future research will explore how these primitives can be integrated into an EDA (Electronic Design Automation) toolchain, leveraging CIOS's model with fallback chains to ensure compatibility across different hardware platforms. This will facilitate the development of efficient and reliable digital systems.
