@@ -1,0 +1,4 @@
+hover
+completion
+definition
+signatureHelp
