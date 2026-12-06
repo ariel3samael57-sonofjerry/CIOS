@@ -1,0 +1,4 @@
+## ENGRES
+fn series(r1: ohm, r2: ohm) -> ohm { r1 + r2 }
+fn parallel(r1: ohm, r2: ohm) -> ohm { (r1 * r2) / (r1 + r2) }
+fn check_units(v: volt, i: amp) -> ohm { v / i }
