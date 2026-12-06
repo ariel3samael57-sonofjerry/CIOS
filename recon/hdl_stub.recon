@@ -1,0 +1,7 @@
+module hdl_stub_gen
+  input [31:0] gates
+  output [31:0] netlist
+  wire [31:0] stub
+  assign stub = gates & 32'hFFFF
+  assign netlist = stub
+endmodule
