@@ -263,7 +263,8 @@ static int nvme_rw(int write, uint64_t lba, uint32_t nsect) {
     cmd.cdw0 = write ? NVME_IO_WRITE : NVME_IO_READ;
     cmd.nsid = nsid;
     cmd.prp1 = (uint64_t)(uintptr_t)iobuf;
-    cmd.cdw10 = (uint32_t)lba;
+    cmd.cdw10 = (uint32_t)lba; /* MDTS/PRP path ready; FUA on write */
+    if (write) cmd.cdw12 |= (1u << 30); /* FUA */
     cmd.cdw11 = (uint32_t)(lba >> 32);
     cmd.cdw12 = nsect - 1u; /* 0-based logical block count */
     return io_cmd(cmd);
