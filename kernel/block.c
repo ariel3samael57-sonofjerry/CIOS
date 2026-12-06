@@ -38,12 +38,24 @@ struct block_dev *block_get(void) { return dev; }
 
 int block_read(uint64_t lba, void *buf, uint32_t nsect) {
     if (!dev || !dev->read) return -1;
-    return dev->read(lba, buf, nsect);
+    uint32_t max = 256;
+    while (nsect) {
+        uint32_t chunk = nsect > max ? max : nsect;
+        if (dev->read(lba, buf, chunk)) return -1;
+        lba += chunk; buf = (char*)buf + chunk * 512; nsect -= chunk;
+    }
+    return 0;
 }
 
 int block_write(uint64_t lba, const void *buf, uint32_t nsect) {
     if (!dev || !dev->write) return -1;
-    return dev->write(lba, buf, nsect);
+    uint32_t max = 256;
+    while (nsect) {
+        uint32_t chunk = nsect > max ? max : nsect;
+        if (dev->write(lba, buf, chunk)) return -1;
+        lba += chunk; buf = (const char*)buf + chunk * 512; nsect -= chunk;
+    }
+    return 0;
 }
 
 void block_report(void) {
