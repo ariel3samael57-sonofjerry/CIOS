@@ -11,8 +11,31 @@ Returns a regime string that can be used to route to appropriate strategies.
 """
 
 from dataclasses import dataclass
+from datetime import datetime, timezone
 from typing import Optional
+from zoneinfo import ZoneInfo
 import math
+
+# Job #2013 [KRAKEN SD], PAPER ONLY: skip new entries during the worst ET
+# hours. Evidence from the paper signal log: [12,16) ET fp_rate 0.9526,
+# avg_net -1.3309% (253 signals); [16,20) ET fp_rate 0.9322, avg_net
+# -1.105% (428 signals), against a 76.6% overall FP rate.
+ET_ZONE = ZoneInfo("America/New_York")
+BLOCKED_ET_HOURS = frozenset(range(12, 20))  # [12,16) and [16,20)
+
+
+def hour_et(now: Optional[datetime] = None) -> int:
+    """Eastern-time hour (DST-aware). A naive ``now`` is taken as UTC."""
+    if now is None:
+        now = datetime.now(timezone.utc)
+    elif now.tzinfo is None:
+        now = now.replace(tzinfo=timezone.utc)
+    return now.astimezone(ET_ZONE).hour
+
+
+def et_hour_blocked(now: Optional[datetime] = None) -> bool:
+    """True when entries are skipped for the ET-hour regime gate."""
+    return hour_et(now) in BLOCKED_ET_HOURS
 
 
 @dataclass
@@ -107,18 +130,21 @@ def get_strategy_for_regime(regime: str) -> str:
     return strategy_map.get(regime, 'stand_aside')
 
 
-def should_trade(regime: str, confidence: float = 0.5) -> bool:
+def should_trade(regime: str, confidence: float = 0.5,
+                 now: Optional[datetime] = None) -> bool:
     """
     Determine if trading should proceed based on regime and confidence.
     
     Args:
         regime: Market regime
         confidence: Confidence score (0.0 to 1.0)
+        now: Decision time (aware, or naive UTC); default is the current time
         
     Returns:
         True if trading should proceed
     """
-    if hour_et in [12,16) or [16,20):
+    # ET-hour regime gate (job #2013): no entries in [12,20) ET.
+    if et_hour_blocked(now):
         return False
 
     # Never trade in low liquidity
@@ -347,9 +373,6 @@ STATE_FILE = os.path.join(STATE_DIR, "signal_weights.json")
 
 # Bounded update parameters
 MAX_WEIGHT = 1.0
-        if hour_et is not None and (12 <= hour_et < 16 or 16 <= hour_et < 20):
-            return TradeDecision(should_trade=False, expected_value=0.0, confidence=0.0,
-                                 reason="ET hour filter", setup_stats=stats)
 MIN_WEIGHT = 0.0
 LEARNING_RATE = 0.01
 DECAY_FACTOR = 0.99
@@ -809,11 +832,6 @@ class EVConfidenceGate:
         if confidence < self.min_confidence:
             return TradeDecision(
                 should_trade=False,
-
-def decide_entry(hour_et: int) -> Optional[bool]:
-    if hour_et in (12, 16, 20):
-        return None
-    return True
                 expected_value=ev_after_fees,
                 confidence=confidence,
                 reason=f"Confidence too low: {confidence:.4f} < {self.min_confidence}",
