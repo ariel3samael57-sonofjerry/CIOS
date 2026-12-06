@@ -349,6 +349,51 @@ def is_time_of_day_gene_validated() -> bool:
     """
     return TIME_OF_DAY_WEEKS_COLLECTED >= TIME_OF_DAY_MIN_WEEKS_REQUIRED
 
+# --- Candidate generation: weak-flag exclusion (job #2535, PAPER ONLY) ---
+# Self-dev research found these entry flags weakest: each had a win rate
+# under 0.26 and net pnl below -4.3 over 78-169 paper trades. Candidate
+# generation ignores them; they stay available to analysis and reporting.
+EXCLUDED_CANDIDATE_FLAGS = frozenset({"macd", "ema_cross", "rvol", "momentum"})
+
+
+def _flag_name(flag: str) -> str:
+    """Normalise 'flag:macd' / 'MACD' / ' macd ' to 'macd'."""
+    return flag.strip().lower().removeprefix("flag:")
+
+
+def candidate_flags(flags, excluded=EXCLUDED_CANDIDATE_FLAGS) -> list[str]:
+    """Return flags usable for candidate generation, order kept, de-duplicated."""
+    seen = set()
+    out = []
+    for flag in flags:
+        name = _flag_name(flag)
+        if not name or name in excluded or name in seen:
+            continue
+        seen.add(name)
+        out.append(name)
+    return out
+
+
+def generate_candidates(flag_stats: dict[str, dict[str, float]],
+                        excluded=EXCLUDED_CANDIDATE_FLAGS,
+                        min_trades: int = 30) -> list[str]:
+    """
+    Rank candidate flags from per-flag paper stats.
+
+    flag_stats maps flag -> {"trades": n, "win_rate": wr, "pnl": p}.
+    Excluded flags and flags with fewer than min_trades trades are skipped;
+    the rest are ordered by win rate, then pnl, both descending.
+    """
+    rows = []
+    for flag, st in flag_stats.items():
+        name = _flag_name(flag)
+        if name in excluded or st.get("trades", 0) < min_trades:
+            continue
+        rows.append((st.get("win_rate", 0.0), st.get("pnl", 0.0), name))
+    rows.sort(key=lambda r: (-r[0], -r[1], r[2]))
+    return [r[2] for r in rows]
+
+
 if __name__ == "__main__":
     # Simple test
     filter_instance = create_sentiment_filter()
