@@ -1,0 +1,5 @@
+## dim types
+type Meter   : u64
+type Second  : u64
+type Kg      : u64
+type Velocity : Meter / Second
