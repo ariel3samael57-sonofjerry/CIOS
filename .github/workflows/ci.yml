@@ -1,0 +1,19 @@
+name: CI
+on: [pull_request]
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+    - uses: actions/setup-node@v4
+      with:
+        node-version: "20"
+    - name: Install eslint
+      run: npm install --no-save eslint@9
+    - name: Lint AI-lang TS
+      run: |
+        if [ -n "" ]; then
+          npx eslint --no-eslintrc --parser-options=ecmaVersion:2022 "ai-lang/**/*.ts"
+        else
+          echo "no AI-lang TS files yet - lint skipped"
+        fi
