@@ -38,6 +38,20 @@ void acpi_restart(void) {
 }
 
 int acpi_madt_parse_cpus(uint32_t *apic_ids, size_t max_cpus) {
-    (void)apic_ids; (void)max_cpus;
-    return 0;
+    ACPI_TABLE_MADT *madt;
+    ACPI_SUBTABLE_HEADER *sub;
+    size_t i = 0, off;
+    if (ACPI_FAILURE(AcpiGetTable(ACPI_SIG_MADT, 0, (ACPI_TABLE_HEADER **)&madt)))
+        return 0;
+    off = sizeof(*madt);
+    while (off + sizeof(*sub) <= madt->Header.Length && i < max_cpus) {
+        sub = (ACPI_SUBTABLE_HEADER *)((uint8_t *)madt + off);
+        if (sub->Type == ACPI_MADT_TYPE_LOCAL_APIC) {
+            ACPI_MADT_LOCAL_APIC *p = (ACPI_MADT_LOCAL_APIC *)sub;
+            if (p->LapicFlags & ACPI_MADT_ENABLED)
+                apic_ids[i++] = p->Id;
+        }
+        off += sub->Length ? sub->Length : 8;
+    }
+    return (int)i;
 }
