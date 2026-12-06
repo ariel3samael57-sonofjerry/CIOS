@@ -145,6 +145,11 @@ import json
 import os
 from datetime import datetime, timezone
 
+try:  # package import (krakenbot.paper_report) or script/direct import
+    from .drawdown_duration import equity_series, format_duration, max_drawdown_duration
+except ImportError:
+    from drawdown_duration import equity_series, format_duration, max_drawdown_duration
+
 
 def load_state(path="data/paper_state.json"):
     if not os.path.exists(path):
@@ -185,6 +190,11 @@ def compute_metrics(state, journal):
 
     open_positions = state.get("open_positions", [])
 
+    dd_dur = {"bars": 0, "seconds": None, "ongoing": False, "depth": 0.0}
+    ts_list, eq_list = equity_series(state, journal)
+    if len(eq_list) >= 2:
+        dd_dur = max_drawdown_duration(eq_list, ts_list)
+
     return {
         "equity": equity,
         "initial_equity": initial_equity,
@@ -195,6 +205,7 @@ def compute_metrics(state, journal):
         "losses": len(losses),
         "fees": fees,
         "open_positions": open_positions,
+        "max_dd_duration": dd_dur,
     }
 
 
@@ -210,6 +221,9 @@ def build_dashboard_md(state, journal):
         f"- Current: ${metrics['equity']:,.2f}",
         f"- Initial: ${metrics['initial_equity']:,.2f}",
         f"- Drawdown: {metrics['drawdown_pct']:.2f}%",
+        "- Max drawdown duration: "
+        + format_duration(metrics["max_dd_duration"]["seconds"], metrics["max_dd_duration"]["bars"])
+        + (" (ongoing)" if metrics["max_dd_duration"]["ongoing"] else ""),
         "",
         "## Performance",
         f"- Total Trades: {metrics['total_trades']}",
