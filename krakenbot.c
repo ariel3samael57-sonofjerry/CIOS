@@ -1,6 +1,16 @@
 #include <stdio.h>
 #include <time.h>
 
+static double total_pv;
+static double total_vol;
+
+double vwap_update(double price, double vol) {
+    if (vol <= 0) return total_pv / (total_vol > 0 ? total_vol : 1);
+    total_pv += price * vol;
+    total_vol += vol;
+    return total_pv / total_vol;
+}
+
 #define SESSION_START 1672531200 // 2023-01-01 00:00:00 UTC
 #define SESSION_END 1672617600   // 2023-01-02 00:00:00 UTC
 
