@@ -1,5 +1,10 @@
 #include <stdint.h>
 
+int krakenbot_decide(double vol, int session) {
+    if (session && vol > 0.02) return 0;
+    return regime_gate(vol);
+}
+
 static double session_volatility_filter(const double *prices, size_t n, double thresh) {
     if (n < 2) return 0.0;
     double sum = 0.0, sq = 0.0;
