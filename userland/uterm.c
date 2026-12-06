@@ -1,6 +1,7 @@
 /* CIOS 0.30 — userspace terminal client (Phase J4 stub) */
 #include "libc.h"
 
+#define SCROLLBACK_SIZE 100
 #define COL_BG     0x1A1B26
 #define COL_PANEL  0x24283B
 #define COL_ACCENT 0x7AA2F7
@@ -17,6 +18,7 @@
 static char screen[ROWS][COLS + 1];
 static int cur_row;
 static char line[MAX_LINE + 1];
+static char scrollback[SCROLLBACK_SIZE][MAX_LINE + 1];
 static int line_len;
 static int dirty = 1;
 
@@ -148,6 +150,57 @@ static void handle_line(void) {
     put_line(shown);
 
     if (line_len == 0)
+        return;
+    if (line[0] == 's' && line[1] == 'c' && line[2] == 'r' && line[3] == 'r' && line[4] == 'o' && line[5] == 'l' && line[6] == 'l' && line[7] == 'b' && line[8] == 'a' && line[9] == 'c' && line[10] == 'k' && line[11] == ' ' && line[12] == 'u' && line[13] == 'p' && line[14] == 0) {
+        if (cur_row > 0) {
+            cur_row--;
+            draw_ui(ww, hh);
+        }
+        return;
+    }
+    if (line[0] == 's' && line[1] == 'c' && line[2] == 'r' && line[3] == 'r' && line[4] == 'o' && line[5] == 'l' && line[6] == 'l' && line[7] == 'b' && line[8] == 'a' && line[9] == 'c' && line[10] == 'k' && line[11] == ' ' && line[12] == 'd' && line[13] == 'o' && line[14] == 'w' && line[15] == 0) {
+        if (cur_row < ROWS - 1) {
+            cur_row++;
+            draw_ui(ww, hh);
+        }
+        return;
+    }
+    if (line[0] == 's' && line[1] == 'c' && line[2] == 'r' && line[3] == 'r' && line[4] == 'o' && line[5] == 'l' && line[6] == 'l' && line[7] == 'b' && line[8] == 'a' && line[9] == 'c' && line[10] == 'k' && line[11] == ' ' && line[12] == 'p' && line[13] == 'a' && line[14] == 'g' && line[15] == 'e' && line[16] == '-' && line[17] == 'u' && line[18] == 'p' && line[19] == 0) {
+        if (cur_row > 0) {
+            cur_row -= ROWS / 2;
+            draw_ui(ww, hh);
+        }
+        return;
+    }
+    if (line[0] == 's' && line[1] == 'c' && line[2] == 'r' && line[3] == 'r' && line[4] == 'o' && line[5] == 'l' && line[6] == 'l' && line[7] == 'b' && line[8] == 'a' && line[9] == 'c' && line[10] == 'k' && line[11] == ' ' && line[12] == 'p' && line[13] == 'a' && line[14] == 'g' && line[15] == 'e' && line[16] == '-' && line[17] == 'd' && line[18] == 'o' && line[19] == 'w' && line[20] == 0) {
+        if (cur_row < ROWS - 1) {
+            cur_row += ROWS / 2;
+            draw_ui(ww, hh);
+        }
+        return;
+    }
+    if (line[0] == 's' && line[1] == 'c' && line[2] == 'r' && line[3] == 'r' && line[4] == 'o' && line[5] == 'l' && line[6] == 'l' && line[7] == 'b' && line[8] == 'a' && line[9] == 'c' && line[10] == 'k' && line[11] == ' ' && line[12] == 'p' && line[13] == 'a' && line[14] == 'g' && line[15] == 'e' && line[16] == '-' && line[17] == 'u' && line[18] == 'p' && line[19] == 'p' && line[20] == 'g' && line[21] == 'r' && line[22] == 'a' && line[23] == 'e' && line[24] == 0) {
+        if (cur_row > 0) {
+            cur_row -= ROWS / 2;
+            draw_ui(ww, hh);
+        }
+        return;
+    }
+    if (line[0] == 's' && line[1] == 'c' && line[2] == 'r' && line[3] == 'r' && line[4] == 'o' && line[5] == 'l' && line[6] == 'l' && line[7] == 'b' && line[8] == 'a' && line[9] == 'c' && line[10] == 'k' && line[11] == ' ' && line[12] == 'p' && line[13] == 'a' && line[14] == 'g' && line[15] == 'e' && line[16] == '-' && line[17] == 'd' && line[18] == 'o' && line[19] == 'w' && line[20] == 'n' && line[21] == 'p' && line[22] == 'g' && line[23] == 'r' && line[24] == 'a' && line[25] == 'e' && line[26] == 0) {
+        if (cur_row < ROWS - 1) {
+            cur_row += ROWS / 2;
+            draw_ui(ww, hh);
+        }
+        return;
+    }
+    if (line[0] == 's' && line[1] == 'c' && line[2] == 'r' && line[3] == 'r' && line[4] == 'o' && line[5] == 'l' && line[6] == 'l' && line[7] == 'b' && line[8] == 'a' && line[9] == 'c' && line[10] == 'k' && line[11] == ' ' && line[12] == 'p' && line[13] == 'a' && line[14] == 'g' && line[15] == 'e' && line[16] == '-' && line[17] == 'u' && line[18] == 'p' && line[19] == 'p' && line[20] == 'g' && line[21] == 'r' && line[22] == 'a' && line[23] == 'e' && line[24] == ' ' && line[25] == 'p' && line[26] == 'a' && line[27] == 'g' && line[28] == 'e' && line[29] == 's' && line[30] == 0) {
+        if (cur_row > 0) {
+            cur_row -= ROWS / 2;
+            draw_ui(ww, hh);
+        }
+        return;
+    }
+    if (line[0] == 's' && line[1] == 'c' && line[2] == 'r' && line[3] == 'r' && line[4] == 'o' && line[5] ==
         return;
     if (line[0] == 'e' && line[1] == 'x' && line[2] == 'i' && line[3] == 't' && line[4] == 0) {
         put_line("goodbye");
