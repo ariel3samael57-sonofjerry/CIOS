@@ -1,0 +1,24 @@
+# World Redteam
+
+<!-- drafted by the CIOS dev queue (job #1397, model tier tiny); merged on green CI, reported -->
+## LegalSys WG5: Failure-mode Red-Team
+
+### Design
+
+Failure-mode red-teaming is a critical component of the CIOS development process, ensuring robustness and reliability in the face of potential vulnerabilities. The CIOS kernel development practices outlined in `knowledge/dev-practices.md` serve as the foundation for this approach. By applying these lessons, we aim to create a secure and reliable operating system kernel.
+
+#### Mistakes Ledger
+
+1. **Junk Patch (ledger:junk-patch:2026-12-02)**
+   - **Description:** A usable document must start with a '## ' heading, stay in 100-450 words, use plain ASCII punctuation, and avoid code fences.
+   - **Action:** Ensure that any new patches adhere to these guidelines to maintain a high standard of quality and readability.
+
+2. **Host Gate (ledger:host-gate:2026-12-02)**
+   - **Description:** A change is not done until the host gate and tests pass.
+   - **Action:** Integrate the host gate into the development workflow to ensure that only changes with passing tests can proceed, reducing the risk of introducing new vulnerabilities.
+
+3. **Timeout (ledger:timeout:2026-12-02)**
+   - **Description:** If a backend times out, fail over to the next remote in the chain rather than lengthening a single call past the configured cap.
+   - **Action:** Implement a timeout mechanism that automatically retries a request to the next remote in the chain, ensuring that the system remains resilient to network failures.
+
+By following these CIOS development practices and the lessons outlined in the mistakes ledger, we can design a CIOS kernel that is secure, reliable, and capable of handling a wide range of failure scenarios. This approach ensures that the CIOS kernel is robust, even in the face of unexpected challenges.
