@@ -126,6 +126,11 @@ def main():
         f"Health: {health_str}"
     )
 
+    sections = ["Queue:", "Kraken:", "Backends:", "Language:", "Health:"]
+    for s in sections:
+        if msg.count(s) != 1:
+            return 1
+
     result = subprocess.run([str(TG_NOTIFY), msg], capture_output=True, text=True)
     return result.returncode
 
