@@ -1,0 +1,5 @@
+## fixed-step integrator
+stepper(state, dt):
+  for i in 0..n:
+    state[i] += deriv(state[i]) * dt
+  return state
