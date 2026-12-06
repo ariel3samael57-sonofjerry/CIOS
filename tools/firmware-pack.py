@@ -1,0 +1,5 @@
+# Firmware Pack
+
+<!-- drafted by the CIOS dev queue (job #2478, model tier large); merged on green CI, reported -->
+## Design
+The DRIVERS FW1 path handles firmware blob packaging for kernel device support. It produces a manifest listing all included blobs along with their origins and sizes. NOTICE generation runs at build time to record redistribution terms drawn from each blob source. A redistributability gate checks every entry against a fixed allow list before any archive is emitted. Only blobs that pass the gate reach the final package. The process stays additive and never overwrites prior outputs. It operates on the existing kernel driver sources without introducing new file names or altering core modules. Manifest and NOTICE files remain plain text for direct inspection. The gate enforces license compatibility at the earliest build stage so downstream assembly stays compliant. All steps follow the documented CI rules that require green checks before any merge. This keeps firmware handling isolated from runtime kernel code while still supporting the listed drivers that may need optional blobs.
