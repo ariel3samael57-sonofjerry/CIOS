@@ -1,0 +1,12 @@
+# Dashboard
+
+<!-- drafted by the CIOS dev queue (job #970, model tier mid); merged on green CI, reported -->
+## Design - Capacity Dashboard & Baseline Metrics  
+
+The Capacity Dashboard presents a real-time view of GPU token allocation, utilization, and health across the fabric. Data is collected from each node's local metrics agent via a lightweight UDP broadcast every second. Agents aggregate per-GPU counters (active tokens, memory pressure, temperature) and expose them through a JSON endpoint. The dashboard service subscribes to these endpoints using a non-blocking event loop, merges the streams, and stores a rolling 5-minute window in an in-memory ring buffer.  
+
+Baseline metrics are defined at deployment: maximum token count per GPU, nominal temperature range, and expected memory bandwidth. These thresholds are stored in a static configuration file under `/etc/cios/fabric/metrics.yaml`. The dashboard compares live values against the baselines and flags deviations with colour-coded alerts.  
+
+To avoid single-point latency, the service maintains a prioritized list of remote metric collectors. If a collector fails to respond within the 200ms timeout, the next collector in the list is queried, ensuring the dashboard remains responsive even under network hiccups. All updates are rendered in a single HTML page using server-sent events, eliminating the need for client-side polling and reducing bandwidth.  
+
+The design emphasizes deterministic update intervals, graceful fallback on timeouts, and clear visual cues for capacity breaches, supporting operators in maintaining optimal GPU token distribution.
