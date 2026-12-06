@@ -1,0 +1,7 @@
+## ENGRES vectorized linear solver test harness
+fn test_linalg() {
+  let A = vec![[2.0,1.0],[1.0,2.0]];
+  let b = vec![1.0,1.0];
+  let x = solve_vec(A,b);
+  assert(x[0] == 0.333 && x[1] == 0.333);
+}
