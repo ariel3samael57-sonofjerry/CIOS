@@ -538,6 +538,9 @@ def main(argv=None):
     p_pkg_lock.add_argument("-C", "--directory", default=".")
     p_pkg_status = p_pkg_sub.add_parser("status", help="show deps and lock")
     p_pkg_status.add_argument("-C", "--directory", default=".")
+    p_pkg_fmt = p_pkg_sub.add_parser("fmt", help="format Seal.toml (canonical key order/quoting)")
+    p_pkg_fmt.add_argument("-C", "--directory", default=".")
+    p_pkg_fmt.add_argument("--check", action="store_true", help="exit 1 if Seal.toml would change")
     p_proj = sub.add_parser("project", help="Seal.toml project tools")
     p_proj_sub = p_proj.add_subparsers(dest="project_cmd")
     p_proj_build = p_proj_sub.add_parser("build", help="compile project entry + sources to native binary")
@@ -603,6 +606,15 @@ def main(argv=None):
                 return 0
             if not toml_path.is_file():
                 raise SealError(f"no Seal.toml in {root}")
+            if args.pkg_cmd == "fmt":
+                from seal_pkg_format import format_path
+
+                changed = format_path(toml_path, check=args.check)
+                if args.check:
+                    print(f"pkg fmt check: {'needs formatting' if changed else 'ok'}")
+                    return 1 if changed else 0
+                print(f"OK: {'formatted' if changed else 'unchanged'} {toml_path}")
+                return 0
             cfg = parse_seal_toml(toml_path)
             if args.pkg_cmd == "add":
                 dep = args.path
@@ -639,7 +651,7 @@ def main(argv=None):
                 else:
                     print("lock: (none)")
                 return 0
-            print("sealc pkg: use init, add, lock, or status", file=sys.stderr)
+            print("sealc pkg: use init, add, lock, status, or fmt", file=sys.stderr)
             return 1
         if args.command == "project":
             root = pathlib.Path(getattr(args, "directory", ".")).resolve()
