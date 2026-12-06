@@ -131,9 +131,15 @@ static void draw_desktop(int ww, int hh, int mx, int my) {
 }
 
 static void handle_input_focus(int client_id, int x, int y) {
-    // Placeholder for input focus handling logic
-    // For example, you might want to update the cursor position or highlight the focused client
-    printf("Input focus on client %d at (%d, %d)\n", client_id, x, y);
+    if (x >= 40 && x < 320 && y >= 50 && y < 210) {
+        /* hit client 1: raise + focus via kernel/gui focus API */
+        focus_window(1);
+        route_input(1, x, y);
+    } else if (x >= 360 && x < 640 && y >= 50 && y < 210) {
+        focus_window(2);
+        route_input(2, x, y);
+    }
+    /* unfocused windows receive no input */
 }
 
 void _start(void) {
