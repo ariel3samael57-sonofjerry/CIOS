@@ -1,0 +1,2 @@
+[test]
+allowed-pytest-plugins = ["pytest"]
