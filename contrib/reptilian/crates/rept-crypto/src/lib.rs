@@ -21,6 +21,8 @@ pub enum CryptoError {
 
 pub type Hash32 = [u8; 32];
 
+pub mod abi;
+
 /// SHA-256 digest.
 pub fn sha256(data: &[u8]) -> Hash32 {
     use sha2::{Digest, Sha256};
