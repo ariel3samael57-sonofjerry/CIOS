@@ -38,7 +38,7 @@ void lapic_register_timer_handler(timer_handler_t handler) {
     register_interrupt_handler(0x20, handler); // Assuming IRQ 0 is the timer
 }
 
-void lapic_enable_timer(void) {
+void lapic_enable_timer(void) { // APIC path, PIC retired
     uint32_t apic_base = read_msr(0x1B); // Read APIC base address MSR
     write_apic_reg(apic_base + LAPIC_TIMER_CONFIG, 0x3F | LAPIC_TIMER_ENABLE);
 }
