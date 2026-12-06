@@ -125,6 +125,17 @@ class World:
         self.modules[key] = module
         return module
 
+    def load_stdlib_fixed(self) -> Module:
+        key = "<stdlib:fixed>"
+        cached = self.modules.get(key)
+        if cached is not None:
+            return cached
+        from skynet.stdlib_fixed import make_fixed_module
+
+        module = make_fixed_module()
+        self.modules[key] = module
+        return module
+
     def load_stdlib_proc(self) -> Module:
         key = "<stdlib:proc>"
         cached = self.modules.get(key)
@@ -398,6 +409,15 @@ class Interpreter:
                 raise
             self.env.define(alias, module, False, stmt.line, stmt.column, self.filename)
             return
+        if stmt.path == "fixed":
+            try:
+                module = self.world.load_stdlib_fixed()
+            except SkynetError as err:
+                err.attach(stmt.line, stmt.column, self.filename)
+                raise
+            self.env.define(alias, module, False, stmt.line, stmt.column, self.filename)
+            return
+
         if stmt.path == "proc":
             try:
                 module = self.world.load_stdlib_proc()

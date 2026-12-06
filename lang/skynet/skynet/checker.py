@@ -143,7 +143,7 @@ _BUILTINS = {
 # Interpreter-only stdlib modules: the static backends reject these
 # imports because they need the host (files, shell, LLM). File imports
 # are supported; stdlib imports are not.
-_STDLIB_MODULES = {"fs", "ai", "hash", "proc", "linalg"}
+_STDLIB_MODULES = {"fs", "ai", "hash", "proc", "linalg", "fixed"}
 
 
 @dataclass(slots=True)
