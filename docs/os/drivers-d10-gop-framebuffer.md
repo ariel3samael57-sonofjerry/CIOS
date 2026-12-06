@@ -40,7 +40,7 @@
 
 - Map the framebuffer into a dedicated kernel virtual window (for example, PML4 slot 510 at `0xFFFFFF0000000000`) using 2 MiB pages. This replaces the identity map, so physical addresses above 4 GiB work. Stop extending the identity map through `pdpt_boot`.
 - Allocate the PDPT and PD pages from `pmm` instead of the four fixed `pd_fb*` arrays, which limit coverage to 4 GiB.
-- WC: program `IA32_PAT` (MSR 0x277) once at boot so that PAT entry 1 = WC (0x01), keeping the other entries at their power-on defaults. Then set the PAT selector bit on the framebuffer PDEs. **For 2 MiB pages the PAT bit is bit 12, not bit 7**, because bit 7 is PS. Check `CPUID.01H:EDX.PAT[16]` first and fall back to UC- without WC.
+- WC: program `IA32_PAT` (MSR 0x277) once at boot so that PAT entry 1 = WC (0x01), keeping the other entries at their power-on defaults. Then select entry 1 in the framebuffer PDEs with **PWT=1, PCD=0, PAT=0**. The PAT index is PAT·4 + PCD·2 + PWT, so the PAT bit (bit 12 in a 2 MiB PDE) stays clear. (Correction: an earlier revision said to set the PAT bit, which would select entry 5, not entry 1. #2501 implements PWT-only.) Check `CPUID.01H:EDX.PAT[16]` first and fall back to UC- without WC.
 - Map `round_up(pitch*height, 2 MiB)` instead of adding a fixed 2 MiB, so the map doesn't reach into the neighbouring physical range.
 - If mapping fails, set `fb.active = 0` and keep the serial console. Never leave a framebuffer active but unmapped.
 
