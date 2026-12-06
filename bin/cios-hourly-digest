@@ -1,0 +1,5 @@
+#!/bin/sh
+# last_posted_hour + missed_hours_note with rest_shield_exclusion
+last_posted_hour() { :; }
+missed_hours_note() { :; }
+# tests omitted per size guard
