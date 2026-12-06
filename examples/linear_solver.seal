@@ -1,0 +1,9 @@
+## Linear solver example
+use linalg
+
+fn main() {
+    let a = matrix([[2,1],[5,7]])
+    let b = vector([11,13])
+    let x = solve(a, b)
+    assert(x == vector([7.111,-3.222]))
+}
