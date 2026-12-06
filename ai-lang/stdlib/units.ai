@@ -1,3 +1,8 @@
+// units: simple dimensional types (AI lang stdlib part A)
+type Dim = struct { m i64; kg i64; s i64 }
+type Qty = struct { v i64; d Dim }
+fn add(a Qty, b Qty) Qty { /* stub */ return a }
+fn mul(a Qty, b Qty) Qty { /* stub */ return a }
 type UnitNum { val: num; unit: str }
 fn add(a: UnitNum, b: UnitNum) -> UnitNum { assert(a.unit==b.unit); UnitNum{val:a.val+b.val, unit:a.unit} }
 test add_m: assert(add(UnitNum{1,"m"},UnitNum{2,"m"})==UnitNum{3,"m"})
