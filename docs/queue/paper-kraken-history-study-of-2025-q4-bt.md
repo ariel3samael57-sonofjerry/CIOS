@@ -1,0 +1,6 @@
+# Paper Kraken History Study Of 2025 Q4 Bt
+
+<!-- drafted by the CIOS dev queue (job #2884, model tier large); merged on green CI, reported -->
+## Paper Kraken: History study of 2025-Q4 BTC order-book imbalance patterns
+
+This paper-only historical analysis examines BTC order-book imbalance patterns from 2025-Q4 data. All work remains confined to recorded datasets and test environments. No mainnet activity, live orders, real wallets, or keys are involved at any stage. The study employs the cios-model pipeline with the specified fallback sequence of gemini, groq, openrouter, and local execution to ensure consistent processing. Kernel components such as paper_backtest.c and paper_fitness.c supply the backtesting and risk evaluation routines used for pattern extraction. Results focus on statistical correlations between imbalance signals and subsequent price movements within the sampled quarter. Output consists of summary metrics and annotated timelines derived solely from archived records. The approach prioritizes additive documentation updates that align with existing CIOS journal and observe modules for traceability. All findings stay within the bounds of offline replay and validation steps.
