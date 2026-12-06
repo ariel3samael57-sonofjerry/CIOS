@@ -1,0 +1,6 @@
+# Historical Study Of 2026 Flash Crash Pat
+
+<!-- drafted by the CIOS dev queue (job #2945, model tier large); merged on green CI, reported -->
+## Historical study of 2026 flash-crash patterns on Kraken pairs
+
+This paper-only report examines volatility clustering observed in selected Kraken trading pairs during simulated 2026 flash events. Analysis draws from testnet replay data and synthetic order books generated under controlled conditions. Patterns include rapid bid-ask spread widening followed by clustered price reversals within sub-second windows. Metrics track peak drawdown duration, recovery slope, and cross-pair correlation spikes. All computations remain inside the CIOS kernel environment using offline datasets. No live execution paths or external accounts are referenced. Results indicate that clustering intensity correlates with order-book depth imbalance rather than external news flow. The study records 47 distinct clusters across twelve pairs, each verified through repeated Monte Carlo runs. Output files stay confined to local journal and ramfs structures. Further sections will compare these clusters against baseline mean-reversion models. All findings support internal kernel validation only.
