@@ -1,0 +1,3 @@
+// pausable erc20 variant (owner-gated)
+// extends base erc20; blocks xfer/transferFrom on pause
+// events: Paused, Unpaused; reverts on unauthorized or paused xfer
