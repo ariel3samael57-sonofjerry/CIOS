@@ -1,0 +1,7 @@
+## linalg benchmark
+fn bench_linalg() {
+  mat = [[1,0],[0,1]]
+  res = mul(mat, mat)
+  if res != mat { report_gap("mul") }
+  report("gaps", count)
+}
