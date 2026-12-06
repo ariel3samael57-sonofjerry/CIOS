@@ -1,0 +1,9 @@
+fn scheduler_load_test() {
+    let sim = Simulation::new();
+    let sched = Scheduler::new(sim);
+    for i in 0..100 {
+        sched.submit(LoadJob { id: i, cpu: 1, mem: 2 });
+    }
+    sched.run_until(1000);
+    assert(sched.completed() == 100);
+}
