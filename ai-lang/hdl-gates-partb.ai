@@ -1,0 +1,8 @@
+## EDA gate primitives (part B)
+and2: (a b) -> (a & b)
+or2: (a b) -> (a | b)
+xor2: (a b) -> (a ^ b)
+nand2: (a b) -> ~(a & b)
+nor2: (a b) -> ~(a | b)
+not1: (a) -> ~a
+buf1: (a) -> a
