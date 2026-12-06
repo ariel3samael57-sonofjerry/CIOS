@@ -156,3 +156,24 @@ int fb_enable_pat_wc(void) {
 #else
 int fb_enable_pat_wc(void) { return 0; }
 #endif
+
+
+int fb_hal_fallback_mode(struct fb_mode *m) {
+    if (!m) return -1;
+    m->phys = 0xFD000000;
+    m->width = 1024; m->height = 768;
+    m->pitch = 4096; m->bpp = 32;
+    m->r_pos = 16; m->r_size = 8;
+    m->g_pos = 8; m->g_size = 8;
+    m->b_pos = 0; m->b_size = 8;
+    m->type = 1;
+    return 0;
+}
+
+void fb_hal_blit(uint32_t x, uint32_t y, uint32_t w, uint32_t h, const uint32_t *src) {
+    if (!g_active || !gfb.addr || !src) return;
+    for (uint32_t row = 0; row < h; row++) {
+        uint32_t *dst = (uint32_t *)((uint8_t *)gfb.addr + (y + row) * gfb.pitch) + x;
+        for (uint32_t col = 0; col < w; col++) dst[col] = src[row * w + col];
+    }
+}
