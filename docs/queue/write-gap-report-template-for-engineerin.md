@@ -23,3 +23,9 @@ The report opens with a summary of the target application scope, followed by a l
 Next sections cover fallback model usage starting with cios-model, then gemini, groq, openrouter, and local as needed. Results from each model are recorded separately with token counts and outcome status. Integration notes address scheduler priorities for test vectors and build milestones.
 
 The template closes with a risk assessment limited to documented constraints, including t3.micro load limits and CI green requirements before any merge. All entries remain factual and under 300 words to maintain precision.
+
+## Gap Report Template for Engineering Applications Missing Linear Algebra
+
+This template provides a standard closure format for ENGRES applications that lack linear algebra support. It identifies missing matrix operations, vector routines, and solver primitives required for numerical stability in kernel level engineering workloads. The report begins with a summary of current capabilities drawn from CIOS version 0.99.0 sources in kernel/. It lists specific gaps such as absent dense matrix multiplication, eigenvalue routines, and portable floating point vector primitives across architectures.
+
+Next the template records fallback model usage ordered as cios-model followed by gemini, groq, openrouter, and local execution when remote paths are unavailable. Each gap entry states the affected module, the required primitive, and the measured impact on test vectors. The document ends with a prioritized remediation list that respects additive drive rules and requires green CI before any merge. All entries remain within paper or testnet constraints and avoid any reference to live systems. The format limits total length to ensure concise review while covering every missing linalg dependency observed in the source tree.
