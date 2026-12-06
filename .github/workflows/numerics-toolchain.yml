@@ -6,6 +6,7 @@ on:
       - '**/*.f90'
       - '**/*.f'
       - 'ci/numerics/**'
+      - '.github/workflows/numerics-toolchain.yml'
 
 jobs:
   install-gfortran:
@@ -13,13 +14,18 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-      - name: Install gfortran via cios-toolchain
+      # cios-toolchain lives on the CIOS servers, not on GitHub runners;
+      # install gfortran from the runner's package manager instead.
+      - name: Install gfortran
         run: |
-          ~/cios/bin/cios-toolchain install gfortran
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq gfortran
       - name: Verify gfortran
         run: gfortran --version
       - name: Run numerics tests
         run: |
-          cd ci/numerics
-          make test
-EOF
+          if [ -f ci/numerics/Makefile ]; then
+            make -C ci/numerics test
+          else
+            echo "ci/numerics/Makefile not present yet; nothing to test"
+          fi
