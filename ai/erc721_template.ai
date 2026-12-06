@@ -1,0 +1,56 @@
+// ERC-721 Template Generator Stub
+// Testnet only - no mainnet, no real wallets, no secrets
+// Paper/testnet only per CIOS policy
+
+module erc721_template {
+    // Template metadata
+    struct TemplateMeta {
+        name: string
+        symbol: string
+        base_uri: string
+        contract_name: string
+    }
+
+    // ERC-721 configuration options
+    struct ERC721Config {
+        meta: TemplateMeta
+        mintable: bool
+        burnable: bool
+        pausable: bool
+        enumerable: bool
+        uri_storage: bool
+    }
+
+    // Default configuration for testnet deployment
+    fn default_config() -> ERC721Config {
+        return ERC721Config{
+            meta: TemplateMeta{
+                name: "TestnetNFT",
+                symbol: "TNFT",
+                base_uri: "ipfs://testnet-placeholder/",
+                contract_name: "TestnetERC721"
+            },
+            mintable: true,
+            burnable: true,
+            pausable: false,
+            enumerable: false,
+            uri_storage: true
+        }
+    }
+
+    // Generate Solidity source from configuration
+    fn generate(config: ERC721Config) -> string {
+        // Stub implementation - returns placeholder
+        // Full implementation would use template engine
+        return "// ERC-721 template for " + config.meta.contract_name + "\n// Generated for testnet deployment only\n"
+    }
+
+    // Validate configuration for testnet constraints
+    fn validate(config: ERC721Config) -> bool {
+        // Ensure no mainnet-specific settings
+        if config.meta.base_uri.contains("mainnet") {
+            return false
+        }
+        return true
+    }
+}
