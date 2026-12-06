@@ -559,6 +559,13 @@ def guards(files):
     changed = [l.split("\t") for l in num]
     if not changed:
         raise Junk("no changes")
+    d = git("diff", "--cached", "-U0").stdout
+    adds = [ln for ln in d.splitlines() if ln.startswith("+") and not ln.startswith("+++")]
+    subs = [ln for ln in adds if ln.lstrip("+").strip() and not re.match(r"^\+\s*(#|//|/\*|\*|define |TODO|pass\s*$|\{\s*$|\}\s*$)", ln.lstrip("+").strip())]
+    if not subs:
+        raise Junk("stub diff: only defines/comments/empty/TODO")
+    if len(subs) < 1:
+        raise Junk("no changes")
     if len(changed) > int(W["max_files"]):
         raise Junk(f"{len(changed)} files changed (max {W['max_files']})")
     total = 0
