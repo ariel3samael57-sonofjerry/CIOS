@@ -1,0 +1,5 @@
+# Document Skynet Kernel Syscall Interface
+
+<!-- drafted by the CIOS dev queue (job #2563, model tier large); merged on green CI, reported -->
+## Document Skynet kernel syscall interface (part B: remainder)
+The kernel syscall interface centers on kernel/syscall.c with its 340 lines of implementation. This file handles core entry points for user space requests in the freestanding C11 environment. Related support appears in kernel/user.c at 71 lines for user context management and kernel/proc.c at 434 lines for process state transitions. Kernel/vfs.c at 408 lines supplies file and descriptor operations that syscalls invoke. Kernel/fd.c at 547 lines extends descriptor handling. Kernel/socket.c at 151 lines and kernel/shm.c at 128 lines cover network and shared memory paths. Kernel/eventfd.c at 19 lines provides event signaling. All work remains limited to paper or testnet contexts with no mainnet exposure. The interface integrates with kernel/kernel.c at 286 lines for overall dispatch. Documentation draws strictly from listed source sizes and descriptions to support M0 kernel progress without introducing external details.
