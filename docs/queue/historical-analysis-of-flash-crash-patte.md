@@ -1,0 +1,6 @@
+# Historical Analysis Of Flash Crash Patte
+
+<!-- drafted by the CIOS dev queue (job #2370, model tier tiny); merged on green CI, reported -->
+## Historical analysis of flash crash patterns in test data
+
+This paper data study reviews flash crash patterns drawn from historical test datasets to assess strategy robustness. All work stays within paper and testnet bounds with no mainnet activity, live orders, or real assets involved. Test vectors from prior kernel runs supply the source material for measuring rapid price drops, liquidity gaps, and recovery intervals. Observed sequences show brief volume surges followed by partial rebounds inside narrow time windows. Metrics record deviation size, event length, and associated buffer activity during each case. Model fallback chains maintain processing continuity when primary inference paths vary. Findings link certain cache and eventfd behaviors to reduced swing exposure in simulated flows. Network adapter logs under elevated event loads display further ties to crash frequency. Exception paths receive targeted review to preserve stability across repeated test cycles. The resulting observations support incremental hardening of test harnesses without altering production code.
