@@ -1,0 +1,6 @@
+# Paper Study Of Intraday Seasonality Patt
+
+<!-- drafted by the CIOS dev queue (job #2541, model tier large); merged on green CI, reported -->
+## Paper study of intraday seasonality patterns on ETH/USDT 2025-2026
+
+This report examines historical intraday seasonality in ETH/USDT pairs drawn from public datasets covering 2025 and 2026. Analysis focused on time-of-day effects in returns, volume, and volatility without any live trading or mainnet activity. Public records showed elevated trading activity during UTC afternoon hours and reduced participation in early morning sessions across both years. Volatility clusters appeared more frequently near market open periods in Asia and Europe sessions. Mean reversion tendencies strengthened during low-volume overnight windows. The study applied cios-model processing with a fallback sequence of gemini, groq, openrouter, and local execution to ensure consistent output under varying conditions. Results remained within paper-test boundaries and used only archived data feeds. Patterns aligned with prior observations of session-based liquidity shifts but showed modest amplitude changes in 2026 compared with 2025. All computations stayed offline and additive to existing records.
