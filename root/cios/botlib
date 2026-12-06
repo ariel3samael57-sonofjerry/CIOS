@@ -1,0 +1,18 @@
+# Botlib
+
+<!-- drafted by the CIOS dev queue (job #1467, model tier large); merged on green CI, reported -->
+## Design
+
+The botlib module serves as the primary interface for external trading agents within the CIOS kernel environment. It operates strictly in paper and testnet modes, ensuring no live orders or real wallet interactions occur. The architecture separates signal generation from execution logic, allowing independent validation of strategy performance.
+
+A core component is the A/B testing framework for the DeepSeek Flash evolve-advisor. This system compares model outputs against baseline strategies for Kraken and forex markets. Out-of-sample gating is mandatory; any proposed change must demonstrate statistical significance on unseen data before acceptance. This prevents overfitting and ensures robustness.
+
+The module integrates with the kernel's event loop via standard file descriptors. It uses the VFS layer for configuration storage and the journal for audit trails. All state transitions are logged to ensure reproducibility. The design prioritizes determinism, avoiding non-deterministic behavior in signal processing.
+
+Memory management follows the kernel's slab allocator patterns to prevent fragmentation. Network calls are handled through the existing socket layer, respecting the t3.micro load guard. No local LLM inference runs concurrently with evolve processes to maintain system stability.
+
+Security is enforced through strict input validation. All external data is sanitized before processing. The module does not store secrets; credentials are injected via environment variables at runtime. This aligns with the CIOS policy of never committing sensitive data.
+
+The interface exposes a minimal API for subscribing to market data and submitting simulated orders. It supports multiple asset classes through a unified abstraction layer. Error handling is explicit, with clear status codes for network failures or invalid inputs.
+
+This design ensures that botlib remains a lightweight, auditable component. It facilitates safe experimentation with AI-driven trading strategies while maintaining the integrity of the kernel environment. Future extensions will focus on improving data throughput and reducing latency in the signal pipeline.
