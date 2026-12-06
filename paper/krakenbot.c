@@ -1,3 +1,13 @@
+/* paper-only parabolic SAR trailing stop simulator */
+double psar_trail(double high, double low, double close, double af) {
+    static double sar = 0, ep = 0;
+    if (sar == 0) { sar = low; ep = high; }
+    double next = sar + af * (ep - sar);
+    if (close > ep) ep = close;
+    if (next > low) next = low;
+    sar = next;
+    return sar;
+}
 #include <stdint.h>
 
 static double session_volatility_filter(const double *prices, size_t n, double thresh) {
