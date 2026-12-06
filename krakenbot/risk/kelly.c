@@ -1,5 +1,15 @@
 #include <math.h>
 #include <stdio.h>
+/* paper-only Kelly variant for backtest fractional sizing */
+double kelly_paper(double p, double b, double hist_vol) {
+    if (p <= 0.0 || p >= 1.0 || b <= 0.0) return 0.0;
+    double f = (b * p - (1.0 - p)) / b;
+    if (f < 0.0) f = 0.0;
+    if (hist_vol > 0.0) f *= (1.0 / (1.0 + hist_vol));
+    if (f > 0.25) f = 0.25; /* cap for paper safety */
+    return f;
+}
+
 #include <stdlib.h>
 
 double kelly_criterion(double vol, double ret) {
