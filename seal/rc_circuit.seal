@@ -1,0 +1,9 @@
+## RC circuit simulation
+
+SEAL model for simple RC low-pass filter.
+Input voltage step response computed via Euler integration.
+tau = R * C; vout[n] = vout[n-1] + dt/tau * (vin - vout[n-1])
+Parameters: R=1k, C=1uF, dt=1e-6, steps=1000.
+Output: final vout after step input of 1V.
+No external libs; pure numeric loop.
+Test vector: expect vout ~0.632 after one tau.
