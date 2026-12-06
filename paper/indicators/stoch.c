@@ -1,4 +1,12 @@
 #include <stdint.h>
+int stoch_signal_cross(double k, double d, double *prev_k) {
+    if (!prev_k) return 0;
+    int cross = ((*prev_k <= d && k > d) || (*prev_k >= d && k < d));
+    *prev_k = k;
+    return cross;
+}
+
+/* paper-only; walk-forward */
 
 static inline double stoch_k(double c, double h, double l, double hh, double ll) {
     double range = hh - ll;
