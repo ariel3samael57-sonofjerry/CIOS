@@ -39,9 +39,10 @@ def ingest_colab_job(job_id: int, content: str) -> bool:
     if not gate_new_file(f"job_{job_id}.py", content):
         return False
     
+    spec = {"author_backend": "colab"}
     try:
         from traceability_backfill import ensure_at_landing
-        ensure_at_landing(job_id)
+        ensure_at_landing(job_id, spec=spec)
         return True
     except Exception:
         return False
