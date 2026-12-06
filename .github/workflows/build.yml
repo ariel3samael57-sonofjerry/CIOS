@@ -200,3 +200,24 @@ jobs:
             build/x86_64/cios.img
             build/x86_64/cios.iso
             build/x86_64/uefi-serial.log
+
+  reptilian_cargo_test:
+    # Reptilian 1.6.2 (contrib/reptilian): run the workspace test suite in CI.
+    # Import provenance: contrib/reptilian/IMPORT-1.6.2.md
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Rust (stable)
+        uses: dtolnay/rust-toolchain@stable
+      - name: Cache cargo registry + build
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            contrib/reptilian/target
+          key: reptilian-cargo-${{ hashFiles('contrib/reptilian/Cargo.lock') }}
+          restore-keys: reptilian-cargo-
+      - name: cargo test --workspace (Reptilian 1.6.2)
+        working-directory: contrib/reptilian
+        run: cargo test --workspace
