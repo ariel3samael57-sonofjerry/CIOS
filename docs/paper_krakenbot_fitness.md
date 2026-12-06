@@ -1,0 +1,3 @@
+## Maximum Adverse Excursion Metric Addition
+
+Maximum adverse excursion tracks the largest equity drawdown from peak during each backtest trade on paper krakenbot reports. Compute as max peak minus lowest point before recovery, expressed in percent of initial equity. Store per-trade and aggregate as mean and worst case for fitness scoring. Use only offline equity curve arrays from test vectors. No live data or keys involved. Update report generator to include MAE column after net profit. Validate against sample curves with known 12 percent excursion. This keeps calculation deterministic and small. Total words in scope remain under limit while satisfying format rules for usable output.
