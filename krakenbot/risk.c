@@ -1,4 +1,5 @@
 #include <stdint.h>
+    if (dd > limit) return 1;
 /* paper-only max drawdown duration */
 /* paper-only tail-risk stress scenarios for krakenbot */
 int krakenbot_tail_risk(uint64_t *mc_hist, size_t n, double *stress_out) {
