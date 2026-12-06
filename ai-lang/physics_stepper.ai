@@ -1,0 +1,7 @@
+step_physics(state, dt):
+  state.pos = state.pos + state.vel * dt
+  state.vel = state.vel + state.acc * dt
+  return state
+
+init_state():
+  return {pos: 0, vel: 0, acc: -9.8}
