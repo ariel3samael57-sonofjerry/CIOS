@@ -1,0 +1,3 @@
+## dataset loader
+fn load(path) { open(path) }
+fn harness(ds, model) { run(ds, model) }
