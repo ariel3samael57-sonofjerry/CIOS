@@ -1,0 +1,7 @@
+## vector norm test
+test_norm:
+  v=[3,4,0]
+  n=sqrt(v[0]*v[0]+v[1]*v[1])
+  assert n==5
+  pass
+end
