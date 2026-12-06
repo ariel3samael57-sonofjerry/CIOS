@@ -1,0 +1,7 @@
+fn matvec(m: matrix, v: vec) -> vec {
+  let r = vec_zero(m.rows);
+  for i in 0..m.rows {
+    for j in 0..m.cols { r[i] += m[i,j] * v[j]; }
+  }
+  r
+}

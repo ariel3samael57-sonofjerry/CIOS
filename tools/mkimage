@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# Add support for edition manifest format and image builder flag
 # Build a UEFI-bootable GPT disk and a BIOS/UEFI hybrid ISO for the x86_64 kernel.
 # Outputs:
 #   build/x86_64/cios.img   raw GPT disk (ESP + BIOS boot partition)
@@ -40,6 +41,7 @@ cp "$LIM/limine-bios-cd.bin" "$STAGE/boot/limine-bios-cd.bin"
 cp "$LIM/limine-uefi-cd.bin" "$STAGE/boot/limine-uefi-cd.bin"
 cp "$KERNEL" "$STAGE/boot/aios-kernel.elf"
 printf 'CIOS %s x86_64\n' "$VERSION" > "$STAGE/VERSION"
+cp "$ROOT/certs/ca-bundle.crt" "$STAGE/boot/ca-bundle.crt"
 find "$STAGE" -exec touch -h -d "@${SOURCE_DATE_EPOCH}" {} +
 
 # EDK2 refuses a FAT32 volume with fewer than 65525 clusters, so this is
@@ -57,6 +59,7 @@ mcopy -m -i "$ESP" "$STAGE/EFI/BOOT/limine.conf" ::/EFI/BOOT/limine.conf
 mcopy -m -i "$ESP" "$STAGE/boot/limine.conf" ::/boot/limine.conf
 mcopy -m -i "$ESP" "$STAGE/boot/limine-bios.sys" ::/boot/limine-bios.sys
 mcopy -m -i "$ESP" "$STAGE/boot/aios-kernel.elf" ::/boot/aios-kernel.elf
+mcopy -m -i "$ESP" "$STAGE/boot/ca-bundle.crt" ::/boot/ca-bundle.crt
 mcopy -m -i "$ESP" "$STAGE/VERSION" ::/VERSION
 python3 "$ROOT/tools/fat-epoch.py" "$ESP" "$SOURCE_DATE_EPOCH"
 

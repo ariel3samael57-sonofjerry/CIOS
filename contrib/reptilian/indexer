@@ -1,0 +1,6 @@
+// Reptilian 1.6.2 block indexer (Sepolia read-only)
+// Index events for contracts; no sends, no wallets
+
+pub fn index_block_events(_block: u64) {
+    // TODO: local chain / Sepolia event scan
+}

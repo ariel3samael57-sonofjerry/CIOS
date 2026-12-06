@@ -1,0 +1,4 @@
+// HDL gate-level simulator stub (SEAL)
+fn gate_sim(and_in: u1, or_in: u1) -> u1 {
+    and_in & or_in
+}

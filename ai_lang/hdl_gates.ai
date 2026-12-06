@@ -1,0 +1,7 @@
+module gates
+  gate and2(a,b) = a & b
+  gate or2(a,b) = a | b
+  gate not1(a) = ~a
+  gate xor2(a,b) = a ^ b
+end
+sim circuit = and2(not1(x),or2(y,z))

@@ -1,0 +1,37 @@
+#include <stdint.h>
+
+typedef struct {
+    double sum_pv;
+    double sum_v;
+    int64_t count;
+} VwapState;
+
+void vwap_init(VwapState *s) {
+    s->sum_pv = 0.0;
+    s->sum_v = 0.0;
+    s->count = 0;
+}
+
+void vwap_update(VwapState *s, double price, double volume) {
+    if (volume <= 0.0) return;
+    s->sum_pv += price * volume;
+    s->sum_v += volume;
+    s->count++;
+}
+
+double vwap_get(const VwapState *s) {
+    if (s->sum_v <= 0.0) return 0.0;
+    return s->sum_pv / s->sum_v;
+}
+
+void vwap_reset(VwapState *s) {
+    vwap_init(s);
+}
+
+/* Paper-only: no network, no keys, no mainnet. */
+int vwap_paper_check(const VwapState *s, double current_price) {
+    double v = vwap_get(s);
+    if (v <= 0.0) return 0;
+    /* Signal: price crosses above VWAP */
+    return (current_price > v) ? 1 : 0;
+}

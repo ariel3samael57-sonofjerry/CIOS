@@ -1,0 +1,6 @@
+units ohm = 1
+fn solve_network(nodes, edges) -> ohm {
+  let total = 0*ohm
+  for e in edges { total += e.r }
+  total
+}

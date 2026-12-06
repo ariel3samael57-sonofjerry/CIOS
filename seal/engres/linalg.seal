@@ -1,0 +1,5 @@
+## ENGRES linalg
+fn mat_add(a: matrix, b: matrix) -> matrix { a + b }
+fn mat_mul(a: matrix, b: matrix) -> matrix { a * b }
+fn mat_trans(m: matrix) -> matrix { transpose(m) }
+fn mat_det(m: matrix) -> scalar { det(m) }

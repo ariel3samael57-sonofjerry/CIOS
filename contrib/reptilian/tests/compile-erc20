@@ -1,0 +1,51 @@
+#!/bin/sh
+# SPDX-License-Identifier: Apache-2.0
+# Test: compile generated ERC-20 template with solc and record bytecode size
+
+set -eu
+
+REPO_ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
+CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$REPO_ROOT/target}"
+REPTILIAN_BIN="$CARGO_TARGET_DIR/debug/reptilian"
+
+if [ ! -x "$REPTILIAN_BIN" ]; then
+    REPTILIAN_BIN="$CARGO_TARGET_DIR/release/reptilian"
+fi
+
+if [ ! -x "$REPTILIAN_BIN" ]; then
+    echo "reptilian binary not found. Run 'cargo build' first." >&2
+    exit 1
+fi
+
+if ! command -v solc >/dev/null 2>&1; then
+    echo "solc not found in PATH" >&2
+    exit 1
+fi
+
+WORKDIR=$(mktemp -d)
+trap 'rm -rf "$WORKDIR"' EXIT
+
+# Generate ERC-20 template
+"$REPTILIAN_BIN" generate erc20 --name TestToken --symbol TTK --decimals 18 --output "$WORKDIR/ERC20.sol"
+
+# Compile with solc (offline, no optimizer for reproducible size)
+solc --bin --optimize --optimize-runs 200 "$WORKDIR/ERC20.sol" -o "$WORKDIR/out" 2>/dev/null
+
+# Extract bytecode and record size
+BYTECODE=$(cat "$WORKDIR/out/ERC20.bin" 2>/dev/null || cat "$WORKDIR/out/TestToken.bin" 2>/dev/null)
+if [ -z "$BYTECODE" ]; then
+    echo "Failed to find compiled bytecode" >&2
+    exit 1
+fi
+
+# Bytecode size in bytes (hex string length / 2)
+SIZE=$(( ${#BYTECODE} / 2 ))
+echo "ERC-20 bytecode size: $SIZE bytes"
+
+# Sanity check: reasonable size range for ERC-20
+if [ "$SIZE" -lt 2000 ] || [ "$SIZE" -gt 15000 ]; then
+    echo "Bytecode size $SIZE outside expected range" >&2
+    exit 1
+fi
+
+exit 0

@@ -1,0 +1,12 @@
+#!/bin/sh
+
+set -e
+
+# Run the pattern linter on every generated template
+
+for template in ../templates/*.tpl; do
+    if ! pattern-linter "$template"; then
+        echo "Linter failed for $template"
+        exit 1
+    fi
+done

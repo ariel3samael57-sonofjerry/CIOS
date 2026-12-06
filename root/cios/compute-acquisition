@@ -1,0 +1,20 @@
+# Compute Acquisition
+
+<!-- drafted by the CIOS dev queue (job #1307, model tier mid); merged on green CI, reported -->
+## Design
+
+The CIOS compute acquisition module is designed to enhance efficiency through advanced scheduling and resource management techniques. Tiered routing ensures that tasks are directed to the most suitable processors based on their capabilities and workload. Batching combines multiple tasks into a single execution cycle, reducing overhead and increasing throughput. Speculative decoding predicts future instructions and decodes them early, optimizing performance by minimizing stalls. These mechanisms work together to maximize computational resources, ensuring efficient task execution and minimal latency.
+# Compute Acquisition
+
+<!-- drafted by the CIOS dev queue (job #1308, model tier mid); merged on green CI, reported -->
+## Design Overview
+
+The Compute-Acquisition module of CIOS is designed to manage and allocate resources efficiently within the operating system kernel. This module ensures that tasks requiring high computational power can be executed swiftly and effectively.
+
+At its core, the module uses a priority-based scheduling algorithm to determine which processes receive CPU time. Lower-priority processes are preempted when higher-priority ones require execution. This approach helps maintain system responsiveness and stability even under heavy load.
+
+To facilitate efficient resource management, the module includes features such as dynamic memory allocation and deallocation. These features ensure that processes have access to the necessary resources without wasting memory.
+
+Furthermore, the module supports virtualization, allowing multiple instances of an operating system to run simultaneously on a single physical machine. This feature enhances scalability and flexibility, making CIOS suitable for various computing environments.
+
+Overall, the Compute-Acquisition module plays a crucial role in ensuring that CIOS operates efficiently and reliably, providing a robust foundation for other modules and applications.

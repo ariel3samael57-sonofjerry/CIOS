@@ -1,0 +1,8 @@
+## HDL netlist emitter stub
+
+fn emit_netlist(nodes, edges):
+    # stub: return empty netlist
+    return []
+
+fn main():
+    pass

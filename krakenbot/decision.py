@@ -11,8 +11,31 @@ Returns a regime string that can be used to route to appropriate strategies.
 """
 
 from dataclasses import dataclass
+from datetime import datetime, timezone
 from typing import Optional
+from zoneinfo import ZoneInfo
 import math
+
+# Job #2013 [KRAKEN SD], PAPER ONLY: skip new entries during the worst ET
+# hours. Evidence from the paper signal log: [12,16) ET fp_rate 0.9526,
+# avg_net -1.3309% (253 signals); [16,20) ET fp_rate 0.9322, avg_net
+# -1.105% (428 signals), against a 76.6% overall FP rate.
+ET_ZONE = ZoneInfo("America/New_York")
+BLOCKED_ET_HOURS = frozenset(range(12, 20))  # [12,16) and [16,20)
+
+
+def hour_et(now: Optional[datetime] = None) -> int:
+    """Eastern-time hour (DST-aware). A naive ``now`` is taken as UTC."""
+    if now is None:
+        now = datetime.now(timezone.utc)
+    elif now.tzinfo is None:
+        now = now.replace(tzinfo=timezone.utc)
+    return now.astimezone(ET_ZONE).hour
+
+
+def et_hour_blocked(now: Optional[datetime] = None) -> bool:
+    """True when entries are skipped for the ET-hour regime gate."""
+    return hour_et(now) in BLOCKED_ET_HOURS
 
 
 @dataclass
@@ -42,7 +65,11 @@ def classify_regime(market: MarketData) -> str:
     # Check for low liquidity first (takes precedence)
     if _is_low_liquidity(market):
         return 'low_liquidity'
-    
+
+    atr_pct = market.atr_14 / market.price if market.price > 0 else 0
+    if atr_pct < 0.003:
+        return 'low_liquidity'
+
     # Calculate volatility relative to price
     price_range = market.high_24h - market.low_24h
     vol_ratio = price_range / market.price if market.price > 0 else 0
@@ -103,27 +130,41 @@ def get_strategy_for_regime(regime: str) -> str:
     return strategy_map.get(regime, 'stand_aside')
 
 
-def should_trade(regime: str, confidence: float = 0.5) -> bool:
+# Standard entry-confidence floor for should_trade(). Matches the repo's own
+# EVConfidenceGate default (min_confidence=0.6). High volatility needs 0.7.
+MIN_TRADE_CONFIDENCE = 0.6
+HIGH_VOL_MIN_CONFIDENCE = 0.7
+
+
+def should_trade(regime: str, confidence: float = 0.5,
+                 now: Optional[datetime] = None,
+                 min_confidence: float = MIN_TRADE_CONFIDENCE) -> bool:
     """
     Determine if trading should proceed based on regime and confidence.
     
     Args:
         regime: Market regime
         confidence: Confidence score (0.0 to 1.0)
+        now: Decision time (aware, or naive UTC); default is the current time
+        min_confidence: Standard confidence floor (default MIN_TRADE_CONFIDENCE)
         
     Returns:
         True if trading should proceed
     """
+    # ET-hour regime gate (job #2013): no entries in [12,20) ET.
+    if et_hour_blocked(now):
+        return False
+
     # Never trade in low liquidity
     if regime == 'low_liquidity':
         return False
     
     # Require higher confidence for high volatility
     if regime == 'high_vol':
-        return confidence >= 0.7
+        return confidence >= max(HIGH_VOL_MIN_CONFIDENCE, min_confidence)
     
-    # Standard confidence threshold
-    return confidence >= confidence
+    # Standard confidence threshold (was `confidence >= confidence`, always True)
+    return confidence >= min_confidence
 
 
 if __name__ == '__main__':

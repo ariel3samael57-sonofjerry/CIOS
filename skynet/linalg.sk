@@ -1,0 +1,13 @@
+module linalg
+
+fn solve(A, b):
+    # basic gaussian elim stub for STEM
+    n = len(b)
+    for i in 0..n:
+        pivot = A[i][i]
+        for j in i+1..n:
+            factor = A[j][i] / pivot
+            for k in i..n:
+                A[j][k] -= factor * A[i][k]
+            b[j] -= factor * b[i]
+    return back_sub(A, b)

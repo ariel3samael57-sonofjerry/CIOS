@@ -1,0 +1,5 @@
+# Std_Merge
+
+<!-- drafted by the CIOS dev queue (job #2179, model tier large); merged on green CI, reported -->
+## Design
+The std_merge.py component manages a server queue for controlled integration of updates into the CIOS kernel tree. It enforces gates that require green CI status before any merge proceeds and honors explicit rejections to block unsuitable changes. The design draws from observed job outcomes across 198 logged runs, where only four succeeded overall and test_vectors achieved the highest rate at 0.57. It favors additive file operations and avoids any overwrite of existing sources in kernel/. Integration points connect to kernel components such as sched.c, proc.c, and vfs.c to track task kinds including smart-contract, code, and build. The module produces only recountable unified diffs suitable for git apply and respects t3.micro load limits by skipping concurrent heavy work. This structure supports portable elements like shell_port.c and arch-independent drivers while maintaining separation between paper or testnet activity and any live systems.

@@ -1,0 +1,7 @@
+## ENGRES linalg
+fn mat_solve(a: [[f64]], b: [f64], n: u32) -> [f64] {
+  // basic gauss elim stub for ENGRES
+  let mut x = [0.0; n];
+  // TODO: pivot + back-sub
+  x
+}

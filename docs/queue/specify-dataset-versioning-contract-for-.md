@@ -1,0 +1,6 @@
+# Specify Dataset Versioning Contract For 
+
+<!-- drafted by the CIOS dev queue (job #2140, model tier large); merged on green CI, reported -->
+## Specify dataset versioning contract for experiment tooling (ENGRES)
+
+The research kit interface for CIOS languages defines a dataset versioning contract that supports experiment tooling under paper or testnet conditions only. Primary access routes through cios-model with ordered fallback to gemini, then groq, then openrouter, and finally local execution. Each dataset receives an immutable identifier plus a sequential change log that records additions without replacement of prior entries. Version selection draws from logged job outcomes across categories such as smart-contract and test-vectors, applying observed success rates to choose stable revisions. The contract requires that all tooling updates remain additive and that remote model paths take precedence over local alternatives when prior responses indicate instability. Fitness functions from kernel sources guide acceptance of new dataset revisions. Records stay confined to documented kernel components including evolve.c, paper-evolve-fitness.c, and claim.c. This structure produces repeatable experiment results while respecting load limits on available hardware.

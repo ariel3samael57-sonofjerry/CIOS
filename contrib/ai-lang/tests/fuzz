@@ -1,0 +1,20 @@
+#!/bin/sh
+# AI lang fuzz test
+# Requires Foundry (forge) for fuzzing.
+# If forge is not available or RAM is insufficient, skip with reason.
+
+if ! command -v forge >/dev/null 2>&1; then
+    echo "SKIP: forge not found in PATH"
+    exit 0
+fi
+
+# Check available memory (rough heuristic: require > 1GB free)
+FREE_MEM_KB=$(free -k | awk '/^Mem:/{print $4}')
+if [ "$FREE_MEM_KB" -lt 1048576 ]; then
+    echo "SKIP: insufficient RAM for fuzzing (need >1GB free)"
+    exit 0
+fi
+
+echo "RUN: forge fuzz"
+forge fuzz --match-test "testFuzz*"
+exit $?

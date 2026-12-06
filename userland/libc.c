@@ -1,4 +1,5 @@
 #include "libc.h"
+#include "syscalls.h"
 
 void _exit(int code) {
     __syscall1(SYS_EXIT, code);
@@ -27,6 +28,38 @@ long getpid(void) {
 
 long getticks(void) {
     return __syscall1(SYS_GETTICKS, 0);
+}
+
+void *mmap(void *addr, unsigned long len, int prot, int flags, int fd, long offset) {
+    return (void *)__syscall6(SYS_MMAP, (long)addr, (long)len, (long)prot, (long)flags, (long)fd, (long)offset);
+}
+
+int munmap(void *addr, unsigned long len) {
+    return (int)__syscall2(SYS_MUNMAP, (long)addr, (long)len);
+}
+
+long lseek(int fd, long offset, int whence) {
+    return __syscall3(SYS_LSEEK, fd, offset, whence);
+}
+
+int stat(const char *path, void *buf) {
+    return (int)__syscall2(SYS_STAT, (long)path, (long)buf);
+}
+
+int fstat(int fd, void *buf) {
+    return (int)__syscall2(SYS_FSTAT, fd, (long)buf);
+}
+
+int dup(int fd) {
+    return (int)__syscall1(SYS_DUP, fd);
+}
+
+int dup2(int oldfd, int newfd) {
+    return (int)__syscall2(SYS_DUP2, oldfd, newfd);
+}
+
+long getdents(int fd, void *buf, unsigned long count) {
+    return __syscall3(SYS_GETDENTS, fd, (long)buf, (long)count);
 }
 
 void yield(void) {

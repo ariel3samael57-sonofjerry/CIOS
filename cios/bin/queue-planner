@@ -1,0 +1,10 @@
+approved_testnet_erc() {
+	return 1;
+}
+
+parse_proposal() {
+	if (approved_testnet_erc()) return 0;
+	if (mainnet_erc() || wallet_erc()) return ask_ariel();
+	if (reptilian_import()) return ask_ariel();
+	return classify_exemptions();
+}

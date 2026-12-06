@@ -1,0 +1,102 @@
+# Seal
+
+<!-- drafted by the CIOS dev queue (job #1358, model tier large); merged on green CI, reported -->
+## SEALNAVY SN8 Design: Space-Jurisdiction Analog Module
+
+The SEALNAVY SN8 module provides a kernel-space framework for modeling space-jurisdiction concepts within CIOS. It implements three core abstractions: a registry of space objects, a launching-state machine, and a liability attribution system. These analogs map to terrestrial kernel constructs: the registry behaves like a device tree with immutable identifiers, the launching-state machine mirrors process lifecycle transitions, and liability follows capability-based accounting.
+
+The registry assigns each space object a 64-bit globally unique identifier at registration time. Entries store orbital parameters, operator credentials, and jurisdictional tags. The data structure uses a lock-free hash table with RCU-style reads to avoid blocking interrupt contexts. Registration requires a signed manifest verified against a root-of-trust stored in the kernel image.
+
+The launching-state machine defines five states: GROUND, ASCENT, ORBITAL, DEORBIT, and TERMINATED. Transitions are triggered by telemetry events or explicit operator commands validated against the registry. Each transition emits an audit record to the kernel journal with timestamp, actor, and cryptographic proof. The machine enforces invariants: no direct GROUND-to-ORBITAL jump, mandatory DEORBIT before TERMINATED, and operator authority checks at each edge.
+
+Liability attribution binds each registry entry to a capability token representing financial and legal responsibility. Tokens are transferred only through explicit delegation syscalls that record chain-of-custody. The kernel enforces that every active orbital object holds a valid liability token; revocation triggers automatic DEORBIT sequencing. This design keeps policy decisions in userspace while the kernel provides tamper-evident primitives.
+# Seal
+
+<!-- drafted by the CIOS dev queue (job #1320, model tier tiny); merged on green CI, reported -->
+## Mistakes Ledger (2026-12-02 ET)
+
+- (ledger:junk-patch:2026-12-02) class `junk-patch` seen 103 time(s) in the last 24h. A usable document must start with a '## ' heading, stay in 100-450 words, use plain ASCII punctuation, and avoid code fences. Prefer a mid remote over a rushed easy/local path when the last reply was junk.
+- (ledger:host-gate:2026-12-02) class `host-gate` seen 3 time(s) in the last 24h. A change is not done until the host gate and tests pass. Fix the failing test before retrying a wider prompt.
+- (ledger:timeout:2026-12-02) class `timeout` seen 280 time(s) in the last 24h. If a backend times out, fail over to the next remote in the chain rather than lengthening a single call past the configured cap.
+# Seal
+
+<!-- drafted by the CIOS dev queue (job #1323, model tier tiny); merged on green CI, reported -->
+## Mistakes Ledger (2026-12-02 ET)
+
+- (ledger:junk-patch:2026-12-02) class `junk-patch` seen 103 time(s) in the last 24h. A usable document must start with a '## ' heading, stay in 100-450 words, use plain ASCII punctuation, and avoid code fences. Prefer a mid remote over a rushed easy/local path when the last reply was junk.
+- (ledger:host-gate:2026-12-02) class `host-gate` seen 3 time(s) in the last 24h. A change is not done until the host gate and tests pass. Fix the failing test before retrying a wider prompt.
+- (ledger:timeout:2026-12-02) class `timeout` seen 280 time(s) in the last 24h. If a backend times out, fail over to the next remote in the chain rather than lengthening a single call past the configured cap.
+# Seal
+
+<!-- drafted by the CIOS dev queue (job #1356, model tier mid); merged on green CI, reported -->
+## SEALNAVY SN1 Design: Jurisdiction Data Model and Flag Registry Corpus v1
+
+The SEALNAVY SN1 subsystem provides a jurisdiction-aware data model and a Tier 1 flag registry for CIOS. The jurisdiction model encodes sovereign or administrative boundaries as immutable records keyed by a stable identifier. Each record carries a canonical name, a two-letter code aligned with ISO 3166-1 alpha-2 where applicable, a numeric code, and a status field indicating active, deprecated, or reserved. Parent-child relationships form a shallow hierarchy (country, subdivision, special zone) to support policy inheritance without deep recursion.
+
+The Tier 1 flag registry defines a fixed set of boolean and enumerated flags that attach to jurisdiction records. Flags cover legal regime (data residency, export control, sanctions), operational posture (audit required, encryption mandate, logging level), and runtime behavior (scheduler affinity, memory isolation tier, network egress policy). Each flag has a unique slug, a human-readable label, a type (bool, enum, bitmask), and a default value. The registry is versioned; v1 is frozen at kernel build time and loaded into a read-only section.
+
+At boot, the kernel parses a compiled-in jurisdiction table and flag registry, validates checksums, and exposes a minimal query API: `jurisdiction_lookup(code)`, `flag_get(jurisdiction, slug)`, and `flag_effective(jurisdiction, slug)` which resolves inheritance. No dynamic registration or mutation is permitted after early init. The design avoids heap allocation during lookup by using perfect hash tables generated at compile time. All structures are `const` and placed in `.rodata`. The subsystem has no external dependencies and compiles on x86_64, aarch64, and riscv64.
+# Seal
+
+<!-- drafted by the CIOS dev queue (job #1359, model tier large); merged on green CI, reported -->
+## SEALNAVY SN2 Design: Jurisdiction Resolver Engine
+
+The SEALNAVY SN2 jurisdiction resolver implements a stack-based policy engine that merges applicable rules using a strictest-applicable strategy while maintaining a complete audit trail. The resolver operates on a layered policy stack where each layer represents a jurisdictional scope: host platform, tenant namespace, workload identity, and runtime context. Rules are evaluated in stack order with the most restrictive matching rule taking precedence.
+
+The engine exposes a pure C11 API with no heap allocations in the hot path. Policy objects are immutable once compiled; updates create new versions atomically. The resolver returns a decision structure containing the effective rule, the winning layer index, and a compact audit record listing every rule considered with its match status. This record is append-only and formatted for offline verification.
+
+Integration points include the syscall entry path, VFS permission checks, and network policy enforcement. Each call site passes a context token identifying the requesting principal and the target resource. The resolver matches context against rule predicates using a deterministic bytecode interpreter with bounded execution steps.
+
+Testing uses a property-based suite that generates random policy stacks and contexts, verifying that decisions are monotonic with respect to stack extension and that audit trails reconstruct the decision logic exactly. The test harness runs in the kernel CI pipeline without external dependencies.
+
+Performance targets: sub-microsecond latency for cached decisions, under 500 cycles for cold evaluation on x86-64. Memory footprint stays below 64 KiB for the resolver plus policy bytecode.
+# Seal
+
+<!-- drafted by the CIOS dev queue (job #1362, model tier mid); merged on green CI, reported -->
+## SEALNAVY SN6: Voyage Compliance Planner Design
+
+The voyage compliance planner accepts a planned route as a sequence of waypoints with timestamps and emits a jurisdiction stack for each segment. Each stack entry identifies the applicable flag state, coastal state, port state, and any regional regime (e.g., IMO Polar Code, EU MRV, US VGP). The planner resolves overlaps by precedence rules codified in a static policy table that is versioned with the kernel.
+
+Input validation rejects routes that cross unmapped boundaries or lack required waypoint density. The policy table is compiled into a read-only section at build time; runtime loads only the selected version. No dynamic allocation occurs during planning - output buffers are pre-allocated by the caller.
+
+The checklist generator walks the jurisdiction stack and emits mandatory items: certificates, reporting windows, equipment standards, and crew qualifications. Each item carries a due date derived from the segment entry timestamp and the regime's grace period. Items are deduplicated across contiguous segments sharing the same regime.
+
+Error paths return structured codes: INVALID_ROUTE, POLICY_MISSING, BUFFER_SMALL, and INTERNAL. The host gate requires a passing unit test that exercises a full polar transit with three regime transitions before the planner is merged. CI runs the test on every push; the merge gate blocks on red.
+# Seal
+
+<!-- drafted by the CIOS dev queue (job #1357, model tier mid); merged on green CI, reported -->
+## SEALNAVY SN3 Design: UNCLOS Corpus Structuring
+
+SEALNAVY SN3 structures the United Nations Convention on the Law of the Sea as a versioned, provenance-tracked corpus suitable for law-as-code execution. Each article, annex, and amendment becomes an addressable node with a stable identifier, source citation, and effective date range. Nodes reference their treaty basis (original 1982 text, 1994 Implementation Agreement, subsequent state practice) so that automated reasoning can distinguish binding obligation from interpretive guidance.
+
+The corpus uses a content-addressed store keyed by SHA-256 of the canonical text. Version vectors track amendments and reservations per state party. A provenance graph links each node to its documentary source - official UN publications, certified translations, depositary notifications - with retrieval timestamps and verifier signatures. This enables audit trails from executable rule back to primary text.
+
+Rules are expressed in a restricted predicate language (SEAL-DRL) that compiles to decision procedures. Each rule carries metadata: originating article, temporal scope, jurisdictional scope, and dependency set. The compiler emits verification conditions checked against the corpus at build time; CI fails if a rule references a non-existent node or creates a circular dependency.
+
+Distribution uses signed Merkle trees over the corpus snapshot. Consumers verify inclusion proofs and check the root against a published transparency log. Updates append new leaves; revocations mark nodes superseded without deletion. The system runs on CIOS kernel services (vfs, journal, observe) for persistence and audit, with no external dependencies.
+# Seal
+
+<!-- drafted by the CIOS dev queue (job #1363, model tier mid); merged on green CI, reported -->
+## SEALNAVY SN7 Design: Port-State Inspection Simulator
+
+The SEALNAVY SN7 simulator models port-state inspection workflows under Paris and Tokyo risk regimes. The design separates policy evaluation from data collection so that each risk model can be swapped without touching the inspection engine. A deterministic event loop drives vessel arrival, document verification, deficiency scoring, and detention decisions. All randomness is seeded from a single source to make runs reproducible for regression testing.
+
+The simulator runs in the CIOS userspace shell and uses the existing VFS layer to load scenario definitions from AIFS images. Scenario files describe vessel profiles, flag states, certificate sets, and historical deficiency patterns. The Paris model applies a points-based matrix with mandatory follow-up thresholds; the Tokyo model uses a sliding-window history with age-weighted decay. Both models share a common deficiency taxonomy so that results are comparable across regimes.
+
+Outputs are written to the kernel journal ring buffer and optionally exported via the virtio-serial console for automated collection. A minimal JSON schema captures inspection ID, timestamp, model name, score, and action taken. Unit tests exercise each model against a fixed corpus of fifty scenarios and assert exact score parity with reference values stored in the test vector directory.
+
+The build adds two source files under contrib/seal and extends the existing test target. No new kernel interfaces are required. The change set stays under the 70 percent disk budget and uses only the allowlisted toolchain. CI runs the simulator in headless QEMU with the virtio-blk backend to verify end-to-end execution before merge.
+# Seal
+
+<!-- drafted by the CIOS dev queue (job #1364, model tier mid); merged on green CI, reported -->
+## SEALNAVY SN8 Design: Space-Jurisdiction Analog Module
+
+The SEALNAVY SN8 module implements a space-jurisdiction analog for CIOS, providing registry, launching state, and liability tracking for orbital operations. The design follows CIOS kernel patterns: freestanding C11, minimal dependencies, and deterministic resource bounds.
+
+Registry component maintains a compact hash table of registered space objects keyed by international designator. Each entry stores launching state identifier, registration timestamp, and liability limit. The table uses open addressing with linear probing, sized to a power of two for fast modulo via bitmask. Maximum entries are capped at 1024 to bound memory use within the kernel heap.
+
+Launching state machine tracks object lifecycle through pre-launch, ascent, orbital insertion, operational, and deorbit phases. State transitions are validated against registry constraints and timestamp ordering. A per-object sequence counter provides monotonic ordering for concurrent updates from multiple ground stations.
+
+Liability module computes exposure based on orbital parameters, mass, and jurisdictional treaties. Calculations use fixed-point arithmetic to avoid floating-point in kernel context. Results are cached per object and invalidated on state change or orbital element update.
+
+All components expose a syscall interface via the existing VFS layer, with capability-based access control. The module integrates with the kernel event ring for audit logging and with the network stack for ground-station telemetry ingestion. Unit tests cover state transitions, registry collision handling, and liability edge cases at treaty boundaries.

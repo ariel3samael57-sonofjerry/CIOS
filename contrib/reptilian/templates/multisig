@@ -1,0 +1,17 @@
+// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.0;
+
+/// Multisig template (emitter fill-in only).
+/// Owners: replace with addresses.
+/// Threshold: set required sigs.
+contract MultisigTemplate {
+    address[] public owners;
+    uint256 public threshold;
+
+    constructor(address[] memory _owners, uint256 _threshold) {
+        owners = _owners;
+        threshold = _threshold;
+    }
+
+    // TODO: add submit/confirm/execute
+}

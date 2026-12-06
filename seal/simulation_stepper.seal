@@ -1,0 +1,11 @@
+module SimulationStepper
+
+fn step(t: Time, dt: Time, state: State) -> State
+  require dt > 0
+  let t2 = t + dt
+  integrate(state, t2)
+
+fn integrate(s: State, t: Time) -> State
+  // unit-checked time integration stub
+  s
+end

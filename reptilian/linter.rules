@@ -1,0 +1,7 @@
+## Reptilian consensus linter
+no double-vote without quorum
+require view-change proof
+detect equivocation on prepare
+enforce leader rotation bound
+flag missing commit certificate
+check round timeout monotonic

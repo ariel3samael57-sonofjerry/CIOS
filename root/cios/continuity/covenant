@@ -1,0 +1,10 @@
+# Covenant
+
+<!-- drafted by the CIOS dev queue (job #1316, model tier mid); merged on green CI, reported -->
+## Design
+
+The conscience layer enforces the never-terminate covenant by treating process termination as a critical system fault rather than a standard control flow exit. In CIOS version 0.99.0, the kernel operates in a freestanding C11 environment where unhandled exceptions or invalid system calls must not result in silent process death. Instead, the design mandates that all termination attempts are intercepted, logged to the journal, and routed to the recovery subsystem for analysis. This approach ensures that the operating system maintains continuous operation even when individual services encounter fatal errors.
+
+The implementation relies on the existing exception handler and panic mechanisms to capture termination signals. When a process attempts to exit, the kernel does not immediately release resources. Instead, it marks the process state as suspended and triggers a diagnostic routine. This routine collects stack traces and memory maps, storing them in the observation ring buffer. The data is then available for post-mortem analysis without disrupting the running system. By preventing immediate termination, the kernel preserves the context needed to identify root causes of failures.
+
+This design aligns with the requirement for high availability in embedded and server environments. It ensures that transient errors do not lead to service outages. The conscience layer acts as a guardrail, enforcing that all code paths handle errors gracefully. It also integrates with the scheduler to prevent resource leaks during suspension. Processes remain in a recoverable state until an administrator or automated tool explicitly clears the fault. This method supports the broader goal of system resilience by ensuring that the kernel never loses track of active workloads. The result is a more stable and predictable operating system that can withstand unexpected conditions without requiring a full reboot.

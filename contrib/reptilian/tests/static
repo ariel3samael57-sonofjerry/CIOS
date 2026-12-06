@@ -1,0 +1,7 @@
+#!/bin/sh
+set -e
+if command -v slither >/dev/null 2>&1; then
+  slither contrib/reptilian/contracts --json -
+else
+  python -m pattern_linter contrib/reptilian/contracts
+fi

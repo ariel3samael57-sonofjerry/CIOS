@@ -1,0 +1,14 @@
+# Holo Dialogue
+
+<!-- drafted by the CIOS dev queue (job #1340, model tier mid); merged on green CI, reported -->
+## Design - Savannah SV8 Holographic-People Dialogue Integration  
+
+The Savannah speech layer provides a unified interface for holographic avatars to exchange text and audio with the CIOS kernel and user-space services. All dialogue components are built as loadable kernel modules under `kernel/` to keep the core kernel freestanding and to respect the additive-only drive policy. The architecture separates three concerns: input capture, processing pipeline, and output rendering.  
+
+* **Capture** - PS/2 and virtio-input drivers feed raw keystrokes or microphone samples into a lock-free ring buffer managed by `kernel/shm.c`. The buffer size is bounded by the slab allocator to avoid uncontrolled memory growth.  
+
+* **Processing** - A lightweight finite-state machine in `kernel/learn.c` parses commands, performs intent classification, and routes requests to existing services (e.g., `kernel/net.c` for remote speech synthesis). All state transitions are deterministic and unit-tested; failing tests block any merge until the host-gate passes.  
+
+* **Rendering** - The dialogue engine writes Unicode glyphs to the VGA text buffer (`kernel/console.c`) and, when a GPU is present, to the virtio-gpu framebuffer (`kernel/virtio_gpu.c`). Rendering is throttled by the PIT driver to stay within the t3.micro load guard.  
+
+Error handling follows the "fail-fast, fallback-fast" principle: if a backend call times out, the module immediately switches to the next configured synthesis provider rather than extending the wait. All module code adheres to the C11 freestanding subset, avoids secret leakage, and never modifies `.env` or other CI-sensitive files. This design ensures a robust, test-driven integration that respects the CIOS development practices.

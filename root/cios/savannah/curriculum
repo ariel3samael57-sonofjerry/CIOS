@@ -1,0 +1,12 @@
+# Curriculum
+
+<!-- drafted by the CIOS dev queue (job #1338, model tier large); merged on green CI, reported -->
+## Design
+
+The CIOS kernel design prioritizes minimalism, portability, and strict separation of concerns. Written in freestanding C11, the architecture supports x86-64, aarch64, and riscv64 through a unified HAL layer. Core subsystems, including memory management, scheduling, and virtual file systems, are isolated to allow independent testing and maintenance. The design mandates that all hardware interactions occur through dedicated driver modules, such as virtio or NVMe, preventing direct hardware access from core logic.
+
+Documentation and code changes must follow strict operational constraints. Patches must be unified diffs that apply cleanly without three-way merges, ensuring reproducibility in CI environments. The development workflow enforces a green CI policy; no changes merge until all tests pass. This prevents the accumulation of technical debt and ensures that host gates are satisfied before wider integration.
+
+Judgment scenarios in the curriculum emphasize failover strategies. When a backend times out, the system must fail over to the next remote in the chain rather than extending a single call. This approach maintains system responsiveness and prevents cascading failures. Similarly, toolchain management is restricted to an allowlist, ensuring that only verified compilers and test runners are used. This reduces the risk of environment-specific bugs and maintains a consistent build environment across all platforms.
+
+The design also incorporates security and stability measures. Secrets and keys are never committed to the repository, and mainnet operations are strictly prohibited in development environments. The kernel includes a panic handler that logs critical errors, aiding in post-mortem analysis. By adhering to these principles, CIOS maintains a robust, auditable, and portable foundation for future development. The curriculum teaches these practices through practical exercises, ensuring that developers understand the rationale behind each constraint. This holistic approach to design and documentation ensures that the kernel remains maintainable and secure as it evolves.

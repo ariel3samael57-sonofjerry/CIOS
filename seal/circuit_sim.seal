@@ -1,0 +1,8 @@
+fn step(c: Circuit) -> Circuit {
+  c
+}
+
+fn simulate(steps: u32) {
+  let mut c = Circuit::new()
+  for _ in 0..steps { c = step(c) }
+}

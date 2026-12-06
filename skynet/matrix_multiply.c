@@ -1,0 +1,65 @@
+#include <stdio.h>
+#include <stdlib.h>
+
+typedef struct {
+    int rows;
+    int cols;
+    double *data;
+} Matrix;
+
+Matrix* create_matrix(int rows, int cols) {
+    Matrix *m = malloc(sizeof(Matrix));
+    m->rows = rows;
+    m->cols = cols;
+    m->data = malloc(rows * cols * sizeof(double));
+    return m;
+}
+
+void free_matrix(Matrix *m) {
+    free(m->data);
+    free(m);
+}
+
+void matrix_multiply(Matrix *A, Matrix *B, Matrix *C) {
+    if (A->cols != B->rows) {
+        fprintf(stderr, "Incompatible dimensions for multiplication\n");
+        exit(1);
+    }
+    for (int i = 0; i < A->rows; i++) {
+        for (int j = 0; j < B->cols; j++) {
+            C->data[i * C->cols + j] = 0;
+            for (int k = 0; k < A->cols; k++) {
+                C->data[i * C->cols + j] += A->data[i * A->cols + k] * B->data[k * B->cols + j];
+            }
+        }
+    }
+}
+
+int main() {
+    Matrix *A = create_matrix(2, 3);
+    Matrix *B = create_matrix(3, 2);
+    Matrix *C = create_matrix(2, 2);
+
+    // Initialize matrices A and B with some values
+    A->data[0] = 1; A->data[1] = 2; A->data[2] = 3;
+    A->data[3] = 4; A->data[4] = 5; A->data[5] = 6;
+    B->data[0] = 7; B->data[1] = 8;
+    B->data[2] = 9; B->data[3] = 10;
+    B->data[4] = 11; B->data[5] = 12;
+
+    matrix_multiply(A, B, C);
+
+    // Print the result matrix C
+    for (int i = 0; i < C->rows; i++) {
+        for (int j = 0; j < C->cols; j++) {
+            printf("%f ", C->data[i * C->cols + j]);
+        }
+        printf("\n");
+    }
+
+    free_matrix(A);
+    free_matrix(B);
+    free_matrix(C);
+
+    return 0;
+}

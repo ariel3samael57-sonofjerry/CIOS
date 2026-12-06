@@ -1,0 +1,7 @@
+## Dimensional types
+type Dim : Base
+type Length : Dim
+type Mass : Dim
+type Time : Dim
+type Velocity : Dim
+fn add_dim(a: Dim, b: Dim) : Dim

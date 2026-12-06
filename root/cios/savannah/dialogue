@@ -1,0 +1,6 @@
+# Dialogue
+
+<!-- drafted by the CIOS dev queue (job #1334, model tier mid); merged on green CI, reported -->
+## Design
+
+The CIOS operating system kernel is designed around a dialogue-act type system and a conversation-state runtime. This architecture facilitates dynamic interaction between the kernel and user applications, ensuring efficient resource management and streamlined communication. The dialogue-act type system categorizes actions based on their intent, enabling precise handling of various user requests. The conversation-state runtime maintains context across interactions, allowing for coherent and responsive dialogue. Together, these components form a robust foundation for CIOS's ability to adapt and interact effectively within diverse environments.

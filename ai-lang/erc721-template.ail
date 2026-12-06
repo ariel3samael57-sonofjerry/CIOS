@@ -1,0 +1,6 @@
+## ERC721 Testnet Mint/Burn
+contract ERC721Testnet {
+  fn mint(to: addr, id: u256) -> bool { testnet_only(); true }
+  fn burn(id: u256) -> bool { testnet_only(); true }
+  fn testnet_only() { assert(env.chain == "testnet") }
+}

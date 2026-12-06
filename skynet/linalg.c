@@ -1,0 +1,84 @@
+void linalg_matmul(double *C, const double *A, const double *B, int n) {
+    for (int i = 0; i < n; i++) {
+        for (int j = 0; j < n; j++) {
+            double s = 0.0;
+            for (int k = 0; k < n; k++) s += A[i*n+k] * B[k*n+j];
+            C[i*n+j] = s;
+        }
+    }
+}
+#include <stdint.h>
+
+typedef struct { int32_t rows; int32_t cols; int32_t *data; } mat_t;
+
+void mat_mul(const mat_t *a, const mat_t *b, mat_t *c) {
+    for (int32_t i = 0; i < a->rows; i++) {
+        for (int32_t j = 0; j < b->cols; j++) {
+            int32_t s = 0;
+            for (int32_t k = 0; k < a->cols; k++) {
+                s += a->data[i * a->cols + k] * b->data[k * b->cols + j];
+            }
+            c->data[i * c->cols + j] = s;
+        }
+    }
+}
+#include <stdint.h>
+#include <stddef.h>
+
+typedef struct {
+    size_t rows;
+    size_t cols;
+    double *data;
+} Matrix;
+
+Matrix *matrix_alloc(size_t rows, size_t cols) {
+    Matrix *m = (Matrix *)calloc(1, sizeof(Matrix));
+    if (!m) return NULL;
+    m->rows = rows;
+    m->cols = cols;
+    m->data = (double *)calloc(rows * cols, sizeof(double));
+    if (!m->data) {
+        free(m);
+        return NULL;
+    }
+    return m;
+}
+
+void matrix_free(Matrix *m) {
+    if (m) {
+        free(m->data);
+        free(m);
+    }
+}
+
+void matrix_identity(Matrix *m) {
+    for (size_t i = 0; i < m->rows; i++) {
+        for (size_t j = 0; j < m->cols; j++) {
+            m->data[i * m->cols + j] = (i == j) ? 1.0 : 0.0;
+        }
+    }
+}
+
+void matrix_multiply(const Matrix *a, const Matrix *b, Matrix *out) {
+    for (size_t i = 0; i < a->rows; i++) {
+        for (size_t j = 0; j < b->cols; j++) {
+            double sum = 0.0;
+            for (size_t k = 0; k < a->cols; k++) {
+                sum += a->data[i * a->cols + k] * b->data[k * b->cols + j];
+            }
+            out->data[i * out->cols + j] = sum;
+        }
+    }
+}
+#include <stddef.h>
+
+void linalg_vec2_add(const float *a, const float *b, float *out) {
+    out[0] = a[0] + b[0];
+    out[1] = a[1] + b[1];
+}
+
+// Basic Linalg Solver Stub for Covariance Jobs
+void solve_covariance(double *matrix, int rows, int cols) {
+    // Placeholder implementation
+    printf("Solving covariance matrix of size %d x %d\n", rows, cols);
+}

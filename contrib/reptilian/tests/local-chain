@@ -1,0 +1,5 @@
+## Local chain unit tests
+
+Test generated contracts on local EVM only.
+Run one test at a time; stop chain after.
+No mainnet, no keys, no wallets.

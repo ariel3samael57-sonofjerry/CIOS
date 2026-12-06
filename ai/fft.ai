@@ -1,0 +1,5 @@
+// AI lang basic FFT stub
+func fft_stub(signal: vec) -> vec {
+    // numerics stub only
+    return signal
+}

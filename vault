@@ -1,0 +1,46 @@
+# Vault
+
+<!-- drafted by the CIOS dev queue (job #1374, model tier tiny); merged on green CI, reported -->
+## Mistakes Ledger (2026-12-02 ET)
+
+- (ledger:junk-patch:2026-12-02) class `junk-patch` seen 103 time(s) in the last 24h. A usable document must start with a '## ' heading, stay in 100-450 words, use plain ASCII punctuation, and avoid code fences. Prefer a mid remote over a rushed easy/local path when the last reply was junk.
+- (ledger:host-gate:2026-12-02) class `host-gate` seen 3 time(s) in the last 24h. A change is not done until the host gate and tests pass. Fix the failing test before retrying a wider prompt.
+- (ledger:timeout:2026-12-02) class `timeout` seen 280 time(s) in the last 24h. If a backend times out, fail over to the next remote in the chain rather than lengthening a single call past the configured cap.
+# Vault
+
+<!-- drafted by the CIOS dev queue (job #1373, model tier large); merged on green CI, reported -->
+## Vault Design
+
+The CIOS vault provides persistent, tamper-evident storage for kernel state, configuration, and audit logs. It is built on the AIFS image filesystem (diskfs.c) with a journaling layer (journal.c) for crash consistency. The vault exposes a simple key-value interface through the VFS (vfs.c) and integrates with the shell (shell.c) for interactive inspection.
+
+On boot, the vault mounts the AIFS partition identified by the Multiboot2 tag (mb2.c). The journal replays pending transactions before the vault becomes writable. Each vault entry carries a CRC32 checksum (update_sig.c) and a monotonically increasing sequence number to detect corruption or replay attacks.
+
+Access control follows the capability model in proc.c and shm.c: a process must hold a vault capability token to read or write. The token is granted at spawn time by the init task and inherited across fork. The vault enforces a per-process quota tracked in the slab allocator (slab.c) to prevent denial of service.
+
+The vault supports three namespaces: config (kernel parameters, network policy), state (scheduler run-queues, memory maps, device registers), and audit (syscall log, exception records, panic history). The audit namespace is append-only; entries are immutable once committed.
+
+A background scrub task (sched.c) verifies checksums and repairs single-bit errors using the ECC layer in pmm.c. On unrecoverable error, the vault seals itself and triggers a controlled shutdown via acpi_power_off (acpi.c). The design avoids dynamic allocation after mount; all metadata structures are preallocated in the kernel heap (heap.c) at init time.
+# Vault
+
+<!-- drafted by the CIOS dev queue (job #1375, model tier mid); merged on green CI, reported -->
+## design
+
+The vault subsystem provides sealed storage for small secrets such as disk encryption keys, TLS private material, and update signing keys. It builds on the existing physical memory manager (pmm.c), virtual memory manager (vmm.c), and the journal (journal.c) for audit records. Vault objects reside in a dedicated page pool allocated at boot from the reserved region after the kernel image. Each object carries a type tag, a monotonically increasing version, and an integrity MAC computed with a per-boot key derived from the hardware RNG (random.c) and the TPM PCR state when available.
+
+Access is mediated by a capability token returned from vault_create. The token encodes the object identifier, allowed operations (read, write, seal, unseal), and a lifetime bound to the creating process vma (vma.c). The kernel validates the token on every vault_read and vault_write call and revokes it on process exit or explicit vault_close. Sealing encrypts the payload with a key that never leaves the vault page pool; unsealing decrypts only when the current PCR policy matches the policy recorded at seal time.
+
+The on-disk format uses the AIFS image filesystem (diskfs.c) with a dedicated vault partition. A journal entry records every seal, unseal, and policy change. Recovery (recover.c) replays the journal to reconstruct the vault index after an unclean shutdown. The design avoids dynamic allocation after boot; all metadata structures are fixed-size arrays sized at compile time (CONFIG_VAULT_MAX_OBJECTS). This keeps the trusted code base small and auditable.
+# Vault
+
+<!-- drafted by the CIOS dev queue (job #1376, model tier large); merged on green CI, reported -->
+## Design
+
+The CIOS kernel design prioritizes modularity and portability across x86_64, aarch64, and riscv64 architectures. The system is built on freestanding C11, ensuring minimal dependencies and strict memory safety. Core subsystems are isolated into distinct modules, such as kernel/sched.c for scheduling and kernel/vfs.c for the virtual file system. This separation allows drivers like kernel/nvme.c and kernel/virtio_net.c to operate independently of the core logic.
+
+Memory management is handled by kernel/pmm.c for physical frames and kernel/heap.c for dynamic allocation. The kernel uses a simple free-list approach to maintain performance while avoiding complex fragmentation issues. Process management is defined in kernel/proc.c, which integrates with the system call interface in kernel/syscall.c. This interface provides a stable boundary between user space and kernel space, enforcing security policies defined in kernel/policy.c.
+
+Networking is supported through multiple drivers, including kernel/ena.c for cloud environments and kernel/arp.c for local area networks. The stack is layered, with kernel/ipv4.c and kernel/ipv6.c handling protocol specifics above the device drivers. Storage is abstracted by kernel/block.c, which allows different backends like kernel/ext2.c and kernel/diskfs.c to be swapped without affecting higher-level applications.
+
+The design emphasizes observability through kernel/observe.c, which logs events to a ring buffer. This aids in debugging and performance analysis without impacting runtime performance. The kernel also includes a minimal compiler, kernel/cc.c, which allows for on-the-fly compilation of shell scripts. This feature supports rapid development and testing within the kernel environment.
+
+Overall, the architecture balances simplicity with functionality. Each component is designed to be testable in isolation, reducing the risk of integration errors. The use of static linking and fixed memory regions ensures deterministic behavior, which is critical for a small operating system kernel. This design philosophy supports the goal of creating a reliable and efficient foundation for embedded and cloud-native applications.

@@ -12,6 +12,12 @@ enum thread_state {
     THREAD_DEAD
 };
 
+struct per_cpu {
+    int current;
+    int num_threads;
+    int sched_enabled;
+};
+
 struct thread {
     uint64_t rsp;                       /* saved stack pointer */
     enum thread_state state;

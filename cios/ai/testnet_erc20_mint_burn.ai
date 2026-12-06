@@ -1,0 +1,50 @@
+// CIOS AI Lang: Testnet ERC-20 Mint/Burn Harness
+// Paper/Testnet only. No mainnet, no real wallets, no secrets.
+
+module testnet_erc20_mint_burn;
+
+// Configuration
+const string NETWORK = "testnet";
+const string CONTRACT_ADDRESS = "0x0000000000000000000000000000000000000001";
+const uint256 INITIAL_SUPPLY = 1000000;
+const uint256 MINT_AMOUNT = 1000;
+const uint256 BURN_AMOUNT = 500;
+
+// State
+state uint256 total_supply = 0;
+state mapping(address => uint256) balances;
+
+// Functions
+function init() {
+    total_supply = INITIAL_SUPPLY;
+    balances[0x0000000000000000000000000000000000000002] = INITIAL_SUPPLY;
+    log("init", "supply", total_supply);
+}
+
+function mint(address to, uint256 amount) {
+    if (amount == 0) {
+        log("mint", "error", "zero_amount");
+        return;
+    }
+    total_supply += amount;
+    balances[to] += amount;
+    log("mint", "to", to, "amount", amount, "new_supply", total_supply);
+}
+
+function burn(address from, uint256 amount) {
+    if (balances[from] < amount) {
+        log("burn", "error", "insufficient_balance");
+        return;
+    }
+    balances[from] -= amount;
+    total_supply -= amount;
+    log("burn", "from", from, "amount", amount, "new_supply", total_supply);
+}
+
+// Test Harness
+function run_test() {
+    init();
+    mint(0x0000000000000000000000000000000000000003, MINT_AMOUNT);
+    burn(0x0000000000000000000000000000000000000002, BURN_AMOUNT);
+    log("test_complete", "final_supply", total_supply);
+}

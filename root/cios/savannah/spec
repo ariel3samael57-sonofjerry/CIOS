@@ -1,0 +1,12 @@
+# Spec
+
+<!-- drafted by the CIOS dev queue (job #1333, model tier mid); merged on green CI, reported -->
+## SAVANNAH SV1 Language Specification Design
+
+The SAVANNAH SV1 specification defines a minimal typed language for CIOS kernel extensions and user-space services. The type system includes primitive integers (i8, i16, i32, i64, u8, u16, u32, u64), pointers with explicit lifetime annotations, fixed-size arrays, and tagged unions. Functions carry effect sets drawn from {Alloc, IO, Panic, Syscall, None}. Effect polymorphism allows generic code to remain effect-agnostic while call sites resolve concrete effects.
+
+Ethics rules enforce three invariants: no unbounded allocation in kernel paths, no implicit panic on allocation failure, and no direct hardware access outside declared IO effects. The conformance corpus comprises 47 test programs covering type inference, effect subsumption, lifetime checking, and separate compilation. Each test includes expected diagnostics and, where applicable, generated assembly for x86-64, aarch64, and riscv64 targets.
+
+The compiler pipeline stages are: parse to untyped AST, resolve names and imports, infer types and effects, check ethics rules, lower to typed IR, and emit target assembly. Incremental compilation caches typed IR keyed by source hash and dependency fingerprints. The specification mandates deterministic output: identical inputs produce bitwise-identical binaries across runs and hosts.
+
+Tooling includes a reference interpreter for semantic validation, a pretty-printer for round-trip testing, and a machine-readable schema for the conformance corpus. All components build with the CIOS freestanding toolchain and run under the kernel test harness without host dependencies.

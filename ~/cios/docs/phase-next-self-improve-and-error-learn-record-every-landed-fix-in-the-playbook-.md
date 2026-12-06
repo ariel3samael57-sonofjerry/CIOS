@@ -1,0 +1,10 @@
+# Phase Next Self Improve And Error Learn Record Every Landed Fix In The Playbook 
+
+<!-- drafted by the CIOS dev queue (job #536, model tier mid); merged on green CI, reported -->
+## Phase next: Self-improve and error-learn
+
+This phase establishes a closed-loop feedback mechanism for kernel development. The primary objective is to record every landed fix in the playbook and fix-patterns database. This ensures that recurring issues, such as patch-garbage or promote-unrelated-files, are identified and mitigated proactively. The system will maintain a persistent log of postmortems, capturing the root cause and the specific patch applied. This data drives the scheduler to prioritize high-value tasks while avoiding known failure modes.
+
+Implementation focuses on safe, testable steps. A new module will parse git logs to extract commit messages and diff statistics. It will classify each change against existing error patterns. If a match is found, the playbook entry is updated with the new context. This process runs locally in a paper-trading environment. No network calls are made to external services. The system respects the t3.micro load guard by batching analysis tasks. It avoids running heavy inference alongside the evolve loop.
+
+The design ensures that documentation remains factual and concise. Each entry must start with a standard heading and stay within word limits. Plain ASCII punctuation is enforced to prevent parsing errors. The system does not push changes or open pull requests before the specified date. All operations are read-only with respect to the main branch. This approach minimizes risk while building a robust knowledge base. The goal is to reduce the frequency of junk patches and timeouts. By learning from past mistakes, the kernel development process becomes more efficient and reliable. This phase lays the groundwork for future autonomous improvements. It ensures that every fix contributes to the long-term stability of the CIOS kernel. The focus remains on quality and safety, avoiding any actions that could compromise the system integrity.

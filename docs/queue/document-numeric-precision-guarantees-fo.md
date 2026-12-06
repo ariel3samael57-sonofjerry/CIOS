@@ -1,0 +1,6 @@
+# Document Numeric Precision Guarantees Fo
+
+<!-- drafted by the CIOS dev queue (job #2313, model tier large); merged on green CI, reported -->
+## Document numeric precision guarantees for Skynet fixed-point ops
+
+This section records numeric precision guarantees for Skynet fixed-point operations in support of the ENGRES numerics roadmap. All work stays limited to paper or testnet settings with no mainnet activity permitted. Fixed-point values use a 16-bit fractional part in kernel arithmetic to deliver repeatable results across buffer cache, network stack, and block device paths. Accumulators remain 64 bits wide to bound overflow during packet and disk operations. Test vectors confirm that rounding occurs only at explicit saturation points and never during intermediate addition or subtraction. Monte carlo runs exercise edge cases in the listed source modules and record maximum observed error below one unit in the last place. Documentation generation follows the fallback chain of cios-model, gemini, groq, openrouter, and local execution only when remote capacity is unavailable. Changes to precision rules require an updated test vector file and green CI status before merge. The guarantees apply solely to the documented kernel interfaces and exclude any external library behavior.

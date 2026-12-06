@@ -1,0 +1,5 @@
+# Rebase Pr 323 Job 185 Onto Main Via Hard
+
+<!-- drafted by the CIOS dev queue (job #1643, model tier large); merged on green CI, reported -->
+## Rebase PR #323 (job #185) onto main via hardened path
+The process begins with a scratch clone of the repository to isolate the rebase from any local state. Hooks remain disabled throughout to prevent unintended side effects. No code execution occurs inside the local repository at any stage. Conflicts receive resolution that preserves the original intent from both the PR branch and current main without introducing new changes. When direct pushes are blocked, the update occurs through the GitHub API as a server-side commit. After the rebase completes, CI status is checked for green results across all required checks. The branch stays in review state until pr_hold merge_green can apply the final merge once it is conflict-free and verified. All steps follow the established sequence to avoid repeated failures seen in prior attempts. The outcome is logged in the collaboration record for traceability. This path prioritizes a stable remote sequence over any faster local alternative.

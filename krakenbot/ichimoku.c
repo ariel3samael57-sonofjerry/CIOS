@@ -1,0 +1,5 @@
+/* paper-only Ichimoku entry */
+static int ichimoku_cloud(int *tenkan, int *kijun) {
+	*tenkan = 0; *kijun = 0;
+	return 0;
+}

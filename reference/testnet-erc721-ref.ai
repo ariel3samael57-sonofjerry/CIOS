@@ -1,0 +1,3 @@
+## Testnet ERC-721 Reference Template
+
+Draft for testnet verification only. Implements minimal ERC-721 interface in AI lang using cios-model fallback chain. No mainnet, no keys, no live orders. Paper use only. Functions cover balanceOf, ownerOf, safeTransferFrom with event emission. All paths guarded by t3.micro limits. Merge only on green CI. Additive Drive writes. Unified diff format required for apply.

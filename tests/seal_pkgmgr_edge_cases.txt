@@ -1,0 +1,8 @@
+## SEAL pkgmgr edge vectors
+empty-name:
+invalid-ver:
+dup-dep:
+cycle-dep:
+missing-manifest:
+oversize-pkg:
+bad-hash:

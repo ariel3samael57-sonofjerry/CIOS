@@ -426,4 +426,217 @@ def smart_dca(
         "symbol": position.symbol,
         "side": "buy",
         "quantity": add_quantity,
-        "price":
+        "price": current_price,
+    })
+    return orders
+
+
+# --- Research entry signals (job #390, repaired 2026-12-05) ---
+# Candidate entry signals behind genes defaulting to 0; paper only.
+# Incoming Signal renamed to EntrySignal: main already defines Signal
+# (confluence filter) with a different shape.
+
+@dataclass
+class Bar:
+    """A single OHLCV bar."""
+    ts: int          # unix timestamp (seconds)
+    open: float
+    high: float
+    low: float
+    close: float
+    volume: float
+
+
+@dataclass
+class EntrySignal:
+    """An entry signal with metadata."""
+    ts: int
+    side: str         # 'long' or 'short'
+    price: float
+    reason: str
+    strength: float   # 0.0 to 1.0
+
+
+def compute_atr(bars: List[Bar], period: int = 14) -> List[float]:
+    """Compute Average True Range."""
+    if len(bars) < period + 1:
+        return [0.0] * len(bars)
+
+    trs = [0.0]
+    for i in range(1, len(bars)):
+        h = bars[i].high
+        l = bars[i].low
+        pc = bars[i - 1].close
+        tr = max(h - l, abs(h - pc), abs(l - pc))
+        trs.append(tr)
+
+    atrs = [0.0] * len(bars)
+    # Initial ATR
+    atrs[period] = sum(trs[1:period + 1]) / period
+    for i in range(period + 1, len(bars)):
+        atrs[i] = (atrs[i - 1] * (period - 1) + trs[i]) / period
+
+    return atrs
+
+
+def compute_ema(values: List[float], period: int) -> List[float]:
+    """Compute Exponential Moving Average."""
+    if not values:
+        return []
+    k = 2.0 / (period + 1)
+    emas = [values[0]]
+    for i in range(1, len(values)):
+        emas.append(values[i] * k + emas[-1] * (1 - k))
+    return emas
+
+
+def signal_1h_trend_5m_pullback(
+    bars_1h: List[Bar],
+    bars_5m: List[Bar],
+    trend_period: int = 20,
+    pullback_atr_mult: float = 1.0,
+) -> Optional[EntrySignal]:
+    """
+    1h trend + 5m pullback entry.
+
+    Long: 1h EMA(trend_period) rising, 5m price pulls back to within
+          pullback_atr_mult * ATR below 1h EMA.
+    Short: mirror.
+    """
+    if len(bars_1h) < trend_period + 2 or len(bars_5m) < 2:
+        return None
+
+    closes_1h = [b.close for b in bars_1h]
+    ema_1h = compute_ema(closes_1h, trend_period)
+
+    # Trend direction: compare last two EMA values
+    if len(ema_1h) < 2:
+        return None
+
+    ema_now = ema_1h[-1]
+    ema_prev = ema_1h[-2]
+
+    atrs_5m = compute_atr(bars_5m, period=14)
+    atr_now = atrs_5m[-1] if atrs_5m else 0.0
+    if atr_now <= 0:
+        return None
+
+    last_5m_close = bars_5m[-1].close
+
+    # Long: 1h trend up, 5m pullback
+    if ema_now > ema_prev:
+        threshold = ema_now - pullback_atr_mult * atr_now
+        if last_5m_close <= threshold:
+            strength = min(1.0, (threshold - last_5m_close) / atr_now)
+            return EntrySignal(
+                ts=bars_5m[-1].ts,
+                side='long',
+                price=last_5m_close,
+                reason='1h_trend_5m_pullback',
+                strength=strength,
+            )
+
+    # Short: 1h trend down, 5m bounce
+    if ema_now < ema_prev:
+        threshold = ema_now + pullback_atr_mult * atr_now
+        if last_5m_close >= threshold:
+            strength = min(1.0, (last_5m_close - threshold) / atr_now)
+            return EntrySignal(
+                ts=bars_5m[-1].ts,
+                side='short',
+                price=last_5m_close,
+                reason='1h_trend_5m_pullback',
+                strength=strength,
+            )
+
+    return None
+
+
+def signal_atr_expansion_breakout(
+    bars: List[Bar],
+    atr_period: int = 14,
+    expansion_mult: float = 1.5,
+) -> Optional[EntrySignal]:
+    """
+    ATR-expansion breakout entry.
+
+    Long: close breaks above prior high by expansion_mult * ATR.
+    Short: close breaks below prior low by expansion_mult * ATR.
+    """
+    if len(bars) < atr_period + 2:
+        return None
+
+    atrs = compute_atr(bars, period=atr_period)
+    atr_now = atrs[-1]
+    if atr_now <= 0:
+        return None
+
+    last = bars[-1]
+    prior_high = max(b.high for b in bars[-atr_period - 1:-1])
+    prior_low = min(b.low for b in bars[-atr_period - 1:-1])
+
+    if last.close > prior_high + expansion_mult * atr_now:
+        strength = min(1.0, (last.close - prior_high) / (expansion_mult * atr_now))
+        return EntrySignal(
+            ts=last.ts,
+            side='long',
+            price=last.close,
+            reason='atr_expansion_breakout',
+            strength=strength,
+        )
+
+    if last.close < prior_low - expansion_mult * atr_now:
+        strength = min(1.0, (prior_low - last.close) / (expansion_mult * atr_now))
+        return EntrySignal(
+            ts=last.ts,
+            side='short',
+            price=last.close,
+            reason='atr_expansion_breakout',
+            strength=strength,
+        )
+
+    return None
+
+
+def signal_volume_confirmed_range_break(
+    bars: List[Bar],
+    range_period: int = 20,
+    vol_mult: float = 1.5,
+) -> Optional[EntrySignal]:
+    """
+    Volume-confirmed range break entry.
+
+    Long: close breaks above range high AND volume > vol_mult * avg volume.
+    Short: close breaks below range low AND volume > vol_mult * avg volume.
+    """
+    if len(bars) < range_period + 1:
+        return None
+
+    window = bars[-range_period - 1:-1]
+    range_high = max(b.high for b in window)
+    range_low = min(b.low for b in window)
+    avg_vol = sum(b.volume for b in window) / range_period
+
+    last = bars[-1]
+
+    if last.close > range_high and last.volume > vol_mult * avg_vol:
+        strength = min(1.0, last.volume / (vol_mult * avg_vol))
+        return EntrySignal(
+            ts=last.ts,
+            side='long',
+            price=last.close,
+            reason='volume_confirmed_range_break',
+            strength=strength,
+        )
+
+    if last.close < range_low and last.volume > vol_mult * avg_vol:
+        strength = min(1.0, last.volume / (vol_mult * avg_vol))
+        return EntrySignal(
+            ts=last.ts,
+            side='short',
+            price=last.close,
+            reason='volume_confirmed_range_break',
+            strength=strength,
+        )
+
+    return None

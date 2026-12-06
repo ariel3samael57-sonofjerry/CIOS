@@ -1,0 +1,5 @@
+## Paper study of historical volatility clustering on BTC/USDT
+
+This paper-only CIOS study examines historical volatility clustering in BTC/USDT using stored price data. It computes log returns and compares absolute and squared returns across rolling windows. The study measures autocorrelation and persistence in those volatility proxies to test whether large moves tend to follow large moves. All analysis is descriptive and remains paper or testnet only. No mainnet connection, real wallet, key, secret, live order, or start-live path is used.
+
+The workflow reads stored historical data, writes new figures and a markdown summary, and never deletes or overwrites existing files. Output is additive. The summary is produced through cios-model with the fallback chain gemini, then groq, then openrouter, then local. A backend timeout moves to the next remote in the chain instead of extending a single call beyond its configured cap. When a prior reply is unusable, the run prefers a mid remote over a rushed local path. Results are descriptive only and do not constitute trading advice or a live strategy.

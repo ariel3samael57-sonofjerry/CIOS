@@ -1,0 +1,12 @@
+# Space Law
+
+<!-- drafted by the CIOS dev queue (job #1381, model tier mid); merged on green CI, reported -->
+## Space-Law Corpus Design
+
+The space-law module implements a deterministic reference layer for the five core United Nations space treaties (Outer Space Treaty, Rescue Agreement, Liability Convention, Registration Convention, Moon Agreement) and a pluggable national-licensing index. The corpus is stored as read-only JSON in the kernel image, loaded at boot by the legal subsystem, and exposed through a fixed syscall surface (`sys_legal_query`, `sys_license_check`). No runtime network fetches occur; updates require a signed kernel rebuild.
+
+Parsing follows the CIOS additive-drive rule: new treaty texts append to the corpus without overwriting existing entries. Each entry carries a SHA-256 digest verified by the update signature path (`update_sig.c`). The national-licensing index maps ISO-3166 codes to license identifiers; lookups are O(1) via a perfect hash generated at build time.
+
+The query API returns structured records (treaty article, paragraph, obligation type, jurisdiction scope) without heap allocation - results reference static buffers in the corpus region. License checks evaluate a boolean predicate against the current process credential namespace (`proc.c`), returning `ENOENT` for unknown jurisdictions and `EPERM` for denied operations.
+
+Tests are table-driven vectors in `test_vectors/legal/` covering all five treaties, three national regimes (US, Luxembourg, UAE), and edge cases (withdrawn states, conflicting licenses). The test runner executes in the host gate before merge; CI fails on any vector mismatch. No mainnet, wallet, or live-trading logic touches this module.

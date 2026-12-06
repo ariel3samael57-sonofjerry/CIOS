@@ -1,0 +1,6 @@
+# Document Gap Report Format Used By Engre
+
+<!-- drafted by the CIOS dev queue (job #2223, model tier large); merged on green CI, reported -->
+## Document gap report format used by ENGRES applications
+
+ENGRES applications produce document gap reports as single markdown sections. Each report opens with a level-two heading followed by plain factual sentences in ASCII punctuation. Reports stay between 120 and 300 words and contain no code fences or binary data. Content identifies missing coverage in kernel sources such as device drivers, filesystems, and scheduler modules while listing exact line counts and function signatures already present in the tree. Research follows a strict paper-or-testnet definition that excludes mainnet activity, real wallets, keys, or live orders. Model selection uses the cios-model chain with ordered fallbacks to gemini, groq, openrouter, and local execution only when prior steps are unavailable. Reports record observed gaps without proposing executable changes or secrets. Every sentence earns its place by adding verifiable detail drawn from the listed source files. The resulting document supports later review under CIOS development rules that favor additive updates and green CI checks before any merge.

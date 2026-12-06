@@ -416,7 +416,7 @@ int nvme_init(void) {
     cmd.cdw0 = NVME_ADMIN_CREATE_CQ;
     cmd.prp1 = (uint64_t)(uintptr_t)icq;
     cmd.cdw10 = (uint32_t)1 | ((uint32_t)(NVME_QSIZE - 1) << 16);
-    cmd.cdw11 = 1; /* physically contiguous, interrupts off */
+    cmd.cdw11 = 3; /* PC, IEN, IV=0 for MSI-X */
     if (admin_cmd(cmd) < 0) {
         nwrite("nvme: create I/O CQ failed\n");
         return -1;

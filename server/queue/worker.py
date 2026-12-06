@@ -559,6 +559,13 @@ def guards(files):
     changed = [l.split("\t") for l in num]
     if not changed:
         raise Junk("no changes")
+    d = git("diff", "--cached", "-U0").stdout
+    adds = [ln for ln in d.splitlines() if ln.startswith("+") and not ln.startswith("+++")]
+    subs = [ln for ln in adds if ln.lstrip("+").strip() and not re.match(r"^\+\s*(#|//|/\*|\*|define |TODO|pass\s*$|\{\s*$|\}\s*$)", ln.lstrip("+").strip())]
+    if not subs:
+        raise Junk("stub diff: only defines/comments/empty/TODO")
+    if len(subs) < 1:
+        raise Junk("no changes")
     if len(changed) > int(W["max_files"]):
         raise Junk(f"{len(changed)} files changed (max {W['max_files']})")
     total = 0
@@ -665,7 +672,13 @@ def ci_status(sha):
     if any((r.get("status") or "") != "completed" for r in runs):
         return "pending", summ
     ok = {"success", "skipped", "neutral"}
+    # Cancelled/timed-out/stale runs are not evidence against the PR
+    # (concurrency cancellations mass-failed reviews 2026-12-06):
+    # HOLD as pending so sync_reviews re-probes instead of failing.
+    hold = {"cancelled", "timed_out", "stale", "action_required", None}
     conclusions = [r.get("conclusion") for r in runs]
+    if any(c in hold for c in conclusions) and not any(c == "failure" for c in conclusions):
+        return "pending", summ
     if all(c in ok for c in conclusions) and any(c == "success" for c in conclusions):
         return "green", summ
     return "red", summ

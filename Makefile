@@ -366,7 +366,7 @@ release: x86_64 aarch64 riscv64
 host-test:
 	@echo "== Running host tests =="
 	@for t in tests/*.sh; do \
-		if [ -f "$$t" ] && ! grep -q "qemu" "$$t"; then \
+		if [ -f "$$t" ] && ! grep -qE "qemu-system|boot-uefi" "$$t"; then \
 			echo "Running $$t"; \
 			bash "$$t" || exit 1; \
 		fi; \

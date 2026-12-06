@@ -1,0 +1,6 @@
+## VFS Stub Interface
+interface VFS {
+  fn mount(path: str) -> int;
+  fn open(path: str) -> int;
+  fn read(fd: int, buf: ptr, len: int) -> int;
+}

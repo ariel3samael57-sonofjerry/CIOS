@@ -1,0 +1,5 @@
+module DimMatrix
+fn checked_step(m: Matrix, units: Units) -> Result<Matrix, DimErr> {
+  if !track_units(m, units) { return Err(DimErr) }
+  mul_checked(m, m)
+}

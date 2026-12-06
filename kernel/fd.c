@@ -164,6 +164,47 @@ int fd_pipe(int *rfd, int *wfd) {
 }
 
 
+int fd_dup(int oldfd) {
+    if (oldfd < 0 || oldfd >= FD_MAX || !ftab()[oldfd].used)
+        return -1;
+    int newfd = alloc_fd();
+    if (newfd < 0) return -1;
+
+    struct fd_entry *t = ftab();
+    t[newfd].used = t[oldfd].used;
+    t[newfd].kind = t[oldfd].kind;
+    t[newfd].pipe_id = t[oldfd].pipe_id;
+    t[newfd].flags = t[oldfd].flags;
+    t[newfd].offset = t[oldfd].offset;
+    t[newfd].size = t[oldfd].size;
+    for (int k = 0; k < 64; k++) t[newfd].path[k] = t[oldfd].path[k];
+    for (int k = 0; k < 8192; k++) t[newfd].buf[k] = t[oldfd].buf[k];
+
+    if (t[newfd].kind == FD_KIND_PIPE_R) {
+        int pi = t[newfd].pipe_id;
+        if (pi >= 0 && pi < PIPE_MAX && pipes[pi].used)
+            pipes[pi].readers++;
+    }
+    if (t[newfd].kind == FD_KIND_PIPE_W) {
+        int pi = t[newfd].pipe_id;
+        if (pi >= 0 && pi < PIPE_MAX && pipes[pi].used)
+            pipes[pi].writers++;
+    }
+    return newfd;
+}
+
+int fd_dup2(int oldfd, int newfd) {
+    if (oldfd < 0 || oldfd >= FD_MAX || !ftab()[oldfd].used)
+        return -1;
+    if (newfd < 0 || newfd >= FD_MAX)
+        return -1;
+    if (oldfd == newfd)
+        return newfd;
+    if (ftab()[newfd].used)
+        fd_close(newfd);
+    return fd_dup(oldfd);
+}
+
 /* Phase AE: create a process fd that wraps a socket */
 int fd_socket(int domain, int type) {
     int s = sock_socket(domain, type);
@@ -380,6 +421,26 @@ int fd_close(int fd) {
     return 0;
 }
 
+
+int fd_lseek(int fd, int64_t offset, int whence) {
+    if (fd < 0 || fd >= FD_MAX || !ftab()[fd].used)
+        return -1;
+    if (ftab()[fd].kind != FD_KIND_FILE)
+        return -1;
+    int64_t new_offset;
+    if (whence == 0) {
+        new_offset = offset;
+    } else if (whence == 1) {
+        new_offset = (int64_t)ftab()[fd].offset + offset;
+    } else if (whence == 2) {
+        new_offset = (int64_t)ftab()[fd].size + offset;
+    } else {
+        return -1;
+    }
+    if (new_offset < 0) return -1;
+    ftab()[fd].offset = (uint32_t)new_offset;
+    return (int)new_offset;
+}
 
 int fd_set_flags(int fd, int flags) {
     if (fd < 0 || fd >= FD_MAX || !ftab()[fd].used) return -1;

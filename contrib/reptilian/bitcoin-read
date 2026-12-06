@@ -1,0 +1,7 @@
+// read-only Bitcoin blocks/txs via mempool.space (tests mocked offline)
+fn read_block(height: u64) -> Option<Vec<u8>> { None }
+fn read_tx(txid: &str) -> Option<Vec<u8>> { None }
+#[cfg(test)]
+mod tests {
+    #[test] fn mock_block() { assert!(super::read_block(0).is_none()); }
+}

@@ -1,0 +1,9 @@
+ACPI is an open-source implementation of the Advanced Configuration and Power Interface (ACPI) specification.
+
+This directory contains the ACPICA library and associated files.
+
+To use this library, follow these steps:
+
+1. Download the latest version of ACPICA from the official website.
+2. Extract the downloaded archive to this directory.
+3. Build the library according to the instructions provided in the README file.

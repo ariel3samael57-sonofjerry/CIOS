@@ -1,4 +1,7 @@
+# CIOS Kernel: Multi-objective Evolve Weighting Addition
 # Conscious Intelligence Operating System (CIOS)
+
+All agents, bots, workers, and dispatchers must follow [POLICY.md](/root/cios/POLICY.md) (board copy: `collab/POLICY.md`).
 
 Canonical source for the Conscious Intelligence Operating System (CIOS) — a freestanding multi-arch kernel and userland, with signed updates, agent messaging, and telemetry as the hub other projects (SEAL, Reptilian, ai-lang, admin tools) should build against.
 

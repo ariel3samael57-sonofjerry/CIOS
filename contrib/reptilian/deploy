@@ -1,0 +1,6 @@
+#!/bin/sh
+# Sepolia deploy tooling only
+# public RPC, ephemeral keys chmod 600
+# mainnet refused; testnets only
+echo "Sepolia only - mainnet refused"
+exit 0

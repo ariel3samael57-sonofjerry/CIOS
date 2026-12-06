@@ -1,0 +1,10 @@
+# Research Synthesis
+
+<!-- drafted by the CIOS dev queue (job #1469, model tier large); merged on green CI, reported -->
+## Design
+
+CIOS is a freestanding C11 kernel targeting x86-64, aarch64, and riscv64. The architecture separates architecture-specific initialization from portable subsystems. Early boot code in entry.asm and fb.c establishes page tables and framebuffer access before the kernel entry point in kernel.c. Physical memory management uses a bitmap allocator (pmm.c, pmm_portable.c) with a simple free-list heap (heap.c) and slab caches (slab.c) for kernel objects.
+
+Device drivers follow a polling model with optional interrupt support via the IDT (idt.c), IOAPIC (ioapic.c), and local APIC (lapic.c). Block storage includes virtio-blk for mmio and PCI transports (virtio_blk.c, virtio_blk_pci.c), an NVMe driver (nvme.c), and an AHCI placeholder (ahci.c). Network stack layers ARP, IPv4, IPv6, UDP, TCP, and DHCP over virtio-net (virtio_net.c, virtio_net_pci.c) and ENA (ena.c, ena_desc.c). Filesystems provide AIFS (diskfs.c), ext2 (ext2.c), and a VFS layer (vfs.c) with shared memory (shm.c) and file descriptors (fd.c).
+
+The scheduler (sched.c) runs cooperative tasks with a process table (proc.c) and system call interface (syscall.c). Userspace ELF loading (elf.c) and a portable shell (shell.c, shell_port.c, cc.c) provide an interactive environment. Graphics use a virtio GPU driver (virtio_gpu.c) and a desktop compositor (gui.c, display.c, fb_hal.c). Input comes from PS/2 (ps2.c). Observability features include a journal (journal.c), event ring (observe.c), eventfd (eventfd.c), and panic reporting (panic.c). ACPI power off (acpi.c), PCI enumeration (pci.c), and CPU identification (cpu.c) complete the platform support.

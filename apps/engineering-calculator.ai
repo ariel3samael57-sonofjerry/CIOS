@@ -1,0 +1,6 @@
+## engineering calculator
+units length:m mass:kg time:s
+fn force(m, a) = m * a : kg*m/s2
+fn energy(m, v) = 0.5 * m * v * v : kg*m2/s2
+test force(2, 3) == 6
+test energy(2, 3) == 9

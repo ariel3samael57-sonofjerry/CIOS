@@ -1,0 +1,7 @@
+## AI lang timestep harness vectors
+step=0 state=init
+step=1 state=tick dt=1
+step=2 state=step dt=1
+step=3 state=step dt=1
+step=4 state=done
+## end

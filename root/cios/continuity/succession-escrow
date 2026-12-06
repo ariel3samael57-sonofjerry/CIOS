@@ -1,0 +1,10 @@
+# Succession Escrow
+
+<!-- drafted by the CIOS dev queue (job #1315, model tier large); merged on green CI, reported -->
+## Design
+
+The C6 succession protocol ensures kernel continuity without exposing live secrets. Primary cryptographic keys are held exclusively by Adam in an offline, air-gapped environment. The system never stores private keys in memory, disk, or network buffers during normal operation. Instead, it relies on a key-escrow mechanism where encrypted key fragments are distributed across trusted, isolated nodes. These fragments are only reassembled during a verified succession event, triggered by a specific, signed command from the primary operator.
+
+The design enforces strict separation of duties. The kernel maintains a state machine that tracks the current operator status. If the primary operator becomes unavailable, the system enters a dormant state, refusing to execute privileged operations until a valid succession handshake is completed. This handshake requires a quorum of encrypted fragments to be presented and verified against a pre-shared public key. No single node holds sufficient data to reconstruct the key alone, preventing unauthorized access or insider threats.
+
+All communication during the succession process is encrypted using ephemeral session keys, derived from the reassembled master key. The kernel logs every step of the succession attempt to an append-only journal, ensuring full auditability. If the quorum is not met within a defined timeout, the system reverts to a safe, read-only mode. This approach guarantees that no live secrets are ever exposed to the network or untrusted processes. The architecture prioritizes availability and integrity, ensuring that the kernel can transition control smoothly while maintaining the highest level of cryptographic security. This design aligns with the principle of least privilege, limiting access to critical functions only when explicitly authorized by the designated successor.

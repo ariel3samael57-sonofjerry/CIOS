@@ -1,0 +1,14 @@
+# Model Integration
+
+<!-- drafted by the CIOS dev queue (job #1465, model tier large); merged on green CI, reported -->
+## Model Integration Design
+
+The model-eval subsystem integrates paid LLM backends through a capability-negotiation layer that respects CIOS operational constraints. DeepSeek Flash and GLM-5.2 endpoints are configured via environment variables injected at deploy time; no keys or secrets enter the repository. Each backend exposes a standardized JSON-over-HTTP contract with explicit timeout caps (30s default, 60s max) and token budgets enforced by the caller.
+
+Smoke tests run in CI against staging endpoints before any production traffic. Tests verify: authentication succeeds, model identifier matches expected version, latency stays under cap, and response schema validates. Failures block merge; the pipeline does not weaken assertions to hide regressions.
+
+The integration prefers remote execution over local inference to honor the t3.micro load guard. A fallback chain routes requests: primary backend  secondary backend  cached synthetic response. Each hop logs latency and error class (timeout, auth, schema, rate-limit) to the observe ring for post-hoc analysis.
+
+Configuration lives in a single additive file under `model-eval/config/`; updates append new backend stanzas without overwriting existing ones. The scheduler reads this file at startup and rebuilds the routing table. No runtime writes to the config directory.
+
+Observability hooks emit structured events for every request: backend selected, tokens consumed, wall time, success flag. These feed the existing journal and observe subsystems without new dependencies.

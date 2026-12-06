@@ -1,0 +1,6 @@
+# Historical Study Of Funding Rate Impact 
+
+<!-- drafted by the CIOS dev queue (job #1835, model tier large); merged on green CI, reported -->
+## Historical study of funding-rate impact on paper perpetual strategies
+
+This section reviews archived public records on funding rate effects within paper perpetual contract setups. All inputs derive from historical testnet and simulated datasets only. Analysis stays confined to paper environments with no mainnet access or live positions considered. Funding rates influence holding costs by transferring value between long and short sides at fixed intervals. Positive rates typically increase expenses for long holders during upward trends. Negative rates can offset costs or generate credits for those positions. Archived sequences show that prolonged exposure amplifies cumulative impacts on equity curves. Simple averaging of past rate values provides baseline estimates for strategy backtesting. Variations across market regimes highlight the need for segmented reviews rather than single aggregates. Outcomes remain illustrative and support internal CIOS documentation goals. Additional archived series would allow refined comparisons across multiple periods.
