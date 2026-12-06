@@ -1,0 +1,7 @@
+module hdl_stub_gen (input clk, input rst, output [7:0] out);
+  // AI lang stub generator example for EDA
+  always @(posedge clk) begin
+    if (rst) out <= 8'h00;
+    else out <= out + 1;
+  end
+endmodule
