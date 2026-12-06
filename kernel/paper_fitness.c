@@ -1,3 +1,65 @@
+#include <stdint.h>
+#include <stddef.h>
+
+typedef struct {
+    double *equity_curve;
+    size_t n_points;
+    double risk_free_rate;
+} fitness_input_t;
+
+typedef struct {
+    double calmar_ratio;
+    double max_drawdown;
+    double annualized_return;
+    double fitness_score;
+} fitness_output_t;
+
+static double max_drawdown(const double *equity, size_t n) {
+    double peak = equity[0];
+    double max_dd = 0.0;
+    for (size_t i = 1; i < n; i++) {
+        if (equity[i] > peak) peak = equity[i];
+        double dd = (peak - equity[i]) / peak;
+        if (dd > max_dd) max_dd = dd;
+    }
+    return max_dd;
+}
+
+static double annualized_return(const double *equity, size_t n, double rf) {
+    if (n < 2) return 0.0;
+    double total_return = (equity[n-1] - equity[0]) / equity[0];
+    double years = (double)n / 252.0;
+    if (years <= 0.0) return 0.0;
+    double ann = pow(1.0 + total_return, 1.0 / years) - 1.0;
+    return ann - rf;
+}
+
+void paper_fitness(const fitness_input_t *in, fitness_output_t *out) {
+    if (!in || !out || !in->equity_curve || in->n_points < 2) {
+        out->calmar_ratio = 0.0;
+        out->max_drawdown = 1.0;
+        out->annualized_return = 0.0;
+        out->fitness_score = -1.0;
+        return;
+    }
+
+    out->max_drawdown = max_drawdown(in->equity_curve, in->n_points);
+    out->annualized_return = annualized_return(in->equity_curve, in->n_points, in->risk_free_rate);
+
+    if (out->max_drawdown > 0.0) {
+        out->calmar_ratio = out->annualized_return / out->max_drawdown;
+    } else {
+        out->calmar_ratio = out->annualized_return > 0.0 ? 1e6 : 0.0;
+    }
+
+    double dd_weight = 0.4;
+    double calmar_weight = 0.6;
+    double norm_dd = out->max_drawdown > 0.5 ? 0.5 : out->max_drawdown;
+    double norm_calmar = out->calmar_ratio > 3.0 ? 3.0 : (out->calmar_ratio < -3.0 ? -3.0 : out->calmar_ratio);
+    norm_calmar = (norm_calmar + 3.0) / 6.0;
+
+    out->fitness_score = calmar_weight * norm_calmar - dd_weight * (norm_dd / 0.5);
+}
 #include "evolve.h"
 
 static double max_drawdown_penalty(double equity[], size_t n) {
