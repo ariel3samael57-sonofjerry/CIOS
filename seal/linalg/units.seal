@@ -1,0 +1,4 @@
+module Units
+type Dim = struct { val: f64; unit: str }
+fn check_units(a: Dim, b: Dim) -> bool { a.unit == b.unit }
+fn add(a: Dim, b: Dim) -> Dim { if check_units(a,b) { Dim{val:a.val+b.val, unit:a.unit} } else { panic } }
