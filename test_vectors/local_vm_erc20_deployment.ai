@@ -1,0 +1,5 @@
+## local-vm erc20 deploy
+vm=local
+lang=ai
+contract=ERC20
+action=deploy-testnet-only
