@@ -1,0 +1,5 @@
+// simple circuit simulator stub
+func simulate(c) {
+  // stub: no eval
+  return c
+}
