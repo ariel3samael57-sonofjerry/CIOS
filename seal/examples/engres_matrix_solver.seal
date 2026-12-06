@@ -1,0 +1,10 @@
+## ENGRES matrix solver
+fn solve(A: mat, b: vec) -> vec {
+  let x = engres_lu(A) \ b
+  assert(norm(A*x - b) < 1e-9)
+  x
+}
+test "small" {
+  let A = [[2,1],[1,2]]
+  assert(solve(A, [1,1]) == [1/3, 1/3])
+}
