@@ -1,0 +1,7 @@
+## simple ODE Euler stepper
+fn step(state, dt):
+    state.v += state.a * dt
+    state.x += state.v * dt
+    return state
+end
+// physics sim example, paper only
