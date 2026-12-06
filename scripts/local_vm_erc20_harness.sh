@@ -1,8 +1,7 @@
 #!/bin/sh
-# local-VM only ERC-20 smoke harness (AI-lang template)
+# local-VM only ERC-20 harness (paper/testnet only; no node, no keys, no RPC).
+# Was an echo-only stub (#2466); now runs the real in-process py-evm harness
+# from job #2586 against the three golden parity ERC-20 contracts.
 set -e
-echo "deploy template"
-echo "mint 1000"
-echo "transfer 100"
-echo "balance check: 900"
-echo "PASS"
+ROOT=$(cd "$(dirname "$0")/.." && pwd)
+exec sh "$ROOT/tests/sc-localvm.sh"
