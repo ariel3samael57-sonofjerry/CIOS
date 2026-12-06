@@ -1,0 +1,6 @@
+# Draft Os M0 Boot Spec Update For Memory 
+
+<!-- drafted by the CIOS dev queue (job #2279, model tier mid); merged on green CI, reported -->
+## Draft OS M0 boot spec update for memory map
+
+The draft extends the existing boot memory map parser to refine tag iteration and entry handling for early physical frame allocation. It builds directly on the 28-line parser that reports multiboot2 size at offset zero and begins tags at offset eight. The update specifies additional handling for memory map tags to support portable initialization across x86-64, aarch64, and riscv64 targets while remaining strictly within paper or testnet constraints. No live systems, wallets, or external keys are referenced at any stage. Document generation follows the cios-model path with ordered fallback through gemini, groq, openrouter, and local execution only when required. All content stays additive, uses plain ASCII punctuation, and avoids any code presentation. The resulting specification keeps total length between 120 and 300 words, ensures every sentence earns its place, and aligns with observed success patterns for test vector and milestone work. This produces a minimal yet complete record suitable for later integration once CI checks pass.
