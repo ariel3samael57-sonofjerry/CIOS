@@ -1,0 +1,7 @@
+#!/usr/bin/env python3
+def parse_command(k):
+    if k in ('/prs','/books','/batches','/brief'): return k[1:]
+    return None
+def plan_action(b): return b
+import readonly_reports
+HELP = '/prs /books /batches /brief'
