@@ -1,0 +1,5 @@
+fn test_linalg_infer() {
+  let v: vec<f32> = [1.0, 2.0]
+  let m = matmul(v, v)
+  assert_type(m, vec<f32>)
+}
