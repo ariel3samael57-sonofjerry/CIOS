@@ -1,0 +1,3 @@
+type Dimension = struct { m:i32; l:i32; t:i32 }
+type Unit = struct { dim:Dimension; scale:f64 }
+func dim_eq(a:Dimension, b:Dimension):bool { return a.m==b.m && a.l==b.l && a.t==b.t }
