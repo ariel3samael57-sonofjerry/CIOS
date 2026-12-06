@@ -1,0 +1,234 @@
+// CIOS krakenbot strategy genome rules, Skynet v0.1.
+//
+// This file is the source of truth for which strategy parameters may evolve,
+// their bounds, and the genetic operators (mutation and crossover). The Python
+// evolution loop calls these functions through the Skynet interpreter.
+//
+// Hard risk limits are NOT genes and can never be mutated: the daily-loss
+// kill switch, max open positions, max position fraction, the per-trade risk
+// cap, the taker fee, and the live/execute switches. validate() refuses any
+// genome that names one of them. size_scale can only shrink sizing (<= 1.0).
+
+fn forbidden() {
+    return ["daily_loss", "max_positions", "max_pos", "risk", "taker_fee",
+            "live", "execute_orders", "key", "secret", "base_url", "nonce_path"];
+}
+
+fn fgene(lo, hi, sigma) {
+    return {"kind": "float", "lo": lo, "hi": hi, "sigma": sigma};
+}
+
+fn cgene(options) {
+    return {"kind": "choice", "options": options};
+}
+
+fn spec() {
+    return {
+        "min_conf": fgene(0.30, 0.95, 0.05),
+        "w_trend": fgene(0.0, 0.50, 0.05),
+        "w_breakout": fgene(0.0, 0.50, 0.05),
+        "w_volume": fgene(0.0, 0.50, 0.05),
+        "w_meanrev": fgene(0.0, 0.50, 0.05),
+        "w_momentum": fgene(0.0, 0.50, 0.05),
+        "w_volregime": fgene(0.0, 0.50, 0.05),
+        "w_rsi": fgene(0.0, 0.50, 0.05),
+        "w_macd": fgene(0.0, 0.50, 0.05),
+        "w_ema_cross": fgene(0.0, 0.50, 0.05),
+        "w_atr": fgene(0.0, 0.50, 0.05),
+        "w_bbands": fgene(0.0, 0.50, 0.05),
+        "w_rvol": fgene(0.0, 0.50, 0.05),
+        "w_fng": fgene(0.0, 0.50, 0.05),
+        "breakout_mom": fgene(0.001, 0.02, 0.002),
+        "breakout_range": fgene(0.002, 0.03, 0.003),
+        "vr_min": fgene(1.0, 2.5, 0.1),
+        "z_lo": fgene(-3.5, -0.5, 0.2),
+        "z_hi": fgene(-2.0, 0.0, 0.2),
+        "volregime_range": fgene(0.003, 0.04, 0.003),
+        "mom_lb": cgene([6, 8, 10, 12, 16, 20, 24, 32]),
+        "z_win": cgene([10, 14, 20, 30, 40, 60]),
+        "vol_win": cgene([10, 14, 20, 30, 40, 60]),
+        "sl": fgene(0.004, 0.05, 0.003),
+        "tp": fgene(0.006, 0.10, 0.005),
+        "trail": fgene(0.003, 0.05, 0.003),
+        "size_scale": fgene(0.25, 1.0, 0.1),
+        "cooldown_bars": cgene([0, 1, 2, 3, 6, 12]),
+        // Correlation-matrix pair filter (evolve-candidate dimension only;
+        // corr_max=1.0 disables the filter, reproducing incumbent behaviour).
+        "corr_max": fgene(0.50, 1.00, 0.05),
+        "corr_win": cgene([20, 40, 60, 120, 240]),
+    };
+}
+
+// Deterministic PRNG (LCG mod 2^31). State lives in a map so helpers can
+// advance it without rebinding.
+fn rng_new(seed) {
+    let mut s = seed % 2147483648;
+    if s < 0 {
+        s = s + 2147483648;
+    }
+    return {"s": s};
+}
+
+fn rng_next(rng) {
+    rng["s"] = (rng["s"] * 1103515245 + 12345) % 2147483648;
+    return float(rng["s"]) / 2147483648.0;
+}
+
+// Approximate standard normal: sum of 12 uniforms minus 6.
+fn rng_gauss(rng) {
+    let mut t = 0.0;
+    for i in range(12) {
+        t = t + rng_next(rng);
+    }
+    return t - 6.0;
+}
+
+fn clampf(v, lo, hi) {
+    if v < lo {
+        return lo;
+    }
+    if v > hi {
+        return hi;
+    }
+    return v;
+}
+
+fn index_of(xs, v) {
+    for i in range(len(xs)) {
+        if xs[i] == v {
+            return i;
+        }
+    }
+    return -1;
+}
+
+// Mutate each gene with probability `rate`. Floats take a Gaussian step of
+// `sigma` and are clamped. Choice genes step to a neighbouring option.
+fn mutate(g, seed, rate) {
+    let rng = rng_new(seed);
+    let sp = spec();
+    let out = {};
+    for name in keys(sp) {
+        let s = sp[name];
+        let v = g[name];
+        let roll = rng_next(rng);
+        if roll < rate {
+            if s["kind"] == "float" {
+                out[name] = clampf(v + rng_gauss(rng) * s["sigma"], s["lo"], s["hi"]);
+            } else {
+                let opts = s["options"];
+                let i = index_of(opts, v);
+                let mut j = i + 1;
+                if rng_next(rng) < 0.5 {
+                    j = i - 1;
+                }
+                if j < 0 {
+                    j = 1;
+                }
+                if j >= len(opts) {
+                    j = len(opts) - 2;
+                }
+                out[name] = opts[j];
+            }
+        } else {
+            out[name] = v;
+        }
+    }
+    return repair(out);
+}
+
+// Uniform crossover: each gene comes from parent a or b.
+fn crossover(a, b, seed) {
+    let rng = rng_new(seed);
+    let out = {};
+    for name in keys(spec()) {
+        if rng_next(rng) < 0.5 {
+            out[name] = a[name];
+        } else {
+            out[name] = b[name];
+        }
+    }
+    return repair(out);
+}
+
+// Keep cross-gene relations sane after an operator: z_lo below z_hi.
+fn repair(g) {
+    if g["z_lo"] >= g["z_hi"] {
+        let lo = g["z_hi"];
+        g["z_hi"] = g["z_lo"];
+        g["z_lo"] = lo;
+    }
+    if g["z_hi"] - g["z_lo"] < 0.1 {
+        g["z_lo"] = clampf(g["z_hi"] - 0.1, -3.5, -0.5);
+    }
+    return g;
+}
+
+// The seal check. Ok(()) only if every gene is present, typed, in bounds,
+// no hard-limit or unknown key is present, z_lo < z_hi, and take-profit
+// clears the round-trip fee (fee awareness).
+fn validate(g, fee) {
+    for bad in forbidden() {
+        if has(g, bad) {
+            return Err("hard risk limit is not a gene: " + bad);
+        }
+    }
+    let sp = spec();
+    for name in keys(g) {
+        if not has(sp, name) {
+            return Err("unknown gene: " + name);
+        }
+    }
+    for name in keys(sp) {
+        if not has(g, name) {
+            return Err("missing gene: " + name);
+        }
+        let s = sp[name];
+        let v = g[name];
+        if s["kind"] == "float" {
+            if typeof(v) != "float" {
+                return Err("gene must be float: " + name);
+            }
+            if v < s["lo"] or v > s["hi"] {
+                return Err("gene out of bounds: " + name);
+            }
+        } else {
+            if typeof(v) != "int" {
+                return Err("gene must be int: " + name);
+            }
+            if index_of(s["options"], v) < 0 {
+                return Err("gene not an allowed option: " + name);
+            }
+        }
+    }
+    if not (g["z_lo"] < g["z_hi"]) {
+        return Err("z_lo must be below z_hi");
+    }
+    if not (g["tp"] > 2.0 * fee) {
+        return Err("take profit does not clear round-trip fee");
+    }
+    return Ok(());
+}
+
+// One-line text form for the Python bridge: name=value;name=value
+fn encode(g) {
+    let mut out = "";
+    for name in keys(spec()) {
+        out = out + name + "=" + str(g[name]) + ";";
+    }
+    return out;
+}
+
+fn encode_spec() {
+    let sp = spec();
+    let mut out = "";
+    for name in keys(sp) {
+        let s = sp[name];
+        if s["kind"] == "float" {
+            out = out + name + ":float:" + str(s["lo"]) + ":" + str(s["hi"]) + ":" + str(s["sigma"]) + ";";
+        } else {
+            out = out + name + ":choice:" + str(s["options"]) + ";";
+        }
+    }
+    return out;
+}
