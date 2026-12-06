@@ -1,0 +1,8 @@
+## dim check proto
+fn check_dim(e) {
+  match e {
+    Add(a,b) => if dim(a)==dim(b) { dim(a) } else { err }
+    Mul(a,b) => dim(a)*dim(b)
+    _ => base(e)
+  }
+}
