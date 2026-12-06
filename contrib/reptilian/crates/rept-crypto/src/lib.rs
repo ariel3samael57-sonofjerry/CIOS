@@ -3,6 +3,8 @@
 //! This crate deliberately exposes primitives, not wallet-file management or
 //! transaction signing policy. Callers must protect secret key material.
 
+pub mod address;
+
 use thiserror::Error;
 
 #[derive(Debug, Error, PartialEq, Eq)]
