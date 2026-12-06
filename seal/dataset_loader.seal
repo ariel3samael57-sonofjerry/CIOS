@@ -1,0 +1,11 @@
+## dataset loader + tracker
+load(path):
+  open(path) -> rows
+  return rows
+track(exp, metrics):
+  log(exp, metrics)
+  save("experiments.log")
+run(exp):
+  data = load(exp.dataset)
+  res = model(data)
+  track(exp, res)
