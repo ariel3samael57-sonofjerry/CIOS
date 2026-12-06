@@ -1,0 +1,9 @@
+fn matmul(a: matrix, b: matrix) -> matrix {
+    let c = zeros(rows(a), cols(b))
+    for i in 0..rows(a) {
+        for j in 0..cols(b) {
+            c[i][j] = dot(a[i], b[:,j])
+        }
+    }
+    c
+}
