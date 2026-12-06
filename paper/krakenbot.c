@@ -23,14 +23,21 @@ double macd(double* closes, int len) {
     if (len < 26) return 0.0;
     return ema(closes, 12, len) - ema(closes, 26, len);
 }
-static double ema(double price, double prev, double alpha) {
+static double ema_step(double price, double prev, double alpha) {
     return alpha * price + (1.0 - alpha) * prev;
 }
 
 double mtf_ema_filter(double p1, double p5, double p15,
                       double *e1, double *e5, double *e15) {
-    *e1 = ema(p1, *e1, 0.1);
-    *e5 = ema(p5, *e5, 0.05);
-    *e15 = ema(p15, *e15, 0.02);
+    *e1 = ema_step(p1, *e1, 0.1);
+    *e5 = ema_step(p5, *e5, 0.05);
+    *e15 = ema_step(p15, *e15, 0.02);
     return (*e1 > *e5 && *e5 > *e15) ? 1.0 : 0.0;
+}
+#include <stdint.h>
+
+int64_t obv_filter(int64_t vol, int64_t close, int64_t prev_close, int64_t prev_obv) {
+    if (close > prev_close) return prev_obv + vol;
+    if (close < prev_close) return prev_obv - vol;
+    return prev_obv;
 }
