@@ -1,0 +1,6 @@
+fn step_rigid2d(s, dt):
+    s.v += s.f * dt
+    s.p += s.v * dt
+    s.w += s.t * dt
+    s.r += s.w * dt
+    resolve_contacts(s)
