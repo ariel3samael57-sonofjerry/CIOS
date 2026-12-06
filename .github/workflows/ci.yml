@@ -5,8 +5,11 @@ jobs:
     runs-on: ubuntu-latest
     steps:
     - uses: actions/checkout@v4
-    - name: Install toolchain
-      run: ./server/bin/cios-toolchain install eslint@9
+    - uses: actions/setup-node@v4
+      with:
+        node-version: "20"
+    - name: Install eslint
+      run: npm install --no-save eslint@9
     - name: Lint AI-lang TS
       run: |
         if [ -n "" ]; then
