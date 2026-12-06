@@ -1,0 +1,5 @@
+## RC Simulator
+units: ohm, farad, sec
+fn tau(r,c) { r*c }
+fn report(gap) { gap }
+simulate(r=1e3,c=1e-6) -> report(tau(r,c))
