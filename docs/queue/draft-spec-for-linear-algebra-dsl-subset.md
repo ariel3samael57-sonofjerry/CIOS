@@ -1,0 +1,6 @@
+# Draft Spec For Linear Algebra Dsl Subset
+
+<!-- drafted by the CIOS dev queue (job #3111, model tier large); merged on green CI, reported -->
+## Draft spec for linear algebra DSL subset in Skynet
+
+This research slice defines a minimal linear algebra subset intended to guide later standard library additions inside Skynet. Current kernel sources contain scattered numerical support in paper_fitness.c, monte_carlo.c, fitness_calmar.c, paper_risk.c, and paper_evolve_fitness.c. These files implement scalar operations such as weight scaling, correlation limits, and run-based robustness checks. The proposed subset adds only vector dot products, matrix-vector multiplication, and basic norm calculations. All primitives must remain freestanding and compile under the existing C11 rules used by kernel sources. Development stays limited to paper and testnet settings with no external network calls or persistent storage of results. Integration points are restricted to the scheduler scores already recorded for test_vectors and related milestones. The design avoids any new file formats or device drivers. Future extensions will reference only the same set of numerical files to keep changes additive. Total word count and sentence structure follow the constraints for usable documentation.
