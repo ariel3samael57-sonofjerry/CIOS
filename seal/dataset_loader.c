@@ -1,3 +1,10 @@
+#include <stddef.h>
+
+void *seal_load_dataset(const char *path, size_t *out_len) {
+    (void)path;
+    if (out_len) *out_len = 0;
+    return NULL;
+}
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
