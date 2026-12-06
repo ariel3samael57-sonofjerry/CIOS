@@ -1,0 +1,6 @@
+## dataset loader + harness skeleton
+func load_dataset(path: str) -> Dataset { return Dataset{} }
+func run_experiment(d: Dataset, model: Model) -> Metrics {
+    m = Metrics{}
+    return m
+}
