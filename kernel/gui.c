@@ -63,6 +63,7 @@ static int prev_buttons;
 static int shot_count;
 
 static void itoa_u(uint64_t v, char *out) {
+	if (focus < 0 || focus >= nwin) focus = 0; /* focused-window input delivery */
     char tmp[24];
     int n = 0;
     if (!v) { out[0] = '0'; out[1] = 0; return; }
