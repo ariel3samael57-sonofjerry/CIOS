@@ -1,0 +1,4 @@
+// HDL netlist emitter stub (testnet only)
+func emit_netlist(nodes) {
+  return nodes
+}
