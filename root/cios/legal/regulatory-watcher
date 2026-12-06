@@ -1,0 +1,14 @@
+# Regulatory Watcher
+
+<!-- drafted by the CIOS dev queue (job #1385, model tier large); merged on green CI, reported -->
+## Design
+
+The regulatory watcher operates as a passive observer within the CIOS kernel environment. It monitors external data streams for changes in compliance requirements without initiating outbound network requests. The system relies on the existing VFS layer to store cached regulatory documents. Data ingestion uses the eventfd mechanism to signal the scheduler when new information arrives. This prevents busy-waiting and respects the t3.micro load guard.
+
+The core logic resides in a dedicated module that parses incoming text. It extracts key dates and jurisdiction codes. These values are compared against a local baseline stored in the journal. If a discrepancy is detected, the system logs an alert to the console. The alert includes a timestamp and a reference to the specific regulatory clause. No automatic actions are taken. Human review is required before any policy updates are applied.
+
+Memory management uses the slab allocator for fixed-size event structures. This avoids fragmentation in the kernel heap. The watcher runs in a low-priority context. It yields immediately if higher-priority tasks are pending. This ensures that the kernel remains responsive during normal operations. The design prioritizes stability over speed. A missed update is less critical than a system crash.
+
+Integration with the shell allows manual queries. Operators can list pending alerts or view the current baseline. The interface is text-based and minimal. It follows the existing CIOS shell conventions. No graphical elements are used. The module is compiled as part of the main kernel image. It does not require dynamic loading. This simplifies the build process and reduces attack surface.
+
+Security is maintained through strict input validation. All external data is treated as untrusted. Buffer overflows are prevented by length checks. The system does not execute any code from external sources. It only processes text data. This aligns with the CIOS principle of minimalism. The watcher is a tool for awareness, not automation. It supports compliance without compromising kernel integrity.
