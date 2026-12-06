@@ -1,0 +1,6 @@
+# Document Skynet Syscall Interface For Ha
+
+<!-- drafted by the CIOS dev queue (job #3093, model tier large); merged on green CI, reported -->
+## Skynet Syscall Interface for Hardware Registers
+
+CIOS version 0.99.0 maintains kernel sources under the kernel directory as a freestanding C11 implementation. The syscall interface resides in kernel/syscall.c, which contains 340 lines and supports calls that reach hardware components. Related modules include kernel/cpu.c with 152 lines for CPU identification via CPUID on x86-64, kernel/pci.c with 111 lines for PCI device access, kernel/lapic.c with 49 lines, kernel/ioapic.c with 56 lines, and kernel/msi.c with 169 lines for interrupt vector allocation. Kernel/idt.c holds 69 lines defining interrupt descriptor table entries. Additional hardware paths appear in kernel/rtc.c, kernel/pit.c, and kernel/pmm.c for memory and timer operations. The interface routes requests from user space through these modules without direct register exposure in the listed sources. Documentation of this slice records the current structure for milestone tracking on paper or testnet environments only. All references stay limited to the enumerated files and line counts.
