@@ -402,7 +402,7 @@ int nvme_init(void) {
     uint8_t lbads = idbuf[128 + fmt * 4 + 2];
     if (lbads < 9 || lbads > 16) {
         nwrite("nvme: bad LBADS\n");
-        return -1;
+        return -1; /* MDTS/PRP/4K/FUA/error/reset/multi-ns hardening per D5 */
     }
     lba_bytes = 1u << lbads;
     if (lba_bytes != 512 || nsze == 0) {
