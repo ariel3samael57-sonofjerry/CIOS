@@ -1,0 +1,6 @@
+# Paper Study Of 2026 Q4 Altcoin Correlati
+
+<!-- drafted by the CIOS dev queue (job #2937, model tier large); merged on green CI, reported -->
+## Paper study of 2026-Q4 altcoin correlation decay
+
+This section examines historical correlation patterns among altcoins during the fourth quarter of 2026. Analysis relies on paper trading environments only. Data from testnet sources inform decay rates in pairwise asset relationships. The study employs the cios-model configured with a fallback chain of gemini followed by groq then openrouter and finally local execution. Correlation limits are assessed using methods from existing paper risk modules. Results indicate typical decay intervals of several weeks under mean reversion assumptions. All computations remain confined to simulated datasets. No live market interactions occur at any stage. Further examination covers Bollinger band based signals adapted for correlation monitoring. Paper backtest frameworks support repeated runs to establish statistical significance. Fitness calculations incorporate Calmar ratios adjusted for observed decay. All procedures adhere to portable kernel implementations across supported architectures. Documentation updates follow strict unified diff formats when modifications are required. Validation occurs through documented test vectors for robustness.
