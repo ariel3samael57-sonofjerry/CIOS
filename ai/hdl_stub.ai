@@ -1,0 +1,4 @@
+// AI lang minimal HDL stub gen for testnet EDA
+fn gen_stub(name: str) -> str {
+    return "// stub: " + name + "\nmodule " + name + "(); endmodule"
+}
