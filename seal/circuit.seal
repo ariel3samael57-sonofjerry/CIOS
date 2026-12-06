@@ -1,0 +1,4 @@
+fn sim_and(a: u1, b: u1) -> u1 { a & b }
+fn sim_or(a: u1, b: u1) -> u1 { a | b }
+fn sim_not(a: u1) -> u1 { !a }
+fn sim_mux(s: u1, a: u1, b: u1) -> u1 { if s { b } else { a } }
