@@ -1,0 +1,6 @@
+# Draft Research Kit Readme Listing Exerci
+
+<!-- drafted by the CIOS dev queue (job #2233, model tier mid); merged on green CI, reported -->
+## Draft research kit README listing exercised CIOS language features
+
+This research kit examines the C language constructs applied throughout the CIOS kernel sources. The kernel employs freestanding C11 on multiple architectures including x86-64, aarch64 and riscv64. Key features include static variables for module state, volatile pointers for hardware registers, packed structures for descriptor tables, and inline functions for port access. Buffer management uses simple free lists in the heap allocator. Filesystem code demonstrates struct definitions for inodes and blocks. Network stacks exercise typedefs for protocol headers and function pointers in driver interfaces. The build system relies on minimal compiler subsets for self-hosting shells. All development remains restricted to paper or testnet environments with no connection to live networks or credential handling. Model selection follows the specified fallback sequence starting with cios-model. Documentation adheres to additive changes only and unified diff formats for any modifications. The kit records exercised patterns from 198 logged job outcomes while favoring mid-remote evaluation paths.
