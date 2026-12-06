@@ -7,4 +7,16 @@ on:
       - '.github/workflows/toolchain-typescript.yml'
 
 jobs:
-  install-typescript
+  install-typescript:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Install TypeScript 5.4
+        run: npm install -g typescript@5.4
+      - name: Verify tsc
+        run: tsc --version
