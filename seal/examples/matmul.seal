@@ -1,0 +1,8 @@
+## Linear algebra matrix multiply in SEAL
+
+fn matmul(a: Matrix<f32>, b: Matrix<f32>) -> Matrix<f32> {
+    let (m, k) = a.shape();
+    let (k2, n) = b.shape();
+    assert(k == k2);
+    Matrix::new(m, n, |i, j| (0..k).map(|p| a[i][p] * b[p][j]).sum())
+}
