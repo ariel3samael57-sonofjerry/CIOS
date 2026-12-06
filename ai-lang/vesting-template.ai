@@ -1,0 +1,4 @@
+## vesting template
+fn gen_vesting() {
+  emit_solidity("Vesting", "testnet")
+}
