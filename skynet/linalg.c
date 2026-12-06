@@ -67,3 +67,9 @@ void linalg_vec2_add(const float *a, const float *b, float *out) {
     out[0] = a[0] + b[0];
     out[1] = a[1] + b[1];
 }
+
+// Basic Linalg Solver Stub for Covariance Jobs
+void solve_covariance(double *matrix, int rows, int cols) {
+    // Placeholder implementation
+    printf("Solving covariance matrix of size %d x %d\n", rows, cols);
+}
