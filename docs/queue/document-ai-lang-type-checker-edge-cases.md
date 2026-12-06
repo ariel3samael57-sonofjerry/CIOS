@@ -1,0 +1,6 @@
+# Document Ai Lang Type Checker Edge Cases
+
+<!-- drafted by the CIOS dev queue (job #2344, model tier mid); merged on green CI, reported -->
+## AI Lang Type Checker Edge Cases for Stdlib Numerics
+
+This section records observed edge cases in the AI lang type checker when validating stdlib numeric routines used by ENGRES numeric work. Integer promotion rules fail on mixed signed and unsigned operands larger than 32 bits, producing silent truncation during constant folding. Floating point comparisons against literal zero trigger false positives on denormal values returned from certain random and monte carlo helpers. Division by a compile time constant of one is incorrectly rejected when the dividend carries a user defined precision attribute. Overflow detection in addition and multiplication paths does not propagate through function inlining of bcache or slab allocation counters. Negative zero produced by subtraction is treated as distinct from positive zero in equality checks inside journal and observe modules. Large exponent values in power functions exceed the static range table, causing the checker to fall back to an untyped path that bypasses subsequent width validation. These cases appear only under the gemini to groq fallback chain and are absent from local evaluation. All findings remain limited to paper and testnet contexts.
