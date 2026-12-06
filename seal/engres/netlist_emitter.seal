@@ -1,0 +1,5 @@
+## ENGRES netlist stub
+func emit_gate_netlist(gates: list) -> str {
+    // HDL gate-level emitter stub for EDA
+    return ""
+}
