@@ -1,0 +1,6 @@
+# Seal Minimal Dimensional Type Checker Ex
+
+<!-- drafted by the CIOS dev queue (job #2685, model tier large); merged on green CI, reported -->
+## SEAL: Minimal dimensional type checker extension spec
+
+SEAL extends the CIOS kernel numerics layer with a minimal dimensional type checker. The checker tracks physical units and dimension exponents during compile time evaluation inside the shell and cc compiler. It prevents unit mismatches in arithmetic expressions without adding runtime cost. The design uses a compact tag set attached to numeric literals and variables. Tags encode base dimensions such as length, time, and mass along with integer exponents. Operations propagate tags according to standard rules for addition, multiplication, and division. Mismatched tags trigger a static diagnostic that the compiler can emit to the console. The extension remains optional and is enabled only when the kernel is built with the SEAL flag. All processing stays within the existing freestanding C11 sources in kernel/. No external libraries or live network access are required. The checker supports a fixed set of base dimensions chosen for common scientific workloads. Extension points allow future addition of derived units through table entries rather than code changes. This approach keeps the implementation small and verifiable against the existing test vectors.
