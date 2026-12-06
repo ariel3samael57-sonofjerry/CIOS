@@ -145,6 +145,21 @@ _BUILTINS = {
 # are supported; stdlib imports are not.
 _STDLIB_MODULES = {"fs", "ai", "hash", "proc"}
 
+# Stdlib members the static backends lower to host hooks (job #2552,
+# first slice: fs.exists). Each entry is (params, param types, return
+# type). Importing one of these modules is allowed; only the listed
+# members may be used, and anything else in the module is rejected.
+# The C backend emits a native module whose functions call the host
+# (`sky_vfs_exists`); the host enforces the path policy (write root,
+# secret names, protected prefixes), as the interpreter's fs module does.
+_NATIVE_MODULES: dict[str, dict[str, tuple[tuple[str, ...], tuple[str, ...], str]]] = {
+    "fs": {
+        "exists": (("path",), ("str",), "result"),
+        "read_text": (("path",), ("str",), "result"),
+        "write_text": (("path", "content"), ("str", "str"), "result"),
+    },
+}
+
 
 @dataclass(slots=True)
 class _ModuleInfo:
@@ -319,6 +334,8 @@ class TypeChecker:
         self._loading: set[Path] = loading if loading is not None else set()
         # Import aliases visible in this file: alias -> module info.
         self.module_aliases: dict[str, _ModuleInfo] = {}
+        # Native stdlib aliases (lowered to host hooks): alias -> module.
+        self.native_aliases: dict[str, str] = {}
         self.fns: dict[str, FnStmt] = {}
         self.fn_order: list[str] = []
         # Param lists for named functions AND closures (keyed by the
@@ -409,7 +426,7 @@ class TypeChecker:
                         stmt.column,
                         self.filename,
                     )
-                if stmt.name in self.module_aliases:
+                if stmt.name in self.module_aliases or stmt.name in self.native_aliases:
                     raise CheckError(
                         f"name '{stmt.name}' is both a variable and a module",
                         stmt.line,
@@ -437,7 +454,7 @@ class TypeChecker:
                 stmt.column,
                 self.filename,
             )
-        if alias in self.module_aliases:
+        if alias in self.module_aliases or alias in self.native_aliases:
             raise CheckError(
                 f"module '{alias}' is already imported",
                 stmt.line,
@@ -452,6 +469,9 @@ class TypeChecker:
                 stmt.column,
                 self.filename,
             )
+        if stmt.path in _NATIVE_MODULES:
+            self.native_aliases[alias] = stmt.path
+            return
         if stmt.path in _STDLIB_MODULES:
             raise CheckError(
                 f"stdlib module '{stmt.path}' is not supported by the "
@@ -540,6 +560,24 @@ class TypeChecker:
         if scope.lookup(name) is not None or name in self._top_defined:
             return None
         return self.module_aliases.get(name)
+
+    def _native_of(self, name: str, scope: _Scope) -> str | None:
+        """The native stdlib module an unshadowed alias refers to, or None."""
+        if scope.lookup(name) is not None or name in self._top_defined:
+            return None
+        return self.native_aliases.get(name)
+
+    def _native_member(self, alias: str, module: str, node: Member):
+        table = _NATIVE_MODULES[module]
+        if node.name not in table:
+            raise CheckError(
+                f"stdlib member '{module}.{node.name}' is not supported by the "
+                "static backend (interpreter-only)",
+                node.line,
+                node.column,
+                self.filename,
+            )
+        return table[node.name]
 
     def _collect_may_return_result(self) -> None:
         for name in self.fn_order:
@@ -864,7 +902,7 @@ class TypeChecker:
             return found
         if name in self.top_types and name in self._top_defined:
             return (self.top_types[name], self.top_mutable[name])
-        if name in self.module_aliases:
+        if name in self.module_aliases or name in self.native_aliases:
             return ("module", False)
         return None
 
@@ -1146,6 +1184,10 @@ class TypeChecker:
 
     def _infer_member(self, node: Member, scope: _Scope) -> str | None:
         if isinstance(node.object, Name):
+            native = self._native_of(node.object.name, scope)
+            if native is not None:
+                self._native_member(node.object.name, native, node)
+                return "fn"
             info = self._module_of(node.object.name, scope)
             if info is not None:
                 if node.name in info.functions:
@@ -1331,6 +1373,29 @@ class TypeChecker:
         member = node.callee
         assert isinstance(member, Member)
         if isinstance(member.object, Name):
+            native = self._native_of(member.object.name, scope)
+            if native is not None:
+                params, param_tys, ret = self._native_member(
+                    member.object.name, native, member
+                )
+                if len(node.args) != len(params):
+                    raise CheckError(
+                        f"'{member.name}' takes {len(params)} argument(s), "
+                        f"got {len(node.args)}",
+                        node.line,
+                        node.column,
+                        self.filename,
+                    )
+                for arg, param_ty in zip(node.args, param_tys):
+                    ty = self._infer_expr(arg, scope)
+                    if ty is not None and ty != param_ty:
+                        raise CheckError(
+                            f"parameter of '{member.name}' is {param_ty}, got {ty}",
+                            arg.line,
+                            arg.column,
+                            self.filename,
+                        )
+                return ret
             info = self._module_of(member.object.name, scope)
             if info is not None:
                 if member.name in info.functions:

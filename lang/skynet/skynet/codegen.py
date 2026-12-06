@@ -81,8 +81,30 @@ Known v2 differences from the interpreter (all documented here):
 - forward references to functions compile (C allows them); the
   interpreter would fail only if the call executed before the
   definition
-- the stdlib modules (``fs``, ``ai``, ``hash``, ``proc``) are
-  interpreter-only and are rejected with a clear error
+- the stdlib modules ``ai``, ``hash`` and ``proc`` are interpreter-only
+  and are rejected with a clear error. ``import "fs"`` is accepted for
+  the members the backend lowers to host hooks (job #2552):
+
+  * ``fs.exists(path)``: ``int sky_vfs_exists(const char *path,
+    int64_t len, const char **err, int64_t *err_len)`` returns 1/0 for
+    ``Ok(true/false)`` or -1 with an error message for ``Err``.
+  * ``fs.read_text(path)``: ``int sky_vfs_read_text(path, len,
+    const char **out, int64_t *out_len, err, err_len)`` returns 0 and the
+    file text (copied by the runtime) or -1 with an error.
+  * ``fs.write_text(path, content)``: ``int sky_vfs_write_text(path, len,
+    const char *data, int64_t data_len, err, err_len)`` returns 0 for
+    ``Ok(())`` or -1 with an error.
+
+  Before calling a hook, the runtime refuses credential-like basenames
+  (``.env``, ``*.pem``, ``*secret*`` ... the rules of
+  ``stdlib_fs._is_secret_name``) with the interpreter's message. It checks
+  the path as written; the host must still resolve the path and enforce
+  the rest of the policy the interpreter applies: secret names after
+  resolution, protected prefixes, the write root
+  (``SKYNET_FS_WRITE_ROOT``), the 2 MiB read limit and UTF-8 checks. Any
+  other ``fs`` member is rejected. The hooks are declared only when
+  ``fs`` is imported.
+  Native modules are not re-exported through file modules.
 """
 
 from __future__ import annotations
@@ -1484,6 +1506,103 @@ class _ClosureAnalysis:
             self._expr(node.object)
 
 
+# Native `fs` module (job #2552, first slice). Emitted only when a file
+# imports "fs". The arity/type traps match the interpreter's messages.
+_NATIVE_FS_C = r"""/* Native stdlib module fs: members call host hooks (see module docstring).
+ * Before any hook runs, the runtime refuses credential-like basenames with
+ * the interpreter's message (same rules as stdlib_fs._is_secret_name). */
+extern int sky_vfs_exists(const char *path, int64_t len, const char **err, int64_t *err_len);
+extern int sky_vfs_read_text(const char *path, int64_t len, const char **out, int64_t *out_len, const char **err, int64_t *err_len);
+extern int sky_vfs_write_text(const char *path, int64_t len, const char *data, int64_t data_len, const char **err, int64_t *err_len);
+static int64_t sky_nat_fs_strlen(const char *s) { int64_t n = 0; while (s[n]) n++; return n; }
+static char sky_nat_fs_lower(char c) { return (c >= 'A' && c <= 'Z') ? (char)(c - 'A' + 'a') : c; }
+static bool sky_nat_fs_eq(const char *a, int64_t n, const char *lit) {
+    int64_t i = 0;
+    for (; i < n && lit[i]; i++) if (sky_nat_fs_lower(a[i]) != lit[i]) return false;
+    return i == n && lit[i] == 0;
+}
+static bool sky_nat_fs_secret(const char *p, int64_t n) {
+    static const char *const exact[] = {".env", ".env.local", ".env.production", "id_rsa", "id_dsa",
+        "id_ecdsa", "id_ed25519", "authorized_keys", "known_hosts"};
+    static const char *const suffixes[] = {".pem", ".key", ".p12", ".pfx"};
+    static const char *const parts[] = {"secret", "credential", "apikey", "api_key"};
+    while (n > 1 && p[n - 1] == '/') n--;
+    int64_t s = n;
+    while (s > 0 && p[s - 1] != '/') s--;
+    const char *b = p + s;
+    int64_t bn = n - s;
+    for (size_t i = 0; i < sizeof exact / sizeof exact[0]; i++) if (sky_nat_fs_eq(b, bn, exact[i])) return true;
+    for (size_t i = 0; i < sizeof suffixes / sizeof suffixes[0]; i++) {
+        int64_t m = sky_nat_fs_strlen(suffixes[i]);
+        if (m <= bn && sky_nat_fs_eq(b + bn - m, m, suffixes[i])) return true;
+    }
+    if (bn >= 5 && sky_nat_fs_eq(b, 5, ".env.")) return true;
+    for (size_t i = 0; i < sizeof parts / sizeof parts[0]; i++) {
+        int64_t m = sky_nat_fs_strlen(parts[i]);
+        for (int64_t k = 0; k + m <= bn; k++) if (sky_nat_fs_eq(b + k, m, parts[i])) return true;
+    }
+    return false;
+}
+static sky_value sky_nat_fs_err(const char *err, int64_t err_len) {
+    if (!err) { err = "error"; err_len = 5; }
+    return sky_result_value(false, sky_str_value(err, err_len));
+}
+static sky_value sky_nat_fs_refused(void) {
+    static const char msg[] = "refused: secret or credential path";
+    return sky_nat_fs_err(msg, (int64_t)sizeof msg - 1);
+}
+sky_value sky_nat_fs_exists(void *env, sky_value *args, int64_t nargs) {
+    (void)env;
+    sky_bi_arity("exists", nargs, 1);
+    if (args[0].tag != SKY_STR) sky_bi_type_trap("exists() expected str, got ", args[0]);
+    if (sky_nat_fs_secret(args[0].as.s.data, args[0].as.s.len)) return sky_nat_fs_refused();
+    const char *err = (const char *)0;
+    int64_t err_len = 0;
+    int r = sky_vfs_exists(args[0].as.s.data, args[0].as.s.len, &err, &err_len);
+    if (r < 0) return sky_nat_fs_err(err, err_len);
+    return sky_result_value(true, sky_bool(r != 0));
+}
+sky_value sky_nat_fs_read_text(void *env, sky_value *args, int64_t nargs) {
+    (void)env;
+    sky_bi_arity("read_text", nargs, 1);
+    if (args[0].tag != SKY_STR) sky_bi_type_trap("read_text() expected str, got ", args[0]);
+    if (sky_nat_fs_secret(args[0].as.s.data, args[0].as.s.len)) return sky_nat_fs_refused();
+    const char *out = (const char *)0;
+    int64_t out_len = 0;
+    const char *err = (const char *)0;
+    int64_t err_len = 0;
+    int r = sky_vfs_read_text(args[0].as.s.data, args[0].as.s.len, &out, &out_len, &err, &err_len);
+    if (r < 0) return sky_nat_fs_err(err, err_len);
+    if (!out || out_len < 0) out_len = 0;
+    char *copy = (char *)sky_alloc(out_len + 1);
+    for (int64_t i = 0; i < out_len; i++) copy[i] = out[i];
+    copy[out_len] = 0;
+    return sky_result_value(true, sky_str_value(copy, out_len));
+}
+sky_value sky_nat_fs_write_text(void *env, sky_value *args, int64_t nargs) {
+    (void)env;
+    sky_bi_arity("write_text", nargs, 2);
+    if (args[0].tag != SKY_STR) sky_bi_type_trap("write_text() path must be str, got ", args[0]);
+    if (args[1].tag != SKY_STR) sky_bi_type_trap("write_text() content must be str, got ", args[1]);
+    if (sky_nat_fs_secret(args[0].as.s.data, args[0].as.s.len)) return sky_nat_fs_refused();
+    const char *err = (const char *)0;
+    int64_t err_len = 0;
+    int r = sky_vfs_write_text(args[0].as.s.data, args[0].as.s.len, args[1].as.s.data, args[1].as.s.len, &err, &err_len);
+    if (r < 0) return sky_nat_fs_err(err, err_len);
+    return sky_result_value(true, sky_unit());
+}
+sky_closure sky_cl_nat_fs_exists = {sky_nat_fs_exists, (void *)0, -1, "exists"};
+sky_closure sky_cl_nat_fs_read_text = {sky_nat_fs_read_text, (void *)0, -1, "read_text"};
+sky_closure sky_cl_nat_fs_write_text = {sky_nat_fs_write_text, (void *)0, -1, "write_text"};
+sky_member sky_nat_fs_members[] = {
+    {"exists", (sky_value *)0, (bool *)0, &sky_cl_nat_fs_exists, (sky_module *)0},
+    {"read_text", (sky_value *)0, (bool *)0, &sky_cl_nat_fs_read_text, (sky_module *)0},
+    {"write_text", (sky_value *)0, (bool *)0, &sky_cl_nat_fs_write_text, (sky_module *)0},
+};
+sky_module sky_nat_fs_mod = {"fs", sky_nat_fs_members, 3};
+""".splitlines()
+
+
 class _CodeGenerator(TypeChecker):
     """Lowers a checked program to freestanding C11.
 
@@ -1546,7 +1665,8 @@ class _CodeGenerator(TypeChecker):
             " * Freestanding C11: only <stdint.h>, <stddef.h>, <stdbool.h>. No libc.",
             " * Runtime hooks (provided by the host): sky_print_i64, sky_print_f64,",
             " * sky_print_str, sky_print_bool, sky_print_space, sky_print_newline,",
-            " * sky_trap, sky_format_f64, sky_parse_f64.",
+            " * sky_trap, sky_format_f64, sky_parse_f64"
+            + (", sky_vfs_exists, sky_vfs_read_text, sky_vfs_write_text (fs imported)." if self._uses_native("fs") else "."),
             " * Entry point: void sky_main(void). */",
             _RUNTIME,
         ]
@@ -1562,6 +1682,9 @@ class _CodeGenerator(TypeChecker):
             out.append(
                 f'sky_closure sky_cl_bi_{name} = {{sky_bi_{name}, (void *)0, -1, "{name}"}};'
             )
+        if self._uses_native("fs"):
+            out.append("")
+            out.extend(_NATIVE_FS_C)
         out.append("")
         out.append("/* Top-level bindings (main file). */")
         for let in self.top_lets:
@@ -1621,6 +1744,10 @@ class _CodeGenerator(TypeChecker):
 
     # ---------- file context ----------
 
+    def _uses_native(self, module: str) -> bool:
+        checkers = [self] + [m.checker for m in self._modules if m.checker is not None]
+        return any(module in c.native_aliases.values() for c in checkers)
+
     def _set_file(self, checker: TypeChecker, prefix: str) -> None:
         self._cur_checker = checker
         self._cur_prefix = prefix
@@ -1628,6 +1755,7 @@ class _CodeGenerator(TypeChecker):
             set(checker.top_types)
             | set(checker.fns)
             | set(checker.module_aliases)
+            | set(checker.native_aliases)
             | set(_BUILTINS)
         )
         analysis = _ClosureAnalysis(global_names)
@@ -2221,6 +2349,9 @@ class _CodeGenerator(TypeChecker):
             info = self._cur_checker.module_aliases[name]
             i = self._module_index[info.path]
             return f"sky_module_value(&sky_m{i}_mod)"
+        if name in self._cur_checker.native_aliases:
+            module = self._cur_checker.native_aliases[name]
+            return f"sky_module_value(&sky_nat_{module}_mod)"
         if name in _BUILTINS:
             return f"sky_fn_value(&sky_cl_bi_{name})"
         raise CodegenError(

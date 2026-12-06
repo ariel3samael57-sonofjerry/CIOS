@@ -295,3 +295,25 @@ def test_cli_check_bad_file(tmp_path, capsys):
 def test_cli_check_errors(tmp_path):
     assert cli_main(["check"]) == 2
     assert cli_main(["check", str(tmp_path / "missing.sky")]) == 2
+
+
+def test_import_fs_exists_accepted():
+    result = check_source('import "fs";\nlet r = fs.exists("/");\nprint(is_ok(r));\n')
+    assert result.ok
+
+
+def test_import_fs_read_write_accepted():
+    result = check_source(
+        'import "fs";\nlet r = fs.read_text("/a");\nprint(fs.write_text("/b", "c"));\n'
+    )
+    assert result.ok
+
+
+def test_import_fs_other_member_rejected():
+    result = check_source('import "fs";\nprint(fs.list_dir("a"));\n')
+    expected = (
+        "stdlib member 'fs.list_dir' is not supported by the static backend "
+        "(interpreter-only)"
+    )
+    assert _messages(result) == [expected]
+
