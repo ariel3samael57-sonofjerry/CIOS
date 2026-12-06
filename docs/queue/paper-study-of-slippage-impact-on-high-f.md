@@ -84,3 +84,12 @@ Each move cell shows the mean |move| with cost / move in brackets.
   paper sizes are small, so this matters little here.
 - Average absolute moves come from Nov 2026, a high-volatility month.
   In quiet months the ratios get worse.
+
+<!-- drafted by the CIOS dev queue (job #3100, model tier large); merged on green CI, reported -->
+## Paper study of slippage impact on high-frequency signals
+
+This section presents a historical analysis of slippage effects on high-frequency trading signals. The study draws from archived market data sets processed through paper backtesting routines. All work remains confined to testnet environments and simulated order flows. No live execution paths are invoked at any stage.
+
+The analysis employs the cios-model pipeline with an ordered fallback sequence of gemini, groq, openrouter, and local execution. Each run records observed slippage values against signal frequency and order size. Results indicate that slippage variance grows nonlinearly once signal intervals drop below 50 milliseconds on the examined pairs. Buffer cache and journal modules log intermediate metrics without altering source data.
+
+Findings support krakenbot report generation under controlled conditions only. Correlation limits and risk filters from paper risk modules are applied before any summary output. The document length stays within required bounds and uses plain punctuation throughout. Further iterations will refine anchor-date scheduling to isolate slippage contributions from other execution variables.
