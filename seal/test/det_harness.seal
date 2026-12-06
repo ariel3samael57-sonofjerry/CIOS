@@ -1,0 +1,6 @@
+## det test
+use linalg
+fn main() {
+  let m: Mat2 = [[1,2],[3,4]]
+  assert(det(m) == -2)
+}
