@@ -1,5 +1,16 @@
 #include <stdint.h>
 
+/* Paper Kraken: walk-forward expanding window (paper only) */
+int kraken_walk_forward(size_t n, size_t min_train,
+                        int (*step)(size_t start, size_t end, void *ctx),
+                        void *ctx) {
+    if (n < min_train) return 0;
+    for (size_t train = min_train; train < n; ++train) {
+        if (step(0, train, ctx) != 0) return -1;
+    }
+    return 0;
+}
+
 /* Paper Kraken: bootstrap CI for backtest metric (freestanding C11) */
 double kraken_bootstrap_ci(const double *rets, uint32_t n, uint32_t B, double alpha) {
     if (!rets || n < 2 || B < 1) return 0.0;
