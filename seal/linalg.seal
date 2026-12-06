@@ -1,3 +1,5 @@
+fn matmul(m1: matrix, m2: matrix) -> matrix { mul(m1, m2) }
+fn vecnorm(v: vector) -> f64 { sqrt(dot(v, v)) }
 ## linalg
 fn dot(u, v) { sum(u[i]*v[i] for i in 0..len(u)) }
   if d == 0.0 { return [0.0;4]; }
