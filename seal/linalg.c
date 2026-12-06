@@ -6,6 +6,17 @@
 #include <stdlib.h>
 
 #include "linalg.h"
+#include "seal/units.h"
+
+double det(units_matrix_t m) {
+    return m.data[0]*m.data[3] - m.data[1]*m.data[2];
+}
+
+units_matrix_t inv(units_matrix_t m) {
+    double d = det(m);
+    units_matrix_t r = {{m.data[3]/d, -m.data[1]/d, -m.data[2]/d, m.data[0]/d}};
+    return r;
+}
 
 double seal_dot(const double *a, const double *b, int n) {
     double sum = 0.0;
