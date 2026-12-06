@@ -114,6 +114,11 @@ def should_trade(regime: str, confidence: float = 0.5) -> bool:
     Returns:
         True if trading should proceed
     """
+    from datetime import datetime
+    hour_et = datetime.utcnow().hour - 4  # ET approx
+    if 12 <= hour_et < 16 or 16 <= hour_et < 20:
+        return False
+
     # Never trade in low liquidity
     if regime == 'low_liquidity':
         return False
