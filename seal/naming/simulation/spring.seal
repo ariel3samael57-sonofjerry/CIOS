@@ -1,0 +1,7 @@
+## SEAL spring sim
+fn step(k, x, v, dt) {
+  f = -k * x
+  v = v + f * dt
+  x = x + v * dt
+  (x, v)
+}
