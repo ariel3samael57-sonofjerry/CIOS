@@ -1,0 +1,6 @@
+# Repo Sync Team Lead 12 50 Repairs Fail S
+
+<!-- drafted by the CIOS dev queue (job #2347, model tier mid); merged on green CI, reported -->
+## Design for Repo-Sync Team-Lead Repairs at 12:50
+
+The design centers on a fail-streak success hook that triggers only after verified CI passage and a paired sync_reviews hold that blocks merges until all review signals clear. The hook records streak resets in a dedicated ledger entry without altering existing job counters or scheduler scores. It activates solely on green status from test_vectors and related milestones, ensuring additive changes only to kernel/claim.c and kernel/service.c paths. The sync_reviews component extends the existing CI workflow to enforce hold states on any open review threads, routing them through a mid-tier remote verification step before local application. This avoids rushed local paths that previously produced junk patches. All modifications remain confined to workflow files and documentation updates, preserving freestanding C11 sources and avoiding any overwrite of Drive contents. The approach records outcomes in the mistakes ledger to track reduction in class junk-patch events. Implementation prioritizes smallest complete hunks that apply cleanly via git apply, with full hunk recounting to support future rebases.
