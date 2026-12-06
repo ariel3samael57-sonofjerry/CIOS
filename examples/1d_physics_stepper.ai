@@ -1,0 +1,9 @@
+fn step(pos: vec1, vel: vec1, dt: f32) -> vec1 {
+    pos + vel * dt
+}
+
+fn main() {
+    let p0 = vec1(0.0);
+    let v0 = vec1(1.0);
+    let p1 = step(p0, v0, 0.1);
+}
