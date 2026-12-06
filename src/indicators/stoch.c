@@ -15,3 +15,11 @@ int32_t stoch_xover(const int32_t *hi, const int32_t *lo, const int32_t *cl,
     *d = (*k + 50) / 2; /* stub %D */
     return (*k > *d) ? 1 : ((*k < *d) ? -1 : 0);
 }
+
+typedef struct { float k, d; } stoch_t;
+
+int stoch_crossover(stoch_t p, stoch_t c) {
+    if (p.k < p.d && c.k > c.d) return 1;
+    if (p.k > p.d && c.k < c.d) return -1;
+    return 0;
+}
