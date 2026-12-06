@@ -1,0 +1,7 @@
+## rigid body sim
+fn step(state: Rigid, dt: f64) -> Rigid {
+  use linalg::{vec3, mat3, integrate}
+  let v = integrate(state.vel, state.force, dt)
+  let p = integrate(state.pos, v, dt)
+  Rigid { pos: p, vel: v, ..state }
+}
