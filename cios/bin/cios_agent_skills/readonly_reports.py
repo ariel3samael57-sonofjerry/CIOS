@@ -5,3 +5,10 @@ def prs():
 
 def queue_report():
     pass
+
+
+def books_report():
+    """books report"""
+    return {}
+
+books = books_report
