@@ -1,0 +1,6 @@
+# Paper Study Of Btc Order Flow Toxicity P
+
+<!-- drafted by the CIOS dev queue (job #2455, model tier mid); merged on green CI, reported -->
+## Paper study of BTC order-flow toxicity patterns 2025-2026
+
+This section outlines a contained review of BTC order-flow toxicity using only public dataset snapshots from 2025-2026. The work stays on paper and testnet paths with no mainnet activity, no live orders, and no wallet or key material. Analysis proceeds through cios-model with the ordered fallback of gemini, groq, openrouter, and local execution when needed. Public tick and order-book records supply the inputs for metrics such as VPIN and order-sign imbalance. Results feed into kernel-side simulation modules under kernel/ without altering production drivers. Each step records outcomes in the scheduler ledger to track success rates across job kinds. The review targets patterns visible in snapshot windows of at most one trading day. Output remains limited to plain text summaries that fit existing documentation constraints. Mid-tier remote model calls receive priority over immediate local runs to reduce repeated low-value attempts. All text uses ASCII punctuation and stays between 120 and 300 words.
