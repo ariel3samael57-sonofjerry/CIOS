@@ -1,0 +1,6 @@
+# Draft Gap Report For Missing Linalg Prim
+
+<!-- drafted by the CIOS dev queue (job #2542, model tier large); merged on green CI, reported -->
+## Draft gap report for missing linalg primitives from ENGRES matrix app
+
+The CIOS kernel at version 0.99.0 provides no linear algebra support. Kernel sources under kernel/ cover ACPI power control, buffer caches, block devices, multiple filesystems, network stacks, drivers for virtio and NVMe, process management, scheduling, and console output yet contain zero matrix, vector, or solver routines. No file implements basic operations such as multiplication, inversion, or decomposition required by the ENGRES matrix application. This absence blocks any matrix workload from running inside the freestanding C11 kernel. The gap was identified through direct review of the complete source list. Resolution requires addition of minimal primitives only under paper or testnet conditions. Model selection follows the ordered fallback of cios-model then gemini then groq then openrouter then local. All changes must keep total output minimal, preserve existing structure, and pass CI before merge. No mainnet activity or secret material is involved at any stage.
