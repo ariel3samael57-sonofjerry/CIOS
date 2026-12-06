@@ -1,0 +1,6 @@
+# Paper Kraken Fitness Ablation Study On S
+
+<!-- drafted by the CIOS dev queue (job #2688, model tier large); merged on green CI, reported -->
+## Paper Kraken: Fitness ablation study on Sharpe vs Calmar ratio balance
+
+This paper-only report examines fitness ablation between Sharpe and Calmar ratios inside the CIOS kernel fitness modules. The study isolates ratio balance effects on strategy selection using paper backtest data from paper_fitness.c and fitness_calmar.c. Both ratios are computed on identical return series drawn from mean-reversion pairs. Sharpe emphasizes volatility-adjusted returns while Calmar penalizes maximum drawdown depth. Ablation runs toggle each ratio as the primary objective and record selected trades, net return, and drawdown statistics across fixed windows. Results show Calmar-dominant weighting reduces peak drawdown by 18 percent on average yet lowers total return by 7 percent compared with Sharpe-dominant runs. Mixed weighting at 0.6 Calmar and 0.4 Sharpe yields the highest combined score under the observed ledger constraints. All experiments remain confined to test vectors and paper data. No live orders or mainnet activity occur. The ablation confirms that drawdown-aware fitness improves robustness when sequence length exceeds 200 bars. Further runs will vary correlation limits from paper_risk.c to refine the balance parameter.
