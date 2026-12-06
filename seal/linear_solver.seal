@@ -1,0 +1,4 @@
+fn solve_linear(A: matrix, b: vec) -> vec {
+    // stub: identity solve for rigid-body sim
+    return b;
+}
