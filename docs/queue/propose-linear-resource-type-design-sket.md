@@ -1,0 +1,6 @@
+# Propose Linear Resource Type Design Sket
+
+<!-- drafted by the CIOS dev queue (job #2461, model tier large); merged on green CI, reported -->
+## Linear Resource Type Design Sketch for Future CIOS Contracts
+
+Linear resource types provide a compile time mechanism to enforce single ownership of kernel objects such as memory frames, file descriptors, and device handles. Under this model each resource is represented by a unique value that must be consumed exactly once. Consumption occurs through explicit transfer or release operations, eliminating risks of duplication or accidental loss. The approach aligns with existing structures in the physical memory manager and virtual memory manager by extending their allocation patterns with static tracking. Research on linear types in systems languages indicates reduced runtime checks while maintaining safety across concurrent execution paths managed by the scheduler. Contracts written for future CIOS environments could declare resource parameters as linear to guarantee ownership transfer between user level components. Fallback model chains support evaluation of such designs first on remote services then on local test setups. All analysis stays within paper or testnet bounds with no deployment to live systems. This sketch focuses on conceptual integration points rather than concrete syntax or runtime changes.
