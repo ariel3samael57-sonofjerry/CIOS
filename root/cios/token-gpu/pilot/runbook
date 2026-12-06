@@ -1,0 +1,71 @@
+## CIOS Pilot Runbook
+
+### Provider Onboarding Support
+- Channel: #cios-pilot-support (Discord/Slack)
+- Response SLA: 4 hours business hours, 24 hours weekends
+- Escalation: @pilot-lead after 2 SLA breaches
+- No secrets in support tickets; keys mode 600 only
+
+### Task-Failure Triage
+1. Provider reports failure -> Coordinator logs incident
+2. Re-execute task on reference hardware
+3. If output matches -> honest failure (no slash, no clawback)
+4. If output differs -> fraud proven (slash stake, clawback points)
+5. Active-task restriction: no slash while task within deadline
+
+### Slash-Evidence Review
+- Reviewer: Pilot committee (3 members, 2-of-3 quorum)
+- Evidence: Re-execution logs, hash comparison, timestamp
+- Appeal: Provider submits within 72 hours; committee decides in 5 days
+- Active-task slash restriction honored throughout
+
+### Pilot Pause/Kill Criteria (S7)
+Trigger any:
+- Verification pass rate <80% over 3 consecutive days
+- Proven fraud >5% of completed tasks in epoch
+- Coordinator/host-gate load degrading CIOS queue landings
+- Any security incident (key leak, unauthorized access)
+- Irreconcilable ledger discrepancy (hash chain break)
+
+Procedure:
+1. Pilot lead declares pause/kill in #cios-pilot-ops
+2. Freeze new task assignments; allow in-flight to complete
+3. Notify providers within 1 hour (template below)
+4. Weekly epoch publication continues for completed work
+
+### Provider Notification Template (Honest Points Framing)
+"CIOS Pilot Update: [Pause/Resume/End] effective [timestamp].
+Points earned remain recorded. Points have no monetary value today.
+Conversion to tokens is conditional on a future launch that is not promised.
+Carve-out capped at 1.5% of total supply (15M CIOS) from provider-rewards pool.
+Your stake (100 testnet CIOS) is safe on testnet. No mainnet funds involved.
+Questions: #cios-pilot-support"
+
+### Weekly Epoch Publication Checklist
+- [ ] Collect all verified completions from coordinator
+- [ ] Compute per-GPU points (cap: 1440 x class multiplier/day)
+- [ ] Apply per-provider epoch share cap (<=15%)
+- [ ] Generate hash-chained snapshot (prev_hash + current_data)
+- [ ] Anchor snapshot hash to Sui + Sei testnet via coordinator tx
+- [ ] Publish leaderboard (public, pseudonymized GPU IDs)
+- [ ] Distribute epoch report to #cios-pilot-announcements
+- [ ] Archive raw data in pilot repository (additive only)
+
+### Launch-Gate Dry-Run Procedure
+Record one full CIOS-node run before cohort-1 invites:
+1. Invite test provider (faucet: 1000 testnet CIOS)
+2. Provider stakes 100 testnet CIOS on Sui + Sei
+3. Coordinator assigns GPU task (50 tasks/day target)
+4. Provider executes, submits proof
+5. Verifier re-executes, confirms
+6. Points awarded per class multiplier
+7. Leaderboard updated
+8. Record all tx hashes, timestamps, logs
+9. Verify hash-chain integrity
+10. Sign off: Pilot lead + 2 committee members
+11. Store recording in pilot repository (additive only)
+
+### Paper Guards
+- PaperGuard and live switch never modified by this runbook
+- All operations testnet-only; no mainnet interaction
+- Secrets never in payloads, specs, or logs
