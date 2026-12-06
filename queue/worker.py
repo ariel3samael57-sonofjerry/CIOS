@@ -46,3 +46,4 @@ def ingest_colab_job(job_id: int, content: str) -> bool:
         return True
     except Exception:
         return False
+
