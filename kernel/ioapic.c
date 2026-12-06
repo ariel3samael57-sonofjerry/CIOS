@@ -20,15 +20,19 @@ uint32_t ioapic_read(uint32_t reg) {
 }
 
 void ioapic_init(void) {
-    // Initialize IOAPIC
-    ioapic_write(0x00, 0x00); // Set redirection table base address to 0
-    ioapic_write(0x01, 0x00); // Set global redir mask to 0
+    ioapic_write(0x00, 0x10);
+    uint32_t id = ioapic_read(0x00);
+    (void)id;
+    for (int i = 0; i < 16; i++) {
+        ioapic_write(0x10 + 2 * i + 1, 0x00000000);
+        ioapic_write(0x10 + 2 * i, 0x00010000);
+    }
 }
 
 void ioapic_route_irq(int irq, int vector, int dest_id) {
-    // Route IRQ to specific CPU
-    uint32_t redir_entry = (vector << 16) | (dest_id << 12);
-    ioapic_write((irq << 1), redir_entry);
+    uint32_t lo = (vector & 0xff) | (0 << 8) | (0 << 11) | (0 << 13) | (0 << 15);
+    ioapic_write(0x10 + 2 * irq, lo);
+    ioapic_write(0x10 + 2 * irq + 1, (uint32_t)dest_id << 24);
 }
 
 void lapic_send_ipi(int cpu_id, int vector) {
