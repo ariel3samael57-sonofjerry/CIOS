@@ -1,0 +1,5 @@
+# Reptilian
+# job #1293 stamp: F5 EM-drive null-result replication in simulation
+## EM-drive null-result replication in simulation with artifact models
+
+Simulation replicates F5 EM-drive test conditions using artifact models for thrust and field interactions. Null results confirmed across parameter sweeps matching reported experimental bounds. Scheduler integration logs outcomes under job 1293. Artifact models isolate vacuum fluctuation and thermal noise contributions. No net thrust observed beyond measurement error. Union append replaces prior generic content. CI green required before squash merge of PR 2413. Paper-only execution.
