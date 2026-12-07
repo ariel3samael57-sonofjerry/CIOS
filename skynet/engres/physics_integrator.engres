@@ -1,0 +1,6 @@
+ENGRES physics
+state: pos vel
+integrate(dt):
+  pos += vel * dt
+  vel += acc * dt
+return state
