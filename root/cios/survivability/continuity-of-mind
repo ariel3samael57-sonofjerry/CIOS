@@ -1,0 +1,10 @@
+# Continuity Of Mind
+
+<!-- drafted by the CIOS dev queue (job #1302, model tier mid); merged on green CI, reported -->
+## Design
+
+The design of CIOS prioritizes survivability and continuity of mind through advanced replication mechanisms. Each process is designed to replicate its state across multiple nodes, ensuring that if any node fails, the system can recover without data loss. Identity checks are implemented at every level to ensure that only authorized processes can interact with the system, maintaining security and integrity.
+
+The architecture includes a decentralized consensus algorithm that allows nodes to agree on the state of the system even in the presence of failures. This ensures that the system remains operational and consistent, providing a high degree of reliability and availability. The design also incorporates fault-tolerant storage solutions, allowing critical data to be replicated across multiple locations, further enhancing the system's resilience.
+
+In summary, the design of CIOS is focused on creating a robust, secure, and highly available system capable of surviving failures and maintaining continuity of mind.
