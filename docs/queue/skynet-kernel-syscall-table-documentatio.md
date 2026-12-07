@@ -1,0 +1,5 @@
+# Skynet Kernel Syscall Table Documentatio
+
+<!-- drafted by the CIOS dev queue (job #3352, model tier large); merged on green CI, reported -->
+## Skynet: kernel syscall table documentation update
+This early milestone document covers the syscall interface for CIOS version 0.99.0. Kernel sources reside in kernel/ under freestanding C11 rules. The primary implementation appears in kernel/syscall.c at 340 lines. Related support files include kernel/sys_timer.c at 5 lines and kernel/panic.c at 9 lines. All work remains restricted to paper or testnet environments. No mainnet activity, real wallets, keys, or live orders are permitted. Documentation follows the cios-model path with the specified fallback chain of gemini, groq, openrouter, and local execution. Changes stay additive. Unified diffs must apply cleanly via git apply. Output stays within 120 to 300 words using plain ASCII punctuation and no code fences. The table entry points handle standard kernel requests for process, memory, and device operations while respecting the t3.micro load guard. Further updates will reference only verified source facts from the listed tree.
