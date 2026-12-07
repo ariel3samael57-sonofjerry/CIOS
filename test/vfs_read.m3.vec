@@ -1,0 +1,3 @@
+read 0 16
+expect 0123456789abcdef
+status 0
