@@ -1,3 +1,17 @@
+#include <stddef.h>
+
+double paper_fitness(const double *series, size_t n) {
+    if (!series || n < 2) return 0.0;
+    double peak = series[0];
+    double max_dd = 0.0;
+    for (size_t i = 1; i < n; ++i) {
+        if (series[i] > peak) peak = series[i];
+        double dd = (peak - series[i]) / peak;
+        if (dd > max_dd) max_dd = dd;
+    }
+    double base = series[n-1] - series[0];
+    return base - max_dd * 100.0;
+}
 #include <stdint.h>
 
 static inline double paper_expectancy(double wr, double aw, double lr, double al) {
