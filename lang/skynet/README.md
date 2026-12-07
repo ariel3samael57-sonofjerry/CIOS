@@ -13,6 +13,7 @@ lang/skynet/
   STDLIB_AI.md     optional local-llm ai stdlib (v0.1.1)
   STDLIB_HASH.md   sha256 hash stdlib (v0.1.1)
   STDLIB_PROC.md   subprocess stdlib (v0.1.1)
+  STDLIB_FIXED.md  Q16.16 fixed-point stdlib with exact sqrt
   VERSION          0.1.1
   skynet/          lexer, parser, evaluator, REPL, CLI, formatter,
                    checker, fs, ai, hash, and proc stdlib
@@ -168,6 +169,13 @@ See [STDLIB_AI.md](STDLIB_AI.md).
 (`hash.sha256_file`, streamed, returns a `Result`). Credential-like paths
 are refused, the same way `fs` refuses them. See
 [STDLIB_HASH.md](STDLIB_HASH.md).
+
+## fixed stdlib
+
+`import "fixed"` gives Q16.16 fixed-point arithmetic on plain `i64`
+values (`fixed.mul`, `fixed.div`, `fixed.sqrt`, ...). `fixed.sqrt` is
+exact: it returns the floor of the true square root, within one ulp
+(2^-16). Interpreter-only. See [STDLIB_FIXED.md](STDLIB_FIXED.md).
 
 ## proc stdlib (v0.1.1)
 
