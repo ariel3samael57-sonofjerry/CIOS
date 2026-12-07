@@ -1,3 +1,10 @@
+// units-aware calculator demo (SEAL)
+fn calc_units(a: f64, unit: str) -> f64 {
+    // placeholder units logic
+    a * 1.0
+}
+
+fn main() { calc_units(42.0, "m"); }
 ## units calc
 use units
 }
