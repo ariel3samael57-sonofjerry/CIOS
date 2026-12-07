@@ -1,0 +1,4 @@
+linear_use_once: ok
+linear_double_use: type_error
+linear_borrow_ok: ok
+linear_move_after_borrow: type_error
