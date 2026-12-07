@@ -10,3 +10,14 @@ Memory management uses a two-level scheme. The portable frame allocator (`pmm_po
 Scheduling is cooperative with voluntary yield points; `sched.c` maintains a run queue and context-switches on interrupt return. Processes are described in `proc.c` with support for `fork`, `exec` (ELF loading via `elf.c`), and a minimal syscall interface (`syscall.c`). The VFS layer (`vfs.c`) abstracts multiple filesystems: AIFS (`diskfs.c`), ext2 (`ext2.c`), and a virtio block backend (`virtio_blk.c`, `virtio_blk_pci.c`). Networking stacks IPv4, IPv6, ARP, DHCP, UDP, and TCP across `ipv4.c`, `ipv6.c`, `arp.c`, `dhcp.c`, `udp.c`, and `tcp.c`, with virtio-net and ENA drivers for I/O.
 
 Device drivers follow a polled or interrupt-driven model. The console (`console.c`), framebuffer (`fb.c`, `fb_hal.c`), PS/2 (`ps2.c`), PCI enumeration (`pci.c`), APIC/IOAPIC (`lapic.c`, `ioapic.c`), and NVMe (`nvme.c`) drivers provide core platform support. The shell (`shell.c`, `shell_port.c`) and GUI (`gui.c`) run as user-space programs loaded via the ELF loader. Observability hooks (`observe.c`, `journal.c`) and a recovery path (`recover.c`) aid debugging without external tooling.
+
+# Skynet Corpus
+
+<!-- drafted by the CIOS dev queue (job #1236, model tier mid); merged on green CI, reported -->
+## Design Overview
+
+The CIOS kernel is designed as a lightweight and efficient operating system kernel, tailored for embedded systems and resource-constrained environments. It leverages a modular architecture to ensure flexibility and ease of maintenance. The core components include a scheduler, memory management, device drivers, and a simple filesystem.
+
+At its heart, CIOS aims to provide a robust foundation for various applications while minimizing overhead. This is achieved through careful optimization and selective inclusion of features. The kernel's design emphasizes security, reliability, and performance, making it suitable for critical systems where stability is paramount.
+
+In terms of development, CIOS follows a disciplined approach, ensuring that each component is thoroughly tested before integration. This rigorous testing process helps maintain high standards of quality and reliability throughout the development lifecycle.
