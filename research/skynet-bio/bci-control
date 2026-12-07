@@ -1,0 +1,17 @@
+# Bci Control
+
+<!-- drafted by the CIOS dev queue (job #1245, model tier mid); merged on green CI, reported -->
+## Design Overview
+
+The SKYNET B4 BCI control prototype is designed as an opt-in, non-invasive system aimed at enhancing human-computer interaction through brain-computer interfaces (BCIs). This prototype leverages advanced signal processing algorithms and machine learning techniques to interpret neural activity, enabling users to control devices with their thoughts.
+
+At its core, the SKYNET B4 system consists of three main components:
+1. **Sensor Array**: A wearable headset equipped with electrodes to capture electrical signals from the user's brain.
+2. **Signal Processing Unit**: Processes raw EEG data to extract meaningful patterns and features indicative of specific brain activities.
+3. **Control Interface**: Translates processed signals into commands that can control various applications and devices.
+
+The design emphasizes privacy and security by ensuring all data collected is anonymized and stored locally on the device. Users have full control over their data and can choose to share it with third parties if they wish.
+
+To ensure usability, the SKYNET B4 team has conducted extensive simulations and user testing to refine the interface and improve accuracy. The goal is to make the system intuitive and accessible to a wide range of users, including those with varying levels of experience with BCIs.
+
+This prototype represents a significant step towards making BCI technology more practical and widely available, paving the way for future advancements in human-computer interaction.
