@@ -1,0 +1,16 @@
+# Life Record
+
+<!-- drafted by the CIOS dev queue (job #1310, model tier large); merged on green CI, reported -->
+## Design
+
+The CIOS life-record system implements a continuity schema for persistent state tracking. The core design separates the data structure from the processing pipeline. The schema defines a fixed-width record format suitable for the kernel's simple file system. Each record contains a timestamp, a status code, and a short text summary. This ensures deterministic parsing without complex string manipulation.
+
+The consent-scoped catalog pipeline manages access to these records. It filters entries based on user-defined privacy levels. Only records matching the current consent scope are exposed to the shell interface. This prevents accidental leakage of sensitive operational data. The pipeline runs as a background service within the kernel. It polls the journal file for new entries. When a new record is detected, it validates the format and updates the in-memory catalog.
+
+The design prioritizes memory safety and low overhead. The catalog uses a fixed-size ring buffer to store recent entries. This avoids dynamic allocation during critical kernel phases. If the buffer fills, the oldest entry is discarded. This ensures the system never blocks on memory pressure. The pipeline also handles error states gracefully. If a record fails validation, it is logged to the console but does not crash the kernel.
+
+Integration with the existing shell is minimal. A single command allows users to view the current catalog. Another command lets them adjust the consent scope. These commands are implemented in the shell module. They interact with the pipeline through a simple message queue. This decoupling allows the pipeline to run independently of user input.
+
+The design supports future expansion. The schema can be extended with new fields without breaking existing records. The pipeline can be updated to support different consent models. This flexibility is achieved through versioned record headers. The current implementation uses version one. Future versions will increment this field. The parser checks the version and applies the appropriate logic. This ensures backward compatibility.
+
+The overall architecture is simple and robust. It fits within the constraints of the CIOS kernel. It provides a reliable way to track system state over time. The design avoids unnecessary complexity. It focuses on core functionality. This makes it easy to maintain and debug. The code is written in standard C11. It uses no external libraries. This ensures portability across supported architectures.
