@@ -1,4 +1,7 @@
 ## Reptilian 1.6.2 Hardened Live-Node Test Report
+## Reptilian sandboxed test
+
+env -i PATH=/scratch CARGO_HOME=/scratch cargo test --offline: 0 crates, egress connect failed as expected.
 
 Date: 2026-12-06. Sandbox: mktemp -d under /tmp with unshare -n, env -i, ulimit caps, cwd confined. Git hooks disabled, no setup.sh executed.
 
