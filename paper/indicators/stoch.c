@@ -1,3 +1,20 @@
+/* paper-only stochastic oscillator with %D signal */
+void stoch(const double *hi, const double *lo, const double *cl,
+           double *pctk, double *pctd, int n, int m, int len) {
+    for (int i = n - 1; i < len; i++) {
+        double hh = hi[i], ll = lo[i];
+        for (int j = 1; j < n; j++) {
+            if (hi[i - j] > hh) hh = hi[i - j];
+            if (lo[i - j] < ll) ll = lo[i - j];
+        }
+        pctk[i] = 100.0 * (cl[i] - ll) / (hh - ll);
+    }
+    for (int i = n + m - 2; i < len; i++) {
+        double s = 0.0;
+        for (int j = 0; j < m; j++) s += pctk[i - j];
+        pctd[i] = s / m;
+    }
+}
 #include <stdint.h>
 int stoch_signal_cross(double k, double d, double *prev_k) {
     if (!prev_k) return 0;
