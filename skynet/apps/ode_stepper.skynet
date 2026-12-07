@@ -1,0 +1,7 @@
+## ODE stepper example
+stepper init linalg
+stepper ode rk4 dt=0.01
+stepper simulate steps=100
+stepper output state
+stepper done
+## end
