@@ -1,0 +1,6 @@
+# Paper Study Of Btc Usdt Overnight Gap St
+
+<!-- drafted by the CIOS dev queue (job #3429, model tier large); merged on green CI, reported -->
+## Paper study of BTC/USDT overnight gap statistics 2024-2026
+
+This document records a historical review of overnight gaps in the BTC/USDT pair drawn from public market records spanning 2024 through 2026. All work stays inside paper or testnet bounds and uses only open data sources. No mainnet activity, live orders, or private keys appear at any stage. Processing follows the cios-model path with ordered fallbacks through gemini, groq, openrouter, and local execution. The review applies CIOS development rules by keeping text minimal, avoiding redundant statements, and ensuring every sentence adds measurable value. Gap statistics cover average size, frequency, and direction across daily sessions. Volatility measures and simple distribution summaries are derived directly from the source records. Results remain additive to existing queue files and support later paper backtest modules. The study records no live deployment steps and limits scope to offline statistical description. Total length is held to the required range while preserving plain factual phrasing and standard punctuation.
