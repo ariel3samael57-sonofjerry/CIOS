@@ -1,0 +1,5 @@
+## basic matrix solver
+fn solve(A: mat, b: vec) -> vec {
+  // stub: identity for research kit
+  return b;
+}
