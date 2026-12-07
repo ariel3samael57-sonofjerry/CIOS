@@ -157,6 +157,9 @@ fn plan(meta) {
         let mut seq = 1;
         for pass in ["doc", "rest"] {
             for u in units {
+                if len(u) < 5 {
+                    continue;
+                }
                 if u[0] != pid {
                     continue;
                 }
@@ -181,6 +184,9 @@ fn plan(meta) {
     let snap = rows(meta["snapshot"]);
     let mut picked = "";
     for j in snap {
+        if len(j) < 11 {
+            continue;
+        }
         if (j[2] != "S") or (j[6] != "1") {
             continue;
         }
