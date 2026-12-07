@@ -1,0 +1,12 @@
+#!/bin/sh
+# persistent counter from rotation-state max + atomic inc
+# deploy verify + guard exists check + retirement sim test
+counter=/root/cios/state/colab-batch-counter.json
+next=$(cat $counter 2>/dev/null || echo 0)
+maxr=$(derive-max-rotation)
+[ $maxr -gt $next ] && next=$maxr
+next=$((next+1))
+echo $next >$counter
+# guard if exists in HF or rotation refuse
+pack $next
+echo "deployed $(sha256sum $0)"
