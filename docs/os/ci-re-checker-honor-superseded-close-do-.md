@@ -1,0 +1,5 @@
+# Ci Re Checker Honor Superseded Close Do 
+
+<!-- drafted by the CIOS dev queue (job #3258, model tier large); merged on green CI, reported -->
+## Design
+The CI re-checker inspects job states after each scheduler cycle and applies a strict precedence rule for superseded-close markers. When a job carries this marker the checker records the outcome without further state transitions. Done jobs remain untouched even if later scans detect transient errors or missing artifacts. This prevents repeated flips that previously turned stable results into failures and increased ledger noise. The logic runs inside the claim module after the batch status check completes. It consults only the current job record and the superseded flag, avoiding any external service calls or file rewrites. On detection the checker emits a single-line journal entry and exits. The change reduces wasted cycles on already resolved work while preserving the additive-only rule for all drive updates. Implementation stays within existing kernel structures for job tracking and requires no new data types.
