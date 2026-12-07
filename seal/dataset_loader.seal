@@ -1,3 +1,10 @@
+## dataset loader
+load(path, sum):
+  d = read(path)
+  if verify(d, sum) != 0: fail
+  return d
+verify(d, sum):
+  return cksum(d) - sum
 ## dataset loader + tracker
 load(path):
   open(path) -> rows
