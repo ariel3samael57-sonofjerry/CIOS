@@ -1,0 +1,5 @@
+## numerics gap harness
+emit report for missing int/float ops
+use fallback chain to query model
+log gaps only; no secrets
+small test: add(1,2) -> report if absent
