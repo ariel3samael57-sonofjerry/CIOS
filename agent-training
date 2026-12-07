@@ -92,3 +92,13 @@ The Stage-2 allowlist defines a static set of approved command identifiers that 
 The audit log records every supervised execution attempt with a fixed-format entry containing a monotonic sequence number, timestamp, user identifier, command identifier, approval decision, and outcome code. Entries are written to a dedicated kernel ring buffer that is exposed via a read-only virtual filesystem node. The buffer size is configured at compile time and overwrites oldest entries when full. Log integrity is maintained by a per-entry CRC32 checksum.
 
 Supervised execution requires a two-phase handshake. The bot receives a user request, validates it against the allowlist, and forwards a signed execution token to the kernel supervisor. The supervisor verifies the token signature, checks the command against the allowlist, and either executes the command or rejects it. Both the request and the supervisor decision are logged atomically. This design ensures that all privileged operations are traceable and that the attack surface remains bounded by the static allowlist.
+# Agent Training
+
+<!-- drafted by the CIOS dev queue (job #1460, model tier mid); merged on green CI, reported -->
+## Design Overview
+
+The CIOS kernel is designed with simplicity and efficiency in mind, leveraging C language's capabilities to create a lightweight operating system kernel. The architecture is modular, allowing for easy expansion and customization. Key components include a scheduler, memory manager, and device drivers, each designed to handle specific tasks efficiently.
+
+The design philosophy emphasizes performance and reliability, ensuring that the kernel can run on a variety of hardware platforms while maintaining low resource consumption. This approach makes CIOS suitable for embedded systems and other resource-constrained environments.
+
+In terms of development, the CIOS team follows a rigorous testing and validation process to ensure the kernel's stability and compatibility across different hardware configurations. This includes unit tests for individual components and integration tests to verify the overall system functionality.
