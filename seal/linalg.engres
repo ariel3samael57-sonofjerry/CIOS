@@ -1,0 +1,4 @@
+// SEAL linalg ENGRES
+fn solve(A, b) { return gemm(A, inv(A), b); }
+fn gemm(A, B, C) { return A*B+C; }
+fn inv(M) { return adj(M)/det(M); }
