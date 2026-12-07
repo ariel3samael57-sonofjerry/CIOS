@@ -294,6 +294,7 @@ summary has a **Smart contracts** progress line (done, left, weeks remaining).
 ## Auto-expanded
 
 Changelog:
+- 2026-12-07 (2026-W50): accepted 23 item(s). From /root/cios/out/roadmap_proposals/2026-W50.md.
 - 2026-12-07 (2026-W50): accepted 22 item(s). From /root/cios/out/roadmap_proposals/2026-W50.md.
 - 2026-12-07 (2026-W50): accepted 21 item(s). From /root/cios/out/roadmap_proposals/2026-W50.md.
 - 2026-12-07 (2026-W50): accepted 24 item(s). From /root/cios/out/roadmap_proposals/2026-W50.md.
@@ -2555,3 +2556,28 @@ Changelog:
 - **Document Skynet memory map API for host unit testing** (Now, M0, doc): closes gap from existing boot parser work
 - **Implement SEAL package manifest linter as toolchain job** (Next, LANG, toolchain): stdlib support unblocking hosted package manager
 - **Add basic vector norm function to Skynet numerics for ENGRES apps** (Now, ENGRES, code): capability addition named by downstream simulator apps
+
+### 2026-W50
+- **Extend paper evolve with maximum adverse excursion metric** (Now, KRAKEN, code): fitness evaluation addition, paper-only
+- **Paper study of overnight gap statistics on ETH/USDT 2024-2026** (Now, KRAKEN, doc): static historical report generation
+- **Implement multi-timeframe alignment filter for paper evolve** (Now, KRAKEN, code): rolling window extension, paper strategies only
+- **Generate paper backtest report on RSI divergence patterns** (Now, KRAKEN, doc): offline analysis of historical data
+- **Add Kelly criterion position sizing variant to paper risk module** (Now, KRAKEN, code): simulation-only extension
+- **Walk-forward stability test for existing paper EMA crossover strategy** (Now, KRAKEN, test): parameter robustness check, paper-only
+- **Paper study of volatility clustering on ETH/USDT Q4 2025** (Now, KRAKEN, doc): static dataset report
+- **Implement drawdown duration penalty in paper fitness function** (Now, KRAKEN, code): multi-objective weighting addition
+- **Add stochastic oscillator to paper krakenbot indicator suite** (Now, KRAKEN, code): backtest library extension
+- **Historical study of funding rate impact on paper perpetual strategies** (Now, KRAKEN, doc): offline analysis report
+- **Refine paper evolve with regime-switch fitness weighting** (Now, KRAKEN, code): conditional backtest logic, paper-only
+- **Skynet: numerics module extension with matrix multiply and fixed-point linalg (ENGRES)** (Now, ENGRES, code): exercises new linalg capability in engineering simulator
+- **SEAL: draft simulation stepper with dimensional units for physics toy model (ENGRES)** (Now, ENGRES, code): names units feature exercised by app
+- **AI lang: HDL stub generator for simple gate-level netlist (ENGRES)** (Now, ENGRES, code): EDA feature exercise, testnet SC compatible
+- **Write engineering calculator in Skynet exercising fixed-point and units (ENGRES)** (Now, ENGRES, code): app files gap report for missing numerics
+- **Skynet: add basic dataset loader stub for experiment tooling (ENGRES)** (Next, ENGRES, code): supports research kit apps
+- **Draft spec for linear algebra primitives in SEAL stdlib (ENGRES)** (Now, ENGRES, doc): capability closure for simulation apps
+- **Implement toy circuit simulator in AI lang exercising HDL features (ENGRES)** (Next, ENGRES, code): names EDA primitives used
+- **Add unit-test harness for Skynet simulation stepper edge cases** (Now, M0, test): host-testable, matches existing style
+- **Document SEAL journal hook contract for engineering logging** (Now, LANG, doc): paper-only research note
+- **Skynet: extend bytecode interpreter with syscall stub for simulation step** (Next, M0, code): part B of prior interpreter work
+- **Skynet: memory map unit test extension for boot parser** (Now, M0, test): matches prior extraction
+- **Draft spec for dimensional analysis closure in engineering apps (ENGRES)** (Next, ENGRES, doc): follows gap reports from numerics work
