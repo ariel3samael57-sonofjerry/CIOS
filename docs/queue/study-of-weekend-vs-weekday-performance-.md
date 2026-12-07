@@ -1,0 +1,6 @@
+# Study Of Weekend Vs Weekday Performance 
+
+<!-- drafted by the CIOS dev queue (job #3474, model tier large); merged on green CI, reported -->
+## Study of weekend vs weekday performance differentials in paper strategies
+
+This study examines performance differences between weekend and weekday periods using historical data from paper strategies. All analysis remains confined to testnet environments to ensure safety. The cios-model processes the data with a fallback chain beginning with gemini, followed by groq, then openrouter, and finally local execution if needed. Metrics include returns, volatility, and drawdowns calculated separately for each period type. Results indicate variations in strategy behavior across these time segments. The approach relies on backtesting frameworks within the kernel to generate comparable statistics. Data sources consist of simulated market feeds without any connection to live systems. Conclusions support adjustments to paper trading parameters based on observed differentials. Further validation occurs through repeated runs on the same historical sets to confirm consistency. The examination covers multiple strategy variants to isolate temporal effects on overall robustness.
