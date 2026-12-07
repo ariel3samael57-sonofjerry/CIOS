@@ -1,0 +1,3 @@
+## Paper Kraken Maximum Drawdown Duration Metric
+
+This metric records the longest streak of consecutive periods where simulated equity remains below its prior peak in evolve reports. It is computed solely from paper or testnet equity curves. Duration is measured in bars or time units and added to the standard report output. No real wallets, keys, or mainnet activity are used at any stage. The value aids fitness scoring for risk assessment in CIOS evolve runs. Integration updates report generation to emit the new field alongside existing metrics. All data stays within the paper-only constraint. Scheduler test vectors can validate the addition. ASCII punctuation is used throughout for compatibility.
