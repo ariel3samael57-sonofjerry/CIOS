@@ -1,5 +1,19 @@
 #include <stdint.h>
 
+/* paper-only stochastic oscillator for backtests */
+float stoch_osc(const float *high, const float *low, const float *close,
+                uint32_t len, uint32_t period) {
+    if (len < period) return 50.0f;
+    float hh = high[len-1], ll = low[len-1];
+    for (uint32_t i = 1; i < period && i < len; ++i) {
+        if (high[len-1-i] > hh) hh = high[len-1-i];
+        if (low[len-1-i] < ll) ll = low[len-1-i];
+    }
+    float k = (hh == ll) ? 50.0f : 100.0f * (close[len-1] - ll) / (hh - ll);
+    return k;
+}
+#include <stdint.h>
+
 /* paper kraken: stochastic %K/%D crossover (freestanding C11) */
 int32_t stoch_xover(const int32_t *hi, const int32_t *lo, const int32_t *cl,
                     uint32_t n, int32_t *k, int32_t *d) {
