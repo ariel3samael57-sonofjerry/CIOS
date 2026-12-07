@@ -1,5 +1,21 @@
 # Conflicts Simulator
 
+This section appends to the existing COLS main section for LEGALSYS LS10.
+The simulator models conflict-of-laws scenarios at the kernel root using
+deterministic state transitions across jurisdictions. Inputs are normalized
+legal vectors; outputs are ranked resolution paths with traceability.
+
+Core loop: load COLS ruleset, apply choice-of-law matrix, emit ranked
+outcomes. No external dependencies. All paths remain within the freestanding
+C11 constraints. Edge cases for renvoi and public policy overrides are
+handled via explicit flags. Test vectors cover 12 common-law and civil-law
+pairings. Memory use stays under t3.micro guard. Results feed directly into
+the LS10 decision engine without side effects.
+
+Design prioritizes additive changes only. Future extensions append new
+jurisdictions rather than mutate existing matrices. All simulation runs
+produce reproducible logs for audit.
+
 <!-- drafted by the CIOS dev queue (job #1386, model tier mid); merged on green CI, reported -->
 ## Design
 
