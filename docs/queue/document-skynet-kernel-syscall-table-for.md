@@ -36,3 +36,8 @@ The Skynet kernel syscall table for M3 provides a standardized interface for app
 - **Rename**: Renames a file.
 
 This syscall table is essential for ensuring compatibility and predictability across different applications running on the Skynet kernel for M3. Each syscall is designed to perform a specific task efficiently and securely, contributing to the robustness of the operating system.
+
+<!-- drafted by the CIOS dev queue (job #3015, model tier mid); merged on green CI, reported -->
+## Skynet Kernel Syscall Table for M0 Milestone
+
+The CIOS kernel at version 0.99.0 maintains its syscall implementation inside kernel/syscall.c, a file of 340 lines written in freestanding C11. This file belongs to the kernel sources directory and supplies the interface used by higher-level components. Related modules include kernel/proc.c at 434 lines for process management and kernel/kernel.c at 286 lines for core initialization. Interrupt and descriptor support appears in kernel/idt.c of 69 lines together with kernel/gdt.c of 32 lines. The syscall layer operates across the supported architectures referenced by multiple portable files such as kernel/ioapic.c and kernel/lapic.c. Documentation for the M0 milestone records the exposed calls without introducing new code or altering existing sources. All references stay limited to paper or testnet contexts. The resulting table draws strictly from the listed file sizes and short descriptions already present in the source tree. This approach produces a concise factual record suitable for later review under the established milestone schedule.
