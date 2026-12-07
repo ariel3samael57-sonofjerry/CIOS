@@ -1,0 +1,5 @@
+# Repair Pr 2999 Conflict Rebase Ec2 Q 344
+
+<!-- drafted by the CIOS dev queue (job #3756, model tier large); merged on green CI, reported -->
+## Design
+The repair targets the rebase of ec2/q-3440-skynet-simulation-step-scheduler-skeleto onto main after PR 2999 introduced merge conflicts. The design isolates scheduler skeleton elements in kernel/sched.c and related evolve paths, then applies only the minimal adjustments needed for clean integration. Any grafted or inflated sections are identified and excised to keep the branch size controlled and focused. Changes remain strictly additive with no overwrites to existing kernel sources or documentation files. CI status is checked at each step, and the merge proceeds solely when all tests report green. This sequence follows the recorded success pattern from test_vectors jobs while avoiding repeated attempts on failing paths. The outcome produces a compact, verifiable update that lands without introducing new failure modes in the simulation step logic or adjacent components such as proc.c and kernel.c.
