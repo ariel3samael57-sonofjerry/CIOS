@@ -13,6 +13,8 @@ double paper_fitness(const double *series, size_t n) {
     return base - max_dd * 100.0;
 }
 #include <stdint.h>
+double profit_factor(double gp, double gl) { return gl > 0 ? gp / gl : 0; }
+double expectancy(double p, double aw, double al) { return p * aw - (1 - p) * al; }
 
 static inline double paper_expectancy(double wr, double aw, double lr, double al) {
     return wr * aw - lr * al;
