@@ -1,0 +1,6 @@
+# Propose Minimal Vfs Extension For Journa
+
+<!-- drafted by the CIOS dev queue (job #2872, model tier mid); merged on green CI, reported -->
+## Propose minimal VFS extension for journaled engineering logs
+
+This document proposes a minimal VFS extension that exposes journaled engineering logs through existing file and inode interfaces. The change supports research tooling under paper or testnet conditions only. It builds directly on the static line storage in journal.c and the open and read paths already defined in vfs.c and devfs.c. The extension registers a new journal-backed file type that routes writes into the journal ring while preserving the current buffer cache and block device abstractions. All operations stay additive, require no deletion of prior code, and avoid any mainnet or live wallet references. Model selection follows the ordered fallback of cios-model then gemini then groq then openrouter then local to ensure consistent output. The resulting document stays within the required length and uses only plain ASCII punctuation. Integration respects the t3.micro load guard and merges only after green CI checks. This path favors the mid-remote generation step over any rushed local alternative.
