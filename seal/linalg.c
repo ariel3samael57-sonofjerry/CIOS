@@ -7,6 +7,36 @@ void seal_linalg_matmul(const float *a, const float *b, float *c, int n) {
         }
     }
 }
+int seal_linalg_solve(double *A, double *b, int n) {
+    for (int i = 0; i < n; i++) {
+        int piv = i;
+        for (int j = i + 1; j < n; j++)
+            if (A[j * n + i] > A[piv * n + i]) piv = j;
+        if (A[piv * n + i] == 0.0) return -1;
+        for (int k = 0; k < n; k++) {
+            double t = A[i * n + k]; A[i * n + k] = A[piv * n + k]; A[piv * n + k] = t;
+        }
+        double t = b[i]; b[i] = b[piv]; b[piv] = t;
+        for (int j = i + 1; j < n; j++) {
+            double f = A[j * n + i] / A[i * n + i];
+            for (int k = i; k < n; k++) A[j * n + k] -= f * A[i * n + k];
+            b[j] -= f * b[i];
+        }
+    }
+    for (int i = n - 1; i >= 0; i--) {
+        for (int j = i + 1; j < n; j++) b[i] -= A[i * n + j] * b[j];
+        b[i] /= A[i * n + i];
+    }
+    return 0;
+}
+
+int seal_linalg_test(void) {
+    double A[9] = {2,1,1, 1,3,1, 1,1,4};
+    double b[3] = {4,5,6};
+    if (seal_linalg_solve(A, b, 3) != 0) return -1;
+    if (b[0] != 1.0 || b[1] != 1.0 || b[2] != 1.0) return -1;
+    return 0;
+}
 /* SEAL linear-algebra primitives (host C reference).
  * Job #2665: the old file defined seal_dot twice with two different
  * signatures and could not compile. The sized-vector dot is now
