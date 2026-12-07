@@ -294,6 +294,7 @@ summary has a **Smart contracts** progress line (done, left, weeks remaining).
 ## Auto-expanded
 
 Changelog:
+- 2026-12-07 (2026-W50): accepted 22 item(s). From /root/cios/out/roadmap_proposals/2026-W50.md.
 - 2026-12-07 (2026-W50): accepted 21 item(s). From /root/cios/out/roadmap_proposals/2026-W50.md.
 - 2026-12-07 (2026-W50): accepted 24 item(s). From /root/cios/out/roadmap_proposals/2026-W50.md.
 - 2026-12-07 (2026-W50): accepted 25 item(s). From /root/cios/out/roadmap_proposals/2026-W50.md.
@@ -2530,3 +2531,27 @@ Changelog:
 - **Add LSP hover provider skeleton for Skynet (LANG)** (Next, LANG, toolchain): Language server extension.
 - **SEAL: package manifest validator unit test** (Now, LANG, test): Package manager support test.
 - **Recon: add static analysis pass for journal calls** (Later, LANG, code): Kernel syscall verification helper.
+
+### 2026-W50
+- **Add MACD crossover detector to paper krakenbot indicators** (Now, KRAKEN, code): paper-only extension of existing indicator set, no live data
+- **Implement paper-only Monte Carlo robustness tester for evolve candidates** (Now, KRAKEN, test): walk-forward style simulation using historical testnet feeds only
+- **Paper study of 2025-Q4 BTC correlation with altcoin baskets** (Now, KRAKEN, doc): historical analysis report using public test data
+- **Build paper-only order-book replay engine for krakenbot strategies** (Now, KRAKEN, code): testnet-safe replay using archived tick data
+- **Add RSI mean-reversion filter to paper evolve candidate pool** (Now, KRAKEN, code): indicator extension for regime-aware selection
+- **Generate paper krakenbot equity curve comparison report across 10 strategies** (Now, KRAKEN, doc): automated summary using existing backtest outputs
+- **Implement paper-only Kelly criterion position sizer variant** (Now, KRAKEN, code): risk module addition under simulated capital limits
+- **History study of overnight gap patterns on ETH/USDT testnet data** (Now, KRAKEN, doc): statistical report for krakenbot strategy tuning
+- **Add dual-timeframe EMA confirmation to paper krakenbot engine** (Now, KRAKEN, code): indicator library extension for walk-forward tests
+- **Paper-only genetic algorithm hyperparameter sweep for evolve fitness** (Now, KRAKEN, test): chained subtask A of larger optimization study
+- **Add commodity channel index (CCI) to paper krakenbot indicator set** (Now, KRAKEN, code): simple addition for multi-indicator backtests
+- **Write unit tests for paper krakenbot stop-loss variant matrix** (Now, KRAKEN, test): coverage for existing risk simulator paths
+- **Paper study of slippage impact on high-frequency krakenbot variants** (Now, KRAKEN, doc): analysis using synthetic testnet order flow
+- **Implement linear solver primitive in Skynet numerics module** (Now, ENGRES, code): exercises matrix ops for STEM kit; names linalg feature
+- **Build 2D physics stepping simulator in SEAL using units types** (Now, ENGRES, code): simulation app exercising dimensional analysis and stepping
+- **Draft spec for HDL gate primitives in AI lang for EDA tooling** (Next, ENGRES, doc): language capability gap report for hardware interfacing
+- **Add dataset loader stub to Skynet stdlib for experiment tooling** (Now, ENGRES, code): research kit component naming dataset feature exercised
+- **Write minimal linalg benchmark app in Recon exercising vector ops** (Next, ENGRES, code): application that files gap report for missing matrix multiply
+- **Extend Skynet kernel with basic simulation timestep scheduler** (Later, ENGRES, code): OS milestone unblock; names simulation stepping capability
+- **Document Skynet memory map API for host unit testing** (Now, M0, doc): closes gap from existing boot parser work
+- **Implement SEAL package manifest linter as toolchain job** (Next, LANG, toolchain): stdlib support unblocking hosted package manager
+- **Add basic vector norm function to Skynet numerics for ENGRES apps** (Now, ENGRES, code): capability addition named by downstream simulator apps
