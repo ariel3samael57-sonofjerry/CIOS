@@ -1,3 +1,6 @@
+## Slippage study superseded
+
+PR 1923 stub claims unsupported 18-37 percent net return decline for 1-5bp slippage. Job 2551 already stores tick snapshots plus 5-min OHLC with 0.26 percent side fee and reproduces via research/studies/slippage_hf.py. The 86-line study covers the identical target with data. Stub numbers are therefore superseded and would duplicate substance. No new claims added here.
 # Paper study: slippage and fee impact on high-frequency strategy variants
 
 <!-- job #2551. Simulated historical analysis on stored data. No execution. -->
