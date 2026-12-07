@@ -295,6 +295,7 @@ summary has a **Smart contracts** progress line (done, left, weeks remaining).
 
 Changelog:
 - 2026-12-07 (2026-W50): accepted 23 item(s). From /root/cios/out/roadmap_proposals/2026-W50.md.
+- 2026-12-07 (2026-W50): accepted 23 item(s). From /root/cios/out/roadmap_proposals/2026-W50.md.
 - 2026-12-07 (2026-W50): accepted 22 item(s). From /root/cios/out/roadmap_proposals/2026-W50.md.
 - 2026-12-07 (2026-W50): accepted 21 item(s). From /root/cios/out/roadmap_proposals/2026-W50.md.
 - 2026-12-07 (2026-W50): accepted 24 item(s). From /root/cios/out/roadmap_proposals/2026-W50.md.
@@ -2581,3 +2582,28 @@ Changelog:
 - **Skynet: extend bytecode interpreter with syscall stub for simulation step** (Next, M0, code): part B of prior interpreter work
 - **Skynet: memory map unit test extension for boot parser** (Now, M0, test): matches prior extraction
 - **Draft spec for dimensional analysis closure in engineering apps (ENGRES)** (Next, ENGRES, doc): follows gap reports from numerics work
+
+### 2026-W50
+- **Paper study of overnight gap frequency on major Kraken pairs 2025-2026** (Now, KRAKEN, doc): Historical analysis only; testnet safe.
+- **Add volume-weighted average price (VWAP) simulator to paper krakenbot engine** (Now, KRAKEN, code): Paper execution model only.
+- **Walk-forward backtest of RSI+volume filter variants on BTC/USDT paper data** (Now, KRAKEN, test): Uses existing paper harness; no real orders.
+- **Paper history study of flash-crash recovery times on Kraken 2024-2026** (Now, KRAKEN, doc): Pure historical research.
+- **Extend paper risk module with Kelly-criterion position sizing stub** (Now, KRAKEN, code): Simulation only; no live sizing.
+- **Generate synthetic regime-shift dataset for paper strategy stress testing** (Now, KRAKEN, toolchain): Offline data generation.
+- **Paper backtest of Bollinger-band mean-reversion with ADX confirmation** (Now, KRAKEN, test): Extends prior ATR work; paper only.
+- **Implement drawdown-duration metric in paper krakenbot reports** (Now, KRAKEN, code): Adds reporting feature for existing engine.
+- **Study of weekend vs intraday volatility clustering on ETH/USDT paper data** (Now, KRAKEN, doc): Historical analysis only.
+- **Fitness-function ablation study across 50 paper-evolve runs** (Now, KRAKEN, test): Uses existing paper harness.
+- **Skynet: Add fixed-point numeric primitive with unit tags (ENGRES)** (Now, ENGRES, code): Exercises numerics rigor; paper only.
+- **SEAL: 2D rigid-body physics stepper exercising dimensional analysis (ENGRES)** (Now, ENGRES, code): Written in SEAL; names units feature.
+- **Skynet: Implement basic matrix multiply kernel for linalg roadmap (ENGRES)** (Now, ENGRES, code): Supports future simulation apps.
+- **Write SEAL vs Skynet simulation-stepping capability gap report (ENGRES)** (Now, ENGRES, doc): Feeds engineering app closure process.
+- **Skynet: HDL netlist-to-Verilog emitter stub (ENGRES)** (Next, ENGRES, code): Exercises HDL feature; no hardware.
+- **SEAL: Build 1D wave-equation simulator naming linalg and units (ENGRES)** (Next, ENGRES, code): Written in SEAL; reports missing features.
+- **Add unit-test harness for Skynet fixed-point arithmetic edge cases** (Now, LANG, test): Matches existing test style.
+- **Draft minimal OS VFS interface spec for M3 milestone** (Later, M3, doc): Research doc only.
+- **Recon: Add static analysis stub for language import cycles** (Next, LANG, toolchain): Paper-only tooling.
+- **AI lang: Extend testnet deployment checker with event-log assertions** (Next, SC, test): Local VM only.
+- **Skynet: Design doc for SMP scheduler primitives (M2)** (Later, M2, doc): Early milestone planning.
+- **SEAL: Add basic linear-algebra module skeleton** (Next, LANG, code): Supports ENGRES apps.
+- **Write engineering-research strategy update for numerics focus (ENGRES)** (Now, ENGRES, doc): Updates existing strategy doc.
