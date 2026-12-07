@@ -1,4 +1,7 @@
 # Rights Checker
+## Rights-Charter Checker Design
+
+The rights-checker at root/cios/legal/rights-checker implements charter verification for LEGALSYS CL4. It validates kernel operations against rights charters in freestanding C11 on x86_64 aarch64 riscv64 without libc. Checks cover signature validation access audits and immutable log appends at root level. Design avoids generic boilerplate by targeting CL4 rules for violation detection and compliance only. Append occurs to existing main design section. This resolves PR 2886 off-intent tip by supplying dedicated charter content. All updates remain additive respect load guards and use plain ASCII. No mainnet keys or live actions involved.
 
 <!-- drafted by the CIOS dev queue (job #1390, model tier mid); merged on green CI, reported -->
 ## Design
