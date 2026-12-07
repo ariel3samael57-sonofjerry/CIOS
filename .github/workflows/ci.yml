@@ -20,3 +20,4 @@ jobs:
           echo "no AI-lang TS files yet - lint skipped"
         fi
         run: git fetch origin && git rebase origin/${{ github.head_ref }} || true
+          git fetch origin ${{ env.BRANCH }} || true
