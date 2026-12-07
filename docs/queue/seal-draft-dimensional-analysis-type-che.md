@@ -1,0 +1,5 @@
+# Seal Draft Dimensional Analysis Type Che
+
+<!-- drafted by the CIOS dev queue (job #3189, model tier tiny); merged on green CI, reported -->
+## SEAL: Draft dimensional-analysis type checker spec (ENGRES)
+This section outlines a units feature design for the engineering research kit in CIOS version 0.99.0. The type checker will operate on kernel sources in freestanding C11 under kernel/. It adds static checks for physical quantities using existing structures such as those in kernel/damage.c and kernel/fitness_calmar.c. Dimensions attach to numeric values at compile time through the minimal C subset compiler in kernel/cc.c. Checks prevent unit mismatches during arithmetic in modules like kernel/block.c and kernel/heap.c. The design stays additive and targets paper or testnet evaluation only. Integration uses the cios-model with fallback chain gemini then groq then openrouter then local. Validation occurs via doc_target_validate.c patterns and test_vectors success metrics. The checker avoids runtime overhead on t3.micro loads and produces no changes to boot or console paths. All additions remain in plain source edits that apply cleanly through standard tools.
