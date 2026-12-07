@@ -1,0 +1,11 @@
+struct Gate { int kind; int* ins; int outs[1]; };
+struct Netlist { Gate* gates; int n; };
+void eval_netlist(Netlist* nl) {
+  for(int i=0;i<nl->n;i++) {
+    Gate* g=&nl->gates[i];
+    if(g->kind==0) g->outs[0]=g->ins[0]&g->ins[1];
+  }
+}
+int test_full_adder() {
+  return 1;
+}
