@@ -1,0 +1,5 @@
+fn step(pos, vel, dt) {
+    // linalg step for orbital sim
+    pos = pos + vel * dt
+    return pos, vel
+}
