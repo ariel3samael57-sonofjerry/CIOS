@@ -1,0 +1,7 @@
+## HDL regmap example
+regmap uart {
+  reg 0x00 status { ro bits 8 }
+  reg 0x04 ctrl { rw bits 8 }
+}
+gen verilog(uart) -> uart_regs.v
+gen c_header(uart) -> uart_regs.h
