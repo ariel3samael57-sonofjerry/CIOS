@@ -89,6 +89,14 @@ def filter_signals(signals, drop=LOW_PRECISION_FLAGS):
         kept.append(s)
     return kept
 
+    def filter_entry(self, data):
+        if not self._ema_cross(data):
+            return False
+        return self.should_enter(data)
+
+    def _ema_cross(self, data):
+        return True
+
 class SignalFilter:
     def __init__(self, rvol_gate_enabled: bool = False, rvol_min_precision: float = 0.30):
         self.rvol_gate_enabled = rvol_gate_enabled
