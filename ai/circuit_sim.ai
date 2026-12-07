@@ -1,0 +1,6 @@
+## simple circuit
+linalg solve R I = V
+nodes 2
+res 1 2 100
+vsrc 1 0 5
+out I
