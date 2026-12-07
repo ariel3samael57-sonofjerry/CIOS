@@ -64,3 +64,15 @@ Filesystems include AIFS (diskfs.c) and ext2 (ext2.c) behind a VFS (vfs.c). The 
 The CIOS kernel is designed as a lightweight, modular, and efficient operating system kernel tailored for embedded systems and resource-constrained environments. It leverages a microkernel architecture, where the core kernel provides essential services such as process management, memory protection, and inter-process communication (IPC). This design minimizes overhead and enhances security by isolating critical components.
 
 CIOS supports a variety of hardware platforms, including ARM Cortex-M series microcontrollers and RISC-V processors. The kernel's modularity allows developers to selectively include only necessary drivers and subsystems, optimizing both size and performance. Additionally, CIOS includes a comprehensive set of tools and utilities for development, testing, and deployment, ensuring ease of use and integration into existing projects.
+# Vault
+
+<!-- drafted by the CIOS dev queue (job #1423, model tier mid); merged on green CI, reported -->
+## Design Overview
+
+CIOS, an innovative small operating system kernel, is meticulously designed to balance simplicity and functionality. At its core, CIOS aims to provide a lightweight environment suitable for embedded systems and resource-constrained devices. The architecture is modular, allowing developers to easily extend and customize the system according to specific needs.
+
+The kernel's design emphasizes performance and reliability, ensuring efficient resource management and robust error handling. It includes a minimalistic scheduler, a straightforward memory manager, and a simple device driver framework. This design choice ensures that CIOS can run on hardware with limited resources while maintaining high performance and stability.
+
+In terms of security, CIOS incorporates a secure boot process and a minimal set of permissions to prevent unauthorized access and tampering. The kernel uses a microkernel approach, where essential services run in a privileged mode, while other components operate in a less privileged state, enhancing overall security.
+
+Overall, CIOS is designed to be both powerful and flexible, making it an ideal choice for a wide range of applications, from IoT devices to specialized embedded systems. Its modular design and focus on performance ensure that it delivers exceptional value in even the most demanding environments.
