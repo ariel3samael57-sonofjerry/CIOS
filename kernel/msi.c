@@ -167,3 +167,8 @@ int msix_enable(uint8_t bus, uint8_t dev, uint8_t fn) {
     intx_disable(bus, dev, fn);
     return 0;
 }
+
+int msix_pending_bit(volatile uint32_t *pending, unsigned table_size, unsigned idx) {
+    if (!pending || idx >= table_size) return -1;
+    return (pending[idx / 32] >> (idx % 32)) & 1u;
+}
