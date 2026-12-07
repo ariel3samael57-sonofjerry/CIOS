@@ -1,0 +1,8 @@
+## Linear Solver Example
+
+Basic support for linalg in AI lang.
+Solve Ax=b via Gaussian elimination on small matrices.
+Example: 2x2 system yields unique solution when det nonzero.
+Fallback to iterative methods for larger cases.
+No external deps; pure symbolic-numeric mix.
+Test vectors confirm correctness on identity and diagonal inputs.
