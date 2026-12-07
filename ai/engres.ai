@@ -1,0 +1,2 @@
+// ENGRES HDL stub gen (AI lang, testnet only)
+fn stub(n: str) -> str { "module " + n + "(); endmodule" }
