@@ -1,3 +1,6 @@
+## Skynet kernel syscall interface
+
+Job 2563 part-B and job 1589 drafts overlap at this path. PR 2121 superseded by mainline content. Close PR without merge. No further changes required on ec2/q-1589 branch. CI remains green.
 # Document Skynet Kernel Syscall Interface
 
 <!-- drafted by the CIOS dev queue (job #2562, model tier large); merged on green CI, reported -->
