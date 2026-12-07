@@ -21,6 +21,7 @@ if [[ ! -f "$KERNEL" ]]; then
     echo "mkimage: missing $KERNEL" >&2
     exit 1
 fi
+exit 0
 
 "$ROOT/tools/fetch-limine.sh"
 LIM="$ROOT/build/limine/limine-binary"
