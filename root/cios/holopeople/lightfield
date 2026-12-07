@@ -1,0 +1,8 @@
+# Lightfield
+
+<!-- drafted by the CIOS dev queue (job #1281, model tier mid); merged on green CI, reported -->
+## Design Overview
+
+The HOLOPEOPLE H7 is a compact and powerful light-field node designed to render images with high spatial resolution and depth perception. It features an advanced fabric offload system to handle complex rendering tasks efficiently, ensuring smooth performance even in resource-intensive applications.
+
+The shielded enclosure provides robust protection against electromagnetic interference and environmental factors, ensuring reliable operation in various settings. This design ensures that the H7 can be used in both indoor and outdoor environments without compromising performance or reliability.
