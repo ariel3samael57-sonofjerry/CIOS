@@ -1,0 +1,2 @@
+// unit-aware calculator (dimensional analysis)
+fn add(a: Quantity, b: Quantity) -> Quantity { a + b }
