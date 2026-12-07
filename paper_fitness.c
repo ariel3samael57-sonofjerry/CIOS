@@ -25,3 +25,19 @@ double paper_fitness_weighted(uint64_t wins, uint64_t losses, double avg_win, do
     double lr = 1.0 - wr;
     return paper_expectancy(wr, avg_win, lr, avg_loss);
 }
+
+#include <math.h>
+
+double max_drawdown(const double *equity, size_t n) {
+    double peak = equity[0], dd = 0.0;
+    for (size_t i = 1; i < n; ++i) {
+        if (equity[i] > peak) peak = equity[i];
+        double d = (peak - equity[i]) / peak;
+        if (d > dd) dd = d;
+    }
+    return dd;
+}
+
+double calmar_ratio(double ret, double mdd) {
+    return mdd > 0.0 ? ret / mdd : 0.0;
+}
