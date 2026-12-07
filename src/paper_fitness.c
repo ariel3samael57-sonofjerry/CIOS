@@ -13,6 +13,12 @@ double max_drawdown(const double *equity, int n) {
 double calmar_ratio(double annual_return, double max_dd) {
     return (max_dd > 0.0) ? (annual_return / max_dd) : 0.0;
 }
+double paper_evolve_fitness(double ret[], int n, double max_dd) {
+    double base = 0.0;
+    for (int i = 0; i < n; i++) base += ret[i];
+    return base - 0.5 * max_dd;
+}
+
 double paper_fitness(double base, double turnover) {
     const double penalty = 0.05 * turnover;
 static double max_drawdown(const double *equity, size_t n) {
