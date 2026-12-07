@@ -12,3 +12,8 @@ def books_report():
     return {}
 
 books = books_report
+
+
+def batches():
+    """batches report"""
+    pass
