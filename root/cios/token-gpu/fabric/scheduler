@@ -1,0 +1,12 @@
+# Scheduler
+
+<!-- drafted by the CIOS dev queue (job #968, model tier mid); merged on green CI, reported -->
+## Design
+
+The scheduler in CIOS is designed to optimize performance and resource utilization by implementing warm-state replication and data-locality scheduling. This approach ensures that tasks are executed on nodes where their required resources are readily available, reducing latency and improving overall efficiency.
+
+Warm-state replication involves maintaining multiple copies of critical data and processes across different nodes. This redundancy allows the system to quickly recover from node failures and maintain high availability without significant downtime. By replicating warm states, the scheduler can ensure that tasks have access to necessary resources immediately upon execution, minimizing wait times.
+
+Data-locality scheduling further enhances performance by prioritizing task placement based on proximity to the required data. Tasks are scheduled on nodes that minimize network latency and bandwidth usage. This strategy reduces the overhead associated with data transfer and accelerates processing times, particularly for applications that rely heavily on local data access.
+
+Together, warm-state replication and data-locality scheduling form a robust foundation for CIOS's scheduler, enabling efficient and reliable operation even in complex environments. This design ensures that CIOS remains agile and responsive, capable of handling diverse workloads with minimal resource contention.
