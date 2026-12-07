@@ -1,0 +1,18 @@
+#include <stdbool.h>
+static bool dominates(const int *a, const int *b, int n) {
+    bool better = false;
+    for (int i = 0; i < n; i++) {
+        if (a[i] > b[i]) return false;
+        if (a[i] < b[i]) better = true;
+    }
+    return better;
+}
+int pareto_front(const int *objs, int nobj, int ncand, int *front) {
+    int nf = 0;
+    for (int i = 0; i < ncand; i++) {
+        bool dom = false;
+        for (int j = 0; j < ncand; j++) if (i != j && dominates(&objs[j*nobj], &objs[i*nobj], nobj)) { dom = true; break; }
+        if (!dom) front[nf++] = i;
+    }
+    return nf;
+}
