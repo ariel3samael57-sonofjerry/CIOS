@@ -1,0 +1,5 @@
+## units calculator
+type Length = f64 @ meter
+type Mass = f64 @ kg
+fn add_len(a: Length, b: Length) -> Length { a + b }
+fn conv(m: Mass) -> Length { /* type error demo */ m }
