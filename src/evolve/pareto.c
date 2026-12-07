@@ -16,3 +16,12 @@ int pareto_front(const int *objs, int nobj, int ncand, int *front) {
     }
     return nf;
 }
+
+bool pareto_dominates(const int *a, const int *b, int objs) {
+    bool better = false;
+    for (int i = 0; i < objs; i++) {
+        if (a[i] > b[i]) return false;
+        if (a[i] < b[i]) better = true;
+    }
+    return better;
+}
