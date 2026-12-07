@@ -1,0 +1,6 @@
+# History Study Of Funding Rate Regimes On
+
+<!-- drafted by the CIOS dev queue (job #3221, model tier large); merged on green CI, reported -->
+## History study of funding rate regimes on Kraken perpetuals
+
+This paper-only report examines historical funding rate patterns in perpetual contracts on the Kraken venue. Simulated data sets generated inside the CIOS kernel environment allow regime classification across multiple cycles. Sustained positive rates align with bullish phases while negative rates mark bearish intervals. Backtesting routines evaluate hypothetical strategy responses to these shifts without any live orders or external connections. Extreme spikes frequently precede volatility clusters in the recorded sequences. Portable simulation components assess correlations with market indicators under test configurations only. All processing stays within the documented constraints for paper and testnet use. Regime detection appears to support improved risk limits in controlled evaluations. Fitness scoring modules rank approaches based on observed drawdown and return metrics. The study remains additive and produces no overwrites to existing records. Results indicate that monitoring rate deviations can refine decision thresholds in simulated settings.
