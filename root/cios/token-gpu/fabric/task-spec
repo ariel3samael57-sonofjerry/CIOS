@@ -1,0 +1,12 @@
+# Task Spec
+
+<!-- drafted by the CIOS dev queue (job #965, model tier mid); merged on green CI, reported -->
+## Design
+
+The Fabric Task Specification Format (FTSF) version 1 is designed to provide a standardized way of describing tasks within the CIOS operating system kernel. This format ensures consistency and ease of execution across different hardware platforms and software environments.
+
+FTSF v1 includes fields such as `task_id`, `priority`, `dependencies`, `resources_required`, and `execution_command`. Each field is crucial for defining how a task should be executed, ensuring that all necessary resources are allocated and dependencies are met before the task begins.
+
+The format is flexible enough to accommodate various task types, from simple shell commands to complex multi-step processes. By using FTSF v1, developers can easily integrate new tasks into the CIOS kernel without worrying about compatibility issues.
+
+Overall, FTSF v1 aims to simplify task management and improve the overall efficiency of the CIOS operating system.
