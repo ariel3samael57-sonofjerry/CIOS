@@ -1,0 +1,6 @@
+## HDL register generator stub
+// Recon stub for testnet FPGA sim (EDA example)
+fn gen_regs(width: u32) -> HDL {
+    // placeholder: emit register bank
+    HDL { name: "regbank", bits: width }
+}
