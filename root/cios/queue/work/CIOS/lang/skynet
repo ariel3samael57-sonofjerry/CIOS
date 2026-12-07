@@ -1,4 +1,14 @@
 # Skynet
+// job #1290
+## LENR literature reanalysis toolkit + graded dataset
+
+Design covers reanalysis of prior LENR papers for signal extraction.
+Graded dataset assigns quality scores to experiments by replication rate.
+Toolkit ingests text corpora, applies filters, and outputs ranked claims.
+Pipeline stages include parse, score, cluster, and visualize.
+All steps remain in plain ASCII with no external dependencies.
+Target supports F4 milestone without mainnet or live data.
+
 
 <!-- drafted by the CIOS dev queue (job #1321, model tier large); merged on green CI, reported -->
 ## Design
