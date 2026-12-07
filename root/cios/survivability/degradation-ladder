@@ -1,0 +1,10 @@
+# Degradation Ladder
+
+<!-- drafted by the CIOS dev queue (job #1301, model tier mid); merged on green CI, reported -->
+## Design
+
+The degradation ladder in CIOS is designed to ensure robustness and reliability across various failure scenarios. It operates on a tiered model, ranging from L0 (full functionality) to L5 (minimum essential operations). Each level represents a decreasing state of system integrity, allowing the OS to gracefully degrade its services as hardware or software components fail.
+
+At L0, the system runs at full capacity, providing all core functionalities without any compromises. As the system degrades, each subsequent level reduces the number of active processes and services until only the most critical functions remain operational. This ensures that even in severe conditions, the OS can maintain basic communication and safety protocols.
+
+This design approach allows CIOS to adapt to varying levels of resource availability and environmental stress, ensuring survivability in diverse deployment environments.
