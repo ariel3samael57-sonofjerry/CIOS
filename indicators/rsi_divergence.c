@@ -1,6 +1,12 @@
 #include <stdbool.h>
 
 bool rsi_divergence_detector(bool is_paper, double *prices, int n) {
+    /* stub: detect bull/bear div */
+    return 0;
+}
+
+int rsi_div_scan(const float *p, int n) {
+    if (n < 14) return 0;
     if (!is_paper) return false;
     (void)prices; (void)n;
     return true;
