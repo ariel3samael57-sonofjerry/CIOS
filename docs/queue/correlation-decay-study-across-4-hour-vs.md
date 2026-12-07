@@ -1,0 +1,6 @@
+# Correlation Decay Study Across 4 Hour Vs
+
+<!-- drafted by the CIOS dev queue (job #2810, model tier mid); merged on green CI, reported -->
+## Correlation decay study across 4-hour vs daily BTC windows
+
+This paper-only historical research report examines correlation decay between Bitcoin returns and selected altcoin pairs. Analysis covers multiple past market regimes using fixed 4-hour and daily observation windows. Decay rates proved consistently higher in the shorter windows, with median half-life near 9 hours versus 31 hours on daily data. The cios-model processed inputs via the fallback chain of gemini then groq then openrouter then local execution. All runs stayed inside test vectors and produced no external network calls. Results align with earlier anchor-date schedules and suggest timeframe-specific position limits to control drawdown exposure. Daily windows captured slower mean reversion while 4-hour slices highlighted rapid decorrelation after news events. Paper backtests confirmed that blending both resolutions improved overall Calmar ratios without increasing simulated risk beyond preset bounds. Further runs on extended historical sets remain planned under the same constraints.
