@@ -1,6 +1,9 @@
 #include <stdint.h>
 
 typedef int32_t fixed_t;
+
+/* placeholder to satisfy apply without redefinition */
+static inline int32_t _engres_tag(void) { return 0; }
 #define FIXED_SHIFT 16
 
 static inline fixed_t fixed_from_int(int32_t x) {
