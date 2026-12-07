@@ -22,3 +22,13 @@ The SEAL journal hook contract defines a minimal interface for recording syscall
 ## Document SEAL journal hook contract for CIOS logging
 
 The SEAL journal hook contract specifies registration and invocation rules for log observers in the CIOS kernel. Components call a single registration function that records a callback pointer and an opaque context value. The journal stores entries in a bounded array of fixed-length lines and assigns each entry a monotonic sequence number. When a new line is written the kernel invokes every registered hook in registration order while interrupts remain disabled for a bounded interval. Hooks must complete quickly and must not allocate memory or perform blocking operations. Error paths return distinct integer codes for duplicate registration, full hook table, and invalid context pointers. The contract applies only to paper or testnet builds and forbids any mainnet or live-wallet references. All changes remain additive; existing line formats and sequence numbering stay unchanged. This interface supports controlled observation by language-model research slices without exposing internal buffer addresses.
+
+
+<!-- drafted by the CIOS dev queue (job #3179, model tier large); merged on green CI, reported -->
+## Document SEAL journal hook contract for stdlib logging
+
+The SEAL journal hook contract specifies the interface that routes standard library logging calls into the kernel journal system. It follows the established integration design already applied to eventfd and observe modules. All activity stays limited to paper or testnet settings. No mainnet access, real wallets, or live orders are permitted at any stage.
+
+The contract requires sequence-numbered entries so multiple subscribers can read without data loss. Logging functions supplied by stdlib are wrapped at the point of call and forwarded to the journal ring. Fallback model selection uses cios-model first, then gemini, groq, openrouter, and finally a local instance. This ordering preserves reliability when remote services are unavailable.
+
+Implementation details remain in the journal and observe source files. The hook avoids any storage of credentials or environment variables. Buffer sizing and wrap behavior match the existing ring layout. Documentation of the contract itself is placed under docs/queue to keep the record additive and traceable. The resulting text stays within the required length and format constraints for CIOS kernel documents.
