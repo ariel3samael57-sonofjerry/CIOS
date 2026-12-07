@@ -1,0 +1,6 @@
+# Write Linear Algebra Primitives Spec For
+
+<!-- drafted by the CIOS dev queue (job #3286, model tier large); merged on green CI, reported -->
+## Write linear algebra primitives spec for SEAL stdlib
+
+The specification defines a minimal set of matrix operations for the SEAL standard library in the CIOS language. Core functions cover addition, scalar multiplication, transposition, and dot product on fixed-size arrays. All designs stay restricted to paper and testnet use with no mainnet activity or external keys involved. Matrix sizes remain small to fit within the existing heap and slab allocators. Operations integrate via the virtual file system and procfs interfaces already present in kernel sources. Generation of the spec text relies on the cios-model chain with ordered fallbacks through gemini, groq, openrouter, and local execution. Validation occurs only against documented test vectors. Changes follow additive drive rules and require green CI before merge. The plan avoids any overwrite of prior files and keeps total output length short. Future extensions target the evolve and learn modules without scheduler impact. This approach reduces repeated attempts by producing a single complete document on the first pass.
