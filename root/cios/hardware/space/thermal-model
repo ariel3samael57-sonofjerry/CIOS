@@ -1,0 +1,15 @@
+# Thermal Model
+
+<!-- drafted by the CIOS dev queue (job #1248, model tier mid); merged on green CI, reported -->
+## Design of the Thermal Model for CIOS
+
+The thermal model for CIOS is designed to accurately simulate the temperature dynamics within the system's hardware components, ensuring optimal performance and longevity. The model incorporates a vacuum environment assumption, which simplifies the heat transfer calculations by eliminating convection effects.
+
+Key features include:
+- **Vacuum Environment**: Assumes zero air resistance, allowing for straightforward heat dissipation analysis.
+- **Component-Specific Heat Capacitance**: Each hardware component has its own heat capacity, reflecting its ability to store thermal energy.
+- **Thermal Conductivity Coefficients**: Defines how quickly heat moves through different materials within the system.
+- **Heat Sources**: Models power consumption and other internal heat sources within each component.
+- **Boundary Conditions**: Sets up conditions at the boundaries of the system, such as the enclosure walls and external space.
+
+This model provides a foundational understanding of thermal behavior in CIOS, enabling developers to make informed decisions about cooling solutions and material choices. Further refinements can be made based on real-world testing and feedback.
