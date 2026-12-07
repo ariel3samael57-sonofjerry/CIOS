@@ -8,3 +8,8 @@ Rebase, green CI, squash-merge, cq done 1284.
 ## S3 Corpus Growth Accelerator
 
 Standing pipeline ingests raw corpus shards from S3 buckets into the LLM training loop. Shards are fetched via signed URLs, deduplicated by hash, tokenized in streaming batches, and queued for gradient steps. Backpressure is applied when queue depth exceeds threshold. Metadata tracks shard age, token count, and validation score. Failed shards are routed to quarantine bucket for manual review. Pipeline runs continuously on t3.micro guardrails, emitting metrics to central ledger. Integration with Reptilian and Skynet layers occurs through shared queue primitives. No live data or mainnet keys are used. All operations remain paper-only and additive.
+## S7 Verification-throughput scaling
+// job #1287 stamp, S7 fabric-parallel host gate
+// coordinated with PR #2406 (job #1284 S2) and PR #2402 (job #1286 S4)
+// all CIOS-level sections share one home
+// union-append ready for ai-lang/reptilian/skynet/seal siblings
