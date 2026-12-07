@@ -1,0 +1,6 @@
+# Draft Spec For Hdl Gate Primitives In Sk
+
+<!-- drafted by the CIOS dev queue (job #3316, model tier large); merged on green CI, reported -->
+## Draft spec for HDL gate primitives in Skynet (ENGRES)
+
+This document outlines an EDA capability design for basic HDL gate primitives within the Skynet subsystem of CIOS version 0.99.0. The primitives target paper or testnet environments only and focus on freestanding C11 kernel integration for hardware description tasks. Core gates include AND, OR, NOT, NAND, NOR, XOR and XNOR, each defined with fixed input widths and deterministic output behavior. Primitives support composition into larger modules through explicit port declarations and wire connections. All operations remain within kernel memory limits using existing heap and slab allocators. Validation occurs via unit tests that compare gate outputs against expected truth tables. The design avoids external dependencies and relies on internal console and logging facilities for result reporting. Integration points exist with the evolve and learn modules to allow iterative refinement of gate networks. Resource usage stays bounded by the t3.micro load guard. Documentation updates follow additive drive rules and require green CI status before merge. This spec enables future extension to sequential elements while maintaining minimal token and cycle overhead.
