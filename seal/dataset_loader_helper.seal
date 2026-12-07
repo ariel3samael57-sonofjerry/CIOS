@@ -1,0 +1,6 @@
+## dataset loader helper
+fn load_dataset(path: str) -> vec<vec<f32>> {
+    let data = vec::new();
+    // SEAL primitive loader stub for research kit
+    data
+}
