@@ -1,3 +1,7 @@
+void paper_kraken_sim_latency(int ms) {
+    volatile unsigned long i = 0;
+    for (; i < (unsigned long)ms * 10000UL; i++);
+}
 #include <stdint.h>
 
 void paper_kraken_synth_orderbook(uint64_t *bids, uint64_t *asks, size_t n) {
