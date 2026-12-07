@@ -221,3 +221,43 @@ On boot, the vault driver initializes before filesystems mount. It reads the raw
 The vault exposes a minimal syscall surface: `vault_read(slot, buf, len)`, `vault_write(slot, buf, len, version)`, and `vault_attest(nonce, out)`. Writes require a matching version and a valid signature from the corresponding private key; the kernel enforces this in `syscall.c` without exposing private key material. The attestation call returns a signed statement over the current slot digests and a caller-supplied nonce, enabling remote verification.
 
 The on-disk format uses a simple TLV structure with 4-byte type, 4-byte length, and payload aligned to 8 bytes. A trailing CRC32 covers the entire region except the CRC field itself. The vault region size is capped at 64 KiB to fit within a single erase block on typical flash devices. No dynamic allocation occurs; all buffers are static arrays in the `.bss` section.
+---
+# Vault Configuration for YTSTUDY YT8: Private-data session spec — Adam-tap gated
+# This file contains configuration details for managing private data sessions under Adam's approval.
+#
+# Hard Rules:
+# - Agents never handle Adam credentials.
+# - Nothing private moves without Adam tap.
+# - Private class.
+---
+
+# Configuration Sections
+[adam_tap_gated]
+# Enable or disable Adam-tap gated private-data sessions.
+enabled = true
+
+[session_runbook]
+# Define the session runbook steps.
+steps = [
+    "Initiate session by Adam",
+    "Approve session by Adam",
+    "Receive approved exports by agents"
+]
+
+[privacy_classes]
+# Define privacy classes for exported data.
+private_class = {
+    "description": "Data that should not move without Adam's explicit approval.",
+    "export_allowed": false
+}
+
+[decision_hooks]
+# Define decision hooks for specific data types.
+unlisted_private_inclusion = {
+    "description": "Include unlisted/private videos based on Adam's decision.",
+    "allowed": false
+}
+analytics_inclusion = {
+    "description": "Include YouTube Analytics CSV exports based on Adam's decision.",
+    "allowed": false
+}
