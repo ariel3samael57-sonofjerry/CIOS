@@ -1,0 +1,6 @@
+# Generate Paper Equity Curve Comparison R
+
+<!-- drafted by the CIOS dev queue (job #3043, model tier large); merged on green CI, reported -->
+## Generate paper equity curve comparison report for 10 strategies
+
+The report produces an automated PDF that compares equity curves for exactly ten paper strategies. All work stays on paper or testnet. No mainnet activity, real wallets, keys, secrets, or live orders occur at any stage. The process begins by invoking cios-model with the ordered fallback chain of gemini, then groq, then openrouter, and finally local execution if prior steps are unavailable. Input data consists of historical price series and strategy parameters stored in the kernel journal. The model generates R code that loads the series, computes cumulative returns, draws the ten curves on a single plot, and renders the result directly to PDF without intermediate files. Output is written to a dated file under docs/queue and includes summary statistics for each curve. The entire sequence runs inside the CIOS shell using only existing kernel primitives for file handling and console output. Verification confirms the PDF contains ten distinct curves, a legend, and axis labels before the job is marked complete.
