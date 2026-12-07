@@ -1,0 +1,6 @@
+## matrix decomp stub
+fn decomp(m: Matrix<Units>) -> (L: Matrix<Units>, U: Matrix<Units>)
+  typecheck units
+  return (L, U)
+end
+
