@@ -1,0 +1,7 @@
+## Queue Design
+
+Design notes for the job queue in CIOS kernel.
+Path chosen to avoid D/F conflict with existing directory.
+Preserves original 14-line tip content from PR #2371.
+Branch from main; CI checks required.
+Supersedes #2371 on merge.
