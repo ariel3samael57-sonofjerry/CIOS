@@ -1,0 +1,12 @@
+# Oral History
+
+<!-- drafted by the CIOS dev queue (job #1311, model tier large); merged on green CI, reported -->
+## Design
+
+The CIOS kernel design prioritizes minimalism and portability across x86-64, aarch64, and riscv64 architectures. The codebase is written in freestanding C11, ensuring strict compliance without relying on standard library dependencies. Core subsystems are modularized into distinct files, such as kernel/sched.c for scheduling and kernel/vfs.c for the virtual file system. This separation allows for targeted updates and easier maintenance.
+
+Memory management is handled by kernel/pmm.c and kernel/heap.c, which provide physical frame allocation and a simple free-list kernel heap. These components ensure deterministic memory behavior during boot and runtime. The kernel supports multiple storage backends, including NVMe, AHCI, and virtio-blk, enabling flexible deployment on both bare metal and virtualized environments. Network capabilities are provided through dedicated drivers for ENA, virtio-net, and standard Ethernet, supporting IPv4 and IPv6 protocols.
+
+The system includes a built-in shell and a minimal C compiler, cios-cc, which allows for in-kernel code execution and debugging. This feature supports rapid prototyping and self-modification capabilities. Security is addressed through a policy engine and update signature verification, ensuring that only authorized code can be loaded. The design emphasizes reliability, with robust error handling and panic mechanisms to prevent system crashes.
+
+Documentation is maintained in the continuity directory, providing a clear record of design decisions and implementation details. This approach ensures that future developers can understand the rationale behind specific architectural choices. The kernel is designed to be lightweight, with a focus on essential functionality rather than feature bloat. This makes it suitable for embedded systems and educational purposes. The modular structure also facilitates the addition of new drivers and subsystems without disrupting existing components. Overall, the CIOS kernel design balances simplicity with functionality, providing a solid foundation for further development and experimentation.
