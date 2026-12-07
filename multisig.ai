@@ -1,0 +1,6 @@
+## testnet multisig
+owners = [addr1, addr2, addr3]
+threshold = 2
+fn propose(tx) { }
+fn approve(id) { }
+fn execute(id) { if sigs >= threshold }
