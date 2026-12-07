@@ -1,5 +1,14 @@
 #include "paper_risk.h"
 
+/* paper-only Kelly variant for risk engine */
+int32_t paper_kelly_size(uint32_t p_win, uint32_t odds_b, uint32_t bankroll) {
+    if (p_win == 0 || odds_b == 0) return 0;
+    int64_t f = (int64_t)p_win - ((100 - (int64_t)p_win) * 100) / (int64_t)odds_b;
+    if (f < 0) f = 0;
+    if (f > 100) f = 100;
+    return (int32_t)((f * (int64_t)bankroll) / 10000);
+}
+
 int paper_risk_correlation_limit(double corr, double base_limit) {
     if (corr > 0.7) return (int)(base_limit * 0.6);
     if (corr > 0.4) return (int)(base_limit * 0.8);
