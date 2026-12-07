@@ -1,4 +1,13 @@
 #include "macd.h"
+int macd_crossover(double macd_line, double signal_line, double *prev) {
+    int cross = 0;
+    if (*prev <= 0.0 && macd_line > signal_line) cross = 1;
+    else if (*prev >= 0.0 && macd_line < signal_line) cross = -1;
+    *prev = macd_line - signal_line;
+    return cross;
+}
+
+/* existing content preserved */
 
 static double ema_update(double prev_ema, double price, int period)
 {
