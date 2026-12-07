@@ -29,6 +29,7 @@ ROOT = Path(__file__).resolve().parents[1]
 EXAMPLES = ROOT / "examples"
 
 _HARNESS = r"""
+#define _XOPEN_SOURCE 700
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -36,6 +37,117 @@ _HARNESS = r"""
 #include <stdbool.h>
 
 void sky_main(void);
+
+/* fs host hook (job #2552). Test scaffolding: libc stat(). A path ending in
+ * "/__sky_vfs_refuse__" returns Err, to exercise the error path. */
+#include <sys/stat.h>
+int sky_vfs_exists(const char *p, int64_t len, const char **err, int64_t *err_len) {
+    static const char refuse[] = "/__sky_vfs_refuse__";
+    static const char refused_msg[] = "refused: protected path";
+    int64_t rl = (int64_t)sizeof refuse - 1;
+    if (len >= rl && memcmp(p + len - rl, refuse, (size_t)rl) == 0) {
+        *err = refused_msg;
+        *err_len = (int64_t)sizeof refused_msg - 1;
+        return -1;
+    }
+    char buf[4096];
+    if (len <= 0 || len >= (int64_t)sizeof buf || memchr(p, 0, (size_t)len)) {
+        *err = "invalid path";
+        *err_len = 12;
+        return -1;
+    }
+    memcpy(buf, p, (size_t)len);
+    buf[len] = 0;
+    struct stat st;
+    return stat(buf, &st) == 0;
+}
+
+/* fs.read_text / fs.write_text hooks (job #2552 slice 2). Test scaffolding
+ * that mirrors the interpreter's policy for the cases the tests cover:
+ * regular files only, 2 MiB limit, UTF-8 check, and writes only under
+ * SKYNET_FS_WRITE_ROOT (default $HOME/cios/out). */
+#include <errno.h>
+#include <limits.h>
+static char sky_h_errbuf[256];
+static int sky_h_fail(const char *msg, const char **err, int64_t *err_len) {
+    snprintf(sky_h_errbuf, sizeof sky_h_errbuf, "%s", msg);
+    *err = sky_h_errbuf;
+    *err_len = (int64_t)strlen(sky_h_errbuf);
+    return -1;
+}
+static int sky_h_cpath(const char *p, int64_t len, char *buf, size_t cap) {
+    if (len <= 0 || (size_t)len >= cap || memchr(p, 0, (size_t)len)) return -1;
+    memcpy(buf, p, (size_t)len);
+    buf[len] = 0;
+    return 0;
+}
+static int sky_h_utf8_ok(const unsigned char *s, size_t n) {
+    size_t i = 0;
+    while (i < n) {
+        unsigned char c = s[i];
+        size_t k;
+        if (c < 0x80) k = 0;
+        else if ((c & 0xE0) == 0xC0 && c >= 0xC2) k = 1;
+        else if ((c & 0xF0) == 0xE0) k = 2;
+        else if ((c & 0xF8) == 0xF0 && c <= 0xF4) k = 3;
+        else return 0;
+        if (n - i <= k) return 0;
+        for (size_t j = 1; j <= k; j++) {
+            if ((s[i + j] & 0xC0) != 0x80) return 0;
+        }
+        i += k + 1;
+    }
+    return 1;
+}
+int sky_vfs_read_text(const char *p, int64_t len, const char **out, int64_t *out_len,
+                      const char **err, int64_t *err_len) {
+    char path[4096];
+    if (sky_h_cpath(p, len, path, sizeof path)) return sky_h_fail("invalid path", err, err_len);
+    struct stat st;
+    if (stat(path, &st) != 0 || !S_ISREG(st.st_mode)) return sky_h_fail("not a file", err, err_len);
+    if (st.st_size > 2 * 1024 * 1024) {
+        char msg[96];
+        snprintf(msg, sizeof msg, "file too large to read (%lld bytes)", (long long)st.st_size);
+        return sky_h_fail(msg, err, err_len);
+    }
+    FILE *f = fopen(path, "rb");
+    if (!f) return sky_h_fail(strerror(errno), err, err_len);
+    char *data = malloc((size_t)st.st_size + 1);
+    size_t got = data ? fread(data, 1, (size_t)st.st_size, f) : 0;
+    fclose(f);
+    if (!data) return sky_h_fail("out of memory", err, err_len);
+    if (!sky_h_utf8_ok((const unsigned char *)data, got)) {
+        free(data);
+        return sky_h_fail("file is not valid UTF-8", err, err_len);
+    }
+    *out = data; /* the runtime copies it; leaked on purpose in the test harness */
+    *out_len = (int64_t)got;
+    return 0;
+}
+int sky_vfs_write_text(const char *p, int64_t len, const char *data, int64_t data_len,
+                       const char **err, int64_t *err_len) {
+    char path[4096], root_raw[4096], root[PATH_MAX], parent[PATH_MAX], full[PATH_MAX + 4096 + 2];
+    if (sky_h_cpath(p, len, path, sizeof path)) return sky_h_fail("invalid path", err, err_len);
+    const char *env_root = getenv("SKYNET_FS_WRITE_ROOT");
+    if (env_root && *env_root) snprintf(root_raw, sizeof root_raw, "%s", env_root);
+    else snprintf(root_raw, sizeof root_raw, "%s/cios/out", getenv("HOME") ? getenv("HOME") : ".");
+    mkdir(root_raw, 0755);
+    if (!realpath(root_raw, root)) return sky_h_fail(strerror(errno), err, err_len);
+    char *slash = strrchr(path, '/');
+    const char *base = slash ? slash + 1 : path;
+    if (slash == path) snprintf(parent, sizeof parent, "/");
+    else if (slash) { *slash = 0; if (!realpath(path, parent)) return sky_h_fail(strerror(errno), err, err_len); }
+    else if (!realpath(".", parent)) return sky_h_fail(strerror(errno), err, err_len);
+    size_t rl = strlen(root);
+    if (!(strcmp(parent, root) == 0 || (strncmp(parent, root, rl) == 0 && parent[rl] == '/')))
+        return sky_h_fail("writes are only allowed under the fs write root", err, err_len);
+    snprintf(full, sizeof full, "%s/%s", strcmp(parent, "/") == 0 ? "" : parent, base);
+    FILE *f = fopen(full, "wb");
+    if (!f) return sky_h_fail(strerror(errno), err, err_len);
+    size_t put = fwrite(data, 1, (size_t)data_len, f);
+    if (fclose(f) != 0 || put != (size_t)data_len) return sky_h_fail(strerror(errno), err, err_len);
+    return 0;
+}
 
 void sky_print_i64(int64_t v) { printf("%lld", (long long)v); }
 
@@ -915,7 +1027,13 @@ def test_int_overflow_wraps(tmp_path):
         pytest.param("fn f() { return (5)?; } print(f());", id="try-non-result"),
         pytest.param("print(Err(1));", id="err-non-str"),
         pytest.param('print(range("a"));', id="range-bad-arg"),
-        pytest.param('import "fs";', id="stdlib-fs"),
+        pytest.param('import "fs";\nprint(fs.list_dir("x"));', id="stdlib-fs-unsupported-member"),
+        pytest.param('import "fs";\nprint(fs.write_text(1, "x"));', id="stdlib-fs-write-bad-path"),
+        pytest.param('import "fs";\nprint(fs.write_text("a", 2));', id="stdlib-fs-write-bad-content"),
+        pytest.param('import "fs";\nprint(fs.read_text());', id="stdlib-fs-read-arity"),
+        pytest.param('import "fs";\nprint(fs.exists(1));', id="stdlib-fs-exists-bad-arg"),
+        pytest.param('import "fs";\nprint(fs.exists("a", "b"));', id="stdlib-fs-exists-arity"),
+        pytest.param('import "fs";\nimport "fs";', id="stdlib-fs-twice"),
         pytest.param('import "ai";', id="stdlib-ai"),
         pytest.param('import "hash";', id="stdlib-hash"),
         pytest.param('import "proc";', id="stdlib-proc"),
@@ -987,3 +1105,145 @@ def test_parser_rejects_invalid_programs(source):
 
     with pytest.raises(SkynetError):
         generate(source)
+
+
+# ---------- native fs module (job #2552, first slice: fs.exists) ----------
+
+
+def test_fs_exists_cross_check(tmp_path):
+    present = tmp_path / "present.txt"
+    present.write_text("x")
+    missing = tmp_path / "missing.txt"
+    source = (
+        'import "fs";\n'
+        f'print(fs.exists("{present}"));\n'
+        f'print(fs.exists("{missing}"));\n'
+        f'let r = fs.exists("{tmp_path}");\n'
+        "print(is_ok(r));\n"
+        "print(unwrap(r));\n"
+        "fn both(a, b) {\n"
+        "    let x = fs.exists(a)?;\n"
+        "    let y = fs.exists(b)?;\n"
+        "    return Ok(x and y);\n"
+        "}\n"
+        f'print(unwrap(both("{present}", "{missing}")));\n'
+        f'print(unwrap(both("{present}", "{present}")));\n'
+        "let f = fs.exists;\n"
+        f'print(unwrap(f("{present}")));\n'
+        "print(typeof(fs));\n"
+    )
+    _cross_check(source, tmp_path)
+
+
+def test_fs_alias_cross_check(tmp_path):
+    present = tmp_path / "p.txt"
+    present.write_text("x")
+    source = f'import "fs" as files;\nprint(unwrap(files.exists("{present}")));\n'
+    _cross_check(source, tmp_path)
+
+
+def test_fs_exists_runtime_type_trap_cross_check(tmp_path):
+    # Through a variable the checker cannot see the argument type, so the
+    # runtime traps with the interpreter's message.
+    source = 'import "fs";\nlet f = fs.exists;\nlet xs = [1];\nprint(f(xs[0]));\n'
+    _cross_check_trap(source, tmp_path)
+
+
+def test_fs_exists_host_error_is_err(tmp_path):
+    source = (
+        'import "fs";\n'
+        'let r = fs.exists("/tmp/__sky_vfs_refuse__");\n'
+        "print(is_err(r));\n"
+        "print(unwrap_err(r));\n"
+    )
+    assert _compile_and_run(source, tmp_path) == "true\nrefused: protected path\n"
+
+
+def test_fs_hook_declared_only_when_imported(tmp_path):
+    assert "sky_vfs_exists" not in generate("print(1);\n")
+    c_source = generate('import "fs";\nprint(fs.exists("/"));\n')
+    assert "extern int sky_vfs_exists(" in c_source
+    _freestanding_compiles('import "fs";\nprint(fs.exists("/"));\n', tmp_path)
+
+
+def test_fs_name_conflicts_raise():
+    with pytest.raises(CodegenError, match="both a variable and a module"):
+        generate('import "fs";\nlet fs = 1;\n')
+
+
+# ---------- fs slice 2: read_text / write_text (job #2552) ----------
+
+
+@pytest.fixture
+def write_root(tmp_path, monkeypatch):
+    root = tmp_path / "wroot"
+    root.mkdir()
+    monkeypatch.setenv("SKYNET_FS_WRITE_ROOT", str(root))
+    return root
+
+
+def test_fs_write_read_roundtrip_cross_check(tmp_path, write_root):
+    target = write_root / "note.txt"
+    source = (
+        'import "fs";\n'
+        f'print(fs.write_text("{target}", "hello\\nworld"));\n'
+        f'print(unwrap(fs.exists("{target}")));\n'
+        f'print(len(unwrap(fs.read_text("{target}"))));\n'
+        f'print(unwrap(fs.read_text("{target}")));\n'
+        f'print(fs.write_text("{target}", ""));\n'
+        f'print(len(unwrap(fs.read_text("{target}"))));\n'
+    )
+    _cross_check(source, tmp_path)
+    assert target.read_text() == ""
+
+
+def test_fs_write_outside_root_cross_check(tmp_path, write_root):
+    outside = tmp_path / "outside.txt"
+    source = f'import "fs";\nprint(unwrap_err(fs.write_text("{outside}", "x")));\n'
+    _cross_check(source, tmp_path)
+    assert not outside.exists()
+
+
+def test_fs_read_errors_cross_check(tmp_path, write_root):
+    bad = tmp_path / "bad.txt"
+    bad.write_bytes(b"ok \xff\xfe")
+    source = (
+        'import "fs";\n'
+        f'print(unwrap_err(fs.read_text("{tmp_path / "missing.txt"}")));\n'
+        f'print(unwrap_err(fs.read_text("{tmp_path}")));\n'
+        f'print(unwrap_err(fs.read_text("{bad}")));\n'
+    )
+    _cross_check(source, tmp_path)
+
+
+def test_fs_secret_paths_refused_cross_check(tmp_path, write_root):
+    pem = tmp_path / "server.PEM"
+    pem.write_text("not really a key")
+    source = (
+        'import "fs";\n'
+        f'print(unwrap_err(fs.read_text("{pem}")));\n'
+        f'print(unwrap_err(fs.exists("{pem}")));\n'
+        f'print(unwrap_err(fs.write_text("{write_root / ".env"}", "A=1")));\n'
+        f'print(unwrap_err(fs.write_text("{write_root / "my_apikey.txt"}", "x")));\n'
+        f'print(unwrap_err(fs.read_text("{tmp_path / ".env.prod"}")));\n'
+    )
+    _cross_check(source, tmp_path)
+    assert not (write_root / ".env").exists()
+
+
+def test_fs_write_content_type_trap_cross_check(tmp_path, write_root):
+    target = write_root / "t.txt"
+    source = (
+        'import "fs";\nlet w = fs.write_text;\nlet xs = [1];\n'
+        f'print(w("{target}", xs[0]));\n'
+    )
+    _cross_check_trap(source, tmp_path)
+
+
+def test_fs_slice2_freestanding_compiles(tmp_path):
+    src = 'import "fs";\nprint(fs.read_text("/a"));\nprint(fs.write_text("/b", "c"));\n'
+    c_source = generate(src)
+    assert "extern int sky_vfs_read_text(" in c_source
+    assert "extern int sky_vfs_write_text(" in c_source
+    _freestanding_compiles(src, tmp_path)
+
