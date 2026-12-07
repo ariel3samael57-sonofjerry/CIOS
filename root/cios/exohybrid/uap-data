@@ -1,0 +1,12 @@
+# Uap Data
+
+<!-- drafted by the CIOS dev queue (job #1052, model tier mid); merged on green CI, reported -->
+## EXOHYBRID X7: UAP public-data engineering spec
+
+The EXOHYBRID X7 project aims to implement a robust data-engineering solution that adheres to the NASA/AARO remedy list. This includes developing a standardized observation metadata schema, integrating a multi-sensor fusion design, and establishing an ordinary-phenomena baseline model. The system will utilize AI for anomaly detection, incorporating explicit grading for cases of insufficient data.
+
+The evidence table will draw from the latest reports by ODNI 2021, NASA 2023, and AARO 2024, ensuring that all claims are based on official sources. The design is constructed to be origin-agnostic, aligning with Adam's directive from 2026-12-01.
+
+To validate the implementation, the schema will be tested against fixture records, with the grading logic returning "insufficient-data" (non-anomalous) for sparse fixtures. Every factual claim within the documentation will trace back to an official report, maintaining strict adherence to established science and avoiding speculation.
+
+This project is part of the broader Track doc S4.7, focusing on the X4 signal pipeline. All outputs adhere to coverage standards and host gate requirements, ensuring that no classified material is pursued. Research, design, and persona work are strictly limited to public sources, with paper-only trading guards intact until the specified date.
