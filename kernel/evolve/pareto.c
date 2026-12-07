@@ -1,3 +1,21 @@
+#include <stdbool.h>
+#include <stddef.h>
+
+struct fitness { double objs[4]; };
+
+static struct fitness front[64];
+static size_t front_sz;
+
+bool pareto_update(const struct fitness *f) {
+    for (size_t i = 0; i < front_sz; i++) {
+        bool dom = true;
+        for (int j = 0; j < 4; j++)
+            if (f->objs[j] <= front[i].objs[j]) { dom = false; break; }
+        if (dom) return false;
+    }
+    if (front_sz < 64) front[front_sz++] = *f;
+    return true;
+}
 #include <kernel/evolve/pareto.h>
 #include <kernel/mm/slab.h>
 #include <kernel/util/string.h>
