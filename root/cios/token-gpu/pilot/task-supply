@@ -1,0 +1,6 @@
+# Task Supply
+
+<!-- drafted by the CIOS dev queue (job #955, model tier mid); merged on green CI, reported -->
+## Design
+
+The CIOS token GPU pilot task supply system is designed to efficiently manage and distribute tasks across multiple GPUs. It employs an XL/blocked architecture to handle large-scale computations, ensuring optimal resource utilization. The system also includes an evaluation chunk packaging mechanism to streamline task processing and improve overall performance. This design aims to enhance scalability and efficiency, making it suitable for various applications requiring high-performance computing resources.
