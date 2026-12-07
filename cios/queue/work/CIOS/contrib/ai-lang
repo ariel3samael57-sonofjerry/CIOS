@@ -1,0 +1,7 @@
+# Ai Lang
+
+// job #1294
+
+## F7 Experiment-Design Templates
+
+Over-unity audit protocol for Recon playbooks uses semantic isolation on tip commit only. Templates cover experiment design, audit steps, and playbook recon without replaying base commits. Add sections for job intent verification, conflict resolution on ai-lang, and union-append to main. Require green CI before squash-merge of PR 2415 then mark cq done 1294. All in plain ASCII.
