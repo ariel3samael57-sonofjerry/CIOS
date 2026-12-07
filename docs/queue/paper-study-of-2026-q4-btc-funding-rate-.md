@@ -99,3 +99,8 @@ negative and similar in all three buckets.
   market-wide proxy.
 - Daily UTC aggregation. No costs beyond what the paper journal records.
 - Descriptive only. These are not trading signals.
+
+<!-- drafted by the CIOS dev queue (job #3108, model tier large); merged on green CI, reported -->
+## Paper study of 2026-Q4 BTC funding rate regimes
+
+This study examines BTC funding rate regimes from public test data sets released in late 2026. Analysis covers mean-reversion patterns observed across alt pairs during the fourth quarter. Paper backtest routines in the kernel tree supply the core simulation path. Bollinger percent B metrics drive entry and exit signals under controlled conditions. All runs stay within testnet boundaries and use only historical snapshots. No live orders or external accounts participate. Fallback model chain routes first to gemini then groq, openrouter, and local instance when needed. Output remains limited to summary statistics and regime labels. Correlation limits from paper risk modules cap exposure during high-volatility windows. Results feed directly into walkforward anchor schedules for further validation. Total word count and sentence structure follow documented length rules to avoid excess tokens.
