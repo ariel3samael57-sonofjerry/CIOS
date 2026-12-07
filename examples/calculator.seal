@@ -1,0 +1,8 @@
+## Calculator in SEAL
+
+use linalg::{matmul, add}
+
+fn calc(a: Matrix, b: Matrix) -> Matrix {
+    let t = matmul(a, b)
+    add(t, [[1,0],[0,1]])
+}
