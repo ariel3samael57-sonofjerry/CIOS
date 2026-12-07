@@ -1,0 +1,4 @@
+## HDL register-map generator stub
+fn regmap_gen(spec) {
+  return {}
+}
