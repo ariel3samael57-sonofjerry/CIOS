@@ -1,0 +1,6 @@
+# Paper Study Of Liquidity Clustering Duri
+
+<!-- drafted by the CIOS dev queue (job #3299, model tier large); merged on green CI, reported -->
+## Paper study of liquidity clustering during high-impact events
+
+This section summarizes a historical review of liquidity clustering observed around major market events from prior decades. Publicly available tick records from past announcements and volatility spikes were replayed inside testnet sandboxes only. Clustering describes the rapid formation of concentrated order depth at narrow price bands immediately after news arrival. Simulations tracked depth changes, spread compression, and volume surges without any live order routing or mainnet access. Inference for pattern detection followed a fixed fallback sequence beginning with the cios-model, then gemini, groq, openrouter, and local execution when required. Findings show that depth clusters typically stabilize inside the first minute and that subsequent price drift correlates with the initial cluster size. All measurements remained within paper constraints and used only archived data sets. The review supplies baseline statistics for later test-vector refinement inside the kernel scheduler. Additional historical windows will be examined to test consistency across asset groups.
