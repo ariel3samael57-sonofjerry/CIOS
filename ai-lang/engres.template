@@ -1,0 +1,4 @@
+// ENGRES: basic HDL wire/reg emission
+wire w;
+reg [31:0] r;
+assign w = r[0];
