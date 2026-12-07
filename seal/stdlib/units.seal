@@ -1,3 +1,6 @@
+type Dimension = struct { m:i32; l:i32; t:i32; }
+type Quantity = struct { v:f64; d:Dimension }
+fn dim_add(a:Dimension, b:Dimension):Dimension { return a }
 module units
 
 struct Dimension {
