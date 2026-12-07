@@ -1,3 +1,11 @@
+## FABRIC S8 CAS design
+
+Stub section covers core CAS policy for token-gpu fabric storage layer.
+Policy defines collision-resistant addressing, versioned object layout,
+and atomic commit rules under S8 constraints. All operations remain
+additive; no overwrites permitted. Integration point for PR 2317 is
+now covered by existing main doc at identical path. PR 2317 marked
+superseded; no further content merge required.
 # FABRIC S8: Reptilian dataset + backups onto CAS (HF-primary)
 #
 # Policy:
