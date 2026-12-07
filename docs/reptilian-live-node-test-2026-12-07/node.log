@@ -1,0 +1,43 @@
+REPTILIAN_NODE_LOG
+date_utc=2026-12-07T14:12:48Z
+node_binary=/root/cios/tmp/reptilian-egress-3564-20261207T0857EST/target/debug/rept-node
+db=/root/cios/tmp/reptilian-egress-3564-20261207T0857EST/work/node-chain.json
+=== rept-node status (fresh) ===
+{
+  "chain_id": 1337,
+  "height": 0,
+  "mempool_len": 0,
+  "accounts": 0,
+  "state_root": "6766c97d1b2f53934a99085d9e0ff213a0decb2ce68cf12bc5002c19bcfef8b9"
+}
+=== rept-node fund-genesis synthetic address 0000000000000000000000000000000000000001 amount 1000000 ===
+genesis balance set
+=== rept-node status (after genesis) ===
+{
+  "chain_id": 1337,
+  "height": 0,
+  "mempool_len": 0,
+  "accounts": 1,
+  "state_root": "0c24f9adb3ad2df22de9094ea8818e8c74f8ac3b1390e81bb4fa6b5fe5cd4e6d"
+}
+NODE_PID=3650698
+JSON-RPC listening on 127.0.0.1:18545
+RPC_LISTENER_READY=127.0.0.1:18545
+RPC rept_status HTTP_HEAD=HTTP/1.1 200 OK
+RPC rept_status RESPONSE={"id": 1, "jsonrpc": "2.0", "result": {"accounts": 1, "chain_id": 1337, "height": 0, "mempool_len": 0, "state_root": "0c24f9adb3ad2df22de9094ea8818e8c74f8ac3b1390e81bb4fa6b5fe5cd4e6d"}}
+RPC rept_getBalance HTTP_HEAD=HTTP/1.1 200 OK
+RPC rept_getBalance RESPONSE={"id": 2, "jsonrpc": "2.0", "result": {"balance": 1000000, "nonce": 0}}
+RPC rept_getBlock HTTP_HEAD=HTTP/1.1 200 OK
+RPC rept_getBlock RESPONSE={"id": 3, "jsonrpc": "2.0", "result": null}
+RPC_ROUNDTRIP_RESULT=PASS
+=== shutting down node ===
+NODE_SHUTDOWN=clean
+=== rept-node status (after shutdown) ===
+{
+  "chain_id": 1337,
+  "height": 0,
+  "mempool_len": 0,
+  "accounts": 1,
+  "state_root": "0c24f9adb3ad2df22de9094ea8818e8c74f8ac3b1390e81bb4fa6b5fe5cd4e6d"
+}
+NODE_PROOF_RESULT=PASS
