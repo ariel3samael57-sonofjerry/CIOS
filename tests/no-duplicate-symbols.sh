@@ -26,6 +26,8 @@ check() {
 
 check session_vp_update '^[a-zA-Z_][a-zA-Z0-9_ *]*[[:space:]]session_vp_update[[:space:]]*\('
 check sim_step '^(void|int)[[:space:]]sim_step[[:space:]]*\('
+check stepper_init '^void[[:space:]]stepper_init[[:space:]]*\('
+check stepper_step '^(void|uint64_t)[[:space:]]stepper_step[[:space:]]*\('
 
 if [ "$fail" != "0" ]; then
     exit 1
