@@ -1,0 +1,7 @@
+fn dot(a: vec, b: vec) -> f64 {
+  sum = 0.0
+  for i in 0..len(a) { sum += a[i] * b[i] }
+  sum
+}
+
+test dot { assert(dot([1,2], [3,4]) == 11.0) }
