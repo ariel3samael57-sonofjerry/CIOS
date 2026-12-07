@@ -30,3 +30,9 @@ The transition path for CIOS involves a series of steps designed to ensure a smo
 3. **Feedback Loop**: An ongoing feedback loop is established to continuously improve the system based on user input.
 
 This structured approach ensures that the transition to CIOS is executed efficiently and effectively, minimizing disruptions and maximizing benefits.
+# Transition Path
+
+<!-- drafted by the CIOS dev queue (job #1396, model tier mid); merged on green CI, reported -->
+## Design Overview
+
+The transition path for CIOS involves several key stages to ensure a smooth and secure update process. Initially, all updates will be validated through a rigorous testing framework to confirm compatibility and security. Once validated, updates will be rolled out in a controlled manner, allowing for quick rollback if necessary. This approach ensures that CIOS remains stable and reliable while continuously improving its functionality and security features.
