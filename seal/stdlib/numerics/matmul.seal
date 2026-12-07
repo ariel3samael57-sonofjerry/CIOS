@@ -1,0 +1,8 @@
+fn matmul(A: Matrix, B: Matrix) -> Matrix {
+  let m = A.rows; let n = B.cols; let p = A.cols
+  let C = zeros(m, n)
+  for i in 0..m { for j in 0..n { for k in 0..p {
+    C[i][j] += A[i][k] * B[k][j]
+  }}}
+  C
+}
