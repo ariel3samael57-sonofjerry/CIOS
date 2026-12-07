@@ -1,0 +1,6 @@
+# Branch Collision Guard Delete Reuse Stal
+
+<!-- drafted by the CIOS dev queue (job #3567, model tier large); merged on green CI, reported -->
+## Design
+
+The branch-collision guard manages remote branch state during lane reroutes in the CIOS kernel development workflow. It inspects the remote repository for any stale branch that matches the target lane identifier before a push occurs. Detection relies on reference timestamps and commit ancestry checks against the current scheduler state. When a stale branch exists, the guard issues a delete command to the remote or reuses the reference if the branch head aligns with an approved merge point. This step occurs after CI validation succeeds and before lane activation. The approach prevents reference overlaps that could block subsequent merges or scheduler handoffs. It operates within the additive-only drive model by recording actions in logs rather than altering local files. Integration with existing job outcome tracking ensures that only verified paths proceed. The guard reduces collision frequency observed in prior reroute attempts while maintaining strict separation between test and production references. All operations remain confined to paper and testnet contexts.
