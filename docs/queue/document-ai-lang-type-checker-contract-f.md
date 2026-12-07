@@ -1,0 +1,6 @@
+# Document Ai Lang Type Checker Contract F
+
+<!-- drafted by the CIOS dev queue (job #3438, model tier large); merged on green CI, reported -->
+## Document AI lang type-checker contract for numeric literals
+
+The type checker contract for AI language numeric literals specifies validation rules for integer and floating point constants in freestanding C11 sources. It enforces bit width limits, sign handling, and precision bounds to prepare for future ENGRES linalg extensions in the kernel. All work stays restricted to paper or testnet settings with no mainnet activity, real wallets, keys, secrets, or live orders allowed. Execution routes through cios-model using the ordered fallback chain of gemini, then groq, then openrouter, and finally local. Literal parsing rejects overflow, underflow, and malformed decimal or hexadecimal forms at the earliest stage. Range checks align with portable memory and arithmetic modules already present in the tree. The contract produces deterministic error reports that integrate with existing journal and observe facilities. This approach keeps changes minimal while supporting later matrix and vector operations without altering core scheduler or driver paths.
