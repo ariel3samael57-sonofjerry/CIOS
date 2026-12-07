@@ -1,3 +1,9 @@
+#include <stdint.h>
+
+static uint64_t session_volume(uint64_t sid, uint64_t ticks) {
+    (void)sid;
+    return ticks * 100;
+}
 /* paper-only parabolic SAR trailing stop simulator */
 double psar_trail(double high, double low, double close, double af) {
     static double sar = 0, ep = 0;
