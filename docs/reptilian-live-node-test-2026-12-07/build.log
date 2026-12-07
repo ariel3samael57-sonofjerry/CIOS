@@ -1,0 +1,1018 @@
+REPTILIAN_EGRESS_PROOF_BUILD_LOG
+date_utc=2026-12-07T14:05:08Z
+date_et=2026-12-07T09:05:08-0500
+base_main_sha=e7924335583b5b3cc6106eef12560a57e68b4957
+scratch=/root/cios/tmp/reptilian-egress-3564-20261207T0857EST
+scratch_note=disk-backed scratch under /root/cios/tmp after /tmp tmpfs filled during first attempt
+vendor_command=cargo vendor --locked /root/cios/tmp/reptilian-egress-3564-20261207T0857EST/vendor
+vendor_exit=0
+vendor_dirs=136
+toolchain_cargo=cargo 1.100.1 (3acc79c0c 2026-11-05)
+toolchain_rustc=rustc 1.100.1 (20ddd0171 2026-11-25)
+sandbox_command=unshare -n /bin/bash -c "ip link set lo up; exec env -i HOME=/root/cios/tmp/reptilian-egress-3564-20261207T0857EST/home CARGO_HOME=/root/cios/tmp/reptilian-egress-3564-20261207T0857EST/cargo-home RUSTUP_HOME=/root/.rustup CARGO_TARGET_DIR=/root/cios/tmp/reptilian-egress-3564-20261207T0857EST/target TMPDIR=/root/cios/tmp/reptilian-egress-3564-20261207T0857EST/tmp PATH=/root/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/bin:/usr/bin:/bin:/usr/sbin:/sbin CARGO_BUILD_JOBS=2 CARGO_INCREMENTAL=0 CARGO_TERM_COLOR=never cargo test --frozen --workspace"
+--- cargo test output ---
+warning: unused workspace dependency `rept-contract`
+  --> Cargo.toml:71:1
+   |
+71 | rept-contract = { path = "crates/rept-contract" }
+   | ^^^^^^^^^^^^^
+   |
+   = note: `cargo::unused_workspace_dependencies` is set to `warn` by default
+help: consider removing the workspace dependency `rept-contract`
+warning: unused workspace dependency `rept-node`
+  --> Cargo.toml:72:1
+   |
+72 | rept-node = { path = "crates/rept-node" }
+   | ^^^^^^^^^
+   |
+help: consider removing the workspace dependency `rept-node`
+warning: unused workspace dependency `rept-p2p`
+  --> Cargo.toml:73:1
+   |
+73 | rept-p2p = { path = "crates/rept-p2p" }
+   | ^^^^^^^^
+   |
+help: consider removing the workspace dependency `rept-p2p`
+warning: workspace (manifest) generated 3 warnings
+   Compiling proc-macro2 v1.0.107
+   Compiling unicode-ident v1.0.27
+   Compiling quote v1.0.47
+   Compiling cfg-if v1.0.5
+   Compiling version_check v0.9.5
+   Compiling libc v0.2.191
+   Compiling syn v2.0.119
+   Compiling thiserror v1.0.69
+   Compiling rept-ast v1.6.2 (/root/cios/tmp/reptilian-egress-3564-20261207T0857EST/repo/contrib/reptilian/crates/rept-ast)
+   Compiling once_cell v1.21.4
+   Compiling serde_core v1.0.229
+   Compiling getrandom v0.2.17
+   Compiling syn v3.0.9
+   Compiling thiserror-impl v1.0.69
+   Compiling zeroize_derive v1.5.0
+   Compiling zeroize v1.9.2
+   Compiling generic-array v0.14.9
+   Compiling shlex v2.0.1
+   Compiling find-msvc-tools v0.1.15
+   Compiling memchr v2.8.3
+   Compiling serde v1.0.229
+   Compiling cc v1.10.0
+   Compiling serde_derive v1.0.229
+   Compiling rand_core v0.6.4
+   Compiling typenum v1.20.1
+   Compiling zerocopy v0.8.63
+   Compiling zmij v1.0.23
+   Compiling serde_json v1.0.154
+   Compiling itoa v1.0.18
+   Compiling crypto-common v0.1.6
+   Compiling subtle v2.6.1
+   Compiling ahash v0.8.12
+   Compiling rept-lexer v1.6.2 (/root/cios/tmp/reptilian-egress-3564-20261207T0857EST/repo/contrib/reptilian/crates/rept-lexer)
+   Compiling cranelift-isle v0.107.2
+   Compiling equivalent v1.0.3
+   Compiling hashbrown v0.17.1
+   Compiling cranelift-codegen-shared v0.107.2
+   Compiling indexmap v2.14.2
+   Compiling cranelift-codegen-meta v0.107.2
+   Compiling target-lexicon v0.12.16
+   Compiling cranelift-codegen v0.107.2
+   Compiling hashbrown v0.13.2
+   Compiling hashbrown v0.14.5
+   Compiling rept-parser v1.6.2 (/root/cios/tmp/reptilian-egress-3564-20261207T0857EST/repo/contrib/reptilian/crates/rept-parser)
+   Compiling const-oid v0.9.6
+   Compiling smallvec v1.16.4
+   Compiling log v0.4.34
+   Compiling arbitrary v1.5.0
+   Compiling cranelift-entity v0.107.2
+   Compiling rustc-hash v1.1.0
+   Compiling slice-group-by v0.3.1
+   Compiling regalloc2 v0.9.3
+   Compiling cranelift-control v0.107.2
+   Compiling cranelift-bforest v0.107.2
+   Compiling gimli v0.28.1
+   Compiling bumpalo v3.20.3
+   Compiling anyhow v1.0.104
+   Compiling block-buffer v0.10.4
+   Compiling rept-arena v1.6.2 (/root/cios/tmp/reptilian-egress-3564-20261207T0857EST/repo/contrib/reptilian/crates/rept-arena)
+   Compiling rept-manual v1.6.2 (/root/cios/tmp/reptilian-egress-3564-20261207T0857EST/repo/contrib/reptilian/crates/rept-manual)
+   Compiling crc32fast v1.5.3
+   Compiling digest v0.10.7
+   Compiling bitflags v1.3.2
+   Compiling cpufeatures v0.2.17
+   Compiling region v2.2.0
+   Compiling object v0.33.0
+   Compiling rept-wire v1.6.2 (/root/cios/tmp/reptilian-egress-3564-20261207T0857EST/repo/contrib/reptilian/crates/rept-wire)
+   Compiling rept-native v1.6.2 (/root/cios/tmp/reptilian-egress-3564-20261207T0857EST/repo/contrib/reptilian/crates/rept-native)
+   Compiling rept-tensor v1.6.2 (/root/cios/tmp/reptilian-egress-3564-20261207T0857EST/repo/contrib/reptilian/crates/rept-tensor)
+   Compiling wasmtime-jit-icache-coherence v20.0.2
+   Compiling rept-types v1.6.2 (/root/cios/tmp/reptilian-egress-3564-20261207T0857EST/repo/contrib/reptilian/crates/rept-types)
+   Compiling rept-runtime v1.6.2 (/root/cios/tmp/reptilian-egress-3564-20261207T0857EST/repo/contrib/reptilian/crates/rept-runtime)
+   Compiling cranelift-module v0.107.2
+   Compiling cranelift-native v0.107.2
+   Compiling cranelift-frontend v0.107.2
+   Compiling cranelift v0.107.2
+   Compiling cranelift-jit v0.107.2
+   Compiling cranelift-object v0.107.2
+   Compiling rept-fmt v1.6.2 (/root/cios/tmp/reptilian-egress-3564-20261207T0857EST/repo/contrib/reptilian/crates/rept-fmt)
+   Compiling rept-own v1.6.2 (/root/cios/tmp/reptilian-egress-3564-20261207T0857EST/repo/contrib/reptilian/crates/rept-own)
+   Compiling rept-elf v1.6.2 (/root/cios/tmp/reptilian-egress-3564-20261207T0857EST/repo/contrib/reptilian/crates/rept-elf)
+   Compiling semver v1.0.28
+   Compiling rustc_version v0.4.1
+   Compiling der v0.7.10
+   Compiling curve25519-dalek v4.1.3
+   Compiling spki v0.7.3
+   Compiling signature v2.2.0
+   Compiling ff v0.13.1
+   Compiling curve25519-dalek-derive v0.1.1
+   Compiling base16ct v0.2.0
+   Compiling sec1 v0.7.3
+   Compiling group v0.13.0
+   Compiling pkcs8 v0.10.2
+   Compiling sha2 v0.10.9
+   Compiling hmac v0.12.1
+   Compiling crypto-bigint v0.5.5
+   Compiling rfc6979 v0.4.0
+   Compiling blake3 v1.8.7
+   Compiling ed25519 v2.2.3
+   Compiling arrayvec v0.7.8
+   Compiling cpufeatures v0.3.1
+   Compiling constant_time_eq v0.4.2
+   Compiling elliptic-curve v0.13.8
+   Compiling keccak v0.1.6
+   Compiling ecdsa v0.16.9
+   Compiling sha3 v0.10.9
+   Compiling k256 v0.13.4
+   Compiling ed25519-dalek v2.2.0
+   Compiling hex v0.4.3
+   Compiling rept-crypto v1.6.2 (/root/cios/tmp/reptilian-egress-3564-20261207T0857EST/repo/contrib/reptilian/crates/rept-crypto)
+   Compiling inout v0.1.4
+warning: unused import: `k256::elliptic_curve::sec1::ToEncodedPoint`
+  --> crates/rept-crypto/src/lib.rs:71:9
+   |
+71 |     use k256::elliptic_curve::sec1::ToEncodedPoint;
+   |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+   Compiling cipher v0.4.4
+   Compiling universal-hash v0.5.1
+warning: `rept-crypto` (lib) generated 1 warning
+   Compiling opaque-debug v0.3.1
+   Compiling rept-chain v1.6.2 (/root/cios/tmp/reptilian-egress-3564-20261207T0857EST/repo/contrib/reptilian/crates/rept-chain)
+   Compiling polyval v0.6.2
+   Compiling aead v0.5.2
+   Compiling ghash v0.5.1
+   Compiling poly1305 v0.8.0
+   Compiling chacha20 v0.9.1
+   Compiling aes v0.8.4
+   Compiling ctr v0.9.2
+   Compiling snow v0.9.6
+   Compiling ppv-lite86 v0.2.21
+   Compiling rept-vm v1.6.2 (/root/cios/tmp/reptilian-egress-3564-20261207T0857EST/repo/contrib/reptilian/crates/rept-vm)
+warning: value assigned to `return_value` is never read
+   --> crates/rept-vm/src/lib.rs:220:32
+    |
+220 |         let mut return_value = None;
+    |                                ^^^^ this value is reassigned later and never used
+...
+262 |                     return_value = stack.last().copied();
+    |                     ------------------------------------ `return_value` is overwritten here before the previous value is read
+    |
+    = note: `#[warn(unused_assignments)]` (part of `#[warn(unused)]`) on by default
+
+   Compiling rand_chacha v0.3.1
+warning: `rept-vm` (lib) generated 1 warning
+   Compiling aes-gcm v0.10.3
+   Compiling chacha20poly1305 v0.10.1
+   Compiling rept-node v1.6.2 (/root/cios/tmp/reptilian-egress-3564-20261207T0857EST/repo/contrib/reptilian/crates/rept-node)
+   Compiling blake2 v0.10.6
+warning: variable does not need to be mutable
+  --> crates/rept-node/src/lib.rs:33:7
+   |
+33 |   let mut store=if path.exists(){ serde_json::from_slice::<ChainStore>(&fs::read(&path)?)? }else{ ChainStore{chain_id:config.chain_i...
+   |       ----^^^^^
+   |       |
+   |       help: remove this `mut`
+   |
+   = note: `#[warn(unused_mut)]` (part of `#[warn(unused)]`) on by default
+
+warning: `rept-node` (lib) generated 1 warning (run `cargo fix --lib -p rept-node` to apply 1 suggestion)
+   Compiling rand v0.8.8
+   Compiling x25519-dalek v2.0.1
+   Compiling rept-contract v1.6.2 (/root/cios/tmp/reptilian-egress-3564-20261207T0857EST/repo/contrib/reptilian/crates/rept-contract)
+   Compiling rept-lint v1.6.2 (/root/cios/tmp/reptilian-egress-3564-20261207T0857EST/repo/contrib/reptilian/crates/rept-lint)
+   Compiling rept-p2p v1.6.2 (/root/cios/tmp/reptilian-egress-3564-20261207T0857EST/repo/contrib/reptilian/crates/rept-p2p)
+   Compiling rept-cli v1.6.2 (/root/cios/tmp/reptilian-egress-3564-20261207T0857EST/repo/contrib/reptilian/crates/rept-cli)
+warning: variable does not need to be mutable
+   --> crates/rept-p2p/src/lib.rs:223:13
+    |
+223 |         let mut oversized = (MAX_FRAME_BYTES as u32 + 1).to_be_bytes().to_vec();
+    |             ----^^^^^^^^^
+    |             |
+    |             help: remove this `mut`
+    |
+    = note: `#[warn(unused_mut)]` (part of `#[warn(unused)]`) on by default
+
+warning: `rept-p2p` (lib test) generated 1 warning (run `cargo fix --lib -p rept-p2p --tests` to apply 1 suggestion)
+warning: `rept-node` (lib test) generated 1 warning (1 duplicate)
+   Compiling reptilian v1.6.2 (/root/cios/tmp/reptilian-egress-3564-20261207T0857EST/repo/contrib/reptilian)
+warning: `rept-crypto` (lib test) generated 1 warning (1 duplicate)
+   Compiling rept-lsp v1.6.2 (/root/cios/tmp/reptilian-egress-3564-20261207T0857EST/repo/contrib/reptilian/crates/rept-lsp)
+warning: `rept-vm` (lib test) generated 1 warning (1 duplicate)
+warning: unused dependency `rept-elf`
+  --> crates/rept-cli/Cargo.toml:24:1
+   |
+24 | rept-elf     = { workspace = true }
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: `cargo::unused_dependencies` is set to `warn` by default
+help: consider removing the dependency on `rept-elf`
+warning: `rept-cli` (manifest) generated 1 warning
+warning: unused dependency `serde_json`
+  --> crates/rept-contract/Cargo.toml:11:1
+   |
+11 | serde_json = { workspace = true }
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: `cargo::unused_dependencies` is set to `warn` by default
+help: consider removing the dependency on `serde_json`
+warning: `rept-contract` (manifest) generated 1 warning
+warning: unused dependency `rept-parser`
+  --> crates/rept-fmt/Cargo.toml:11:1
+   |
+11 | rept-parser = { workspace = true }
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: `cargo::unused_dependencies` is set to `warn` by default
+help: consider removing the dependency on `rept-parser`
+warning: `rept-fmt` (manifest) generated 1 warning
+warning: unused dependency `thiserror`
+ --> crates/rept-lexer/Cargo.toml:9:1
+  |
+9 | thiserror = { workspace = true }
+  | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  |
+  = note: `cargo::unused_dependencies` is set to `warn` by default
+help: consider removing the dependency on `thiserror`
+warning: `rept-lexer` (manifest) generated 1 warning
+warning: unused dependency `rept-parser`
+  --> crates/rept-lsp/Cargo.toml:10:1
+   |
+10 | rept-parser  = { workspace = true }
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: `cargo::unused_dependencies` is set to `warn` by default
+help: consider removing the dependency on `rept-parser`
+warning: unused dependency `rept-types`
+  --> crates/rept-lsp/Cargo.toml:11:1
+   |
+11 | rept-types   = { workspace = true }
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+help: consider removing the dependency on `rept-types`
+warning: `rept-lsp` (manifest) generated 2 warnings
+warning: unused dependency `rept-arena`
+  --> crates/rept-native/Cargo.toml:14:1
+   |
+14 | rept-arena   = { workspace = true }
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: `cargo::unused_dependencies` is set to `warn` by default
+help: consider removing the dependency on `rept-arena`
+warning: unused dependency `rept-manual`
+  --> crates/rept-native/Cargo.toml:13:1
+   |
+13 | rept-manual  = { workspace = true }
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+help: consider removing the dependency on `rept-manual`
+warning: `rept-native` (manifest) generated 2 warnings
+warning: unused dependency `thiserror`
+  --> crates/rept-own/Cargo.toml:10:1
+   |
+10 | thiserror = { workspace = true }
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: `cargo::unused_dependencies` is set to `warn` by default
+help: consider removing the dependency on `thiserror`
+warning: `rept-own` (manifest) generated 1 warning
+warning: unused dependency `thiserror`
+  --> crates/rept-types/Cargo.toml:10:1
+   |
+10 | thiserror = { workspace = true }
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: `cargo::unused_dependencies` is set to `warn` by default
+help: consider removing the dependency on `thiserror`
+warning: `rept-types` (manifest) generated 1 warning
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 6m 11s
+     Running unittests src/lib.rs (/root/cios/tmp/reptilian-egress-3564-20261207T0857EST/target/debug/build/rept-arena/d4bdd2d84c248b40/out/rept_arena-d4bdd2d84c248b40)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (/root/cios/tmp/reptilian-egress-3564-20261207T0857EST/target/debug/build/rept-ast/663e3f56bfb82fdc/out/rept_ast-663e3f56bfb82fdc)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (/root/cios/tmp/reptilian-egress-3564-20261207T0857EST/target/debug/build/rept-chain/7b7e9a0f37a18e05/out/rept_chain-7b7e9a0f37a18e05)
+
+running 5 tests
+test tests::empty_roots_are_deterministic ... ok
+test tests::block_roots_and_parent_validation ... ok
+test tests::payload_limit_is_enforced ... ok
+test tests::secp256k1_transaction_verifies ... ok
+test tests::ed25519_transaction_verifies_and_chain_replay_is_rejected ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.19s
+
+     Running tests/block_validation_vectors.rs (/root/cios/tmp/reptilian-egress-3564-20261207T0857EST/target/debug/build/rept-chain/dfec7b5fc49790c6/out/block_validation_vectors-dfec7b5fc49790c6)
+
+running 16 tests
+test v02_unsupported_version ... ok
+test v03_wrong_chain ... ok
+test v05_receipt_count_mismatch ... ok
+test v04_parent_mismatch ... ok
+test v06_stale_transaction_root_after_tamper ... ok
+test v07_stale_receipt_root ... ok
+test v09_sender_mismatch ... ok
+test v01_valid_two_tx_block ... ok
+test v12_cross_chain_transaction_in_block ... ok
+test v08_tampered_tx_with_resealed_roots_fails_signature ... ok
+test v14_check_order_version_before_chain_before_parent ... ok
+test v15_empty_block_golden_roots_and_header_hash ... ok
+test v13_too_many_transactions_checked_before_roots ... ok
+test v16_header_hash_commits_to_every_field ... ok
+test v11_receipt_for_other_transaction ... ok
+test v10_bad_signature_length ... ok
+
+test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.31s
+
+     Running unittests src/main.rs (/root/cios/tmp/reptilian-egress-3564-20261207T0857EST/target/debug/build/rept-cli/0dba1f83df7f8b64/out/rept-0dba1f83df7f8b64)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (/root/cios/tmp/reptilian-egress-3564-20261207T0857EST/target/debug/build/rept-contract/1bc80f55c2d8862c/out/rept_contract-1bc80f55c2d8862c)
+
+running 10 tests
+test sol_emit::tests::exposes_the_shared_erc20_interface ... ok
+test sol_emit::tests::name_is_substituted_everywhere ... ok
+test sol_emit::tests::output_is_clean ... ok
+test sol_emit::tests::rejects_invalid_names ... ok
+test tests::compile_generates_abi_and_bytecode ... ok
+test sol_emit::tests::emits_named_contract ... ok
+test tests::deployment_and_calls_keep_state ... ok
+test tests::private_function_cannot_be_called_externally ... ok
+test tests::source_rejects_unknown_opcode ... ok
+test tests::state_initializers_are_applied_at_deploy ... ok
+
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (/root/cios/tmp/reptilian-egress-3564-20261207T0857EST/target/debug/build/rept-crypto/5a76ce7f4511e467/out/rept_crypto-5a76ce7f4511e467)
+
+running 16 tests
+test abi::tests::dynamic_string_matches_solidity_docs ... ok
+test abi::tests::encode_call_prefixes_selector ... ok
+test abi::tests::round_trip_mixed_types ... ok
+test abi::tests::errors_are_reported ... ok
+test abi::tests::selector_known_values ... ok
+test abi::tests::static_tuple_matches_reference ... ok
+test address::tests::mixed_case_vectors_are_strictly_valid ... ok
+test address::tests::prefix_is_optional_and_bad_input_rejected ... ok
+test address::tests::single_flipped_letter_is_rejected ... ok
+test address::tests::uniform_case_parses_but_is_not_strictly_checksummed ... ok
+test address::tests::spec_vectors_round_trip ... ok
+test tests::empty_merkle_tree_has_no_root ... ok
+test tests::known_hash_vectors ... ok
+test tests::merkle_proofs_cover_odd_tree ... ok
+test tests::secp256k1_sign_verify ... ok
+test tests::ed25519_sign_verify_and_tamper ... ok
+
+test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.20s
+
+     Running unittests src/lib.rs (/root/cios/tmp/reptilian-egress-3564-20261207T0857EST/target/debug/build/rept-elf/443d9d782edef15b/out/rept_elf-443d9d782edef15b)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (/root/cios/tmp/reptilian-egress-3564-20261207T0857EST/target/debug/build/rept-fmt/d5c1f615bfec824e/out/rept_fmt-d5c1f615bfec824e)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (/root/cios/tmp/reptilian-egress-3564-20261207T0857EST/target/debug/build/rept-lexer/6a451059df2564c2/out/rept_lexer-6a451059df2564c2)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (/root/cios/tmp/reptilian-egress-3564-20261207T0857EST/target/debug/build/rept-lint/06d52a3975501af6/out/rept_lint-06d52a3975501af6)
+
+running 23 tests
+test lint::tests::called_fn_is_not_flagged ... ok
+test lint::tests::closure_capture_marks_outer_param_used ... ok
+test lint::tests::empty_handler_is_flagged ... ok
+test lint::tests::empty_fn_is_flagged ... ok
+test lint::tests::finding_code_covers_all_rules ... ok
+test lint::tests::constant_if_condition_is_flagged ... ok
+test lint::tests::finding_display_includes_rule_and_context ... ok
+test lint::tests::constant_while_condition_is_flagged ... ok
+test lint::tests::kernel_main_is_exempt_from_unused_fn ... ok
+test lint::tests::self_param_is_exempt_and_method_call_counts ... ok
+test lint::tests::shadowed_let_is_flagged ... ok
+test lint::tests::finding_format_without_context_omits_it ... ok
+test lint::tests::finding_format_uses_shared_diagnostic_shape ... ok
+test lint::tests::fn_used_as_value_is_not_flagged ... ok
+test lint::tests::underscore_let_is_exempt ... ok
+test lint::tests::unreachable_after_return_is_flagged ... ok
+test lint::tests::untyped_fn_is_strict_only ... ok
+test lint::tests::unused_loop_var_is_flagged ... ok
+test lint::tests::unused_let_is_flagged ... ok
+test lint::tests::unused_param_is_flagged ... ok
+test lint::tests::unused_fn_is_flagged ... ok
+test lint::tests::used_let_is_not_flagged ... ok
+test lint::tests::used_loop_var_is_not_flagged ... ok
+
+test result: ok. 23 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.09s
+
+     Running unittests src/main.rs (/root/cios/tmp/reptilian-egress-3564-20261207T0857EST/target/debug/build/rept-lsp/06da868598140254/out/rept_lsp-06da868598140254)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (/root/cios/tmp/reptilian-egress-3564-20261207T0857EST/target/debug/build/rept-manual/387665c838a18847/out/rept_manual-387665c838a18847)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (/root/cios/tmp/reptilian-egress-3564-20261207T0857EST/target/debug/build/rept-native/1cdcf6455bf97d43/out/rept_native-1cdcf6455bf97d43)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (/root/cios/tmp/reptilian-egress-3564-20261207T0857EST/target/debug/build/rept-node/c82913925ce44151/out/rept_node-c82913925ce44151)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/main.rs (/root/cios/tmp/reptilian-egress-3564-20261207T0857EST/target/debug/build/rept-node/486dea7cfb7b9afd/out/rept_node-486dea7cfb7b9afd)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/ledger.rs (/root/cios/tmp/reptilian-egress-3564-20261207T0857EST/target/debug/build/rept-node/965f105264232a25/out/ledger-965f105264232a25)
+
+running 2 tests
+test genesis_persists_and_state_root_reloads ... ok
+test signed_transaction_enters_mempool ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.10s
+
+     Running unittests src/lib.rs (/root/cios/tmp/reptilian-egress-3564-20261207T0857EST/target/debug/build/rept-own/f4d2234c12ac5ec4/out/rept_own-f4d2234c12ac5ec4)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (/root/cios/tmp/reptilian-egress-3564-20261207T0857EST/target/debug/build/rept-p2p/f9e86ac19b4df3d3/out/rept_p2p-f9e86ac19b4df3d3)
+
+running 7 tests
+test secure::tests::node_id_is_stable_and_key_specific ... ok
+test discovery::tests::rejects_wildcard_and_zero_port ... ok
+test discovery::tests::rejects_duplicate_node_ids ... ok
+test tests::frame_round_trip_and_size_guard ... ok
+test tests::peer_book_enforces_capacity_and_duplicates ... ok
+test secure::tests::noise_handshake_encrypts_and_authenticates_both_sides ... ok
+test tests::hello_authenticates_identity_network_and_challenge ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.29s
+
+     Running unittests src/lib.rs (/root/cios/tmp/reptilian-egress-3564-20261207T0857EST/target/debug/build/rept-parser/dbf4c4989d512525/out/rept_parser-dbf4c4989d512525)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/if_for_struct_lit.rs (/root/cios/tmp/reptilian-egress-3564-20261207T0857EST/target/debug/build/rept-parser/066963bc1efa2191/out/if_for_struct_lit-066963bc1efa2191)
+
+running 9 tests
+test empty_struct_literal_parses ... ok
+test for_bare_ident_iter ... ok
+test if_bare_ident_condition ... ok
+test if_body_starting_with_struct_literal ... ok
+test if_complex_condition ... ok
+test nested_struct_literal_parses ... ok
+test struct_literal_in_condition_comparison ... ok
+test while_bare_ident_condition ... ok
+test struct_literal_still_parses ... ok
+
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (/root/cios/tmp/reptilian-egress-3564-20261207T0857EST/target/debug/build/rept-runtime/a1c12b5a4db8d4b9/out/rept_runtime-a1c12b5a4db8d4b9)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (/root/cios/tmp/reptilian-egress-3564-20261207T0857EST/target/debug/build/rept-tensor/a333c30f7ae0a1ee/out/rept_tensor-a333c30f7ae0a1ee)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (/root/cios/tmp/reptilian-egress-3564-20261207T0857EST/target/debug/build/rept-types/73d11cfc913cd41b/out/rept_types-73d11cfc913cd41b)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (/root/cios/tmp/reptilian-egress-3564-20261207T0857EST/target/debug/build/rept-vm/68ca8f2883649d41/out/rept_vm-68ca8f2883649d41)
+
+running 9 tests
+test tests::loops_are_bounded_by_step_limit ... ok
+test tests::out_of_gas_rolls_back_storage ... ok
+test tests::rejects_trailing_or_unknown_bytes ... ok
+test tests::storage_commits_on_success ... ok
+test tests::verifier_checks_stack_depth_at_control_flow_merge ... ok
+test tests::verifier_rejects_underflow_and_bad_jump ... ok
+test tests::bytecode_roundtrip_is_canonical ... ok
+test tests::deterministic_execution_and_gas ... ok
+test tests::arithmetic_fault_rolls_back_storage ... ok
+
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (/root/cios/tmp/reptilian-egress-3564-20261207T0857EST/target/debug/build/rept-wire/8a401dcdf4ab6555/out/rept_wire-8a401dcdf4ab6555)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/agent_tests.rs (/root/cios/tmp/reptilian-egress-3564-20261207T0857EST/target/debug/build/reptilian/04c92d1773b12417/out/agent_tests-04c92d1773b12417)
+
+running 2 tests
+test counter_accumulates ... ok
+test reply_send_roundtrip ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/arena_tests.rs (/root/cios/tmp/reptilian-egress-3564-20261207T0857EST/target/debug/build/reptilian/a8f5d012a7bade95/out/arena_tests-a8f5d012a7bade95)
+
+running 3 tests
+test arena_alloc_outside_block_fails ... ok
+test free_on_arena_alloc_fails ... ok
+test arena_alloc_inside_block_passes ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/elf_tests.rs (/root/cios/tmp/reptilian-egress-3564-20261207T0857EST/target/debug/build/reptilian/afdbf07ae7a736d5/out/elf_tests-afdbf07ae7a736d5)
+
+running 3 tests
+test rejects_bad_magic ... ok
+test rejects_empty ... ok
+test rejects_non_64bit ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/eval_tests.rs (/root/cios/tmp/reptilian-egress-3564-20261207T0857EST/target/debug/build/reptilian/60def133fdab82e0/out/eval_tests-60def133fdab82e0)
+
+running 6 tests
+test arithmetic ... ok
+test arity_mismatch_is_error ... ok
+test closures_capture ... ok
+test struct_field ... ok
+test let_binding ... ok
+test range_sum ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.08s
+
+     Running tests/fmt_tests.rs (/root/cios/tmp/reptilian-egress-3564-20261207T0857EST/target/debug/build/reptilian/5da75795760b64a5/out/fmt_tests-5da75795760b64a5)
+
+running 2 tests
+test idempotent ... ok
+test struct_roundtrips ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/freestanding_tests.rs (/root/cios/tmp/reptilian-egress-3564-20261207T0857EST/target/debug/build/reptilian/a9bd0e7eec0dd907/out/freestanding_tests-a9bd0e7eec0dd907)
+
+running 10 tests
+test compiles_kernel_hello_example ... ok
+test compiles_bare_metal_hello_example ... ok
+test hlt_rejected_in_host_mode ... ok
+test freestanding_float_print_uses_serial ... ok
+test host_object_supports_string_literals ... ok
+test mmap_entries_is_a_clear_error ... ok
+test missing_kernel_main_errors ... ok
+test mmap_total_bytes_compiles ... ok
+test entry_is_kernel_main_even_when_not_last ... ok
+test freestanding_compiler_constructs ... ok
+
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.09s
+
+     Running tests/generic_tests.rs (/root/cios/tmp/reptilian-egress-3564-20261207T0857EST/target/debug/build/reptilian/e86dc1e0a0085798/out/generic_tests-e86dc1e0a0085798)
+
+running 2 tests
+test typed_list_annotation ... ok
+test generic_struct_parses ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/infer_fn_tests.rs (/root/cios/tmp/reptilian-egress-3564-20261207T0857EST/target/debug/build/reptilian/6ce57bc6208e94b4/out/infer_fn_tests-6ce57bc6208e94b4)
+
+running 3 tests
+test annotations_still_work ... ok
+test infers_add ... ok
+test infers_main ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/infer_tests.rs (/root/cios/tmp/reptilian-egress-3564-20261207T0857EST/target/debug/build/reptilian/e8a599ac0cd56db0/out/infer_tests-e8a599ac0cd56db0)
+
+running 5 tests
+test infers_int ... ok
+test annotation_mismatch_errors ... ok
+test annotation_still_works ... ok
+test infers_float ... ok
+test infers_list_of_int ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/lexer_tests.rs (/root/cios/tmp/reptilian-egress-3564-20261207T0857EST/target/debug/build/reptilian/955db8c5a9773d8d/out/lexer_tests-955db8c5a9773d8d)
+
+running 2 tests
+test tokenizes_hello_world ... ok
+test tokenizes_ranges ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/manual_tests.rs (/root/cios/tmp/reptilian-egress-3564-20261207T0857EST/target/debug/build/reptilian/84407c9d9161e785/out/manual_tests-84407c9d9161e785)
+
+running 3 tests
+test balanced_alloc_free_passes ... ok
+test leak_in_if_branch_is_reported ... ok
+test leak_is_reported ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/native_general_tests.rs (/root/cios/tmp/reptilian-egress-3564-20261207T0857EST/target/debug/build/reptilian/63c55cb83a91ee32/out/native_general_tests-63c55cb83a91ee32)
+
+running 4 tests
+test fib_is_eligible ... ok
+test float_fn_is_eligible ... ok
+test struct_not_eligible_yet ... ok
+test untyped_not_eligible ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/native_r5_tests.rs (/root/cios/tmp/reptilian-egress-3564-20261207T0857EST/target/debug/build/reptilian/e65412934c2c7d27/out/native_r5_tests-e65412934c2c7d27)
+
+running 27 tests
+test borrow_still_not_eligible ... ok
+test bool_equality ... ok
+test float_less_than ... ok
+test fib_jit_returns_6765 ... ok
+test for_over_non_range_is_not_eligible ... ok
+test for_range_is_eligible ... ok
+test for_loop_sums_exclusive_range ... ok
+test length_of_concat ... ok
+test for_loop_sums_inclusive_range ... ok
+test length_of_literal ... ok
+test if_else_tail_returns_branch_value ... ok
+test list_still_not_eligible ... ok
+test member_assign_is_eligible ... ok
+test member_assign_then_read ... ok
+test loop_var_does_not_clobber_outer_binding ... ok
+test nested_for_loops ... ok
+test length_of_int_to_str ... ok
+test nil_is_eligible ... ok
+test nil_let_compiles ... ok
+test print_struct_compiles_to_object ... ok
+test print_struct_runs ... ok
+test str_let_from_call_keeps_length ... ok
+test float_equality ... ok
+test str_equality ... ok
+test print_struct_with_str_field_runs ... ok
+test while_loop_with_assignment_terminates ... ok
+test str_param_and_str_return ... ok
+
+test result: ok. 27 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.20s
+
+0
+1
+2
+Point { x: 3, y: 4 }
+Named { name: ada, n: 5 }
+     Running tests/native_struct_tests.rs (/root/cios/tmp/reptilian-egress-3564-20261207T0857EST/target/debug/build/reptilian/8b52bc46a08bb9c6/out/native_struct_tests-8b52bc46a08bb9c6)
+
+running 2 tests
+test struct_fn_is_eligible ... ok
+test manual_fn_is_eligible ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/native_tests.rs (/root/cios/tmp/reptilian-egress-3564-20261207T0857EST/target/debug/build/reptilian/90797db4a6cc58a3/out/native_tests-90797db4a6cc58a3)
+
+running 2 tests
+test fib_is_native_eligible ... ok
+test untyped_is_not_eligible ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/nll_tests.rs (/root/cios/tmp/reptilian-egress-3564-20261207T0857EST/target/debug/build/reptilian/4621435a6f92f293/out/nll_tests-4621435a6f92f293)
+
+running 2 tests
+test borrow_ends_reported ... ok
+test nll_moves_after_last_use ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/own_tests.rs (/root/cios/tmp/reptilian-egress-3564-20261207T0857EST/target/debug/build/reptilian/c5687338cfe76c25/out/own_tests-c5687338cfe76c25)
+
+running 4 tests
+test borrow_then_use_ok ... ok
+test double_move_is_error ... ok
+test nll_lets_move_after_last_use ... ok
+test use_after_move_is_error ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/p0_regressions.rs (/root/cios/tmp/reptilian-egress-3564-20261207T0857EST/target/debug/build/reptilian/d7789fd3766ac96a/out/p0_regressions-d7789fd3766ac96a)
+
+running 9 tests
+test bool_arithmetic_rejected ... ok
+test builtins_visible_inside_fns ... ok
+test function_valued_struct_field_call ... ok
+test heterogeneous_list_rejected ... ok
+test incompatible_arithmetic_is_error ... ok
+test print_is_variadic ... ok
+test move_of_non_place_still_checks_operand ... ok
+test str_subtraction_rejected ... ok
+test struct_method_named_send_works ... ok
+
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/parser_tests.rs (/root/cios/tmp/reptilian-egress-3564-20261207T0857EST/target/debug/build/reptilian/aee2aabbda3212c7/out/parser_tests-aee2aabbda3212c7)
+
+running 5 tests
+test method_decl ... ok
+test ranges ... ok
+test struct_decl ... ok
+test struct_literal ... ok
+test typed_let ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/struct_tests.rs (/root/cios/tmp/reptilian-egress-3564-20261207T0857EST/target/debug/build/reptilian/b56a79387993d1c0/out/struct_tests-b56a79387993d1c0)
+
+running 3 tests
+test field_assignment ... ok
+test field_move_leaves_rest ... ok
+test struct_construction_and_field ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/tensor_tests.rs (/root/cios/tmp/reptilian-egress-3564-20261207T0857EST/target/debug/build/reptilian/972933b6b292831b/out/tensor_tests-972933b6b292831b)
+
+running 4 tests
+test relu ... ok
+test matmul_mismatched_dims_fails ... ok
+test tensor_arith ... ok
+test matmul_matching_dims_passes ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/type_tests.rs (/root/cios/tmp/reptilian-egress-3564-20261207T0857EST/target/debug/build/reptilian/dabde65b188b357d/out/type_tests-dabde65b188b357d)
+
+running 3 tests
+test strict_accepts_fully_typed ... ok
+test strict_rejects_untyped ... ok
+test struct_types_checked ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/wire_tests.rs (/root/cios/tmp/reptilian-egress-3564-20261207T0857EST/target/debug/build/reptilian/74a973bafb95f28f/out/wire_tests-74a973bafb95f28f)
+
+running 3 tests
+test closure_rejected ... ok
+test roundtrip_list ... ok
+test roundtrip_int ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests rept_arena
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests rept_ast
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests rept_chain
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests rept_contract
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests rept_crypto
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests rept_elf
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests rept_fmt
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests rept_lexer
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests rept_lint
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests rept_manual
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests rept_native
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests rept_node
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests rept_own
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests rept_p2p
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests rept_parser
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests rept_runtime
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests rept_tensor
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests rept_types
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests rept_vm
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests rept_wire
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+--- cargo build rept-node output ---
+warning: unused workspace dependency `rept-contract`
+  --> Cargo.toml:71:1
+   |
+71 | rept-contract = { path = "crates/rept-contract" }
+   | ^^^^^^^^^^^^^
+   |
+   = note: `cargo::unused_workspace_dependencies` is set to `warn` by default
+help: consider removing the workspace dependency `rept-contract`
+warning: unused workspace dependency `rept-node`
+  --> Cargo.toml:72:1
+   |
+72 | rept-node = { path = "crates/rept-node" }
+   | ^^^^^^^^^
+   |
+help: consider removing the workspace dependency `rept-node`
+warning: unused workspace dependency `rept-p2p`
+  --> Cargo.toml:73:1
+   |
+73 | rept-p2p = { path = "crates/rept-p2p" }
+   | ^^^^^^^^
+   |
+help: consider removing the workspace dependency `rept-p2p`
+warning: workspace (manifest) generated 3 warnings
+   Compiling zeroize v1.9.2
+   Compiling subtle v2.6.1
+   Compiling generic-array v0.14.9
+   Compiling libc v0.2.191
+   Compiling crypto-common v0.1.6
+   Compiling block-buffer v0.10.4
+   Compiling digest v0.10.7
+   Compiling der v0.7.10
+   Compiling getrandom v0.2.17
+   Compiling rand_core v0.6.4
+   Compiling syn v2.0.119
+   Compiling spki v0.7.3
+   Compiling ff v0.13.1
+   Compiling signature v2.2.0
+   Compiling sec1 v0.7.3
+   Compiling group v0.13.0
+   Compiling pkcs8 v0.10.2
+   Compiling curve25519-dalek v4.1.3
+   Compiling crypto-bigint v0.5.5
+   Compiling hmac v0.12.1
+   Compiling rfc6979 v0.4.0
+   Compiling curve25519-dalek-derive v0.1.1
+   Compiling elliptic-curve v0.13.8
+   Compiling sha2 v0.10.9
+   Compiling ecdsa v0.16.9
+   Compiling thiserror-impl v1.0.69
+   Compiling ed25519 v2.2.3
+   Compiling sha3 v0.10.9
+   Compiling k256 v0.13.4
+   Compiling thiserror v1.0.69
+   Compiling ed25519-dalek v2.2.0
+   Compiling rept-crypto v1.6.2 (/root/cios/tmp/reptilian-egress-3564-20261207T0857EST/repo/contrib/reptilian/crates/rept-crypto)
+warning: unused import: `k256::elliptic_curve::sec1::ToEncodedPoint`
+  --> crates/rept-crypto/src/lib.rs:71:9
+   |
+71 |     use k256::elliptic_curve::sec1::ToEncodedPoint;
+   |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+   Compiling rept-chain v1.6.2 (/root/cios/tmp/reptilian-egress-3564-20261207T0857EST/repo/contrib/reptilian/crates/rept-chain)
+warning: `rept-crypto` (lib) generated 1 warning
+   Compiling rept-node v1.6.2 (/root/cios/tmp/reptilian-egress-3564-20261207T0857EST/repo/contrib/reptilian/crates/rept-node)
+warning: variable does not need to be mutable
+  --> crates/rept-node/src/lib.rs:33:7
+   |
+33 |   let mut store=if path.exists(){ serde_json::from_slice::<ChainStore>(&fs::read(&path)?)? }else{ ChainStore{chain_id:config.chain_i...
+   |       ----^^^^^
+   |       |
+   |       help: remove this `mut`
+   |
+   = note: `#[warn(unused_mut)]` (part of `#[warn(unused)]`) on by default
+
+warning: `rept-node` (lib) generated 1 warning (run `cargo fix --lib -p rept-node` to apply 1 suggestion)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 1m 09s
+--- egress proof build summary ---
+EGRESS_PROOF_TEST_EXIT=0
+EGRESS_PROOF_NODE_BUILD_EXIT=0
+EGRESS_PROOF_TESTS_PASSED=206
+EGRESS_PROOF_TESTS_FAILED=0
+EGRESS_PROOF_TESTS_IGNORED=0
+EGRESS_PROOF_BUILD_EXIT=0

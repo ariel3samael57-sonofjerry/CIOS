@@ -1,0 +1,10 @@
+REPTILIAN_SS_LOG
+date_utc=2026-12-07T14:12:47Z
+sandbox=unshare -n; loopback up; env -i
+=== ss before node ===
+State Recv-Q Send-Q Local Address:Port Peer Address:PortProcess
+=== ss node running ===
+State  Recv-Q Send-Q Local Address:Port  Peer Address:PortProcess                                
+LISTEN 0      128        127.0.0.1:18545      0.0.0.0:*    users:(("rept-node",pid=3650698,fd=3))
+=== ss after node shutdown ===
+State Recv-Q Send-Q Local Address:Port Peer Address:PortProcess

@@ -231,3 +231,19 @@ jobs:
       - name: cargo test --workspace (Reptilian 1.6.2)
         working-directory: contrib/reptilian
         run: cargo test --workspace
+
+  reptilian_egress_artifact_gate:
+    # Reptilian egress proof: a PR touching the proof report must carry raw
+    # build/egress/ss logs in the same diff with decisive PASS lines.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Reptilian egress artifact gate
+        run: |
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            python3 tools/check_reptilian_egress_artifacts.py --base "${{ github.event.pull_request.base.sha }}" --head "${{ github.sha }}"
+          else
+            python3 tools/check_reptilian_egress_artifacts.py
+          fi
