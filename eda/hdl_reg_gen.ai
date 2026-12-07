@@ -1,0 +1,5 @@
+## HDL register generator stub
+fn gen_regs(width u32) -> list<reg> {
+  // testnet only, paper EDA
+  return []
+}
