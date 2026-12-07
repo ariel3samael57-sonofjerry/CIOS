@@ -10,3 +10,17 @@ static inline fixed_t fixed_from_int(int32_t x) {
 static inline fixed_t fixed_mul(fixed_t a, fixed_t b) {
     return (fixed_t)(((int64_t)a * b) >> FIXED_SHIFT);
 }
+
+#include <stddef.h>
+
+double skynet_vec_dot(const double *a, const double *b, size_t n) {
+    double s = 0.0;
+    for (size_t i = 0; i < n; i++) s += a[i] * b[i];
+    return s;
+}
+
+double skynet_vec_norm(const double *v, size_t n) {
+    double s = 0.0;
+    for (size_t i = 0; i < n; i++) s += v[i] * v[i];
+    return s;
+}
