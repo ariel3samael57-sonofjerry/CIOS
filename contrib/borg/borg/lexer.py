@@ -38,3 +38,5 @@ class BorgLexer:
     def __str__(self):
         """Return a string representation of the lexer."""
         return f"BorgLexer({self.token_class}, {self.token_map})"
+
+class Lexer: pass
