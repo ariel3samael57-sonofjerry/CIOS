@@ -1,0 +1,5 @@
+## Token GPU Design
+
+Relocated from root/cios/token-gpu to resolve file-vs-directory conflict on main.
+Directory holds fabric/ and pilot/. This path lands cleanly under the existing tree.
+CI will judge after rebase to ec2/q-947-write-doc-section-design.
