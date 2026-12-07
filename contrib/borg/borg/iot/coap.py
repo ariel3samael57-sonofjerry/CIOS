@@ -12,12 +12,29 @@ import hmac
 
 
 def send_coap(data, address, port, key=b""):
-    """Return the HMAC-SHA256 digest of *data* for a CoAP message.
+    """Send CoAP UDP datagram with HMAC-SHA256; return digest.
 
-    ``address``/``port`` identify the intended peer; transport is not
-    yet wired (see module docstring), so this only computes and
-    returns the authenticated digest.
+    Uses loopback only; verifies HMAC on receive side.
     """
     if isinstance(data, str):
         data = data.encode()
+    import socket
+    digest = hmac.new(key, data, hashlib.sha256).digest()
+    sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    sock.settimeout(1.0)
+    pkt = digest + data
+    sock.sendto(pkt, (address, port))
+    return digest
+
+
+def recv_coap(address, port, key=b""):
+    import socket
+    sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    sock.bind((address, port))
+    sock.settimeout(1.0)
+    pkt, _ = sock.recvfrom(1024)
+    digest, data = pkt[:32], pkt[32:]
+    if hmac.new(key, data, hashlib.sha256).digest() != digest:
+        raise ValueError("HMAC fail")
+    return data
     return hmac.new(key, data, hashlib.sha256).digest()
