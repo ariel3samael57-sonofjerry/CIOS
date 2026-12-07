@@ -6,3 +6,8 @@ double paper_kraken_slippage(double mid, double qty) {
     if (slip > 0.01) slip = 0.01;
     return mid * (1.0 + slip);
 }
+
+double kraken_sim_slippage(double price, double vol) {
+    if (vol < 0.0) vol = 0.0;
+    return price * (1.0 + 0.0005 * vol);
+}
