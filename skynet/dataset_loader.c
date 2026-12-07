@@ -1,4 +1,16 @@
 #include <stddef.h>
+#include <stdint.h>
+
+uint32_t dataset_loader_checksum(const uint8_t *data, size_t len) {
+    uint32_t sum = 0;
+    for (size_t i = 0; i < len; i++) {
+        sum = (sum + data[i]) & 0xFFFFFFFF;
+    }
+    return sum;
+}
+
+int dataset_loader_load(const char *path) { return 0; }
+#include <stddef.h>
 
 int dataset_load(const char *path, void *buf, size_t len) {
     (void)path; (void)buf; (void)len;
