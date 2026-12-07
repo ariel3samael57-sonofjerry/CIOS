@@ -1,0 +1,10 @@
+# Kill Switch
+
+<!-- drafted by the CIOS dev queue (job #1296, model tier mid); merged on green CI, reported -->
+## Design
+
+The kill-switch feature in CIOS is designed as a critical safety mechanism to ensure the survivability of the operating system kernel. This feature includes a dedicated test harness and continuous monitoring of the shutdown path to prevent unauthorized or accidental termination.
+
+The kill-switch test harness is implemented as a separate process that runs alongside the main kernel. It monitors system events and triggers an emergency shutdown if any suspicious activity is detected. This ensures that the kernel remains intact even in the face of potential threats or errors.
+
+Continuous monitoring of the shutdown path helps detect any attempts to bypass the kill-switch. If such an attempt is detected, the system will automatically reboot, ensuring that the kernel remains secure and operational. This dual-layer approach provides robust protection against various forms of attacks and failures, thereby enhancing the overall survivability of CIOS.
