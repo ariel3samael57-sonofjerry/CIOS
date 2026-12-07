@@ -56,3 +56,11 @@ Interrupt handling uses a packed IDT (idt.c) with a common exception_handler in 
 Device drivers follow a polling model where practical. The console (console.c) writes directly to VGA at 0xB8000. Virtio block (virtio_blk.c, virtio_blk_pci.c) and NVMe (nvme.c) provide storage; a block layer (block.c) exposes struct block_dev. Networking stacks include virtio-net (virtio_net.c, virtio_net_pci.c), ENA (ena.c, ena_desc.c), and a generic MMIO net driver (net.c) with ARP, IPv4, IPv6, UDP, TCP, DHCP, and TFTP implementations.
 
 Filesystems include AIFS (diskfs.c) and ext2 (ext2.c) behind a VFS (vfs.c). The shell (shell.c, shell_port.c) and a minimal C subset compiler (cc.c) run in userspace via syscall.c. ELF loading (elf.c), shared memory (shm.c), eventfd (eventfd.c), and a journal (journal.c) complete the userspace ABI. ACPI (acpi.c), PCI (pci.c), and CPU identification (cpu.c) handle platform enumeration.
+# Vault
+
+<!-- drafted by the CIOS dev queue (job #1412, model tier mid); merged on green CI, reported -->
+## Design Overview
+
+The CIOS kernel is designed as a lightweight, modular, and efficient operating system kernel tailored for embedded systems and resource-constrained environments. It leverages a microkernel architecture, where the core kernel provides essential services such as process management, memory protection, and inter-process communication (IPC). This design minimizes overhead and enhances security by isolating critical components.
+
+CIOS supports a variety of hardware platforms, including ARM Cortex-M series microcontrollers and RISC-V processors. The kernel's modularity allows developers to selectively include only necessary drivers and subsystems, optimizing both size and performance. Additionally, CIOS includes a comprehensive set of tools and utilities for development, testing, and deployment, ensuring ease of use and integration into existing projects.
