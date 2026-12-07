@@ -1,0 +1,24 @@
+# Faucet
+
+<!-- drafted by the CIOS dev queue (job #952, model tier mid); merged on green CI, reported -->
+## Design Overview
+
+The CIOS token GPU pilot faucet is designed to facilitate testing and onboarding of staking functionalities within the CIOS testnet. This design ensures a smooth transition for users looking to engage with the CIOS ecosystem without the need for real assets.
+
+### Key Features
+
+1. **Token Distribution**: The faucet will distribute a limited number of CIOS tokens to users who meet certain criteria, such as holding a specific amount of another asset or participating in community activities.
+   
+2. **Staking Onboarding**: Users can easily stake their received tokens through an intuitive interface provided by the faucet. This includes setting up staking pools and managing rewards.
+
+3. **Paper Trading**: For security reasons, paper trading will be enabled during the pilot phase. This allows users to practice staking and other financial operations without risking real funds.
+
+4. **Security Measures**: All transactions processed by the faucet will be audited and monitored to prevent fraudulent activities. User data will be handled securely, adhering to privacy regulations.
+
+### Implementation Timeline
+
+- **Phase 1 (Q4 2023)**: Development and initial testing of the faucet and staking functionality.
+- **Phase 2 (Q1 2024)**: Launch of the pilot program with restricted access.
+- **Phase 3 (Q2 2024)**: Full launch with open access and expansion of available features.
+
+This design aims to provide a robust platform for developers and enthusiasts to explore and innovate within the CIOS ecosystem, ensuring a secure and user-friendly experience.
