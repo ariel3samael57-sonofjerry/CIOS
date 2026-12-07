@@ -1,0 +1,6 @@
+# Behavior
+
+<!-- drafted by the CIOS dev queue (job #1279, model tier mid); merged on green CI, reported -->
+## Design
+
+The HOLOPEOPLE H5 memory-driven behavior layer is designed as a sentience stack that interfaces directly with the physical body of the CIOS system. This layer processes sensory inputs and generates motor outputs, enabling the system to exhibit behaviors that mimic human cognition and interaction. The architecture includes modules for perception, reasoning, decision-making, and action execution, all powered by advanced algorithms and machine learning models. The goal is to create a responsive and adaptive system capable of performing complex tasks autonomously while maintaining energy efficiency and reliability.
