@@ -23,3 +23,4 @@ jobs:
         run: git fetch origin && git rebase origin/${{ github.head_ref }} || true
           git fetch origin ${{ env.BRANCH }} || true
           git fetch origin || true
+        run: git fetch origin || true
