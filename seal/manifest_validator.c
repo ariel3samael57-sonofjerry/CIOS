@@ -1,3 +1,27 @@
+#include <stdio.h>
+
+enum { ERR_NOFILE=1, ERR_NOFIELD=2, ERR_MALFORMED=3 };
+
+int seal_validate_manifest(const char *path) {
+    if (!path) return ERR_NOFILE;
+    FILE *f = fopen(path, "r");
+    if (!f) return ERR_NOFILE;
+    /* minimal field check for name/version per schema */
+    char buf[256];
+    int has_name=0, has_ver=0;
+    while (fgets(buf, sizeof buf, f)) {
+        if (strstr(buf, "\"name\"")) has_name=1;
+        if (strstr(buf, "\"version\"")) has_ver=1;
+    }
+    fclose(f);
+    if (!has_name || !has_ver) return ERR_NOFIELD;
+    return 0;
+}
+
+int main_hosted(int argc, char **argv) {
+    if (argc<2) return seal_validate_manifest(NULL);
+    return seal_validate_manifest(argv[1]);
+}
 #include <stdbool.h>
 
 bool seal_validate_manifest(const char *m, unsigned len) {
