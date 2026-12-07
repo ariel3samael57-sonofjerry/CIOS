@@ -1,6 +1,8 @@
 typedef struct {
     long mass;
     long length;
+#define DIM_MAX 16
+
     long time;
 } dim_t;
 
