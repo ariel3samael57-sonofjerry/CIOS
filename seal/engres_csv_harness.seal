@@ -1,0 +1,9 @@
+fn load_csv_timeseries(path: str) -> vec<vec<f64>> {
+  let rows = vec::new();
+  let f = fs::open(path);
+  while !f.eof() {
+    let line = f.readline();
+    if line.len() > 0 { rows.push(parse_csv_line(line)); }
+  }
+  rows
+}
