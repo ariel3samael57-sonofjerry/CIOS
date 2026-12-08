@@ -1,3 +1,14 @@
+void matmul(float *C, const float *A, const float *B, int n) {
+    for (int i = 0; i < n; i++) {
+        for (int j = 0; j < n; j++) {
+            float s = 0.0f;
+            for (int k = 0; k < n; k++) {
+                s += A[i * n + k] * B[k * n + j];
+            }
+            C[i * n + j] = s;
+        }
+    }
+}
 // linalg: matrix_multiply primitive (numerics exercise)
 void skynet_matmul(double *C, const double *A, const double *B, int n) {
     for (int i = 0; i < n; i++)
