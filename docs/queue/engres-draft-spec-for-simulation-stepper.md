@@ -1,0 +1,6 @@
+# Engres Draft Spec For Simulation Stepper
+
+<!-- drafted by the CIOS dev queue (job #4315, model tier large); merged on green CI, reported -->
+## ENGRES: Draft spec for simulation stepper in Skynet
+
+The simulation stepper provides a paper-only API for controlled execution of kernel and user tasks in Skynet. All operations remain confined to test environments with no connection to live networks or assets. The design centers on incremental step functions that advance a single job or batch while recording state transitions for later review. Each step accepts a job descriptor and returns a status record containing completion flags and resource usage summaries. Fallback model selection follows the ordered chain of cios-model, gemini, groq, openrouter, and local execution to maintain continuity when primary services are unavailable. The stepper integrates with existing queue and claim modules through narrow interfaces that avoid broad changes to core structures. Documentation and tests accompany every addition so that verification occurs before any further extension. Development follows additive patterns only, with all modifications kept minimal and locally testable. This approach supports repeated refinement cycles while preserving system stability across iterations.
