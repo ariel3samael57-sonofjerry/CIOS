@@ -1,3 +1,13 @@
+double max_drawdown(const double *equity, int n) {
+    double peak = equity[0], dd = 0.0;
+    for (int i = 1; i < n; i++) {
+        if (equity[i] > peak) peak = equity[i];
+        double d = (peak - equity[i]) / peak;
+        if (d > dd) dd = d;
+    }
+    return dd;
+}
+double calmar(double ret, double mdd) { return mdd > 0.0 ? ret / mdd : 0.0; }
 #include <stddef.h>
     /* existing body unchanged */
 }
