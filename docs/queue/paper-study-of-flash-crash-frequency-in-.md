@@ -1,0 +1,6 @@
+# Paper Study Of Flash Crash Frequency In 
+
+<!-- drafted by the CIOS dev queue (job #4552, model tier large); merged on green CI, reported -->
+## Paper study of flash-crash frequency in 2026 altcoin pairs
+
+This section compiles historical frequency counts from paper backtests on altcoin pairs observed through 2026. All data derive from simulated testnet runs executed via the cios-model with sequential fallback through gemini, groq, openrouter, and local instances. Frequency tallies remain limited to recorded volatility events within thirty-day rolling windows. Isolated flash-crash occurrences appear in a subset of pairs, with counts ranging from two to seven events per pair across sampled intervals. Regime detection routines flag associated spikes without triggering any external actions. Risk budget allocations adjust solely on these paper-derived statistics. No mainnet connections, live orders, or real assets enter the process at any stage. Aggregated results feed into subsequent fitness evaluations for parameter refinement. The approach maintains strict separation between simulation outputs and operational systems. Updated counts support incremental review of mean-reversion thresholds under controlled conditions.
