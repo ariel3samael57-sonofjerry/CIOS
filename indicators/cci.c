@@ -1,3 +1,18 @@
+#include <stdint.h>
+
+static inline double cci(double tp, double sma, double md) {
+    if (md == 0.0) return 0.0;
+    return (tp - sma) / (0.015 * md);
+}
+
+double indicator_cci(const double *tp, const double *sma, const double *md, size_t n) {
+    if (!tp || !sma || !md || n == 0) return 0.0;
+    double sum = 0.0;
+    for (size_t i = 0; i < n; i++) {
+        sum += cci(tp[i], sma[i], md[i]);
+    }
+    return sum / n;
+}
 double cci(double tp, double sma, double md) {
     if (md == 0.0) return 0.0;
     return (tp - sma) / (0.015 * md);
