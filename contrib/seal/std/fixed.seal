@@ -1,0 +1,48 @@
+// std/fixed: fixed-point helpers with an exact integer square root (job #4740).
+//
+// SEAL has only Int, so real numbers are fixed point with FX_ONE = 1_000_000
+// units per 1.0, the same scale std/ode uses. A value x means x / FX_ONE.
+//
+//   fx_isqrt(n)  floor(sqrt(n)) for 0 <= n <= i64 max; -1 for n < 0
+//   fx_sqrt(x)   square root of a scaled value, scaled: floor(sqrt(x * 1e6))
+//                (x up to 9_223_372_036_854 keeps x * 1e6 inside Int)
+//   fx_mul / fx_div  scaled multiply and divide, truncating toward zero
+//                (fx_div by 0 returns 0)
+
+pub fn fx_one() -> Int {
+    return 1000000;
+}
+
+pub fn fx_mul(a: Int, b: Int) -> Int {
+    return (a * b) / 1000000;
+}
+
+pub fn fx_div(a: Int, b: Int) -> Int {
+    if b == 0 { return 0; }
+    return (a * 1000000) / b;
+}
+
+// Binary search over [0, floor(sqrt(i64 max))]; mid * mid never overflows.
+// (The midpoint goes through a let: the checker rejects (lo + hi + 1) / 2
+// inline, see the board note.)
+pub fn fx_isqrt(n: Int) -> Int {
+    if n < 0 { return 0 - 1; }
+    let mut lo = 0;
+    let mut hi = 3037000499;
+    if n < hi { hi = n; }
+    while lo < hi {
+        let span = lo + hi;
+        let mid = (span + 1) / 2;
+        if mid * mid <= n {
+            lo = mid;
+        } else {
+            hi = mid - 1;
+        }
+    }
+    return lo;
+}
+
+pub fn fx_sqrt(x: Int) -> Int {
+    if x < 0 { return 0 - 1; }
+    return fx_isqrt(x * 1000000);
+}
