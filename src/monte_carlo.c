@@ -1,3 +1,8 @@
+/* paper-only Monte Carlo robustness for backtest strategies */
+void monte_carlo_robustness(void) {
+    /* cios-model fallback: gemini,groq,openrouter,local */
+    /* no mainnet, no keys, no live */
+}
 /* paper-only Monte Carlo path sampler */
 static unsigned long rng = 0x12345678UL;
 
