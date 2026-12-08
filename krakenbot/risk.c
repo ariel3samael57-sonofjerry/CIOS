@@ -1,3 +1,10 @@
+/* paper krakenbot risk: vol targeting */
+double position_size(double target_vol, double realized_vol, double capital) {
+    if (realized_vol <= 0.0) return 0.0;
+    double scale = target_vol / realized_vol;
+    if (scale > 2.0) scale = 2.0;
+    return capital * scale;
+}
 #include <stdint.h>
     if (dd > limit) return 1;
 /* paper-only max drawdown duration */
