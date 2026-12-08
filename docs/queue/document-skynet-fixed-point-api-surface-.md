@@ -1,0 +1,6 @@
+# Document Skynet Fixed Point Api Surface 
+
+<!-- drafted by the CIOS dev queue (job #4499, model tier large); merged on green CI, reported -->
+## Skynet Fixed-Point API Surface for Research Apps
+
+The kernel provides a fixed-point capability surface for simulation and linalg work in research applications. Files such as kernel/paper_fitness.c, kernel/paper_risk.c, kernel/fitness_calmar.c, kernel/monte_carlo.c, kernel/strategy_robustness.c, kernel/paper_backtest.c, kernel/paper_evolve_fitness.c, kernel/paper_kraken.c, kernel/paper_regime.c, kernel/pareto_refine.c, kernel/risk_budget.c, kernel/synth_mean_reversion.c, and kernel/walkforward_anchor.c define the exposed routines. These support mean-reversion testing, Bollinger calculations, Kelly variants, ADX thresholds, Calmar weighting, Monte Carlo runs, robustness checks, regime detection, and anchor-date scheduling. All operations remain paper or testnet only. No mainnet activity, live orders, or real wallets are permitted. The surface integrates with evolve.c and learn.c for iterative refinement while respecting load limits on t3.micro instances. Changes follow additive drive rules and require green CI before any local commit. Research apps call these interfaces through the documented entry points to maintain reproducibility across runs.
