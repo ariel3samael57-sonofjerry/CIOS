@@ -1,7 +1,404 @@
-// read-only Bitcoin blocks/txs via mempool.space (tests mocked offline)
-fn read_block(height: u64) -> Option<Vec<u8>> { None }
-fn read_tx(txid: &str) -> Option<Vec<u8>> { None }
+// Reptilian read-only Bitcoin reader (queue job #3247, reconciles PR #2094).
+//
+// Reads blocks, transactions and the mempool from the mempool.space public
+// API (https://mempool.space/api). Read-only by construction: this file has
+// no wallet, no key, no signing and no broadcast code; the only requests it
+// builds are GETs. Rust only (the C read_mempool from PR #2094 is ported
+// here, not mixed in).
+//
+// The HTTP transport is injected through the `Transport` trait, so the
+// reader itself has no network dependency and every test runs offline with
+// a mock. A host wires a real transport (any GET-capable client) outside
+// this file.
+//
+// Test it standalone:  rustc --test bitcoin-read -o /tmp/bitcoin-read-test
+
+use std::collections::HashMap;
+
+pub const BASE_URL: &str = "https://mempool.space/api";
+
+/// A GET-only transport: returns the response body or an error message.
+pub trait Transport {
+    fn get(&self, url: &str) -> Result<String, String>;
+}
+
+#[derive(Debug, PartialEq)]
+pub enum ReadError {
+    BadHash,
+    BadHex,
+    Transport(String),
+    Truncated,
+}
+
+pub fn is_valid_hash(s: &str) -> bool {
+    s.len() == 64 && s.bytes().all(|b| b.is_ascii_hexdigit())
+}
+
+pub fn from_hex(s: &str) -> Result<Vec<u8>, ReadError> {
+    let s = s.trim();
+    if s.len() % 2 != 0 || !s.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return Err(ReadError::BadHex);
+    }
+    let nib = |c: u8| (c as char).to_digit(16).unwrap_or(0) as u8;
+    Ok(s.as_bytes().chunks(2).map(|p| nib(p[0]) << 4 | nib(p[1])).collect())
+}
+
+pub fn to_hex(b: &[u8]) -> String {
+    b.iter().map(|x| format!("{:02x}", x)).collect()
+}
+
+// ---- SHA-256 (FIPS 180-4), enough to hash headers and transactions ----
+
+const K: [u32; 64] = [
+    0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4,
+    0xab1c5ed5, 0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe,
+    0x9bdc06a7, 0xc19bf174, 0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f,
+    0x4a7484aa, 0x5cb0a9dc, 0x76f988da, 0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7,
+    0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967, 0x27b70a85, 0x2e1b2138, 0x4d2c6dfc,
+    0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85, 0xa2bfe8a1, 0xa81a664b,
+    0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070, 0x19a4c116,
+    0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
+    0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7,
+    0xc67178f2,
+];
+
+pub fn sha256(data: &[u8]) -> [u8; 32] {
+    let mut h: [u32; 8] = [
+        0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab,
+        0x5be0cd19,
+    ];
+    let mut msg = data.to_vec();
+    msg.push(0x80);
+    while msg.len() % 64 != 56 {
+        msg.push(0);
+    }
+    msg.extend_from_slice(&((data.len() as u64) * 8).to_be_bytes());
+    for chunk in msg.chunks(64) {
+        let mut w = [0u32; 64];
+        for i in 0..16 {
+            w[i] = u32::from_be_bytes([
+                chunk[4 * i], chunk[4 * i + 1], chunk[4 * i + 2], chunk[4 * i + 3],
+            ]);
+        }
+        for i in 16..64 {
+            let s0 = w[i - 15].rotate_right(7) ^ w[i - 15].rotate_right(18) ^ (w[i - 15] >> 3);
+            let s1 = w[i - 2].rotate_right(17) ^ w[i - 2].rotate_right(19) ^ (w[i - 2] >> 10);
+            w[i] = w[i - 16].wrapping_add(s0).wrapping_add(w[i - 7]).wrapping_add(s1);
+        }
+        let mut v = h;
+        for i in 0..64 {
+            let s1 = v[4].rotate_right(6) ^ v[4].rotate_right(11) ^ v[4].rotate_right(25);
+            let ch = (v[4] & v[5]) ^ (!v[4] & v[6]);
+            let t1 = v[7].wrapping_add(s1).wrapping_add(ch).wrapping_add(K[i]).wrapping_add(w[i]);
+            let s0 = v[0].rotate_right(2) ^ v[0].rotate_right(13) ^ v[0].rotate_right(22);
+            let maj = (v[0] & v[1]) ^ (v[0] & v[2]) ^ (v[1] & v[2]);
+            let t2 = s0.wrapping_add(maj);
+            v = [t1.wrapping_add(t2), v[0], v[1], v[2], v[3].wrapping_add(t1), v[4], v[5], v[6]];
+        }
+        for i in 0..8 {
+            h[i] = h[i].wrapping_add(v[i]);
+        }
+    }
+    let mut out = [0u8; 32];
+    for i in 0..8 {
+        out[4 * i..4 * i + 4].copy_from_slice(&h[i].to_be_bytes());
+    }
+    out
+}
+
+/// Bitcoin's double SHA-256, shown in the conventional reversed hex form.
+pub fn hash_hex(data: &[u8]) -> String {
+    let mut d = sha256(&sha256(data));
+    d.reverse();
+    to_hex(&d)
+}
+
+// ---- decoding ----
+
+#[derive(Debug, PartialEq)]
+pub struct Header {
+    pub version: i32,
+    pub prev_hash: String,
+    pub merkle_root: String,
+    pub time: u32,
+    pub bits: u32,
+    pub nonce: u32,
+    pub hash: String,
+}
+
+fn rev_hex(b: &[u8]) -> String {
+    let mut v = b.to_vec();
+    v.reverse();
+    to_hex(&v)
+}
+
+fn le32(b: &[u8]) -> u32 {
+    u32::from_le_bytes([b[0], b[1], b[2], b[3]])
+}
+
+/// Decodes an 80-byte block header and computes its hash.
+pub fn parse_header(raw: &[u8]) -> Result<Header, ReadError> {
+    if raw.len() < 80 {
+        return Err(ReadError::Truncated);
+    }
+    let raw = &raw[..80];
+    Ok(Header {
+        version: le32(&raw[0..4]) as i32,
+        prev_hash: rev_hex(&raw[4..36]),
+        merkle_root: rev_hex(&raw[36..68]),
+        time: le32(&raw[68..72]),
+        bits: le32(&raw[72..76]),
+        nonce: le32(&raw[76..80]),
+        hash: hash_hex(raw),
+    })
+}
+
+#[derive(Debug, PartialEq)]
+pub struct TxSummary {
+    pub txid: String,
+    pub version: i32,
+    pub inputs: usize,
+    pub outputs: Vec<u64>,
+    pub locktime: u32,
+    pub segwit: bool,
+}
+
+struct Cursor<'a> {
+    b: &'a [u8],
+    i: usize,
+}
+
+impl<'a> Cursor<'a> {
+    fn take(&mut self, n: usize) -> Result<&'a [u8], ReadError> {
+        if self.i + n > self.b.len() {
+            return Err(ReadError::Truncated);
+        }
+        let s = &self.b[self.i..self.i + n];
+        self.i += n;
+        Ok(s)
+    }
+    fn varint(&mut self) -> Result<u64, ReadError> {
+        let first = self.take(1)?[0];
+        Ok(match first {
+            0xfd => {
+                let s = self.take(2)?;
+                u16::from_le_bytes([s[0], s[1]]) as u64
+            }
+            0xfe => le32(self.take(4)?) as u64,
+            0xff => {
+                let s = self.take(8)?;
+                u64::from_le_bytes([s[0], s[1], s[2], s[3], s[4], s[5], s[6], s[7]])
+            }
+            n => n as u64,
+        })
+    }
+}
+
+/// Decodes a raw transaction (legacy or segwit). The txid never covers the
+/// witness, so segwit data is skipped and the id is hashed over the legacy
+/// serialization.
+pub fn parse_tx(raw: &[u8]) -> Result<TxSummary, ReadError> {
+    let mut c = Cursor { b: raw, i: 0 };
+    let version = le32(c.take(4)?) as i32;
+    let segwit = raw.len() > 5 && raw[4] == 0x00 && raw[5] != 0x00;
+    if segwit {
+        c.take(2)?; // marker + flag
+    }
+    let body_start = c.i;
+    let n_in = c.varint()? as usize;
+    for _ in 0..n_in {
+        c.take(36)?; // outpoint
+        let n = c.varint()? as usize;
+        c.take(n)?; // script
+        c.take(4)?; // sequence
+    }
+    let n_out = c.varint()? as usize;
+    let mut outputs = Vec::new();
+    for _ in 0..n_out {
+        let s = c.take(8)?;
+        outputs.push(u64::from_le_bytes([s[0], s[1], s[2], s[3], s[4], s[5], s[6], s[7]]));
+        let n = c.varint()? as usize;
+        c.take(n)?;
+    }
+    let body_end = c.i;
+    if segwit {
+        for _ in 0..n_in {
+            let items = c.varint()?;
+            for _ in 0..items {
+                let n = c.varint()? as usize;
+                c.take(n)?;
+            }
+        }
+    }
+    let locktime = le32(c.take(4)?);
+    let mut legacy = raw[0..4].to_vec();
+    legacy.extend_from_slice(&raw[body_start..body_end]);
+    legacy.extend_from_slice(&raw[raw.len() - 4..]);
+    Ok(TxSummary { txid: hash_hex(&legacy), version, inputs: n_in, outputs, locktime, segwit })
+}
+
+// ---- reader ----
+
+pub struct Reader<T: Transport> {
+    pub transport: T,
+    pub base: String,
+}
+
+impl<T: Transport> Reader<T> {
+    pub fn new(transport: T) -> Self {
+        Reader { transport, base: BASE_URL.to_string() }
+    }
+
+    fn get(&self, path: &str) -> Result<String, ReadError> {
+        self.transport.get(&format!("{}{}", self.base, path)).map_err(ReadError::Transport)
+    }
+
+    /// Hash of the block at `height` (GET /block-height/<h>).
+    pub fn block_hash(&self, height: u64) -> Result<String, ReadError> {
+        let h = self.get(&format!("/block-height/{}", height))?.trim().to_string();
+        if is_valid_hash(&h) { Ok(h) } else { Err(ReadError::BadHash) }
+    }
+
+    /// Header of the block at `height` (GET /block/<hash>/header, hex).
+    pub fn read_block(&self, height: u64) -> Result<Header, ReadError> {
+        let hash = self.block_hash(height)?;
+        let header = parse_header(&from_hex(&self.get(&format!("/block/{}/header", hash))?)?)?;
+        if header.hash != hash {
+            return Err(ReadError::BadHash); // server sent a header for another block
+        }
+        Ok(header)
+    }
+
+    /// A transaction by txid (GET /tx/<txid>/hex), checked against the id.
+    pub fn read_tx(&self, txid: &str) -> Result<TxSummary, ReadError> {
+        if !is_valid_hash(txid) {
+            return Err(ReadError::BadHash);
+        }
+        let tx = parse_tx(&from_hex(&self.get(&format!("/tx/{}/hex", txid))?)?)?;
+        if tx.txid != txid.to_ascii_lowercase() {
+            return Err(ReadError::BadHash);
+        }
+        Ok(tx)
+    }
+
+    /// Txids currently in the mempool (GET /mempool/txids, a JSON array of
+    /// strings). Entries that are not valid txids are dropped.
+    pub fn read_mempool(&self) -> Result<Vec<String>, ReadError> {
+        let body = self.get("/mempool/txids")?;
+        let mut ids = Vec::new();
+        for part in body.split('"') {
+            if is_valid_hash(part) {
+                ids.push(part.to_ascii_lowercase());
+            }
+        }
+        Ok(ids)
+    }
+}
+
+/// An offline transport backed by a URL -> body map.
+pub struct Mock(pub HashMap<String, String>);
+
+impl Transport for Mock {
+    fn get(&self, url: &str) -> Result<String, String> {
+        self.0.get(url).cloned().ok_or_else(|| format!("no mock for {}", url))
+    }
+}
+
 #[cfg(test)]
 mod tests {
-    #[test] fn mock_block() { assert!(super::read_block(0).is_none()); }
+    use super::*;
+
+    const GENESIS_HASH: &str = "000000000019d6689c085ae165831e934ff763ae46a2a6c172b3f1b60a8ce26f";
+    const GENESIS_HEADER: &str = "0100000000000000000000000000000000000000000000000000000000000000000000003ba3edfd7a7b12b27ac72c3e67768f617fc81bc3888a51323a9fb8aa4b1e5e4a29ab5f49ffff001d1dac2b7c";
+    const GENESIS_TXID: &str = "4a5e1e4baab89f3a32518a88c31bc87f618f76673e2cc77ab2127b7afdeda33b";
+    const GENESIS_TX: &str = "01000000010000000000000000000000000000000000000000000000000000000000000000ffffffff4d04ffff001d0104455468652054696d65732030332f4a616e2f32303039204368616e63656c6c6f72206f6e206272696e6b206f66207365636f6e64206261696c6f757420666f722062616e6b73ffffffff0100f2052a01000000434104678afdb0fe5548271967f1a67130b7105cd6a828e03909a67962e0ea1f61deb649f6bc3f4cef38c4f35504e51ec112de5c384df7ba0b8d578a4c702b6bf11d5fac00000000";
+
+    fn mock() -> Reader<Mock> {
+        let mut m = HashMap::new();
+        m.insert(format!("{}/block-height/0", BASE_URL), format!("{}\n", GENESIS_HASH));
+        m.insert(format!("{}/block/{}/header", BASE_URL, GENESIS_HASH), GENESIS_HEADER.into());
+        m.insert(format!("{}/tx/{}/hex", BASE_URL, GENESIS_TXID), GENESIS_TX.into());
+        m.insert(
+            format!("{}/mempool/txids", BASE_URL),
+            format!("[\"{}\",\"not-a-txid\",\"{}\"]", GENESIS_TXID, GENESIS_TXID.to_uppercase()),
+        );
+        Reader::new(Mock(m))
+    }
+
+    #[test]
+    fn sha256_known_vectors() {
+        assert_eq!(
+            to_hex(&sha256(b"")),
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        );
+        assert_eq!(
+            to_hex(&sha256(b"abc")),
+            "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+        );
+    }
+
+    #[test]
+    fn mock_block() {
+        let h = mock().read_block(0).unwrap();
+        assert_eq!(h.hash, GENESIS_HASH);
+        assert_eq!(h.version, 1);
+        assert_eq!(h.prev_hash, "0".repeat(64));
+        assert_eq!(h.merkle_root, GENESIS_TXID); // one tx: merkle root == txid
+        assert_eq!((h.time, h.bits, h.nonce), (1231006505, 0x1d00ffff, 2083236893));
+    }
+
+    #[test]
+    fn mock_tx() {
+        let t = mock().read_tx(GENESIS_TXID).unwrap();
+        assert_eq!(t.txid, GENESIS_TXID);
+        assert_eq!((t.version, t.inputs, t.locktime, t.segwit), (1, 1, 0, false));
+        assert_eq!(t.outputs, vec![5_000_000_000]);
+    }
+
+    #[test]
+    fn mock_mempool_drops_invalid_ids() {
+        let ids = mock().read_mempool().unwrap();
+        assert_eq!(ids, vec![GENESIS_TXID.to_string(), GENESIS_TXID.to_string()]);
+    }
+
+    #[test]
+    fn rejects_bad_input_and_mismatches() {
+        let r = mock();
+        assert_eq!(r.read_tx("zz"), Err(ReadError::BadHash));
+        assert_eq!(r.read_block(7), Err(ReadError::Transport(format!("no mock for {}/block-height/7", BASE_URL))));
+        assert_eq!(from_hex("abc"), Err(ReadError::BadHex));
+        assert_eq!(parse_header(&[0u8; 79]), Err(ReadError::Truncated));
+        // a server answering with a different block's header is refused
+        let mut m = HashMap::new();
+        m.insert(format!("{}/block-height/1", BASE_URL), "11".repeat(32));
+        m.insert(format!("{}/block/{}/header", BASE_URL, "11".repeat(32)), GENESIS_HEADER.into());
+        assert_eq!(Reader::new(Mock(m)).read_block(1), Err(ReadError::BadHash));
+    }
+
+    #[test]
+    fn varint_widths() {
+        let mut c = Cursor { b: &[0x05, 0xfd, 0x2c, 0x01, 0xfe, 1, 0, 1, 0, 0xff, 1, 0, 0, 0, 1, 0, 0, 0], i: 0 };
+        assert_eq!(c.varint(), Ok(5));
+        assert_eq!(c.varint(), Ok(300));
+        assert_eq!(c.varint(), Ok(65537));
+        assert_eq!(c.varint(), Ok(4_294_967_297));
+        assert_eq!(c.varint(), Err(ReadError::Truncated));
+    }
+
+    #[test]
+    fn segwit_txid_ignores_witness() {
+        // 1 input, 1 output, 1 witness item; legacy form is the same tx
+        // without marker/flag/witness.
+        let outpoint = format!("aa{}00000000", "00".repeat(31)); // 36 bytes
+        let ins = format!("01{}00fdffffff", outpoint); // 1 input, empty script
+        let outs = "01e8030000000000000151"; // 1000 sat, 1-byte script 0x51
+        let legacy = format!("02000000{}{}00000000", ins, outs);
+        // marker 00, flag 01, witness: 1 item of 1 byte (0xab)
+        let seg = format!("020000000001{}{}0101ab00000000", ins, outs);
+        let l = parse_tx(&from_hex(&legacy).unwrap()).unwrap();
+        let s = parse_tx(&from_hex(&seg).unwrap()).unwrap();
+        assert!(!l.segwit && s.segwit);
+        assert_eq!(s.txid, l.txid);
+        assert_eq!(s.outputs, vec![1000]);
+    }
 }
