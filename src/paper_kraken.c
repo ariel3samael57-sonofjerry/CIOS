@@ -1,5 +1,16 @@
 /* Paper Kraken: multi-objective Pareto front (paper only) */
 #include <stddef.h>
+static void sweep_ema(uint16_t a, uint16_t b) {
+    (void)a; (void)b;
+}
+
+int main(void) {
+    for (uint16_t i=5; i<21; i+=5)
+        for (uint16_t j=i+5; j<51; j+=5)
+            sweep_ema(i, j);
+    return 0;
+}
+
 
 struct point { double objs[4]; };
 
