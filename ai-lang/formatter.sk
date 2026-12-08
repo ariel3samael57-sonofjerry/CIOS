@@ -1,0 +1,5 @@
+// AI lang formatter skeleton
+func format(src: str) -> str {
+    // TODO: implement
+    return src
+}
