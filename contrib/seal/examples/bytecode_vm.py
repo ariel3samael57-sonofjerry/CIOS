@@ -41,3 +41,4 @@ if __name__ == "__main__":
     try: run([("PUSH",1),("BOGUS",)]); assert False
     except ValueError: pass
     print("PASS")
+
