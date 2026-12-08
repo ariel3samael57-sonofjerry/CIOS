@@ -1,3 +1,15 @@
+#include <stdint.h>
+
+int skynet_verify_bytecode(const uint8_t *code, size_t len) {
+    size_t depth = 0;
+    for (size_t i = 0; i < len; i++) {
+        uint8_t op = code[i];
+        if (op == 0x01) depth++;
+        else if (op == 0x02) { if (depth == 0) return 0; depth--; }
+        else if (op == 0x03) { if (i + 2 >= len) return 0; i += 2; }
+    }
+    return depth == 0;
+}
 /*
  * Skynet Bytecode Verifier
  *
