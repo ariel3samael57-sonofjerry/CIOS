@@ -1,0 +1,7 @@
+unit ENGRES
+fn add(x y) = x + y
+fn sub(x y) = x - y
+fn mul(x y) = x * y
+fn div(x y) = x / y
+test "units" = add(1 2) == 3
+main = div(mul(2 3) sub(5 1))
