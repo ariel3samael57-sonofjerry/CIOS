@@ -1,3 +1,9 @@
+#include <stdint.h>
+
+void forex_adversarial_backtest(void) {
+    /* simulated hostile bots vs defense */
+    (void)0;
+}
 /* freestanding C11 */
 int run_adversarial_backtest(void) {
     /* hostile bots vs defense sim */
