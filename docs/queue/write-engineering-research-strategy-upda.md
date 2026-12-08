@@ -1,0 +1,6 @@
+# Write Engineering Research Strategy Upda
+
+<!-- drafted by the CIOS dev queue (job #3631, model tier large); merged on green CI, reported -->
+## Engineering Research Strategy Update for Numerics Focus ENGRES
+
+The strategy document receives an update that shifts primary emphasis to numerics across kernel modules. Work centers on robustness evaluation, fitness weighting, and related calculations drawn from existing sources such as monte carlo routines and paper fitness structures. All activity stays limited to paper or testnet settings with explicit exclusion of mainnet, live assets, or external keys. Model invocation begins with the cios model and proceeds through the ordered fallback sequence of gemini, groq, openrouter, and local only when required. Planning favors stable remote execution paths after recent output patterns showed repeated shortfalls. Changes remain additive and minimal, targeting measurable numeric improvements in areas such as scheduling precision and memory tracking without new external dependencies. Progress is recorded through concise factual entries that support direct verification against prior milestones. This revision aligns research priorities with observed kernel strengths while preserving strict operational boundaries.
