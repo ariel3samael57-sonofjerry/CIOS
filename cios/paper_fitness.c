@@ -1,3 +1,7 @@
+double paper_fitness(double profit, double dd_dur, double w) {
+    double pen = w * dd_dur;
+    return profit - pen;
+}
 #include <stdint.h>
 
 typedef struct {
