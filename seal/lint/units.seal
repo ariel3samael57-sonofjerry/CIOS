@@ -1,0 +1,3 @@
+rule units_usage {
+  forbid: mixed_si_imperial
+}
