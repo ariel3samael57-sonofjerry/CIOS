@@ -1,4 +1,15 @@
 #include <stdint.h>
+
+/* paper-only kelly simulator; expectancy inputs, no live */
+static inline int64_t kelly_size(int64_t win_p, int64_t loss_p, int64_t b_odds, int64_t bankroll) {
+    if (win_p <= 0 || loss_p <= 0 || b_odds <= 0 || bankroll <= 0) return 0;
+    int64_t q = loss_p;
+    int64_t f = (b_odds * win_p - q) / b_odds;
+    if (f < 0) f = 0;
+    if (f > 100) f = 100; /* cap 1% units */
+    return (bankroll * f) / 100;
+}
+#include <stdint.h>
 double cios_kelly(double p, double b) {
     if (p <= 0.0 || b <= 0.0) return 0.0;
     double f = p - (1.0 - p) / b;
