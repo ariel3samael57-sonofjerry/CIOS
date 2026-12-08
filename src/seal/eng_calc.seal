@@ -1,0 +1,4 @@
+## eng_calc
+unit meter, second, newton
+fn force(m, a) { m * a }
+fn report_gap() { gap("missing: torque") }
