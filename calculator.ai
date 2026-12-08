@@ -1,0 +1,3 @@
+dim Length = meter
+fn add(a: Length, b: Length) -> Length { a + b }
+calc(2*meter, 3*meter)
