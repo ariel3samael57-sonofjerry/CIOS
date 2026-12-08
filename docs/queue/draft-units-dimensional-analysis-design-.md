@@ -1,0 +1,6 @@
+# Draft Units Dimensional Analysis Design 
+
+<!-- drafted by the CIOS dev queue (job #4102, model tier large); merged on green CI, reported -->
+## Draft units/dimensional analysis design note for CIOS contracts
+
+This document records a research plan for adding units and dimensional analysis support to CIOS contract processing. Work stays strictly on paper and testnet paths with no mainnet exposure or live elements. The design centers on extending kernel structures already present for fitness evaluation and strategy handling so that quantity types carry explicit unit metadata. Model queries route first through cios-model then fall back through gemini, groq, openrouter, and local execution only when needed. Changes remain additive and target only the minimal set of files required for consistency checks during compilation and runtime evaluation. Test vectors already logged in the scheduler guide verification steps. All patches must apply cleanly under git apply with exact hunk counts preserved. The resulting system reduces numeric mismatch risks in backtest and evolve flows while respecting load limits on t3.micro hardware. Documentation updates follow the same word and format constraints used for prior accepted research items.
