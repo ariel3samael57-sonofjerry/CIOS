@@ -1,3 +1,8 @@
+static double ir_fitness(double ret, double bench, double te) {
+    if (te == 0.0) return 0.0;
+    return (ret - bench) / te;
+}
+
 #include <math.h>
 
 double max_drawdown(const double *equity, int n) {
