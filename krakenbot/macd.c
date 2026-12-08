@@ -1,5 +1,24 @@
 #include <stdint.h>
 
+typedef struct { double macd, signal, hist; } macd_t;
+
+static double ema(double prev, double price, int n) {
+    double k = 2.0 / (n + 1);
+    return prev ? (price * k + prev * (1 - k)) : price;
+}
+
+macd_t macd_step(double price, double *s) {
+    macd_t r = {0};
+    s[0] = ema(s[0], price, 12);
+    s[1] = ema(s[1], price, 26);
+    s[2] = ema(s[2], s[0] - s[1], 9);
+    r.macd = s[0] - s[1];
+    r.signal = s[2];
+    r.hist = r.macd - r.signal;
+    return r;
+}
+#include <stdint.h>
+
 static double ema(double p, double prev, double a) { return p*a + prev*(1-a); }
 
 double macd(double price, double *fast, double *slow, double *sig, double af, double as, double asig) {
