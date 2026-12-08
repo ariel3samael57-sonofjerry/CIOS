@@ -1,5 +1,9 @@
 #include <stdint.h>
 
+double skynet_linalg_det2(double m[2][2]) {
+    return m[0][0] * m[1][1] - m[0][1] * m[1][0];
+}
+
 void matmul_fixed(int32_t *restrict c, const int32_t *restrict a,
                   const int32_t *restrict b, int n) {
     for (int i = 0; i < n; i++) {
