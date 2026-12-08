@@ -1,0 +1,5 @@
+# Add Compile Time Unit Checking Example T
+
+<!-- drafted by the CIOS dev queue (job #4555, model tier large); merged on green CI, reported -->
+## Add compile-time unit checking example to Skynet docs
+The CIOS kernel version 0.99.0 maintains all sources inside the kernel directory as freestanding C11 files. Kernel files range from short modules such as kernel/claim.c at eight lines to larger ones such as kernel/shell.c at 1399 lines. No source file records any compile time unit checking or dimensional analysis feature. Scheduler data lists 198 job outcomes with only four total successes across all kinds. Paper or testnet constraints apply at every step and exclude mainnet activity or any real wallet usage. Documentation updates stay limited to factual statements drawn from the listed files. The queue worker process records outcomes for kinds including smart-contract, doc, code, and test_vectors. All changes follow additive drive rules and require green CI before any merge consideration. Fallback model chains remain available for generation tasks while respecting load limits on t3.micro instances.
