@@ -1,0 +1,6 @@
+# Write Design Note On Linear Resource Typ
+
+<!-- drafted by the CIOS dev queue (job #3986, model tier large); merged on green CI, reported -->
+## Design Note on Linear Resource Types for Future CIOS Contracts
+
+Linear resource types offer a strict ownership model for kernel objects in CIOS. They enforce single transfer of control for items such as memory blocks, device descriptors, and buffer handles. This model reduces duplication errors and guarantees release at the end of use. The approach fits the freestanding C11 base used throughout the kernel sources. Slice naming for these types requires language capabilities that track ownership at compile time without added runtime cost. Such naming integrates with existing allocation paths in the memory and device layers. Future contracts can declare linear parameters to ensure safe handoff between modules. Validation stays limited to paper and testnet runs. The design avoids any live network or wallet activity. It builds on current practices for heap and slab management while keeping code size minimal. Adoption would improve safety in scheduler and filesystem interactions. All changes remain additive and subject to green CI checks before merge.
