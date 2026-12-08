@@ -1,0 +1,5 @@
+# Repair Pr 3070 Conflict Rebase Ec2 Q 357
+
+<!-- drafted by the CIOS dev queue (job #4136, model tier large); merged on green CI, reported -->
+## Design
+The repair targets PR 3070 by rebasing branch ec2/q-3574-add-on-balance-volume-indicator-to-paper onto current main. The sequence begins with a clean fetch of both references, followed by an interactive rebase that resolves any merge conflicts in paper backtest and fitness modules. Inflated grafts are identified through commit history inspection and removed before the rebase completes. Each step preserves the original indicator logic while aligning with kernel build and test requirements. After rebase, the branch is pushed to a temporary remote for CI validation. Only when all checks report green does the change land on main via a fast-forward merge. This path avoids local shortcuts that previously produced junk patches. The process records each resolution in the job log for later review. Final state leaves the on-balance-volume addition integrated without duplicate code or unused symbols.
