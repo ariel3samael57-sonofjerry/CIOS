@@ -1,4 +1,10 @@
 #include <stdint.h>
+// paper risk: max drawdown cap simulator (freestanding C11)
+double paper_max_dd_cap(double equity, double peak, double cap) {
+    double dd = (peak - equity) / peak;
+    if (dd > cap) return peak * (1.0 - cap);
+    return equity;
+}
 
 int paper_check_drawdown(int64_t peak, int64_t current, int64_t limit) {
     if (peak <= 0) return 0;
