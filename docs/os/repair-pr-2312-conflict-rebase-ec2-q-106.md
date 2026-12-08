@@ -1,0 +1,5 @@
+# Repair Pr 2312 Conflict Rebase Ec2 Q 106
+
+<!-- drafted by the CIOS dev queue (job #3796, model tier large); merged on green CI, reported -->
+## Design
+The repair for PR 2312 centers on rebasing the ec2/q-1065-singularity-s8-direction-capture-eval-cl branch onto main while preserving kernel integrity. The plan starts with a clean fetch of main followed by rebase to absorb recent updates in evolve, sched, and vfs without introducing merge artifacts. De-grafting occurs only if commit volume exceeds expected scope for singularity direction capture and evaluation logic, trimming excess while retaining essential changes. All actions remain additive and respect load guards on t3.micro resources. Validation requires green CI runs on test vectors before any merge attempt. The outcome produces a compact history that lands cleanly and avoids repeated patch attempts. This sequence favors reliable remote paths over local shortcuts to ensure the final state meets stability criteria across supported architectures.
