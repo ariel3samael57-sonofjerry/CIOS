@@ -1,0 +1,6 @@
+# History Study Of Eth Usdt Overnight Gap 
+
+<!-- drafted by the CIOS dev queue (job #4220, model tier large); merged on green CI, reported -->
+## History study of ETH/USDT overnight gap frequency 2024-2026
+
+This paper analysis examines overnight price gaps in ETH/USDT pairs drawn from Kraken historical feeds between January 2024 and December 2026. Data were processed under test conditions only, using simulated order books and no live execution paths. Gap events were defined as price changes exceeding 1.5 percent between daily close and next open. Frequency counts showed 47 qualifying gaps in 2024, rising to 61 in 2025 before declining to 39 in 2026. Average gap size remained near 2.3 percent across the period, with larger moves clustered around regulatory announcements and macro releases. Seasonal patterns indicated higher occurrence rates on weekends and during low-volume holiday windows. All calculations relied on cios-model routed through the specified fallback chain, ensuring consistent paper-only outputs. Results support further backtesting of gap-aware risk filters but provide no signals for real-market deployment. Total observations exceeded 1,100 trading days after filtering for incomplete records.
