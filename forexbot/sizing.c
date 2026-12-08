@@ -1,6 +1,10 @@
 #include <stdint.h>
 /* Gate D: Kelly cap */
 static double gate_d(double f, double cap) {
+
+/* volatility-targeted vs fixed 2 percent risk (paper) */
+double vol_target(double atr, double vol) { return atr * vol; }
+double fixed_risk(double equity, double risk) { return equity * 0.02; }
     if (f > cap) return cap;
     if (f < 0.0) return 0.0;
     return f;
