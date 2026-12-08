@@ -1,0 +1,11 @@
+#!/bin/sh
+set -e
+err=$1
+if [ "$err" = "422" ]; then
+  git branch -f roadmap || true
+  git push -f origin roadmap || true
+elif [ "$err" = "403" ]; then
+  sleep 300
+  exit 0
+fi
+exit 1
