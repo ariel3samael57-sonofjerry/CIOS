@@ -1,0 +1,10 @@
+{
+  "batches": [
+    {"id": "b95", "gpu_min": 120, "landed": 5, "failed": 0},
+    {"id": "b96", "gpu_min": 90, "landed": 4, "failed": 1},
+    {"id": "b97", "gpu_min": 150, "landed": 5, "failed": 0},
+    {"id": "b98", "gpu_min": 110, "landed": 4, "failed": 2},
+    {"id": "b99", "gpu_min": 80, "landed": 2, "failed": 9}
+  ],
+  "exclusions": []
+}
