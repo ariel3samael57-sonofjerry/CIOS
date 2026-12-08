@@ -1,0 +1,8 @@
+## ringbuf test vector
+init 8
+write 1 2 3
+read 3 -> 1 2 3
+write 4 5
+read 2 -> 4 5
+empty
+ok
