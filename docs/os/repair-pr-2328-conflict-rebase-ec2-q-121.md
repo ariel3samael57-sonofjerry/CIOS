@@ -1,0 +1,5 @@
+# Repair Pr 2328 Conflict Rebase Ec2 Q 121
+
+<!-- drafted by the CIOS dev queue (job #3786, model tier large); merged on green CI, reported -->
+## Design
+The repair for PR 2328 centers on rebasing branch ec2/q-1217-write-doc-section-design onto the current main while preserving all prior changes. The process begins with a clean fetch of main followed by an interactive rebase that isolates the doc section addition. Any merge conflicts are resolved by retaining the intended markdown structure and word count limits. Inflated sections are trimmed to stay between 120 and 300 words using only plain ASCII punctuation. Once rebased, the branch is pushed to a mid-tier remote for CI execution rather than a local shortcut. CI must report green before any merge attempt. If the run shows failures the branch is adjusted and retested without altering test rules. The final merge occurs only after all checks pass, keeping the repository history linear and free of grafted or oversized commits. This sequence ensures the document addition lands cleanly and meets all quality gates.
