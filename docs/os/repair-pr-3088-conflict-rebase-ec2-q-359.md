@@ -1,0 +1,3 @@
+## Repair PR 3088 conflict rebase
+
+Job 3653 failed due to AIOS startup transient. Branch ec2/q-3590-implement-multi-timeframe-alignment-filt shows graft inflation of 57k lines across 384 files. Recreate branch from current main. Re-apply only the multi-timeframe alignment filter logic for paper evolve. Resolve any merge conflicts by preserving filter intent and discarding extraneous additions. Confirm changes are absent from main by content inspection. Run host gate plus required CI checks for x86 smoke static uefi image and Solidity templates. Ensure AIOS starts cleanly. Leave PR open for later merge wave. Do not merge here. No mainnet activity or secrets involved. This repair keeps diff minimal and focused on the original queue 3590 specification.
