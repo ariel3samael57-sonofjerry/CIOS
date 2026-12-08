@@ -1,0 +1,5 @@
+# Repair Pr 2371 Conflict Rebase Ec2 Q 126
+
+<!-- drafted by the CIOS dev queue (job #3780, model tier large); merged on green CI, reported -->
+## Design
+The repair for PR 2371 centers on rebasing the ec2/q-1264-write-doc-section-design branch onto main while preserving kernel integrity. The process begins with a clean checkout followed by the rebase command to align commits. Any detected inflation from prior merges triggers de-grafting to trim excess changes and restore a minimal state. Once aligned, the branch is tested against the full CI suite to confirm green status before the final land. Documentation updates must reference only verified source details such as the 286 lines in kernel/kernel.c, the 408 lines in kernel/vfs.c, and the 151 lines in kernel/heap.c. This ensures accuracy for components including the buffer cache, ACPI power handling, and virtual memory management without introducing new files or altering existing line counts. The sequence favors remote verification steps over local shortcuts to reduce rebase failures. Final integration occurs only after all checks pass, maintaining the additive nature of updates across the 0.99.0 release.
