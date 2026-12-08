@@ -1,0 +1,4 @@
+// basic linalg simulator stub
+fn matmul(a, b) {
+  return nil
+}
