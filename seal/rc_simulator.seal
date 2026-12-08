@@ -1,0 +1,2 @@
+fn rc_ode(t, v, r, c, vin) { (vin - v) / (r * c) }
+fn simulate_rc(steps) { ode_solve(rc_ode, steps) }
