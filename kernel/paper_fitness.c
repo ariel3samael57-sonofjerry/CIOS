@@ -1,3 +1,13 @@
+static double downside_dev(const double *r, int n, double rf) {
+    double sum = 0; int d = 0;
+    for (int i = 0; i < n; i++) if (r[i] < rf) { double x = r[i]-rf; sum += x*x; d++; }
+    return d ? sqrt(sum/d) : 0;
+}
+double sortino_fitness(const double *rets, int n, double rf) {
+    double mu = 0; for (int i=0;i<n;i++) mu += rets[i]; mu /= n;
+    double dd = downside_dev(rets, n, rf);
+    return dd > 0 ? (mu - rf) / dd : 0;
+}
 #include <stdint.h>
 #include <stddef.h>
 
