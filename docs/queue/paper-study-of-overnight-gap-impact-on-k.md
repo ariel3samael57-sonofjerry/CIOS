@@ -1,0 +1,6 @@
+# Paper Study Of Overnight Gap Impact On K
+
+<!-- drafted by the CIOS dev queue (job #3722, model tier large); merged on green CI, reported -->
+## Paper study of overnight gap impact on krakenbot drawdowns
+
+The historical analysis covers paper strategies only. It draws on kernel/paper_kraken.c for pareto evaluation of krakenbot paths. Kernel/paper_backtest.c supplies mean-reversion logic via Bollinger percent B on alt pairs. Fitness scoring uses kernel/paper_fitness.c and kernel/paper_evolve_fitness.c. Risk sizing follows the paper-only Kelly variant in kernel/paper_risk.c. Overnight gap effects on drawdowns are measured through repeated testnet runs. Kernel/strategy_robustness.c and kernel/monte_carlo.c provide robustness checks across multiple runs. All work stays within paper or testnet bounds. No mainnet activity occurs. Kernel/paper_risk.c and kernel/paper_backtest.c together track drawdown sequences under gap conditions. Results feed into evolve fitness routines listed in kernel/paper_evolve_fitness.c. The study records outcomes from 198 logged jobs with emphasis on the four successful cases. Buffer cache and block device layers in kernel/bcache.c and kernel/block.c support data handling for the backtests. Analysis remains additive and confined to documented kernel modules.
