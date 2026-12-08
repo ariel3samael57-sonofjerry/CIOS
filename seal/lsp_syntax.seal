@@ -1,0 +1,2 @@
+// SEAL LSP syntax stub
+pub fn syntax_stub() {}
