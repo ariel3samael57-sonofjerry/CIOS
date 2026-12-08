@@ -1,0 +1,5 @@
+# Repair Pr 2114 Conflict Rebase Ec2 Q 783
+
+<!-- drafted by the CIOS dev queue (job #3816, model tier large); merged on green CI, reported -->
+## Design
+The repair for PR 2114 centers on rebasing the ec2/q-783-ai-lang-document-closed-loop-safety-gove branch onto main while removing any inflated grafts. The process begins with a clean checkout of main followed by the rebase command that replays only additive commits from the feature branch. Any grafted sections that exceed the documented scope of kernel sources are excised before conflicts are resolved. CI runs must complete green prior to the final merge to main. De-grafting focuses on excess documentation and test vectors that do not match the listed kernel files. The resulting tree preserves all existing file counts and line statistics without deletions or overwrites. Validation confirms that the landed commit satisfies the scheduler high-score criteria for test_vectors and related milestones. This sequence ensures the branch lands cleanly and remains within established load and merge rules.
