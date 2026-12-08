@@ -1,3 +1,32 @@
+def run_float(code):
+    stack = []
+    for op in code:
+        if op[0] == "PUSH":
+            stack.append(float(op[1]))
+        elif op[0] == "ADD":
+            b = stack.pop()
+            a = stack.pop()
+            stack.append(a + b)
+        elif op[0] == "SUB":
+            b = stack.pop()
+            a = stack.pop()
+            stack.append(a - b)
+        elif op[0] == "MUL":
+            b = stack.pop()
+            a = stack.pop()
+            stack.append(a * b)
+        elif op[0] == "DIV":
+            b = stack.pop()
+            a = stack.pop()
+            stack.append(a / b)
+        elif op[0] == "NEG":
+            a = stack.pop()
+            stack.append(-a)
+        elif op[0] == "SQRT":
+            import math
+            a = stack.pop()
+            stack.append(math.sqrt(a))
+    return stack[-1]
 import math
 
 
