@@ -72,5 +72,32 @@ check("circuit_sim.ai test bench detects a broken circuit (carry-out dropped)", 
     if (lines[2] !== "120") throw new Error("expected 120 mismatches, got " + lines[2]);
 });
 
+const timing = fs.readFileSync(path.join(examplesDir, "circuit_timing.ai"), "utf-8");
+
+check("circuit_timing.ai is already formatted", () => {
+    if (!isFormatted(timing, "circuit_timing.ai")) throw new Error("run aic fmt on examples/circuit_timing.ai");
+});
+
+check("circuit_timing.ai matches the hand-computed critical paths of a ripple-carry adder", () => {
+    const tsPath = build(timing, "timing");
+    const result = typeCheckGenerated(tsPath);
+    if (!result.ok) throw new Error("type errors: " + result.errors.join("; "));
+    // xor = 5 ps, and = or = 2 ps. Carry into bit n arrives at 4n + 5, a sum
+    // at 4n + 6: 1 bit 10, 4 bits 22, 8 bits 38; slack(8, 100) = 62; and the
+    // widest adder in a 100 ps period is 23 bits (4 * 23 + 6 = 98).
+    const lines = run(tsPath);
+    if (lines.join(",") !== "10,22,38,62,23") throw new Error("expected 10,22,38,62,23 got " + lines.join(","));
+});
+
+check("circuit_timing.ai responds to gate delays (a faster xor shortens the path)", () => {
+    const faster = timing.replace(
+        "return gate_delay_not() + gate_delay_and() + gate_delay_or();",
+        "return gate_delay_and();",
+    );
+    if (faster === timing) throw new Error("mutation did not apply");
+    const lines = run(build(faster, "timing-fast"));
+    if (Number(lines[0]) >= 10) throw new Error("expected a shorter 1-bit path than 10, got " + lines[0]);
+});
+
 console.log(`\n${passed} passed, ${failed} failed`);
 if (failed > 0) process.exit(1);
