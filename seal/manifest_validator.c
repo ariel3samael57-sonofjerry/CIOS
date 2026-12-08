@@ -1,5 +1,13 @@
 #include <stdio.h>
 
+bool seal_validate_manifest(const char *buf, unsigned len) {
+    if (!buf || len < 8) return false;
+    if (buf[0] != 'S' || buf[1] != 'E' || buf[2] != 'A' || buf[3] != 'L') return false;
+    unsigned fields = 0;
+    for (unsigned i = 4; i < len; i++) if (buf[i] == '|') fields++;
+    return fields >= 2;
+}
+
 enum { ERR_NOFILE=1, ERR_NOFIELD=2, ERR_MALFORMED=3 };
 
 int seal_validate_manifest(const char *path) {
