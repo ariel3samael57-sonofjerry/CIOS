@@ -1,4 +1,9 @@
 #include <stdio.h>
+int ichimoku_cloud_filter(void) {
+    /* stub */
+    return 0;
+}
+
 #include <time.h>
 
 static double total_pv;
