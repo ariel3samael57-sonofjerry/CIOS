@@ -1,0 +1,6 @@
+# Write Interface Spec Between Skynet Jour
+
+<!-- drafted by the CIOS dev queue (job #4465, model tier large); merged on green CI, reported -->
+## Write interface spec between Skynet journal and SEAL logging
+
+The Skynet journal supplies ordered event lines from kernel subsystems to external logging layers. SEAL integration defines a narrow write interface that accepts a journal line buffer, a sequence identifier, and a monotonic timestamp. The call copies the data into SEAL storage, increments an internal counter, and returns a status value indicating success or a transient error. All activity stays limited to paper or testnet settings with no mainnet exposure or live asset operations. The implementation selects cios-model first, then falls back through gemini, groq, openrouter, and local execution when needed. Entries remain additive only, preserving prior journal content. Buffer handling avoids overwrites and respects fixed array sizes already present in the journal module. Local testing precedes any commit. Interface changes stay minimal, focused on the single write path, and portable across supported processor architectures. Documentation records each adjustment with the date of the modification.
