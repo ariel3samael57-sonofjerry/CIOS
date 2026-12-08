@@ -1,0 +1,4 @@
+// SEAL ODE solver stub (paper only, fp rigor)
+fn ode_euler_step(y: f64, dydt: f64, dt: f64) -> f64 {
+    y + dydt * dt
+}
