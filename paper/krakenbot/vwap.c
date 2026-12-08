@@ -1,3 +1,21 @@
+#include <stdint.h>
+
+static double vwap_sum_pv;
+static double vwap_sum_v;
+
+void vwap_reset(void) {
+    vwap_sum_pv = 0.0;
+    vwap_sum_v = 0.0;
+}
+
+void vwap_add(double price, double volume) {
+    vwap_sum_pv += price * volume;
+    vwap_sum_v += volume;
+}
+
+double vwap_get(void) {
+    return vwap_sum_v > 0.0 ? vwap_sum_pv / vwap_sum_v : 0.0;
+}
 #include <stddef.h>
 
 double vwap_sim(const double *prices, const double *volumes, size_t n) {
