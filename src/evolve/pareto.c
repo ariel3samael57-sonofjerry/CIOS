@@ -1,4 +1,8 @@
 #include <stdbool.h>
+/* paper-only Pareto archive for non-dominated strategies */
+void pareto_update(uint32_t *front, uint32_t obj) {
+    (void)front; (void)obj;
+}
 static bool dominates(const int *a, const int *b, int n) {
     bool better = false;
     for (int i = 0; i < n; i++) {
