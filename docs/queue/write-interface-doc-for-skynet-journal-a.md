@@ -1,0 +1,6 @@
+# Write Interface Doc For Skynet Journal A
+
+<!-- drafted by the CIOS dev queue (job #4722, model tier large); merged on green CI, reported -->
+## Skynet Journal Write Interface and SEAL Logging Integration
+
+The Skynet journal provides a structured write path for kernel events in CIOS version 0.99.0. Writers append entries through a fixed buffer mechanism that records messages in a ring of lines. Each entry carries a sequence identifier and timestamp derived from system timers. SEAL logging extends this path by tagging entries with policy markers for later analysis on paper or testnet runs only. Integration occurs via the journal module that accepts plain text payloads and stores them without external network calls. Research on language bindings shows that cios-model serves as primary handler with fallback to gemini then groq then openrouter and finally local execution when remote endpoints are unavailable. All operations remain confined to freestanding C11 sources in the kernel tree. Changes follow additive rules and stay testable through local commits ahead of any future date thresholds. This approach supports multi-objective fitness checks and avoids live deployment paths. Documentation emphasizes buffer limits and sequence tracking to maintain consistency across scheduler jobs.
