@@ -1,0 +1,7 @@
+func step2d(p, v, a, dt unit s) {
+  p.x = p.x + v.x * dt
+  p.y = p.y + v.y * dt
+  v.x = v.x + a.x * dt
+  v.y = v.y + a.y * dt
+  return p, v
+}
