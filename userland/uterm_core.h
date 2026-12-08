@@ -1,3 +1,9 @@
+/* uterm_core scroll/view */
+static size_t view_off;
+void ut_view_up(size_t n) { if (view_off) view_off -= n; }
+void ut_view_down(size_t n) { view_off += n; }
+void ut_view_page_up(void) { ut_view_up(24); }
+void ut_view_page_down(void) { ut_view_down(24); }
 /* uterm_core.h: pure terminal model for userland/uterm.c (job #2489).
  * No syscalls and no libc, so the same code runs in ring 3 and in the host
  * test (tests/uterm-core.sh).
