@@ -1,0 +1,4 @@
+fn torque(kt: f64, i: f64) -> f64 {
+    // numeric rigor: exact multiply, no approx
+    kt * i
+}
