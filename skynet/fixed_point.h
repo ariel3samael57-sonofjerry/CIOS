@@ -1,6 +1,8 @@
 #ifndef SKYNET_FIXED_POINT_H
 #define SKYNET_FIXED_POINT_H
 
+typedef struct { int64_t v; uint32_t tag; } fixed_t;
+static inline fixed_t fixed_make(int64_t v, uint32_t t){ fixed_t f={v,t}; return f; }
 #include <stdint.h>
 
 typedef int32_t fixed_t;
