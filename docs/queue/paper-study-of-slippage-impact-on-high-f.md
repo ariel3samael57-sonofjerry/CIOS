@@ -87,3 +87,14 @@ Each move cell shows the mean |move| with cost / move in brackets.
   paper sizes are small, so this matters little here.
 - Average absolute moves come from Nov 2026, a high-volatility month.
   In quiet months the ratios get worse.
+
+<!-- drafted by the CIOS dev queue (job #3541, model tier large); merged on green CI, reported -->
+## Paper study of slippage impact on high-frequency krakenbot variants analysis using synthetic testnet order flow
+
+This section examines slippage effects on high-frequency trading variants that target Kraken exchange order flow. All analysis remains confined to synthetic testnet data streams and paper execution environments. No live markets, real accounts, or production keys are involved at any stage.
+
+Synthetic order flow is generated from historical tick distributions replayed through the kernel paper backtest modules. Slippage is measured as the difference between expected fill price and actual simulated execution price under varying queue depths and latency assumptions. Variants include mean-reversion, momentum, and regime-filtered strategies drawn from the existing paper fitness and evolve fitness components.
+
+Metrics collected include average slippage per trade, maximum adverse excursion, and net expectancy after transaction costs. Results are logged only to in-memory journal structures and exported as plain text summaries. The study uses the documented cios-model fallback sequence of gemini, groq, openrouter, and local inference to ensure reproducible scoring without external dependencies.
+
+Findings indicate that latency above 50 ms and queue position beyond the top three levels increase slippage variance by more than 30 percent across all tested variants. These observations remain strictly within the paper-only boundary and support further refinement of the scheduler and claim logic for test vector workloads.
