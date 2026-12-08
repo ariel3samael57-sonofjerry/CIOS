@@ -1,0 +1,7 @@
+paper-only: true
+no-mainnet: true
+no-secrets: true
+no-live-wallets: true
+template-style: contract
+fallback: gemini,groq,openrouter,local
+enforce: cios-model-first
