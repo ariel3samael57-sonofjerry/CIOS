@@ -1,0 +1,6 @@
+fn dim_check(mass, length, time) {
+    assert(mass.units == "kg");
+    assert(length.units == "m");
+    assert(time.units == "s");
+    return mass * length / (time * time);
+}
