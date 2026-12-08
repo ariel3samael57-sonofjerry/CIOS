@@ -1,3 +1,11 @@
+void seal_matmul(float *restrict c, const float *restrict a, const float *restrict b, int m, int n, int k) {
+    for (int i = 0; i < m; i++)
+        for (int j = 0; j < n; j++) {
+            float s = 0.0f;
+            for (int p = 0; p < k; p++) s += a[i * k + p] * b[p * n + j];
+            c[i * n + j] = s;
+        }
+}
 void seal_linalg_matmul(const float *a, const float *b, float *c, int n) {
     for (int i = 0; i < n; i++) {
         for (int j = 0; j < n; j++) {
