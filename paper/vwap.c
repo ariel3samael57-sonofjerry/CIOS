@@ -1,3 +1,12 @@
+double paper_vwap(const double *p, const double *v, unsigned n) {
+    double pv = 0, vv = 0;
+    for (unsigned i = 0; i < n; i++) {
+        pv += p[i] * v[i];
+        vv += v[i];
+    }
+    return vv ? pv / vv : 0;
+}
+
 #include <stdint.h>
 
 static double vwap(const double *price, const double *vol, size_t n) {
