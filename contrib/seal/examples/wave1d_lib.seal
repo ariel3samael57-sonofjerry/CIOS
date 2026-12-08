@@ -1,0 +1,93 @@
+// 1D wave equation on a fixed-end string, written in SEAL (queue job #3620).
+// Library part (no main): examples/wave_1d.seal runs it, tests/test_wave1d.seal checks it.
+//
+//   u_tt = c^2 u_xx,  u(0, t) = u(L, t) = 0
+//
+// Units: x in cells (dx = 1 cell), t in steps (dt = 1 step), c = 1 cell/step,
+// so the Courant number c*dt/dx is exactly 1. At Courant 1 the leapfrog
+// scheme is exact on the grid (d'Alembert):
+//   u[i](t+1) = u[i-1](t) + u[i+1](t) - u[i](t-1)
+// written here as  u_next = 2*u + L*u - u_prev  with L the discrete
+// Laplacian (tridiagonal 1, -2, 1) built and applied with std/linalg.
+// SEAL has only Int, so amplitudes are integers and the first step from
+// rest uses u1 = u0 + (L*u0)/2 (exact when the pulse amplitude is even).
+// Gaps this exercise hit are listed in docs/queue/seal-1d-wave-equation-gap-report.md.
+use "../std/linalg.seal";
+
+// Discrete Laplacian with fixed ends: interior rows (1, -2, 1), boundary rows 0.
+pub fn wave_laplacian(n: Int) -> Any {
+    let m = mat_zero(n);
+    for i in 1..(n - 1) {
+        mat_set(m, n, i, i - 1, 1);
+        mat_set(m, n, i, i, 0 - 2);
+        mat_set(m, n, i, i + 1, 1);
+    }
+    return m;
+}
+
+// out = L * u for a state vector u stored as column 0 of an n x n matrix
+// (std/linalg only multiplies square matrices).
+fn apply(lap: Any, u: Any, n: Int, out: Any) -> Int {
+    return mat_mul(lap, u, n, out);
+}
+
+// One step: writes u_next from u (time t) and u_prev (time t-1).
+pub fn wave_step(lap: Any, u_prev: Any, u: Any, n: Int, u_next: Any) -> Int {
+    let lu = mat_zero(n);
+    apply(lap, u, n, lu);
+    for i in 0..n {
+        let v = 2 * mat_get(u, n, i, 0) + mat_get(lu, n, i, 0) - mat_get(u_prev, n, i, 0);
+        mat_set(u_next, n, i, 0, v);
+    }
+    buf_free(lu);
+    return n;
+}
+
+// Start from rest: u1 = u0 + (L u0) / 2.
+pub fn wave_first_step(lap: Any, u0: Any, n: Int, u1: Any) -> Int {
+    let lu = mat_zero(n);
+    apply(lap, u0, n, lu);
+    for i in 0..n {
+        mat_set(u1, n, i, 0, mat_get(u0, n, i, 0) + mat_get(lu, n, i, 0) / 2);
+    }
+    buf_free(lu);
+    return n;
+}
+
+pub fn wave_copy(src: Any, n: Int, dst: Any) -> Int {
+    for i in 0..n { mat_set(dst, n, i, 0, mat_get(src, n, i, 0)); }
+    return n;
+}
+
+// Advance a pulse of height `amp` at cell `at` for `steps` steps; returns
+// the state vector (column 0 of an n x n matrix). Caller frees it.
+pub fn wave_run(n: Int, at: Int, amp: Int, steps: Int) -> Any {
+    let lap = wave_laplacian(n);
+    let prev = mat_zero(n);
+    let cur = mat_zero(n);
+    let next = mat_zero(n);
+    mat_set(prev, n, at, 0, amp);
+    if steps == 0 {
+        wave_copy(prev, n, cur);
+    } else {
+        wave_first_step(lap, prev, n, cur);
+        let mut t = 1;
+        while t < steps {
+            wave_step(lap, prev, cur, n, next);
+            wave_copy(cur, n, prev);
+            wave_copy(next, n, cur);
+            t = t + 1;
+        }
+    }
+    buf_free(lap); buf_free(prev); buf_free(next);
+    return cur;
+}
+
+// Cell index of the right-moving crest (largest value at or right of `from`).
+pub fn wave_crest(u: Any, n: Int, from: Int) -> Int {
+    let mut best = from;
+    for i in from..n {
+        if mat_get(u, n, i, 0) > mat_get(u, n, best, 0) { best = i; }
+    }
+    return best;
+}

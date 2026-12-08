@@ -1,0 +1,53 @@
+// Job #3620: 1D wave equation (examples/wave1d_lib.seal) against d'Alembert.
+// At Courant 1 the grid solution is exact: a pulse of height 4 at rest
+// splits into two pulses of height 2 moving one cell per step, and a pulse
+// reflects from a fixed end with its sign inverted.
+use "../examples/wave1d_lib.seal";
+
+fn at(u: Any, n: Int, i: Int) -> Int { return mat_get(u, n, i, 0); }
+
+fn sum_abs(u: Any, n: Int) -> Int {
+    let mut s = 0;
+    for i in 0..n {
+        let v = at(u, n, i);
+        if v < 0 { s = s - v; } else { s = s + v; }
+    }
+    return s;
+}
+
+fn main() -> Unit {
+    let n = 11;
+    // t = 0: the initial pulse.
+    let u0 = wave_run(n, 5, 4, 0);
+    assert_eq(at(u0, n, 5), 4);
+    assert_eq(sum_abs(u0, n), 4);
+    // t = 1..4: halves at 5 - t and 5 + t, zero elsewhere.
+    for t in 1..5 {
+        let u = wave_run(n, 5, 4, t);
+        assert_eq(at(u, n, 5 - t), 2);
+        assert_eq(at(u, n, 5 + t), 2);
+        assert_eq(sum_abs(u, n), 4);
+        buf_free(u);
+    }
+    // t = 5: both halves sit on the fixed ends, which pin them to 0.
+    let u5 = wave_run(n, 5, 4, 5);
+    assert_eq(sum_abs(u5, n), 0);
+    // t = 6: reflected, inverted pulses one cell in from each end.
+    let u6 = wave_run(n, 5, 4, 6);
+    assert_eq(at(u6, n, 1), 0 - 2);
+    assert_eq(at(u6, n, 9), 0 - 2);
+    assert_eq(sum_abs(u6, n), 4);
+    // t = 10: the inverted halves meet again at the centre.
+    let u10 = wave_run(n, 5, 4, 10);
+    assert_eq(at(u10, n, 5), 0 - 4);
+    assert_eq(sum_abs(u10, n), 4);
+    // Laplacian rows: interior (1, -2, 1), boundary rows all zero.
+    let lap = wave_laplacian(n);
+    assert_eq(mat_get(lap, n, 3, 2), 1);
+    assert_eq(mat_get(lap, n, 3, 3), 0 - 2);
+    assert_eq(mat_get(lap, n, 3, 4), 1);
+    assert_eq(mat_get(lap, n, 0, 0), 0);
+    assert_eq(mat_get(lap, n, n - 1, n - 1), 0);
+    buf_free(u0); buf_free(u5); buf_free(u6); buf_free(u10); buf_free(lap);
+    print("wave1d ok");
+}
