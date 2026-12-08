@@ -1,0 +1,96 @@
+// std/evq: fixed-step simulation stepper with an event queue (job #4796).
+//
+// SEAL has no function values, so events are (time, id) pairs and the caller
+// decides what an id means. The queue is a buffer [count, t0, id0, t1, id1, ...]
+// kept sorted by time; events with equal times stay in the order they were
+// pushed. Times and the step are Int (any unit the caller picks).
+//
+//   evq_new(cap)               -> queue with room for cap events
+//   evq_push(q, cap, t, id)    -> 1 queued, 0 when full
+//   evq_len(q), evq_next_time(q) (-1 when empty), evq_pop(q) (-1 when empty)
+//   evq_run(q, t0, dt, t_end, log) advances t0 -> t_end in steps of dt (the
+//     last step is cut short so time lands exactly on t_end). After each step
+//     it pops every event with time <= now, in order, appending (now, id) to
+//     `log` (a buffer with room for 2 slots per event, e.g. buf_new(2 * cap)).
+//     Returns how many events fired, or -1 if dt <= 0 or t_end < t0.
+// Free queues and logs with buf_free.
+
+pub fn evq_new(cap: Int) -> Any {
+    let mut q = buf_new(1 + 2 * cap);
+    for i in 0..(1 + 2 * cap) { buf_push(q, 0); }
+    return q;
+}
+
+pub fn evq_len(q: Any) -> Int {
+    return buf_get(q, 0);
+}
+
+pub fn evq_push(q: Any, cap: Int, t: Int, id: Int) -> Int {
+    let n = buf_get(q, 0);
+    if n >= cap { return 0; }
+    let mut i = n;
+    let mut moving = 1;
+    while moving == 1 {
+        if i == 0 {
+            moving = 0;
+        } else {
+            let pt = buf_get(q, 1 + 2 * (i - 1));
+            if pt <= t {
+                moving = 0;
+            } else {
+                buf_set(q, 1 + 2 * i, pt);
+                buf_set(q, 2 + 2 * i, buf_get(q, 2 + 2 * (i - 1)));
+                i = i - 1;
+            }
+        }
+    }
+    buf_set(q, 1 + 2 * i, t);
+    buf_set(q, 2 + 2 * i, id);
+    buf_set(q, 0, n + 1);
+    return 1;
+}
+
+pub fn evq_next_time(q: Any) -> Int {
+    if buf_get(q, 0) == 0 { return 0 - 1; }
+    return buf_get(q, 1);
+}
+
+pub fn evq_pop(q: Any) -> Int {
+    let n = buf_get(q, 0);
+    if n == 0 { return 0 - 1; }
+    let id = buf_get(q, 2);
+    for i in 1..n {
+        buf_set(q, 2 * i - 1, buf_get(q, 2 * i + 1));
+        buf_set(q, 2 * i, buf_get(q, 2 * i + 2));
+    }
+    buf_set(q, 0, n - 1);
+    return id;
+}
+
+pub fn evq_run(q: Any, t0: Int, dt: Int, t_end: Int, log: Any) -> Int {
+    if dt <= 0 { return 0 - 1; }
+    if t_end < t0 { return 0 - 1; }
+    let mut now = t0;
+    let mut fired = 0;
+    while now < t_end {
+        now = now + dt;
+        if now > t_end { now = t_end; }
+        let mut more = 1;
+        while more == 1 {
+            let nt = evq_next_time(q);
+            if nt < 0 {
+                more = 0;
+            } else {
+                if nt > now {
+                    more = 0;
+                } else {
+                    let id = evq_pop(q);
+                    buf_push(log, now);
+                    buf_push(log, id);
+                    fired = fired + 1;
+                }
+            }
+        }
+    }
+    return fired;
+}
