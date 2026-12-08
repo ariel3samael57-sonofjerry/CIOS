@@ -1,0 +1,7 @@
+## numeric literal edge cases
+0
+1u
+-1
+1.0e-10
+0xFF
+1km/s
