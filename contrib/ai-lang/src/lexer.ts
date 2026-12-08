@@ -9,7 +9,7 @@ export type TokenType =
     | "INFER" | "EFFECT" | "IMPORT" | "AS" | "PUB"
     | "AND" | "OR" | "NOT"
     | "EQ" | "NEQ" | "ASSIGN"
-    | "PLUS" | "MINUS" | "STAR" | "SLASH"
+    | "PLUS" | "MINUS" | "STAR" | "SLASH" | "CARET"
     | "LT" | "GT" | "ARROW" | "QUESTION"
     | "LPAREN" | "RPAREN" | "LBRACE" | "RBRACE"
     | "LBRACKET" | "RBRACKET"
@@ -153,7 +153,7 @@ export class Lexer {
         }
         const c = this.advance();
         const map: Record<string, TokenType> = {
-            "=": "ASSIGN", "+": "PLUS", "-": "MINUS", "*": "STAR", "/": "SLASH",
+            "=": "ASSIGN", "+": "PLUS", "-": "MINUS", "*": "STAR", "/": "SLASH", "^": "CARET",
             "<": "LT", ">": "GT", "?": "QUESTION",
             "(": "LPAREN", ")": "RPAREN", "{": "LBRACE", "}": "RBRACE",
             "[": "LBRACKET", "]": "RBRACKET",

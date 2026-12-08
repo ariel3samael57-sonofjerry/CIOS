@@ -42,7 +42,47 @@ export class Transpiler {
     private describeType(t: AST.TypeExpr): string {
         if (t.name === "Unit") return "()";
         const args = t.args.length > 0 ? `<${t.args.map((a) => this.describeType(a)).join(", ")}>` : "";
-        return t.name + args + (t.nullable ? "?" : "");
+        const dim = t.dim && Object.keys(t.dim).length > 0 ? `[${this.describeDim(t.dim)}]` : "";
+        return t.name + dim + args + (t.nullable ? "?" : "");
+    }
+
+    // ---- dimensions (Float[m/s^2]) ----
+
+    /**
+     * Canonical text of a dimension, in the annotation syntax so it round-trips
+     * through the parser: positive units joined with `*`, then each negative
+     * unit as its own `/`: kg*m/s^2, 1/s, m/s/kg.
+     */
+    private describeDim(d: AST.Dim | undefined): string {
+        const units = Object.keys(d ?? {}).filter((k) => d![k] !== 0).sort();
+        const term = (u: string, n: number) => (n === 1 ? u : `${u}^${n}`);
+        const num = units.filter((u) => d![u] > 0).map((u) => term(u, d![u]));
+        const den = units.filter((u) => d![u] < 0).map((u) => term(u, -d![u]));
+        return (num.length > 0 ? num.join("*") : "1") + den.map((x) => `/${x}`).join("");
+    }
+
+    private dimEq(a: AST.Dim | undefined, b: AST.Dim | undefined): boolean {
+        const ka = Object.keys(a ?? {}).filter((k) => a![k] !== 0);
+        const kb = Object.keys(b ?? {}).filter((k) => b![k] !== 0);
+        return ka.length === kb.length && ka.every((k) => a![k] === (b ?? {})[k]);
+    }
+
+    /** a + sign*b, zero exponents dropped; undefined when dimensionless. */
+    private dimCombine(a: AST.Dim | undefined, b: AST.Dim | undefined, sign: 1 | -1): AST.Dim | undefined {
+        const out: AST.Dim = { ...(a ?? {}) };
+        for (const k of Object.keys(b ?? {})) out[k] = (out[k] ?? 0) + sign * b![k];
+        for (const k of Object.keys(out)) if (out[k] === 0) delete out[k];
+        return Object.keys(out).length > 0 ? out : undefined;
+    }
+
+    /** A bare numeric literal (optionally negated): dimensionless, adapts to any dimension. */
+    private isNumberLiteral(e: AST.Expr): boolean {
+        return e.kind === "number" || (e.kind === "unary" && e.op === "-" && this.isNumberLiteral(e.operand));
+    }
+
+    private stripDim(t: AST.TypeExpr): AST.TypeExpr {
+        const { dim: _dim, ...rest } = t;
+        return { ...rest, args: t.args.map((a) => this.stripDim(a)) };
     }
 
     /**
@@ -117,7 +157,19 @@ export class Transpiler {
                 const lt = this.typeOf(e.left);
                 const rt = this.typeOf(e.right);
                 if (!lt || !rt) return undefined;
-                if (lt.name === rt.name && (lt.name === "Int" || lt.name === "Float")) return lt;
+                if (lt.name === rt.name && (lt.name === "Int" || lt.name === "Float")) {
+                    if (e.op === "*" || e.op === "/") {
+                        const dim = this.dimCombine(lt.dim, rt.dim, e.op === "*" ? 1 : -1);
+                        const out: AST.TypeExpr = { ...this.stripDim(lt) };
+                        if (dim) out.dim = dim;
+                        return out;
+                    }
+                    // + and -: same dimension, or a bare literal adapting to the other side.
+                    if (this.dimEq(lt.dim, rt.dim)) return lt;
+                    if (this.isNumberLiteral(e.left)) return rt;
+                    if (this.isNumberLiteral(e.right)) return lt;
+                    return undefined;
+                }
                 return undefined;
             }
             case "unary": {
@@ -165,6 +217,7 @@ export class Transpiler {
     private typesCompatible(a: AST.TypeExpr, b: AST.TypeExpr): boolean {
         if (a.name === "Unknown" || b.name === "Unknown") return true;
         if (a.name !== b.name || a.nullable !== b.nullable) return false;
+        if (!this.dimEq(a.dim, b.dim)) return false;
         if (a.args.length !== b.args.length) return false;
         return a.args.every((arg, i) => this.typesCompatible(arg, b.args[i]));
     }
@@ -181,21 +234,42 @@ export class Transpiler {
         if (value.name === "Null") return target.nullable || target.name === "Option";
         if (this.typesCompatible(value, target)) return true;
         if (target.nullable) {
-            const base: AST.TypeExpr = { name: target.name, args: target.args, nullable: false };
+            const base: AST.TypeExpr = { ...target, nullable: false };
             if (this.typesCompatible(value, base)) return true;
         }
         if (target.name === "Option" && target.args[0] && this.typesCompatible(value, target.args[0])) return true;
         return false;
     }
 
+    /**
+     * isAssignable for a known source expression: a bare numeric literal
+     * (and a list literal of them) adapts to any dimension, so
+     * `let d: Float[m] = 3.0` and `[1.0, 2.0]` as List<Float[m]> are fine,
+     * while a Float[s] variable never flows into a Float[m] slot.
+     */
+    private isAssignableExpr(e: AST.Expr, value: AST.TypeExpr | undefined, target: AST.TypeExpr): boolean {
+        if (this.isAssignable(value, target)) return true;
+        if (!value) return true;
+        if (this.isNumberLiteral(e) && !value.dim) {
+            return this.isAssignable(value, this.stripDim(target));
+        }
+        if (e.kind === "list_literal" && target.name === "List" && target.args[0] && !target.nullable) {
+            return e.elements.every((el) => this.isAssignableExpr(el, this.typeOf(el), target.args[0]));
+        }
+        return false;
+    }
+
     private mismatch(what: string, expected: AST.TypeExpr, got: AST.TypeExpr): AIError {
+        const dimmed = (expected.dim && Object.keys(expected.dim).length > 0) || (got.dim && Object.keys(got.dim).length > 0);
         return new AIError(
             ErrorCodes.TYPE_MISMATCH,
             `${what}: expected ${this.describeType(expected)}, got ${this.describeType(got)}`,
             0, 0,
             this.describeType(expected),
             this.describeType(got),
-            "ai has no implicit conversions — Int and Float (and every other pair) must match exactly"
+            dimmed
+                ? "dimensions must match exactly: only a bare number literal adapts; multiply or divide to combine units (m/s * s is m)"
+                : "ai has no implicit conversions — Int and Float (and every other pair) must match exactly"
         );
     }
 
@@ -224,7 +298,7 @@ export class Transpiler {
             case "var": {
                 this.checkExpr(s.value, f);
                 const got = this.typeOf(s.value);
-                if (got && !this.isAssignable(got, s.type)) {
+                if (got && !this.isAssignableExpr(s.value, got, s.type)) {
                     throw this.mismatch(`initializer for '${s.name}'`, s.type, got);
                 }
                 this.declare(s.name, s.type);
@@ -235,7 +309,7 @@ export class Transpiler {
                 this.checkExpr(s.value, f);
                 const targetType = this.typeOf(s.target);
                 const got = this.typeOf(s.value);
-                if (targetType && got && !this.isAssignable(got, targetType)) {
+                if (targetType && got && !this.isAssignableExpr(s.value, got, targetType)) {
                     throw this.mismatch(`assignment to '${this.describeTarget(s.target)}'`, targetType, got);
                 }
                 break;
@@ -243,7 +317,7 @@ export class Transpiler {
             case "return": {
                 this.checkExpr(s.value, f);
                 const got = this.typeOf(s.value);
-                if (got && !this.isAssignable(got, f.returnType)) {
+                if (got && !this.isAssignableExpr(s.value, got, f.returnType)) {
                     throw this.mismatch(`return from '${f.name}'`, f.returnType, got);
                 }
                 break;
@@ -318,6 +392,11 @@ export class Transpiler {
                 if (e.op === "==" || e.op === "!=") {
                     // Null may be compared with anything (nullable checks).
                     if (lt.name === "Null" || rt.name === "Null") return;
+                    // A bare literal adapts to the other side's dimension.
+                    if (
+                        lt.name === rt.name && (lt.name === "Int" || lt.name === "Float") &&
+                        (this.isNumberLiteral(e.left) || this.isNumberLiteral(e.right))
+                    ) return;
                     if (!this.typesCompatible(lt, rt)) {
                         throw this.mismatch(`operands of '${e.op}' must have the same type`, lt, rt);
                     }
@@ -329,6 +408,13 @@ export class Transpiler {
                 if (numeric(lt) && numeric(rt)) {
                     if (lt.name !== rt.name) {
                         throw this.mismatch(`operands of '${e.op}'`, lt, rt);
+                    }
+                    if (
+                        (e.op === "+" || e.op === "-") &&
+                        !this.dimEq(lt.dim, rt.dim) &&
+                        !this.isNumberLiteral(e.left) && !this.isNumberLiteral(e.right)
+                    ) {
+                        throw this.mismatch(`operands of '${e.op}' must have the same dimension`, lt, rt);
                     }
                     return;
                 }
@@ -358,7 +444,7 @@ export class Transpiler {
                     const arg = e.args[i];
                     if (!arg) return;
                     const got = this.typeOf(arg.value);
-                    if (got && !this.isAssignable(got, p.type)) {
+                    if (got && !this.isAssignableExpr(arg.value, got, p.type)) {
                         throw this.mismatch(`argument '${p.name}' of '${e.callee}'`, p.type, got);
                     }
                 });
@@ -375,7 +461,7 @@ export class Transpiler {
                     const decl = struct.fields.find((d) => d.name === field.name);
                     if (!decl) continue; // unknown field: AI0024 at emit time
                     const got = this.typeOf(field.value);
-                    if (got && !this.isAssignable(got, decl.type)) {
+                    if (got && !this.isAssignableExpr(field.value, got, decl.type)) {
                         throw this.mismatch(`field '${field.name}' of '${e.name}'`, decl.type, got);
                     }
                 }

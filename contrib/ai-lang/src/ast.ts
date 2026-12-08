@@ -31,10 +31,15 @@ export interface ParamDecl {
     type: TypeExpr;
 }
 
+/** Dimension exponents by unit name, e.g. m/s^2 is { m: 1, s: -2 }. Zero exponents are never stored. */
+export type Dim = { [unit: string]: number };
+
 export interface TypeExpr {
     name: string;      // "Unit" for the unit type ()
     args: TypeExpr[];
     nullable: boolean;
+    /** Dimension annotation, only on Int and Float (`Float[m/s]`); absent means dimensionless. */
+    dim?: Dim;
 }
 
 export type Stmt =

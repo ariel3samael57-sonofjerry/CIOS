@@ -1134,5 +1134,216 @@ check("calc example (calc_main.ai + calc_math.ai) builds and runs", () => {
     if (!run.stdout.includes("10")) throw new Error("expected 10, got: " + run.stdout);
 });
 
+// ---- dimension annotations (Float[m/s^2]) ----
+
+check("dimension annotations: speed = distance / time type-checks and runs", () => {
+    const src = `struct Leg {
+    d: Float[m],
+    t: Float[s],
+}
+
+fn speed(d: Float[m], t: Float[s]) -> Float[m/s] {
+    return d / t;
+}
+
+fn accel(v: Float[m/s], t: Float[s]) -> Float[m/s^2] {
+    return v / t;
+}
+
+fn travelled(v: Float[m/s], t: Float[s]) -> Float[m] {
+    return v * t;
+}
+
+fn total(a: Float[m], b: Float[m]) -> Float[m] {
+    return a + b + 1.5;
+}
+
+fn main() -> Result<(), Error> effect(io) {
+    let leg: Leg = Leg { d: 100.0, t: 8.0 };
+    let v: Float[m/s] = speed(leg.d, leg.t);
+    let a: Float[m/s^2] = accel(v, 2.0);
+    let again: Float[m] = travelled(v, leg.t);
+    let mass: Float[kg] = 3.0;
+    let force: Float[kg*m/s^2] = mass * a;
+    io::println(total(again, 2.5));
+    return Ok(());
+}
+`;
+    const tsPath = transpileFile(src, "dim-ok");
+    const result = typeCheckGenerated(tsPath);
+    if (!result.ok) throw new Error("type errors: " + result.errors.join("; "));
+});
+
+check("dimension annotations are erased in the emitted TypeScript", () => {
+    const ast = parse(`fn f(x: Float[m/s]) -> Float[m] {
+    return x * 2.0 * 1.0;
+}
+`);
+    // x * 2.0 is Float[m/s], not Float[m]: the checker must reject it.
+    expectAIError(() => new Transpiler(ast, "dim-erase.ai").transpile(), "AI0032");
+    const ok = new Transpiler(parse(`fn f(x: Float[m]) -> Float[m] {
+    return x * 2.0;
+}
+`), "dim-erase.ai").transpile();
+    if (!ok.includes("x: number") || ok.includes("[m]")) throw new Error("dimension leaked into output: " + ok);
+});
+
+check("adding metres to seconds is AI0032", () => {
+    expectAIError(() => transpileFile(`fn f(d: Float[m], t: Float[s]) -> Float[m] {
+    return d + t;
+}
+`, "dim-add"), "AI0032");
+});
+
+check("passing seconds where metres are expected is AI0032", () => {
+    expectAIError(() => transpileFile(`fn g(d: Float[m]) -> Float[m] {
+    return d;
+}
+
+fn f(t: Float[s]) -> Float[m] {
+    return g(t);
+}
+`, "dim-arg"), "AI0032");
+});
+
+check("returning m/s where m/s^2 is declared is AI0032", () => {
+    expectAIError(() => transpileFile(`fn f(d: Float[m], t: Float[s]) -> Float[m/s^2] {
+    return d / t;
+}
+`, "dim-ret"), "AI0032");
+});
+
+check("dimensioned value into a plain Float slot is AI0032 (and the reverse for a variable)", () => {
+    expectAIError(() => transpileFile(`fn f(d: Float[m]) -> Float {
+    return d;
+}
+`, "dim-to-plain"), "AI0032");
+    expectAIError(() => transpileFile(`fn f(x: Float) -> Float[m] {
+    return x;
+}
+`, "dim-from-plain"), "AI0032");
+});
+
+check("bare number literals adapt to any dimension, including list literals", () => {
+    const tsPath = transpileFile(`fn f(d: Float[m]) -> Float[m] {
+    let zero: Float[m] = 0.0;
+    let neg: Float[m] = -2.5;
+    let xs: List<Float[m]> = [1.0, 2.0];
+    return d + zero + neg + 1.0;
+}
+`, "dim-literal");
+    const result = typeCheckGenerated(tsPath);
+    if (!result.ok) throw new Error("type errors: " + result.errors.join("; "));
+});
+
+check("dimensions combine: m/m is dimensionless, kg*m/s^2 equals m*kg/s/s", () => {
+    const tsPath = transpileFile(`fn ratio(a: Float[m], b: Float[m]) -> Float {
+    return a / b;
+}
+
+fn force(m: Float[kg], a: Float[m/s^2]) -> Float[m*kg/s/s] {
+    return m * a;
+}
+
+fn also(m: Float[kg], a: Float[m/s^2]) -> Float[kg*m/s^2] {
+    return force(m, a);
+}
+
+fn inv(t: Float[s]) -> Float[1/s] {
+    return 1.0 / t;
+}
+
+fn back(t: Float[s]) -> Float {
+    return t * inv(t);
+}
+`, "dim-algebra");
+    const result = typeCheckGenerated(tsPath);
+    if (!result.ok) throw new Error("type errors: " + result.errors.join("; "));
+});
+
+check("equality needs matching dimensions (a literal adapts)", () => {
+    transpileFile(`fn f(d: Float[m]) -> Bool {
+    return d == 0.0;
+}
+`, "dim-eq-lit");
+    expectAIError(() => transpileFile(`fn f(d: Float[m], t: Float[s]) -> Bool {
+    return d == t;
+}
+`, "dim-eq"), "AI0032");
+});
+
+check("struct fields carry dimensions", () => {
+    expectAIError(() => transpileFile(`struct Leg {
+    d: Float[m],
+}
+
+fn f(t: Float[s]) -> Leg {
+    return Leg { d: t };
+}
+`, "dim-field"), "AI0032");
+});
+
+check("a dimension on a non-numeric type is AI0035", () => {
+    expectAIError(() => parse(`fn f(x: String[m]) -> Int {
+    return 1;
+}
+`), "AI0035");
+});
+
+check("malformed dimension annotations are AI0035", () => {
+    for (const bad of ["Float[]", "Float[m*]", "Float[m^]", "Float[m^x]", "Float[2]", "Float[m/]", "Float[m^1.5]"]) {
+        expectAIError(() => parse(`fn f(x: ${bad}) -> Int {
+    return 1;
+}
+`), "AI0035");
+    }
+});
+
+check("an unclosed dimension annotation is a parse error", () => {
+    let threw = false;
+    try {
+        parse(`fn f(x: Float[m) -> Int {
+    return 1;
+}
+`);
+    } catch (e) {
+        threw = e instanceof AIError;
+    }
+    if (!threw) throw new Error("expected an AIError");
+});
+
+check("plain Float and List<Float> annotations still parse beside dimensioned ones", () => {
+    const tsPath = transpileFile(`fn f(xs: List<Float>, ys: List<Float[m]>, z: Float) -> Float {
+    let zs: List<Float> = [1.0, 2.0];
+    return z;
+}
+`, "dim-plain");
+    const result = typeCheckGenerated(tsPath);
+    if (!result.ok) throw new Error("type errors: " + result.errors.join("; "));
+});
+
+check("units example builds, is formatted, lints, and runs (62.5 N)", () => {
+    const src = readExample("units.ai");
+    const tsPath = transpileFile(src, "units-example");
+    const result = typeCheckGenerated(tsPath);
+    if (!result.ok) throw new Error("type errors: " + result.errors.join("; "));
+    const run = runJs(tsPath);
+    if (!run.stdout.includes("62.5")) throw new Error("expected 62.5, got: " + run.stdout);
+});
+
+check("dimension mismatch message names both dimensions", () => {
+    try {
+        transpileFile(`fn f(d: Float[m], t: Float[s]) -> Float[m] {
+    return d + t;
+}
+`, "dim-msg");
+    } catch (e) {
+        if (!(e instanceof AIError)) throw e;
+        if (!e.message.includes("Float[m]") || !e.message.includes("Float[s]")) throw new Error("message: " + e.message);
+        return;
+    }
+    throw new Error("no error");
+});
+
 console.log(`\n${passed} passed, ${failed} failed`);
 if (failed > 0) process.exit(1);

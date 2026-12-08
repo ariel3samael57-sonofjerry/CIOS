@@ -15,7 +15,10 @@ param          = ident , ":" , type_expr ;
 effect_name    = ident | "infer" ;   (* reserved words are legal effect names *)
 
 type_expr      = "(" , ")"                            (* unit type *)
-               | ident , [ "<" , type_expr , { "," , type_expr } , ">" ] , [ "?" ] ;
+               | ident , [ dim ] , [ "<" , type_expr , { "," , type_expr } , ">" ] , [ "?" ] ;
+
+dim            = "[" , dim_unit , { ( "*" | "/" ) , dim_unit } , "]" ;   (* only after Int / Float *)
+dim_unit       = ident , [ "^" , [ "-" ] , integer ] | "1" ;
 
 block          = "{" , { stmt } , "}" ;
 stmt           = let_stmt | var_stmt | assign_stmt | return_stmt

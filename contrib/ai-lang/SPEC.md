@@ -14,7 +14,7 @@ fn struct let var return if else while for in true false null Ok Err Some None i
 
 ### Operators
 
-- `==`, `!=`, `=`, `+`, `-`, `*`, `/`, `<`, `>`, `?`, `->`, `::`, `.`, `,`, `;`, `:`, `(`, `)`, `{`, `}`, `[`, `]`
+- `==`, `!=`, `=`, `+`, `-`, `*`, `/`, `<`, `>`, `?`, `->`, `::`, `.`, `,`, `;`, `:`, `(`, `)`, `{`, `}`, `[`, `]`, `^` (only inside a dimension annotation)
 - Symbolic `&&`, `||`, `!` are **forbidden**; use `and`, `or`, `not` (error `AI0013`).
 
 ### Assignment
@@ -26,6 +26,12 @@ fn struct let var return if else while for in true false null Ok Err Some None i
 
 - Primitives: `Int`, `Float`, `Bool`, `String`
 - `Int` and `Float` are distinct types. Mixing them is error `AI0032`: arithmetic, comparison, assignment, arguments, and returns must match exactly. `Int / Int` is integer division (truncates toward zero); `Float / Float` keeps the fraction.
+- Dimensions: `Int` and `Float` may carry a unit annotation, `Float[m/s^2]`, `Int[kg*m]`, `Float[1/s]`. A unit is a name, `name^n` (integer `n`, may be negative) or `1`; `*` and `/` combine them left to right, so `m/s*s` is `m`, and `m/m` is plain dimensionless `Float`. Rules (error `AI0032` on a violation, `AI0035` on a bad annotation):
+  - `a + b`, `a - b`, assignment, arguments, returns, struct fields and `==` need identical dimensions;
+  - `a * b` adds the exponents and `a / b` subtracts them: `Float[m] / Float[s]` is `Float[m/s]`;
+  - a bare numeric literal (`3.0`, `-2.5`, and a list literal of them) adapts to any dimension, so `let d: Float[m] = 0.0;` and `d + 1.0` are fine, while a plain `Float` variable never flows into a `Float[m]` slot;
+  - dimensions are erased in the generated TypeScript (still plain `number`); only the aic checker enforces them.
+  - Only `Int` and `Float` take annotations (`String[m]` is `AI0035`).
 - Unit type: `()` — the return type of functions that produce no value
 - Generics: `List<T>`, `Result<T, E>`, `Option<T>`
 - Nullable: `T?`
@@ -87,6 +93,7 @@ let x: T = infer<T>(prompt: "...");
 | AI0032 | Type mismatch (includes Int/Float mixing — no implicit conversions) |
 | AI0033 | Module not found (including circular imports and unknown `std::` modules) |
 | AI0034 | Duplicate definition (same struct/function name in two modules) |
+| AI0035 | Invalid dimension annotation (`String[m]`, `Float[]`, `Float[m^x]`) |
 | AI0099 | Internal compiler error |
 
 ## 7. Build Manifest
@@ -105,7 +112,7 @@ Every compile emits `{filename}.ai.build.json` with:
 
 `aic` invokes the TypeScript compiler API (strict mode) on the generated `.ts`. Type errors fail the build with `AI0030`. This is what enforces immutability (`let` → `const`), non-nullability, and correct `Result` handling at compile time.
 
-Before emission, `aic` also runs its own static checker over each function (scoped type inference): it enforces the `Int`/`Float` split, assignment/argument/return/field type agreement, `Bool` conditions, and the no-implicit-conversion rule, failing with `AI0032` on the first provable mismatch. Anything it cannot determine statically is left to `tsc`.
+Before emission, `aic` also runs its own static checker over each function (scoped type inference): it enforces the `Int`/`Float` split, dimension annotations (`Float[m/s]`), assignment/argument/return/field type agreement, `Bool` conditions, and the no-implicit-conversion rule, failing with `AI0032` on the first provable mismatch. Anything it cannot determine statically is left to `tsc`.
 
 Caveats: `Int` and `Float` both map to `number` in the generated TypeScript (the split is enforced by the aic checker, not by the TS types); `Error`/`AIError` are shim types rather than language-declared structs.
 

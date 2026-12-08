@@ -216,5 +216,18 @@ check("empty input formats to a single newline", () => {
     expectEqual(formatAI(""), "\n", "empty input");
 });
 
+check("units.ai is already formatted", () => {
+    const src = readExample("units.ai");
+    expectEqual(formatAI(src, "units.ai"), src, "units.ai");
+});
+
+check("dimension annotations keep canonical spacing and are idempotent", () => {
+    const messy = "fn f(a:Float[ m / s ^ 2 ],b: Int[kg*m^-1]) -> Float[1/s] {\n  return 1.0/a;\n}\n";
+    const want = "fn f(a: Float[m/s^2], b: Int[kg*m^-1]) -> Float[1/s] {\n    return 1.0 / a;\n}\n";
+    const once = formatAI(messy, "dim.ai");
+    expectEqual(once, want, "dimension formatting");
+    expectEqual(formatAI(once, "dim.ai"), once, "idempotence");
+});
+
 console.log(`\n${passed} passed, ${failed} failed`);
 if (failed > 0) process.exit(1);
