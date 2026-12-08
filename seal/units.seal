@@ -1,0 +1,5 @@
+## SEAL units primitives
+type Length = numeric { dim: [1,0,0] }
+type Time = numeric { dim: [0,1,0] }
+fn add_len(a: Length, b: Length) -> Length { a + b }
+fn mul_len_time(a: Length, t: Time) -> numeric { a * t }
