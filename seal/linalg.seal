@@ -1,3 +1,18 @@
+func transpose(m [][]int) ([][]int, error) {
+	if len(m) == 0 {
+		return nil, errEmpty
+	}
+	rows := len(m)
+	cols := len(m[0])
+	res := make([][]int, cols)
+	for i := 0; i < cols; i++ {
+		res[i] = make([]int, rows)
+		for j := 0; j < rows; j++ {
+			res[i][j] = m[j][i]
+		}
+	}
+	return res, nil
+}
 fn matmul(m1: matrix, m2: matrix) -> matrix { mul(m1, m2) }
 fn vecnorm(v: vector) -> f64 { sqrt(dot(v, v)) }
 ## linalg
