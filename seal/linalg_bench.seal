@@ -1,3 +1,11 @@
+fn bench_linalg() {
+  let m = matrix(64,64);
+  let v = vector(64);
+  let t0 = now();
+  let r = matvec(m,v);
+  let dt = now()-t0;
+  report("linalg",dt);
+}
 ## linalg benchmark
 fn bench_linalg() {
   mat = [[1,0],[0,1]]
