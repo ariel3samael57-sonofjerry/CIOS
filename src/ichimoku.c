@@ -1,5 +1,12 @@
 #include <stdint.h>
 
+/* paper-only Ichimoku cloud filter stub */
+int ichimoku_regime(uint64_t *closes, size_t n) {
+	(void)closes; (void)n;
+	return 0; /* neutral */
+}
+#include <stdint.h>
+
 bool ichimoku_paper_regime(double price, double span_a, double span_b) {
     double top = span_a > span_b ? span_a : span_b;
     double bot = span_a < span_b ? span_a : span_b;
