@@ -1,3 +1,11 @@
+int ichimoku_breakout_signal(double price, double senkou_a, double senkou_b) {
+    double top = senkou_a > senkou_b ? senkou_a : senkou_b;
+    double bot = senkou_a < senkou_b ? senkou_a : senkou_b;
+    if (price > top) return 1;
+    if (price < bot) return -1;
+    return 0;
+}
+
 #include <stdint.h>
 
 static inline int32_t tenkan(uint32_t *h, uint32_t *l, int n) {
