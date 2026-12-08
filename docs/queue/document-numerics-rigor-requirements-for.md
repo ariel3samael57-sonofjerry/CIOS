@@ -14,3 +14,10 @@ Block device drivers (virtio_blk.c, virtio_blk_pci.c, nvme.c, block.c) convert b
 Scheduler time accounting (sched.c, lapic.c, pit.c) uses 64-bit tick counters with explicit frequency scaling to nanoseconds. Random number generation (random.c) combines RDRAND with a software LFSR fallback, both producing full-width 64-bit entropy.
 
 All numeric constants use ULL or U suffixes. No floating-point operations exist in the kernel image. Compilation flags enforce -fno-builtin -ffreestanding -Woverflow -Wshift-count-overflow across all architectures.
+
+<!-- drafted by the CIOS dev queue (job #3990, model tier large); merged on green CI, reported -->
+## Document numerics rigor requirements for CIOS engineering apps
+
+Prior ODE and linalg work exposed repeated gaps in floating point stability, matrix conditioning checks, and step size validation. All engineering applications must enforce explicit error bounds, residual monitoring, and cross checks against reference implementations before any result is accepted. Paper or testnet execution is required at every stage. No mainnet activity, real wallets, keys, or live orders are permitted under any condition.
+
+Numerical routines shall use cios-model with the ordered fallback chain of gemini, groq, openrouter, and local only when remote options are unavailable. Each computation must log input ranges, observed condition numbers, and achieved tolerance. Gap reports from earlier sessions showed missing validation of singular values and absence of adaptive step control in ODE solvers. Future work must close these gaps by requiring documented test vectors and automated comparison against known analytic solutions. All changes remain additive and must preserve existing kernel interfaces.
