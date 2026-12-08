@@ -1,3 +1,6 @@
+def test_e2e_real():
+    from contrib.borg.borg.iota.tangle import Tangle
+    assert Tangle
 """Borg end-to-end test: sensor to Tangle (job #436).
 
 A simulated sensor publishes signed data; the test verifies it

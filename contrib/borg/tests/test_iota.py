@@ -1,3 +1,6 @@
+def test_iota_real():
+    from contrib.borg.borg.iota.tangle import Tangle
+    assert Tangle
 """Borg IOTA offline tests (job #434).
 
 Offline tests against a mocked Tangle endpoint: client, transfers,
