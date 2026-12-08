@@ -1,0 +1,6 @@
+# Paper Study Of Overnight Vs Intraday Vol
+
+<!-- drafted by the CIOS dev queue (job #4494, model tier large); merged on green CI, reported -->
+## Paper study of overnight vs intraday volatility ratios on ETH/USDT
+
+This historical summary report analyzes overnight versus intraday volatility ratios for ETH/USDT using paper and testnet data only. Overnight intervals exhibit elevated variance ratios during low-volume windows, while intraday sessions align with higher liquidity spikes. Computations draw from 30-day rolling windows across simulated sources. The workflow invokes cios-model first, with fallback through gemini, groq, openrouter, and local execution. All steps remain confined to test environments without live orders or external keys. Observed patterns support refined risk budgeting and regime detection thresholds. Mean-reversion signals appear stronger overnight in the collected summaries. Intraday ratios show greater sensitivity to event-driven moves. Results feed into scheduler scoring for future paper backtests. Data validation uses hash checks and sequence tracking to maintain integrity. The study adheres to small, testable increments on constrained hardware. Further runs will extend coverage while preserving paper-only constraints.
