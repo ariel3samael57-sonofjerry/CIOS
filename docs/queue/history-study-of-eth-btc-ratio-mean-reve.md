@@ -1,0 +1,6 @@
+# History Study Of Eth Btc Ratio Mean Reve
+
+<!-- drafted by the CIOS dev queue (job #4152, model tier large); merged on green CI, reported -->
+## History study of ETH/BTC ratio mean-reversion episodes
+
+Public historical price records show repeated episodes in which the ETH/BTC ratio moved away from its multi-year average and later returned. Notable intervals include late 2017 through early 2018, mid 2021, and portions of 2022. In each case daily closes deviated by more than one standard deviation before converging again within weeks or months. Simple statistical filters such as rolling z-scores and percentage-band thresholds captured most of these swings on paper data. Performance varied with market regime: sideways periods produced clearer reversions while strong directional trends produced larger drawdowns. All measurements rely solely on archived public datasets and remain inside simulated test environments. Parameter choices were cross-checked across non-overlapping windows to reduce overfitting risk. The study supplies reference statistics for later strategy calibration but does not generate executable orders or access live venues. Continued review of additional public archives is planned to enlarge the sample set.
