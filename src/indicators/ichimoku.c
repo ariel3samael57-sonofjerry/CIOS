@@ -1,4 +1,24 @@
 #include <stdint.h>
+
+typedef struct {
+    int32_t tenkan;
+    int32_t kijun;
+    int32_t span_a;
+    int32_t span_b;
+} ichimoku_t;
+
+static inline int32_t avg(int32_t hi, int32_t lo) { return (hi + lo) / 2; }
+
+void ichimoku_update(ichimoku_t *s, const int32_t *hi, const int32_t *lo, size_t n) {
+    if (n < 9) return;
+    s->tenkan = avg(hi[8], lo[8]);
+    if (n >= 26) s->kijun = avg(hi[25], lo[25]);
+    if (n >= 52) {
+        s->span_a = (s->tenkan + s->kijun) / 2;
+        s->span_b = avg(hi[51], lo[51]);
+    }
+}
+#include <stdint.h>
 #include <stdint.h>
 
 static inline int32_t ichimoku_tenkan(const int32_t *high, const int32_t *low, int32_t period) {
