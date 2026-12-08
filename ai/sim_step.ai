@@ -1,0 +1,7 @@
+## step
+step(model, dt):
+  for p in model.particles:
+    p.v += p.f * dt / p.m
+    p.x += p.v * dt
+  model.t += dt
+  return model
