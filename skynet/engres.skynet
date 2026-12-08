@@ -1,0 +1,12 @@
+## ENGRES fixed-point units calculator
+
+fn mul_fixed(a:i64, b:i64, scale:i32) -> i64 {
+  (a * b) >> scale
+}
+
+fn add_units(x:i64, y:i64) -> i64 { x + y }
+
+test "engres_basic" {
+  assert(mul_fixed(1000, 2000, 8) == 7812)
+  assert(add_units(42, 58) == 100)
+}
