@@ -1,0 +1,6 @@
+# Perfect Coding Gate 1 Pre Queue Job Spec
+
+<!-- drafted by the CIOS dev queue (job #4989, model tier large); merged on green CI, reported -->
+## Design of Perfect-Coding Gate 1
+
+Perfect-coding gate 1 implements pre-queue job-spec diagnostics together with in-place correction mechanisms. The gate examines each incoming job specification for compliance with established kernel development standards before any scheduling occurs. Diagnostics identify issues such as excessive token usage, redundant operations, or non-applicable patch formats at the earliest stage. In-place correction applies minimal adjustments directly to the job specification to resolve detected problems without generating new artifacts. This approach ensures that only validated and corrected specifications proceed to the queue, reducing downstream failures in build and test phases. Integration occurs within the kernel scheduling components to maintain consistency across all development workflows. The design prioritizes efficiency by limiting diagnostic depth to essential checks that prevent common failure classes observed in prior job outcomes. Correction logic remains additive and preserves original intent while enforcing format requirements for unified diffs and related artifacts. Overall the gate contributes to higher success rates by filtering invalid work items early in the pipeline.
