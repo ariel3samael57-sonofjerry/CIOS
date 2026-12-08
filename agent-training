@@ -137,3 +137,8 @@ At the heart of the design is a continuous distillation loop, which operates as 
 3. **Re-Distillation**: Based on the feedback, the system undergoes iterative refinement, ensuring stability and reliability.
 
 This loop ensures that CIOS remains agile and responsive to evolving requirements, making it suitable for various applications ranging from embedded systems to specialized kernels.
+
+<!-- drafted by the CIOS dev queue (job #1464, model tier large); merged on green CI, reported -->
+## Agent Training Design
+
+The agent training subsystem in CIOS version 0.99.0 centers on two kernel sources. Kernel/agent.c supplies the core 51-line agent interface. Kernel/agent_training_td3.c provides a one-line TD3 safety-example generator implemented in freestanding C11. Both files reside under the kernel/ directory alongside related modules such as evolve.c, learn.c, and policy.c. The design keeps all training logic inside the kernel address space with no external dependencies or runtime allocation beyond the existing heap and slab allocators. Training proceeds through a minimal loop that generates safety examples, records outcomes in the journal, and feeds results back to the scheduler. Only paper-test vectors are supported. The approach favors small, verifiable components that compile under the cios-cc compiler and run on the supported architectures without live network or storage side effects. Integration occurs via the existing claim and worker router paths.
