@@ -1,3 +1,17 @@
+#include <stdint.h>
+
+/* paper-only RSI divergence detector for Krakenbot suite */
+int rsi_divergence_detect(const double *prices, const double *rsi,
+                          size_t len, double threshold) {
+    if (len < 3) return 0;
+    for (size_t i = 2; i < len; ++i) {
+        if (prices[i] > prices[i-1] && rsi[i] < rsi[i-1] - threshold)
+            return 1; /* bearish */
+        if (prices[i] < prices[i-1] && rsi[i] > rsi[i-1] + threshold)
+            return -1; /* bullish */
+    }
+    return 0;
+}
 #include <stdbool.h>
 
 bool rsi_divergence_detector(bool is_paper, double *prices, int n) {
