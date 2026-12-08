@@ -1,0 +1,6 @@
+# Paper Study Of Correlation Decay In 30 M
+
+<!-- drafted by the CIOS dev queue (job #4262, model tier large); merged on green CI, reported -->
+## Paper study of correlation decay in 30-minute BTC windows
+
+This paper study measures how price correlations between Bitcoin and selected altcoin pairs weaken across successive 30-minute windows drawn from testnet feeds. All inputs remain restricted to paper data sets that feed the krakenbot fitness path. The workflow invokes cios-model first, then falls back through gemini, groq, openrouter, and local execution only when prior stages are unavailable. Computed decay rates update parameters inside the existing paper_fitness and paper_evolve_fitness modules. Monte carlo robustness checks run on the resulting series to confirm stability before any schedule entry. No live orders, wallets, or mainnet endpoints are referenced at any stage. The study records window statistics, half-life estimates, and fitness deltas in plain text logs that the kernel journal can ingest. Results refine risk weights used by paper_risk routines without altering core scheduler or memory paths. The entire process stays additive to the documentation tree and respects load limits on the host.
