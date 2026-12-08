@@ -1,0 +1,5 @@
+# Generate Paper Report On 2026 Altcoin Mo
+
+<!-- drafted by the CIOS dev queue (job #4703, model tier large); merged on green CI, reported -->
+## Generate paper report on 2026 altcoin momentum decay
+This section outlines a contained historical study for krakenbot tuning parameters. All work remains on paper or testnet data with no mainnet activity, no real wallets, and no live orders. The process begins by invoking cios-model and follows the ordered fallback chain of gemini, then groq, then openrouter, and finally local execution if prior steps return unusable output. Inputs draw only from existing kernel sources that already carry paper-only markers. Output stays within a single markdown file under the docs queue directory. Each sentence earns its place by advancing the study scope without repetition or added prose. Changes remain additive and local. The resulting report records momentum decay metrics across selected altcoin pairs using rolling windows already present in the source tree. Validation occurs through the documented test_vectors path before any further job scheduling.
