@@ -1,6 +1,12 @@
 #ifndef SKYNET_ENGRES_H
 #define SKYNET_ENGRES_H
 
+typedef int32_t engres_fixed_t;
+static inline engres_fixed_t engres_from_int(int32_t v) { return v << 16; }
+static inline int32_t engres_to_int(engres_fixed_t f) { return f >> 16; }
+static inline engres_fixed_t engres_mul(engres_fixed_t a, engres_fixed_t b) {
+    return (int32_t)(((int64_t)a * b) >> 16);
+}
 typedef int fixed_t;
 
 static inline fixed_t fp_mul(fixed_t a, fixed_t b) {
