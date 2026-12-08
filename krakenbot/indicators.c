@@ -1,3 +1,10 @@
+#include <stdint.h>
+
+double macd_crossover(double ema12, double ema26) {
+    if (ema12 > ema26) return 1.0;
+    if (ema12 < ema26) return -1.0;
+    return 0.0;
+}
 #include "indicators.h"
 
 macd_result_t macd_compute(const double *closes, size_t n,
