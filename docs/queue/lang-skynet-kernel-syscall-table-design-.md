@@ -1,0 +1,5 @@
+# Lang Skynet Kernel Syscall Table Design 
+
+<!-- drafted by the CIOS dev queue (job #4752, model tier large); merged on green CI, reported -->
+## LANG: Skynet kernel syscall table design doc
+The syscall table design centers on kernel/syscall.c at 340 lines to provide a stable interface for the CIOS 0.99.0 kernel. It supports freestanding C11 operation across x86-64, aarch64, and riscv64 targets while remaining confined to paper and testnet use. The table coordinates with kernel/proc.c, kernel/vfs.c, kernel/sched.c, and kernel/panic.c to handle requests without live hardware dependencies. Generation follows the cios-model chain with gemini first, then groq, openrouter, and local fallback to keep output minimal and verifiable. This structure advances the M0 milestone by confirming entry points and error paths in a controlled setting. All references stay within existing kernel sources such as kernel/idt.c and kernel/gdt.c for interrupt linkage. The approach avoids any mainnet exposure or external keys.
