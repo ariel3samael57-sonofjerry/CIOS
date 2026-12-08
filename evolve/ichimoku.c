@@ -1,5 +1,10 @@
 #include "cios.h"
 
+bool ichimoku_cloud_filter(double close, double span_a, double span_b) {
+    if (span_a == 0.0 || span_b == 0.0) return false;
+    return close > span_a && close > span_b;
+}
+
 int ichimoku_breakout(const double *high, const double *low, const double *close, size_t n) {
     if (n < 52) return 0;
     double tenkan = (high[n-1] + low[n-9]) / 2;
