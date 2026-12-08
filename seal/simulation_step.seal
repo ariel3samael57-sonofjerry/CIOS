@@ -1,0 +1,5 @@
+fn step(model, dt) {
+    // SEAL physics skeleton part A
+    model.state = model.state + model.deriv * dt
+    return model
+}
