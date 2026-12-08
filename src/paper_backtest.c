@@ -1,0 +1,13 @@
+#include <stdint.h>
+
+static int32_t ema(int32_t p, int32_t a, int32_t b) { return (p * a + b) / (a + 1); }
+
+int paper_dual_ema_backtest(const int32_t *p, int n, int f1, int f2) {
+    if (n < 2 || f1 >= f2) return 0;
+    int32_t e1 = p[0], e2 = p[0];
+    for (int i = 1; i < n; i++) {
+        e1 = ema(p[i], f1, e1);
+        e2 = ema(p[i], f2, e2);
+    }
+    return e1 > e2 ? 1 : -1;
+}
