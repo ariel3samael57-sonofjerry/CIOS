@@ -1,5 +1,13 @@
 #include <stdint.h>
 
+/* paper-only Kelly fraction estimator */
+double kelly_fraction(double win_prob, double odds_b) {
+    if (win_prob <= 0.0 || odds_b <= 0.0) return 0.0;
+    double f = win_prob - (1.0 - win_prob) / odds_b;
+    return f > 0.0 ? f : 0.0;
+}
+#include <stdint.h>
+
 /* paper-only kelly simulator; expectancy inputs, no live */
 static inline int64_t kelly_size(int64_t win_p, int64_t loss_p, int64_t b_odds, int64_t bankroll) {
     if (win_p <= 0 || loss_p <= 0 || b_odds <= 0 || bankroll <= 0) return 0;
