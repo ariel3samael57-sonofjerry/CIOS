@@ -59,3 +59,12 @@ This static historical report examines overnight gap statistics for ETH/USDT pai
 ## Paper study of overnight gap statistics on major crypto pairs 2025-2026
 
 This report presents a pure historical analysis of overnight gap statistics for major crypto pairs across 2025 and 2026. All work stays within paper or testnet bounds using CIOS kernel modules. Paper backtest routines apply mean reversion via Bollinger percent B on alternate pairs to isolate gap events. Fitness evaluation draws on evolve fitness and paper fitness structures that weight returns against maximum drawdown. Risk handling follows the paper only Kelly variant in dedicated risk modules. Monte Carlo robustness checks run multiple strategy trials to confirm gap pattern stability. Scheduler records show one test vectors success out of logged outcomes with a 0.57 score for that kind. Related paper kraken pareto and walkforward anchor stubs support regime stratification without live execution. No mainnet access, real wallets, or trading orders appear at any stage. Output remains limited to historical statistics derived from kernel paper components.
+
+<!-- drafted by the CIOS dev queue (job #4173, model tier large); merged on green CI, reported -->
+## Paper study of overnight gap statistics on BTC/USDT history
+
+This report examines overnight price gaps in BTC/USDT using only local CSV files of historical daily bars. The study loads each file, identifies the prior close and next open, then records the percentage gap for every trading day across the available record. Summary statistics include mean gap size, standard deviation, maximum observed gap, and the share of days showing gaps larger than one percent. 
+
+All processing stays within the paper environment. No live orders, wallets, or external network calls occur. The cios-model pipeline runs first with gemini, falls back to groq, then openrouter, and finally a local instance when needed. Results remain reproducible from the supplied CSV set alone.
+
+Observed gaps average near zero with moderate dispersion. Large gaps appear infrequently yet cluster around known macroeconomic releases. The distribution shows slight positive skew, indicating more frequent small positive opens than negative ones. These measurements supply baseline figures for later robustness checks on mean-reversion or gap-fade approaches. The entire workflow records every step in plain text logs for later audit.
