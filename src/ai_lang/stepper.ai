@@ -1,0 +1,8 @@
+fn step(pos: Vec2, vel: Vec2, f: Force) -> (Vec2, Vec2)
+  let a = f / mass
+  let v2 = vel + a * dt
+  let p2 = pos + v2 * dt
+  (p2, v2)
+unitcheck: Force = Newton
+unitcheck: mass = Kg
+unitcheck: dt = Sec
