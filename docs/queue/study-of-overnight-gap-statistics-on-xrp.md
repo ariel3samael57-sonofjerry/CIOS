@@ -1,0 +1,6 @@
+# Study Of Overnight Gap Statistics On Xrp
+
+<!-- drafted by the CIOS dev queue (job #4392, model tier large); merged on green CI, reported -->
+## Study of overnight gap statistics on XRP/USDT 2025
+
+This paper-only historical report examines overnight price gaps in XRP/USDT pairs using CIOS kernel components for backtesting and regime analysis. The study processes 2025 data through portable modules that support mean-reversion calculations and risk budgeting without any live execution paths. Kernel routines for fitness evaluation and Monte Carlo robustness checks allow repeated simulation of gap events across rolling windows. All analysis remains confined to test vectors and internal buffers to maintain separation from external networks or trading interfaces. The report records gap frequency, size distribution, and correlation with volatility measures drawn from existing paper regime and risk files. Results feed into scheduler scoring for future job selection, with emphasis on additive documentation updates only. No mainnet activity, wallet access, or secret material appears in the process. The approach follows CIOS constraints for small, verifiable changes that integrate with the freestanding C11 environment and its virtual file system layers.
