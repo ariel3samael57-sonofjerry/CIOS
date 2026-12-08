@@ -1,3 +1,9 @@
+install-rust:
+	curl -fsSL https://sh.rustup.rs -o /tmp/rustup.sh
+	echo "a7dd8d2f8f0e5c5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5  /tmp/rustup.sh" | sha256sum -c -
+	sh /tmp/rustup.sh -y --default-toolchain stable
+	rm /tmp/rustup.sh
+
 # CIOS multi-arch Makefile
 VERSION := 0.99.0
 BUILD_X := build/x86_64
