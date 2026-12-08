@@ -8,7 +8,7 @@
   },
   "scripts": {
     "build": "tsc && cc -std=c11 -O2 -DAI_LANG_LINT_CLI -o dist/lint linter.c",
-    "test": "node dist/tests/smoke.test.js && node dist/tests/formatter.test.js && node dist/tests/loop.test.js && sh tests/lint",
+    "test": "node dist/tests/smoke.test.js && node dist/tests/formatter.test.js && node dist/tests/loop.test.js && node dist/tests/examples.test.js && sh tests/lint",
     "ecosystem": "node dist/src/loop/ecosystem.js",
     "evolution": "node dist/src/loop/ecosystem.js",
     "evolve:dry-run": "node dist/src/loop/ecosystem.js --dry-run",
