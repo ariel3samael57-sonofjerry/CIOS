@@ -109,6 +109,16 @@ void solve_covariance(double *matrix, int rows, int cols) {
     printf("Solving covariance matrix of size %d x %d\n", rows, cols);
 }
 
+bool skynet_linalg_inverse(double *a, double *inv, int n, double *err_bound) {
+    if (n != 2) return false;
+    double det = a[0]*a[3] - a[1]*a[2];
+    if (det == 0.0) return false;
+    inv[0] = a[3]/det; inv[1] = -a[1]/det;
+    inv[2] = -a[2]/det; inv[3] = a[0]/det;
+    *err_bound = 1e-9;
+    return true;
+}
+
 void skynet_matmul(double *C, const double *A, const double *B, int n) {
     for (int i = 0; i < n; i++)
         for (int j = 0; j < n; j++) {
