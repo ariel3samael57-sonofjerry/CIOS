@@ -1,3 +1,15 @@
+def simulate_linear(A, x0, steps):
+    if steps < 0:
+        raise ValueError
+    n = len(x0)
+    if len(A) != n or any(len(row) != n for row in A):
+        raise ValueError("shape mismatch")
+    res = [x0[:]]
+    x = [float(v) for v in x0]
+    for _ in range(steps):
+        x = [sum(A[i][j] * x[j] for j in range(n)) for i in range(n)]
+        res.append([float(v) for v in x])
+    return res
 import sys
 def simulate_linear(A, x0, steps):
     if steps < 0 or len(A) != len(x0) or any(len(row) != len(x0) for row in A):
