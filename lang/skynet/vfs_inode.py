@@ -8,7 +8,6 @@ class VFS:
     def __init__(self):
         self.root=Inode("",True)
     def add_path(self,path,is_dir=False):
-        if not path or path=="/":return self.root
         parts=[p for p in path.split("/") if p]
         node=self.root
         for i,p in enumerate(parts):
@@ -21,7 +20,6 @@ class VFS:
                 node=node.children[p]
         return node
     def find(self,path):
-        if not path or path=="/":return self.root
         node=self.root
         for p in [p for p in path.split("/") if p]:
             if p not in node.children:return None
