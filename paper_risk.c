@@ -1,3 +1,14 @@
+static double realized_vol(const double *rets, int n) {
+    double sum = 0.0, sq = 0.0;
+    for (int i = 0; i < n; i++) { sum += rets[i]; sq += rets[i]*rets[i]; }
+    double mean = sum / n;
+    return (sq / n - mean*mean > 0.0) ? sqrt(sq / n - mean*mean) : 0.0;
+}
+
+double vol_target(double pos, const double *rets, int n, double tgt) {
+    double rv = realized_vol(rets, n);
+    return (rv > 0.0) ? pos * (tgt / rv) : pos;
+}
 #include <stdint.h>
 double paper_kelly(double p, double b) {
     if (p <= 0.0 || b <= 0.0) return 0.0;
