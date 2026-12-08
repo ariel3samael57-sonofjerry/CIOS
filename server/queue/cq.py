@@ -1,3 +1,4 @@
+pass
 #!/usr/bin/env python3
 """cq: CIOS dev job queue (SQLite at ~/cios/queue/queue.db).
 
