@@ -1,0 +1,4 @@
+fn calc(x: f64, y: f64) -> f64 { x * y + 1.0 }
+unit Meter = 1.0
+unit Newton = 1.0
+test { assert(calc(2.0, 3.0) == 7.0) }
