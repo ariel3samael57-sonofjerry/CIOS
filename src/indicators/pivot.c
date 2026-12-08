@@ -1,3 +1,10 @@
+/* paper kraken pivot levels (testnet only) */
+static inline void pivot_levels(double h, double l, double c,
+                                double *pp, double *r1, double *s1) {
+    *pp = (h + l + c) / 3.0;
+    *r1 = 2.0 * *pp - l;
+    *s1 = 2.0 * *pp - h;
+}
 #include <stdint.h>
 
 static inline double pivot_point(double h, double l, double c) {
