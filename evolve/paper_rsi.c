@@ -1,5 +1,10 @@
 // paper-only dual-timeframe RSI filter (freestanding C11)
 int paper_rsi_filter(long p1[], int n1, long p2[], int n2) {
+    /* mean-reversion candidate stub */
+    (void)0;
+}
+
+void rsi_divergence_detect(void) {
   if (n1 < 14 || n2 < 14) return 0;
   long rs1 = 0, rs2 = 0;
   for (int i = 1; i < 14; i++) {
