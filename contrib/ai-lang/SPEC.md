@@ -156,3 +156,37 @@ Status: design only. Nothing in this section is implemented yet; it fixes the be
 5. No-cost path: a typed-to-typed call emits no contract wrapper (checked in generated output).
 
 New error codes for these rules will be assigned in section 6 when they are implemented.
+
+## 12. Multiple Dispatch and Type-Stability Diagnostics (design)
+
+Status: design only. Nothing in this section is implemented yet; it fixes the behavior a later implementation must meet.
+
+### 12.1 Multiple dispatch
+
+- A generic function has one name and several methods: `fn add(a: Quantity<m>, b: Quantity<m>) -> Quantity<m>` and `fn add(a: Tensor<Float>, b: Tensor<Float>) -> Tensor<Float>` are two methods of `add`.
+- A call resolves on the full argument signature: every argument type takes part, not only the first. The most specific applicable method wins; method A is more specific than B if every parameter type of A is a subtype of, or equal to, the matching parameter of B.
+- Methods may be added from any module. Resolution is decided at compile time whenever argument types are known; otherwise it falls back to a runtime lookup that is reported in the diagnostics below.
+- If two methods are applicable and neither is more specific, the call is ambiguous. That is a compile error with a named diagnostic that lists both methods and the call site, never a silent pick by source order.
+- Quantity methods dispatch on the unit as part of the type, so `add(Quantity<m>, Quantity<s>)` finds no method and reports a no-method error with the closest candidates.
+
+### 12.2 Type-stability warnings
+
+- A function is type-stable when the type of its result is fully determined by the types of its arguments. A kernel is a function marked `#[kernel]`, intended for hot numeric loops.
+- For each kernel the checker infers a result type per call signature. If a branch can return `Int` and another `Float`, or a local variable changes type, the kernel is flagged unstable with the first offending span and the two types.
+- Unstable kernels are a warning by default and an error under `#[kernel(strict)]`. The warning never changes behavior.
+
+### 12.3 Allocation budget
+
+- `#[kernel(alloc = N)]` declares that one call may allocate at most `N` heap objects (default 0 for kernels).
+- The checker counts allocation sites it can see: list and tensor construction, string building, closure capture, and boxing caused by an unstable type. A site inside a loop counts as unbounded.
+- `aic check --alloc-report` prints one line per kernel: name, declared budget, counted sites, and each site's span. A kernel over budget is an error that names the site pushing it over.
+- The report also lists dispatch resolved at runtime inside kernels, since each one allocates a lookup.
+
+### 12.4 Required tests
+
+1. Dispatch: a fixture with quantity and tensor methods of one name resolves each call to the method matching its full signature.
+2. Instability: an intentionally unstable kernel (returns `Int` on one branch and `Float` on another) is flagged with both types and a span.
+3. Budget: a stable kernel with `alloc = 0` passes `--alloc-report` with 0 counted sites; the same kernel with a list literal added fails and names that site.
+4. Ambiguity: two equally specific methods applicable to one call give the named ambiguity diagnostic listing both.
+
+New error codes for these rules will be assigned in section 6 when they are implemented.
