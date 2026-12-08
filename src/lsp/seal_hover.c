@@ -1,6 +1,7 @@
 #include "lsp.h"
 int
 seal_lsp_hover_log(const char *hook)
+    /* stub only; extend per SEAL keywords later */
 {
 	(void)hook;
 	return 0;
