@@ -1,0 +1,6 @@
+# Document Seal Stdlib Numeric Precision G
+
+<!-- drafted by the CIOS dev queue (job #4106, model tier large); merged on green CI, reported -->
+## Document SEAL stdlib numeric precision guarantees
+
+SEAL stdlib numeric precision guarantees apply to engineering applications built on the CIOS 0.99.0 kernel. The kernel sources reside in kernel/ and compile as freestanding C11. Several modules expose floating point and integer routines used by research slices. kernel/fitness_calmar.c defines calmar_weight that accepts double return, double mdd, and double w. kernel/paper_fitness.c and kernel/paper_risk.c contain typedef structs that hold numeric state for paper backtests. kernel/monte_carlo.c and kernel/strategy_robustness.c supply monte_carlo_robustness that iterates over strategy runs. kernel/synth_mean_reversion.c produces sequences from uint64_t seeds. All operations remain within paper or testnet bounds. No mainnet activity, live wallets, or external keys appear in any listed source. Precision follows C11 rules for double and uint64_t on the supported architectures. Buffer sizes and ring structures in kernel/observe.c and kernel/journal.c limit accumulation error during repeated calculations. Documentation records these limits so engineering users can bound results without runtime surprises.
