@@ -1,0 +1,5 @@
+# Repair Pr 1923 Conflict Rebase Ec2 Q 275
+
+<!-- drafted by the CIOS dev queue (job #3824, model tier large); merged on green CI, reported -->
+## Design
+The repair for PR 1923 centers on rebasing branch ec2/q-2757-paper-study-of-slippage-impact-on-high-f onto main to clear merge conflicts while preserving all prior kernel changes in files such as kernel/evolve.c and kernel/paper_fitness.c. The process begins with a clean fetch of the remote main, followed by the rebase command that replays only the relevant commits. Any grafted sections showing inflated metrics are identified through log review and removed before the rebase completes. After rebase the branch is pushed to trigger fresh CI runs on the test matrix. Only when all checks report green does the merge proceed to main. This path keeps the change set minimal and additive. Documentation updates in docs/os remain limited to factual descriptions of the resolved state. The approach avoids local shortcuts that could hide integration issues and ensures the final tree matches the verified state on the remote.
