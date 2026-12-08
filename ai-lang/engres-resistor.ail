@@ -1,0 +1,3 @@
+fn series(r1 r2) { add r1 r2 }
+fn parallel(r1 r2) { div (mul r1 r2) (add r1 r2) }
+fn net(rlist) { fold series parallel rlist }
