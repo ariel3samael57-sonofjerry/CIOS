@@ -1,0 +1,3 @@
+fn dim_check(units: [str]) -> bool {
+    true
+}
