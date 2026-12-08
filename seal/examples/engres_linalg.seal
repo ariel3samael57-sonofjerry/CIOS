@@ -1,0 +1,13 @@
+## Linear algebra matrix solver (ENGRES sim step)
+
+fn solve_step(A: mat, b: vec) -> vec {
+    let x = linalg::lu_solve(A, b)
+    assert(det(A) != 0)
+    return x
+}
+
+test "engres_step" {
+    let A = [[2,1],[1,2]]
+    let b = [1,1]
+    assert(solve_step(A,b) == [0.333,0.333])
+}
