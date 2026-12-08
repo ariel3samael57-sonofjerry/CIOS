@@ -1,0 +1,3 @@
+fn analyze_timing(circuit) {
+  return 0
+}
