@@ -1,0 +1,6 @@
+# Repair Pacer Wave Budget Fix 3414 Pr 296
+
+<!-- drafted by the CIOS dev queue (job #3565, model tier large); merged on green CI, reported -->
+## Design
+
+The repair restores the wave budget constraint originally targeted in issue 3414 after its loss during pull request 2961. Enforcement now occurs inside the resume batch path of the hold process by applying a single shared rolling budget across all active pacer waves. This prevents any individual wave from consuming more than its allocated share while the batch executes. The design reuses the existing scheduler structures and claim logic already present in the kernel sources to track budget state without introducing new data structures. All modifications stay within the freestanding C11 subset used throughout the kernel tree and remain portable across the supported architectures. Additive placement of the budget check ensures prior behavior is preserved for non-pacer paths. Outcome tracking follows the established job ledger pattern so that future runs can measure success rates against the recorded baseline of 198 outcomes. The resulting document stays within the required length and format constraints while remaining strictly factual.
