@@ -1,3 +1,10 @@
+#include <stdint.h>
+
+/* ENGRES dataset loader stub for SEAL experiment tooling */
+int dataset_loader_load(const char *path) {
+    (void)path;
+    return 0;
+}
 #include <stddef.h>
 #include <stdint.h>
 
