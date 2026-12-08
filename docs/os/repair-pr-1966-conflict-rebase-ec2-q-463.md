@@ -1,0 +1,5 @@
+# Repair Pr 1966 Conflict Rebase Ec2 Q 463
+
+<!-- drafted by the CIOS dev queue (job #3822, model tier large); merged on green CI, reported -->
+## Design
+The repair targets PR 1966 by rebasing the ec2/q-463 branch onto main while preserving only verified changes. The process begins with a clean checkout of main followed by an interactive rebase that resolves conflicts in kernel files such as evolve.c, shell.c, and gui.c. Each conflicting hunk is examined against the source tree to retain only additive modifications that align with existing line counts and function signatures. Inflated sections introduced by prior grafts are identified through diff inspection and removed before the rebase completes. After rebase the branch is tested under the t3.micro load guard to confirm no excess resource use. CI must report green on all relevant jobs before any merge step. The final landing occurs only after the branch history shows a linear sequence free of duplicate or reverted commits. This sequence ensures the resulting tree matches the documented kernel sources exactly and avoids any non-portable or mainnet references.
