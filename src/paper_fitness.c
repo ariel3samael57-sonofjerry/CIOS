@@ -1,3 +1,7 @@
+double paper_fitness_calmar(double ret, double mdd) {
+    if (mdd <= 0.0) return ret;
+    return ret / mdd;
+}
 static double ir_fitness(double ret, double bench, double te) {
     if (te == 0.0) return 0.0;
     return (ret - bench) / te;
