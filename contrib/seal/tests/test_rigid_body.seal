@@ -1,0 +1,82 @@
+use "../examples/rigid_body_lib.seal";
+
+// Constant force and torque on a 2 kg, 8 kg m^2 body; hand-derived closed forms:
+// x = 0 + 3 t + 4 t^2 / 2, y = 1 - t^2, theta = t + t^2 (a = 4, -2 m/s^2; alpha = 2 rad/s^2).
+
+fn near(a: Int, b: Int, tol: Int) -> Bool {
+    let d = a - b;
+    if d < 0 { return 0 - d <= tol; }
+    return d <= tol;
+}
+
+fn main() -> Unit {
+    let mass = q_mass(2);
+    let inertia = q_new(8, 2, 1, 0);
+    let fx = q_new(8, 1, 1, 0 - 2);
+    let fy = q_new(0 - 4, 1, 1, 0 - 2);
+    let tau = q_new(16, 2, 1, 0 - 2);
+
+    // Dimensional analysis: F / m is an acceleration, tau / I is s^-2.
+    let ax = lin_accel(fx, mass);
+    let ay = lin_accel(fy, mass);
+    let alpha = ang_accel(tau, inertia);
+    assert(ax.ok);
+    assert_eq(ax.v, 4);
+    assert(q_same_dim(ax, dim_accel()));
+    assert_eq(ay.v, 0 - 2);
+    assert(q_same_dim(alpha, dim_ang_accel()));
+    assert_eq(alpha.v, 2);
+
+    // Wrong dimensions are refused before any stepping.
+    assert(!lin_accel(q_mass(8), mass).ok);           // a mass is not a force
+    assert(!lin_accel(fx, q_length(2)).ok);           // a length is not a mass
+    assert(!lin_accel(fx, q_bad()).ok);               // invalid input propagates
+    assert(!ang_accel(fx, inertia).ok);               // a force is not a torque
+    assert(!ang_accel(tau, mass).ok);                 // a mass is not an inertia
+    assert(!force_ok(tau));
+    assert(torque_ok(tau));
+
+    // One 0.1 s step from (p, v) = (0, 3) with a = 4: p = 0.3 + 0.02, v = 3.4.
+    let s = axis_state(0, 3);
+    assert_eq(axis_step(s, ax.v, 1, 100000), 1);
+    assert(near(buf_get(s, 0), 320000, 2));
+    assert(near(buf_get(s, 1), 3400000, 2));
+    assert_eq(buf_get(s, 2), 1000000);                 // the constant stays 1
+
+    // A full second matches the closed forms.
+    let x = axis_state(0, 3);
+    let y = axis_state(1, 0);
+    let th = axis_state(0, 1);
+    axis_step(x, ax.v, 10, 100000);
+    axis_step(y, ay.v, 10, 100000);
+    axis_step(th, alpha.v, 10, 100000);
+    assert(near(buf_get(x, 0), 5000000, 50));
+    assert(near(buf_get(x, 1), 7000000, 50));
+    assert(near(buf_get(y, 0), 0, 50));
+    assert(near(buf_get(y, 1), 0 - 2000000, 50));
+    assert(near(buf_get(th, 0), 2000000, 50));
+    assert(near(buf_get(th, 1), 3000000, 50));
+    assert_eq(axis_pos(x), 5);
+    assert_eq(axis_vel(x), 7);
+    assert_eq(axis_pos(y), 0);
+    assert_eq(axis_vel(y), 0 - 2);
+    assert_eq(axis_pos(th), 2);
+    assert_eq(axis_vel(th), 3);
+
+    // Work-energy theorem, checked in joules (kg m^2 s^-2) by dimension tags.
+    let w_lin = q_add(work(fx, 5), work(fy, 0 - 1));
+    let ke_lin = q_sub(q_add(kinetic(mass, 7), kinetic(mass, 0 - 2)), kinetic(mass, 3));
+    assert(w_lin.ok);
+    assert(q_same_dim(w_lin, dim_energy()));
+    assert_eq(w_lin.v, 44);
+    assert_eq(ke_lin.v, 44);
+    let w_rot = work_rot(tau, 2);
+    let ke_rot = q_sub(rot_kinetic(inertia, 3), rot_kinetic(inertia, 1));
+    assert_eq(w_rot.v, 32);
+    assert_eq(ke_rot.v, 32);
+    assert(q_same_dim(w_rot, ke_rot));
+
+    // Mixing in the wrong dimension is caught: work plus a plain mass fails.
+    assert(!q_add(w_lin, mass).ok);
+    print("PASS");
+}

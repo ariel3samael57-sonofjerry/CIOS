@@ -1,0 +1,44 @@
+// 2D rigid-body demo (queue job #3612). The library is examples/rigid_body_lib.seal.
+// A 2 kg body with moment of inertia 8 kg m^2 starts at (0, 1) m moving at
+// (3, 0) m/s, spinning at 1 rad/s from angle 0. A constant force (8, -4) N and
+// torque 16 N m act for 1 s (10 RK4 steps of 0.1 s). SEAL has no Int-to-String,
+// so the demo prints one value per line: x, vx, y, vy, theta, omega, then 1 if
+// the work-energy check holds for both translation and rotation.
+// Expected: 5 7 0 -2 2 3 1.
+use "rigid_body_lib.seal";
+
+fn main() -> Unit {
+    let mass = q_mass(2);
+    let inertia = q_new(8, 2, 1, 0);
+    let fx = q_new(8, 1, 1, 0 - 2);
+    let fy = q_new(0 - 4, 1, 1, 0 - 2);
+    let tau = q_new(16, 2, 1, 0 - 2);
+    let ax = lin_accel(fx, mass);
+    let ay = lin_accel(fy, mass);
+    let alpha = ang_accel(tau, inertia);
+
+    let x = axis_state(0, 3);
+    let y = axis_state(1, 0);
+    let th = axis_state(0, 1);
+    axis_step(x, ax.v, 10, 100000);
+    axis_step(y, ay.v, 10, 100000);
+    axis_step(th, alpha.v, 10, 100000);
+    print(axis_pos(x));
+    print(axis_vel(x));
+    print(axis_pos(y));
+    print(axis_vel(y));
+    print(axis_pos(th));
+    print(axis_vel(th));
+
+    let w_lin = q_add(work(fx, axis_pos(x) - 0), work(fy, axis_pos(y) - 1));
+    let ke_lin = q_sub(
+        q_add(kinetic(mass, axis_vel(x)), kinetic(mass, axis_vel(y))),
+        kinetic(mass, 3));
+    let w_rot = work_rot(tau, axis_pos(th));
+    let ke_rot = q_sub(rot_kinetic(inertia, axis_vel(th)), rot_kinetic(inertia, 1));
+    if w_lin.ok && ke_lin.ok && w_lin.v == ke_lin.v && w_rot.ok && ke_rot.ok && w_rot.v == ke_rot.v {
+        print(1);
+    } else {
+        print(0);
+    }
+}
