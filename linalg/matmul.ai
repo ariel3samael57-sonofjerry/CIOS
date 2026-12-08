@@ -1,0 +1,7 @@
+fn matmul(A, B):
+  C = zeros(rows(A), cols(B))
+  for i in 0..rows(A):
+    for j in 0..cols(B):
+      for k in 0..cols(A):
+        C[i][j] += A[i][k] * B[k][j]
+  return C
