@@ -1,0 +1,6 @@
+# Document Numerics Rigor Contract For Sky
+
+<!-- drafted by the CIOS dev queue (job #4704, model tier large); merged on green CI, reported -->
+## Numerics Rigor Contract for Skynet Floating Point
+
+Skynet components require strict floating point handling to support reliable paper evaluations and testnet simulations. All calculations must use double precision with explicit bounds checks to prevent overflow or underflow during operations such as downside deviation and regime weighting. Results from fitness functions and Monte Carlo runs shall be validated against fixed reference vectors before any scheduling decision. Kernel code remains freestanding C11 and avoids external math libraries beyond those already present in the source tree. Every numeric routine must document its error tolerance and rounding mode. Changes to these routines stay minimal and undergo local verification only. No production deployment occurs until all test vectors pass with documented margins. This contract applies exclusively to research slices and engineering roadmaps. Updates follow additive documentation rules and respect load limits on constrained hardware. Compliance ensures consistent outcomes across repeated paper backtests without introducing nondeterministic behavior.
