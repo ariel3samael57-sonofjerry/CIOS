@@ -1,3 +1,14 @@
+#include <stdbool.h>
+bool matmul_unit(double *c, const double *a, const double *b, int n) {
+  if (n <= 0) return false;
+  for (int i = 0; i < n; i++)
+    for (int j = 0; j < n; j++) {
+      c[i*n + j] = 0.0;
+      for (int k = 0; k < n; k++)
+        c[i*n + j] += a[i*n + k] * b[k*n + j];
+    }
+  return true;
+}
 #include <stddef.h>
 
 int matmul(double *C, const double *A, const double *B,
