@@ -1,0 +1,9 @@
+fn step_rigid2d(state: &mut [f64;6], dt: f64, force: [f64;2]) {
+    let m = state[0];
+    let i = state[1];
+    let vx = state[2] + force[0]/m * dt;
+    let vy = state[3] + force[1]/m * dt;
+    let w  = state[4];
+    state[2] = vx; state[3] = vy; state[4] = w;
+    state[5] += w * dt;
+}
