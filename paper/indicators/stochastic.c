@@ -1,5 +1,20 @@
 #include <stdint.h>
 
+static inline uint32_t stoch_osc(uint32_t close, uint32_t low, uint32_t high, uint32_t period) {
+    static uint32_t lows[14], highs[14], closes[14];
+    static uint8_t idx = 0;
+    lows[idx] = low; highs[idx] = high; closes[idx] = close;
+    idx = (idx + 1) % period;
+    uint32_t minl = lows[0], maxh = highs[0];
+    for (uint8_t i = 1; i < period; i++) {
+        if (lows[i] < minl) minl = lows[i];
+        if (highs[i] > maxh) maxh = highs[i];
+    }
+    if (maxh == minl) return 50;
+    return 100 * (close - minl) / (maxh - minl);
+}
+#include <stdint.h>
+
 static double minv(double a, double b) { return a < b ? a : b; }
 static double maxv(double a, double b) { return a > b ? a : b; }
 
