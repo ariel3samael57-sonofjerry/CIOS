@@ -78,9 +78,59 @@ int main(void) {
     ut_key(&t, 0x3A, b);
     CHECK(key(0x10) == 'q', "caps off");
     char c;
-    CHECK(ut_key(&t, 0xE0, &c) == UT_K_NONE && ut_key(&t, 0x48, &c) == UT_K_NONE, "E0 arrow swallowed");
+    /* slice B: E0-prefixed Up/Down/PgUp/PgDn become scroll keys; other
+     * extended codes and extended break codes stay swallowed */
+    CHECK(ut_key(&t, 0xE0, &c) == UT_K_NONE && ut_key(&t, 0x48, &c) == UT_K_UP, "E0 up");
+    CHECK(ut_key(&t, 0xE0, &c) == UT_K_NONE && ut_key(&t, 0x50, &c) == UT_K_DOWN, "E0 down");
+    CHECK(ut_key(&t, 0xE0, &c) == UT_K_NONE && ut_key(&t, 0x49, &c) == UT_K_PGUP, "E0 pgup");
+    CHECK(ut_key(&t, 0xE0, &c) == UT_K_NONE && ut_key(&t, 0x51, &c) == UT_K_PGDN, "E0 pgdn");
+    CHECK(ut_key(&t, 0xE0, &c) == UT_K_NONE && ut_key(&t, 0xC8, &c) == UT_K_NONE, "E0 break swallowed");
+    CHECK(ut_key(&t, 0xE0, &c) == UT_K_NONE && ut_key(&t, 0x1D, &c) == UT_K_NONE, "E0 ctrl swallowed");
+    CHECK(ut_key(&t, 0x48, &c) == UT_K_NONE, "keypad 8 without E0 is not up");
     CHECK(ut_key(&t, 0x1C, &c) == UT_K_ENTER && ut_key(&t, 0x0E, &c) == UT_K_BS &&
           ut_key(&t, 0x01, &c) == UT_K_ESC && ut_key(&t, 0x9C, &c) == UT_K_NONE, "specials");
+
+    /* scrollback: 10 lines, 4 output rows (rows=5) */
+    ut_init(&t, 20, 5);
+    for (int i = 0; i < 10; i++) { snprintf(b, sizeof b, "s%d", i); ut_push(&t, b); }
+    CHECK(ut_view_max(&t) == 6, "view max %d", ut_view_max(&t));
+    ut_view_up(&t, 1);
+    ut_render(&t, "", 1, fr);
+    CHECK(rtrim_eq(fr[0], "s5") && rtrim_eq(fr[3], "s8") && rtrim_eq(fr[4], "$ _"), "up 1: '%s'..'%s'", fr[0], fr[3]);
+    ut_view_page_up(&t);                              /* +4 -> 5 */
+    ut_render(&t, "", 1, fr);
+    CHECK(t.view == 5 && rtrim_eq(fr[0], "s1") && rtrim_eq(fr[3], "s4"), "pgup: view %d '%s'", t.view, fr[0]);
+    ut_view_up(&t, 100);                              /* clamps at the oldest */
+    ut_render(&t, "", 1, fr);
+    CHECK(t.view == 6 && rtrim_eq(fr[0], "s0") && rtrim_eq(fr[3], "s3"), "top clamp: view %d '%s'", t.view, fr[0]);
+    ut_push(&t, "new");                               /* scrolled back: screen holds still */
+    ut_render(&t, "", 1, fr);
+    CHECK(t.view == 7 && rtrim_eq(fr[0], "s0") && rtrim_eq(fr[3], "s3"), "push keeps view: %d '%s'", t.view, fr[0]);
+    ut_view_page_down(&t);
+    ut_view_down(&t, 100);                            /* clamps at the bottom */
+    ut_render(&t, "", 1, fr);
+    CHECK(t.view == 0 && rtrim_eq(fr[3], "new") && rtrim_eq(fr[0], "s7"), "bottom: view %d '%s'", t.view, fr[3]);
+    ut_view_up(&t, 3);
+    ut_view_reset(&t);
+    CHECK(t.view == 0, "reset");
+    ut_view_up(&t, 2);
+    ut_clear(&t);
+    CHECK(t.view == 0 && ut_view_max(&t) == 0, "clear resets view");
+    /* wrapped lines scroll by visual row; a wider resize clamps the view */
+    ut_init(&t, 60, 3);                               /* 2 output rows */
+    ut_push(&t, seventy);                             /* 2 rows at 60 cols */
+    ut_push(&t, "tail");
+    CHECK(ut_view_max(&t) == 1, "wrap max %d", ut_view_max(&t));
+    ut_view_up(&t, 1);
+    ut_render(&t, "", 1, fr);
+    CHECK(strncmp(fr[0], seventy, 60) == 0 && strncmp(fr[1], seventy + 60, 10) == 0, "wrap scroll");
+    ut_resize(&t, 80, 3);                             /* now 1 + 1 rows: nothing to scroll */
+    CHECK(t.view == 0, "resize clamp %d", t.view);
+    /* fewer lines than the screen: nothing to scroll */
+    ut_init(&t, 20, 5);
+    ut_push(&t, "only");
+    ut_view_page_up(&t);
+    CHECK(t.view == 0, "short history view %d", t.view);
 
     /* blink: 50-tick phases at 100 Hz */
     CHECK(ut_blink_on(0) && ut_blink_on(49) && !ut_blink_on(50) && ut_blink_on(100), "blink");
