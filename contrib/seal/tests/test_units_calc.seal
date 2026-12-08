@@ -1,0 +1,56 @@
+use "../examples/units_lib.seal";
+
+fn dim_is(q: Qty, m: Int, kg: Int, s: Int) -> Bool {
+    return q.ok && q.m == m && q.kg == kg && q.s == s;
+}
+
+fn main() -> Unit {
+    // speed = length / time
+    let speed = q_div(q_length(100), q_time(20));
+    assert(dim_is(speed, 1, 0, 0 - 1));
+    assert_eq(speed.v, 5);
+
+    // force = mass * (speed / time) is kg m s^-2; Newton's second law
+    let accel = q_div(q_new(10, 1, 0, 0 - 1), q_time(5));
+    assert(dim_is(accel, 1, 0, 0 - 2));
+    assert_eq(accel.v, 2);
+    let force = q_mul(q_mass(3), accel);
+    assert(dim_is(force, 1, 1, 0 - 2));
+    assert_eq(force.v, 6);
+
+    // energy two ways has the same dimension: F * d and m v^2 / 2
+    let work = q_mul(force, q_length(4));
+    let v = q_new(3, 1, 0, 0 - 1);
+    let ke = q_div_int(q_mul(q_mass(2), q_mul(v, v)), 2);
+    assert(dim_is(work, 2, 1, 0 - 2));
+    assert(dim_is(ke, 2, 1, 0 - 2));
+    assert(q_same_dim(work, ke));
+    assert_eq(work.v, 24);
+    assert_eq(ke.v, 9);
+
+    // add/sub need equal dimensions and keep them
+    let total = q_add(q_length(7), q_length(5));
+    assert(dim_is(total, 1, 0, 0));
+    assert_eq(total.v, 12);
+    assert_eq(q_sub(q_length(7), q_length(5)).v, 2);
+    assert(!q_add(speed, q_time(1)).ok);  // m/s + s
+    assert(!q_sub(q_length(1), q_mass(1)).ok);  // m - kg
+
+    // dimensions cancel: length / length is dimensionless
+    let ratio = q_div(q_length(9), q_length(3));
+    assert(q_dimensionless(ratio));
+    assert_eq(ratio.v, 3);
+    assert(!q_dimensionless(speed));
+
+    // failures propagate and never abort
+    assert(!q_div(q_length(1), q_time(0)).ok);
+    assert(!q_div_int(q_length(1), 0).ok);
+    assert(!q_mul(q_bad(), q_length(1)).ok);
+    assert(!q_add(q_length(1), q_mul(q_bad(), q_length(1))).ok);
+
+    // integer division truncates toward zero, dimension stays exact
+    let t = q_div(q_length(7), q_time(2));
+    assert_eq(t.v, 3);
+    assert(dim_is(t, 1, 0, 0 - 1));
+    print("units ok");
+}
