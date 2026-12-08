@@ -1,3 +1,10 @@
+#include <stdbool.h>
+
+bool vwap_deviation_ok(double price, double vwap, double max_dev) {
+    if (vwap == 0.0) return false;
+    double dev = (price > vwap) ? (price - vwap) : (vwap - price);
+    return (dev / vwap) <= max_dev;
+}
 #include <stdint.h>
 
 /* paper-only drawdown-duration stub */
