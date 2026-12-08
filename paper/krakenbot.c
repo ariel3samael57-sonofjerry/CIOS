@@ -1,3 +1,7 @@
+double pos_size_vol_target(double equity, double vol, double tgt_vol) {
+    if (vol <= 0.0) return 0.0;
+    return equity * (tgt_vol / vol);
+}
 #include <stdint.h>
 
 static uint64_t session_volume(uint64_t sid, uint64_t ticks) {
