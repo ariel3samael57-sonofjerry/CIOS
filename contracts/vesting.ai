@@ -1,0 +1,8 @@
+contract MinimalVesting {
+  beneficiary: address
+  total: uint256
+  start: uint64
+  cliff: uint64
+  duration: uint64
+  released: uint256
+}
