@@ -1,6 +1,9 @@
 #include <stdint.h>
 
 struct metrics {
+int precision(int tp, int fp) { return tp + fp ? 100 * tp / (tp + fp) : 0; }
+int recall(int tp, int fn) { return tp + fn ? 100 * tp / (tp + fn) : 0; }
+int false_pos_budget(int fp, int total) { return total ? 100 * fp / total : 0; }
     double precision;
     double recall;
     double fp_budget;
