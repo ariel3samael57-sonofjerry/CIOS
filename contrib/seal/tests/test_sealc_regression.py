@@ -40,6 +40,10 @@ class SealcRegression(unittest.TestCase):
         # Needs `pub fn util_double` in examples/libutil.seal (3.x visibility rule).
         self.assertEqual(run_file("examples/multifile.seal"), "42")
 
+    def test_wave1d(self):
+        # Job #3620: SEAL 1D wave equation vs d'Alembert (exact at Courant 1).
+        self.assertIn("wave1d ok", run_file("tests/test_wave1d.seal"))
+
     def test_export_flag(self):
         src = "export fn foo() -> Int { return 1; } fn main() -> Unit { print(foo()); }"
         p = sealc.Parser(sealc.Lexer(src).tokenize()).parse()

@@ -1,0 +1,13 @@
+// 1D wave equation demo (queue job #3620); the solver is examples/wave1d_lib.seal.
+use "wave1d_lib.seal";
+
+// Prints the right crest cell for t = 0..4 (SEAL has no Int-to-String, so
+// each value is its own line): 5 6 7 8 9.
+fn main() -> Unit {
+    let n = 11;
+    for t in 0..5 {
+        let u = wave_run(n, 5, 4, t);
+        print(wave_crest(u, n, 5));
+        buf_free(u);
+    }
+}
