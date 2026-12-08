@@ -1,0 +1,5 @@
+fn conv1d(sig: [f32], ker: [f32]) -> [f32] {
+    let n = len(sig); let m = len(ker); let out = [0.0; n];
+    for i in 0..n { for j in 0..m { if i+j < n { out[i] += sig[i+j] * ker[j]; } } }
+    return out;
+}
