@@ -1,0 +1,5 @@
+# Paper Study Of Cross Exchange Basis Conv
+
+<!-- drafted by the CIOS dev queue (job #5579, model tier large); merged on green CI, reported -->
+## Paper study of cross-exchange basis convergence on Kraken pairs (part A: smaller slice)
+Archive-based convergence analysis examines historical price spreads across Kraken trading pairs using stored market records. The work stays limited to paper or testnet environments with no mainnet activity, no real wallets, and no live orders. All runs rely on cios-model through a fallback chain that begins with gemini, continues to groq, then openrouter, and ends with a local instance when earlier options are unavailable. Part A restricts scope to a smaller data slice to keep processing time short and results easy to verify. Output files remain in the queue directory and follow existing naming rules. Changes stay minimal, are committed locally, and undergo basic checks before any further steps. The approach records convergence metrics without external network calls beyond the defined model chain. This slice serves as the first stage before any larger review.
