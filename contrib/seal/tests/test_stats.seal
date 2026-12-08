@@ -1,0 +1,49 @@
+// Job #4790: std/stats mean, variance and standard deviation.
+use "../std/stats.seal";
+
+fn samples4() -> Any {
+    let mut v = buf_new(4);
+    buf_push(v, 1); buf_push(v, 2); buf_push(v, 3); buf_push(v, 4);
+    return v;
+}
+
+fn samples8() -> Any {
+    let mut v = buf_new(8);
+    buf_push(v, 2); buf_push(v, 4); buf_push(v, 4); buf_push(v, 4);
+    buf_push(v, 5); buf_push(v, 5); buf_push(v, 7); buf_push(v, 9);
+    return v;
+}
+
+fn main() -> Unit {
+    let a = samples4();
+    assert_eq(stats_sum(a, 4), 10);
+    assert_eq(stats_mean_fx(a, 4), 2500000);
+    // population variance 1.25
+    assert_eq(stats_variance_fx(a, 4), 1250000);
+    // sqrt(1.25) = 1.118033...
+    assert_eq(stats_stddev_fx(a, 4), 1118033);
+
+    let b = samples8();
+    assert_eq(stats_mean_fx(b, 8), 5000000);
+    assert_eq(stats_variance_fx(b, 8), 4000000);
+    assert_eq(stats_stddev_fx(b, 8), 2000000);
+
+    // constant data has zero variance; a single sample too
+    let mut c = buf_new(3);
+    buf_push(c, 7); buf_push(c, 7); buf_push(c, 7);
+    assert_eq(stats_variance_fx(c, 3), 0);
+    assert_eq(stats_mean_fx(c, 3), 7000000);
+    assert_eq(stats_variance_fx(c, 1), 0);
+
+    // negative samples
+    let mut d = buf_new(2);
+    buf_push(d, 0 - 3); buf_push(d, 3);
+    assert_eq(stats_mean_fx(d, 2), 0);
+    assert_eq(stats_variance_fx(d, 2), 9000000);
+
+    // empty input
+    assert_eq(stats_mean_fx(a, 0), 0);
+    assert_eq(stats_variance_fx(a, 0), 0);
+    buf_free(a); buf_free(b); buf_free(c); buf_free(d);
+    print("stats ok");
+}

@@ -1,0 +1,38 @@
+// std/stats: mean, variance and standard deviation of Int samples (job #4790).
+//
+// Samples live in a buffer (buf_new / buf_push), n of them. Results are
+// fixed point with 1.0 == 1_000_000 (the std/fixed and std/ode scale).
+// Variance is the population variance, computed exactly as
+//   (n * sum(x^2) - sum(x)^2) * 1e6 / n^2
+// so it is exact up to the final truncation. Keep |x| below about 1e6 and n
+// below about 1e5 so the intermediate sums stay inside Int. n == 0 gives 0.
+
+use "fixed.seal";
+
+pub fn stats_sum(v: Any, n: Int) -> Int {
+    let mut s = 0;
+    for i in 0..n { s = s + buf_get(v, i); }
+    return s;
+}
+
+pub fn stats_mean_fx(v: Any, n: Int) -> Int {
+    if n == 0 { return 0; }
+    return (stats_sum(v, n) * 1000000) / n;
+}
+
+pub fn stats_variance_fx(v: Any, n: Int) -> Int {
+    if n == 0 { return 0; }
+    let mut s1 = 0;
+    let mut s2 = 0;
+    for i in 0..n {
+        let x = buf_get(v, i);
+        s1 = s1 + x;
+        s2 = s2 + x * x;
+    }
+    return ((n * s2 - s1 * s1) * 1000000) / (n * n);
+}
+
+// Standard deviation, scaled: floor(sqrt(variance_fx * 1e6)).
+pub fn stats_stddev_fx(v: Any, n: Int) -> Int {
+    return fx_isqrt(stats_variance_fx(v, n) * 1000000);
+}
