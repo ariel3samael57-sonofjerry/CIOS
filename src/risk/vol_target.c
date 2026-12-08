@@ -1,3 +1,11 @@
+/* paper-only volatility target sizer */
+static double vol_target_size(double realized_vol, double target_vol, double equity) {
+    if (realized_vol <= 0.0) return 0.0;
+    double scale = target_vol / realized_vol;
+    if (scale > 2.0) scale = 2.0;
+    if (scale < 0.1) scale = 0.1;
+    return equity * scale;
+}
 #include "sizing.h"
 #include <stdint.h>
 #include <stddef.h>
