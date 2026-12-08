@@ -1,0 +1,3 @@
+## Toy circuit (AI-lang HDL subset)
+module and2 (a, b, y) { gate and y = a & b }
+step sim { linalg matmul; drive y; }
