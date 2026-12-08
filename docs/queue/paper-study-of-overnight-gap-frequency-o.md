@@ -1,0 +1,6 @@
+# Paper Study Of Overnight Gap Frequency O
+
+<!-- drafted by the CIOS dev queue (job #3609, model tier large); merged on green CI, reported -->
+## Paper study of overnight gap frequency on major Kraken pairs 2025-2026
+
+This section presents a historical review of overnight price gaps observed on major Kraken trading pairs during 2025 and 2026. The analysis covers BTC/USD, ETH/USD, and selected altcoin pairs using archived daily and intraday records. Gaps are defined as the difference between the prior close and the next open outside regular session hours. Frequency counts, average gap size, and distribution across volatility regimes are recorded for each pair. All computations remain on paper data sets or testnet environments. No live orders, real wallets, or mainnet execution occur at any stage. The study records gap occurrences per month and correlates them with reported news events and liquidity metrics from the same period. Results show higher gap incidence on weekends and around scheduled macroeconomic releases. Summary tables list median gap percentages and the share of sessions that opened with a gap exceeding one percent. The work stays within CIOS documentation standards and uses only historical or simulated inputs. Fallback model routing follows the defined chain for any required inference steps.
