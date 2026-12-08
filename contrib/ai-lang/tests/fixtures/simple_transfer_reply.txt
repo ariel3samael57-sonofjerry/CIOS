@@ -1,0 +1,30 @@
+Here is the contract:
+
+```solidity
+// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.0;
+
+contract SimpleTransfer {
+    mapping(address => uint256) public balances;
+    uint256 public totalSupply;
+
+    event Transfer(address indexed from, address indexed to, uint256 amount);
+
+    constructor(uint256 supply) {
+        balances[msg.sender] = supply;
+        totalSupply = supply;
+        emit Transfer(address(0), msg.sender, supply);
+    }
+
+    function transfer(address to, uint256 amount) public returns (bool) {
+        require(to != address(0), "transfer to zero address");
+        require(balances[msg.sender] >= amount, "insufficient balance");
+        balances[msg.sender] = balances[msg.sender] - amount;
+        balances[to] = balances[to] + amount;
+        emit Transfer(msg.sender, to, amount);
+        return true;
+    }
+}
+```
+
+It keeps totalSupply constant: transfer only moves balance between accounts.
