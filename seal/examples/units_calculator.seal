@@ -1,0 +1,6 @@
+fn calc_units(a: f64, unit_a: str, b: f64, unit_b: str) -> f64 {
+    let ua = normalize(unit_a);
+    let ub = normalize(unit_b);
+    assert(ua == ub);
+    a + b
+}
