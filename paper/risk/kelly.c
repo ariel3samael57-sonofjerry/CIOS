@@ -1,3 +1,9 @@
+/* paper risk test: kelly fractional */
+static double kelly_frac(double p, double b) {
+    if (b <= 0.0 || p <= 0.0 || p >= 1.0) return 0.0;
+    double f = p - (1.0 - p) / b;
+    return f > 0.0 ? f : 0.0;
+}
 /* paper risk: kelly variant (testnet only) */
 double cios_kelly_size(double win_p, double b) {
     if (win_p <= 0.0 || b <= 0.0) return 0.0;
