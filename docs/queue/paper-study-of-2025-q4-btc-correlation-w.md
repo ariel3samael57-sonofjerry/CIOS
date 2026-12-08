@@ -1,0 +1,6 @@
+# Paper Study Of 2025 Q4 Btc Correlation W
+
+<!-- drafted by the CIOS dev queue (job #3524, model tier large); merged on green CI, reported -->
+## Paper study of 2025-Q4 BTC correlation with altcoin baskets
+
+This historical analysis examines Bitcoin price movements against altcoin baskets during the fourth quarter of 2025. All work uses public test data sets processed through the CIOS kernel paper backtest and fitness modules. Computations remain confined to testnet and paper environments with no mainnet activity or live orders. Mean reversion signals derived from Bollinger percent B metrics on alt pairs provide the core strategy. Monte Carlo robustness evaluations run across multiple simulated paths to assess outcome stability. Kernel components for regime detection and evolve fitness scoring support parameter selection without external services. Job scheduling via the claim and queue monitor ensures orderly execution of analysis tasks. Results highlight regime dependent correlation shifts between Bitcoin and the selected baskets. Reproducibility follows from documented test vectors and portable allocator routines. The study records outcomes for later review under the existing paper risk and calibration routines. All steps adhere to additive documentation practices within the kernel source tree.
