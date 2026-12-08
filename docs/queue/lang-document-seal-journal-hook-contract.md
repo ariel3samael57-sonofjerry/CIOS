@@ -1,0 +1,6 @@
+# Lang Document Seal Journal Hook Contract
+
+<!-- drafted by the CIOS dev queue (job #4782, model tier large); merged on green CI, reported -->
+## SEAL Journal Hook Contract for CIOS Integration
+
+The SEAL journal hook contract defines a minimal interface for structured event logging inside the CIOS kernel. It extends the existing journal module by exposing a registration point that accepts timestamped entries while respecting fixed buffer sizes and sequence ordering. Hooks operate only in paper or testnet contexts and never reference live networks, wallets, or external keys. Implementation follows the documented fallback chain that begins with cios-model and continues through gemini, groq, openrouter, and local execution when needed. All additions remain additive, keep diffs small, and preserve the freestanding C11 style used throughout kernel sources. The contract guarantees that registered hooks receive events from core subsystems such as process scheduling, device drivers, and memory management without introducing new runtime overhead. Validation occurs through existing test vectors before any local commit. This approach maintains compatibility with the current journal layout and supports future extensions only after review against the same safety rules.
