@@ -1,0 +1,6 @@
+# Document Testnet Smart Contract Deployme
+
+<!-- drafted by the CIOS dev queue (job #4730, model tier large); merged on green CI, reported -->
+## Document testnet smart-contract deployment checklist
+
+Testnet smart-contract deployment follows a strict paper-only sequence that begins with cios-model invocation. The model chain attempts gemini first, falls back to groq, then openrouter, and finally local execution when prior options fail. Every generated step must remain confined to testnet addresses and simulated accounts. No real wallets, private keys, or live credentials enter any file or command. Changes stay additive and are committed locally only after CI reports green status. The checklist records each verification point in sequence: environment isolation, contract compilation under freestanding constraints, gas estimation on testnet parameters, and final dry-run execution. Observers confirm absence of mainnet references before any further action. All outputs undergo word-count and format review to eliminate redundant text. The process ends with a signed ledger entry noting model path taken and testnet outcome. This approach keeps total scope minimal while preserving traceability across repeated runs.
