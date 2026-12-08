@@ -1,0 +1,102 @@
+// 2D rigid-body stepper with dimensional analysis (queue job #3612).
+// No main here: examples/rigid_body.seal runs it and tests/test_rigid_body.seal
+// checks it.
+//
+// A rigid body in the plane has three degrees of freedom: x, y and the angle
+// theta. Under a constant force F at the centre of mass and a constant torque
+// tau, each one is an independent "position, velocity" pair with constant
+// acceleration, so each is the linear system y' = A y that std/ode steps,
+// with the state (p, v, 1) and the constant 1 carrying the acceleration:
+//
+//   p' = v       v' = a * 1       1' = 0
+//
+// The accelerations come from units_lib.seal, so the physics is checked by
+// dimension, not by luck: F / m must be a length over time squared (m s^-2),
+// and tau / I must be 1 / time squared because the moment of inertia I is
+// kg m^2 and the torque is kg m^2 s^-2 (the angle is dimensionless).
+// A quantity with the wrong dimension is refused before any stepping.
+//
+// Numbers: positions and velocities are plain Int in SI units (m, m/s, rad,
+// rad/s). Inside the stepper they are fixed point with ode_one() = 1_000_000
+// per 1.0, and the step h is passed the same way (100000 is 0.1 s). Constant
+// acceleration is integrated exactly by RK4, so results match the closed form
+// p0 + v0 t + a t^2 / 2 up to the stepper's truncation.
+use "../std/ode.seal";
+use "units_lib.seal";
+
+// m s^-2 and s^-2 as dimension templates.
+pub fn dim_accel() -> Qty { return q_new(0, 1, 0, 0 - 2); }
+pub fn dim_force() -> Qty { return q_new(0, 1, 1, 0 - 2); }
+pub fn dim_torque() -> Qty { return q_new(0, 2, 1, 0 - 2); }
+pub fn dim_inertia() -> Qty { return q_new(0, 2, 1, 0); }
+pub fn dim_ang_accel() -> Qty { return q_new(0, 0, 0, 0 - 2); }
+pub fn dim_energy() -> Qty { return q_new(0, 2, 1, 0 - 2); }
+
+pub fn force_ok(f: Qty) -> Bool { return f.ok && q_same_dim(f, dim_force()); }
+pub fn torque_ok(t: Qty) -> Bool { return t.ok && q_same_dim(t, dim_torque()); }
+
+// Linear acceleration F / m; ok == false unless F is a force and m a mass.
+pub fn lin_accel(f: Qty, mass: Qty) -> Qty {
+    if !force_ok(f) { return q_bad(); }
+    if !(mass.ok && mass.m == 0 && mass.kg == 1 && mass.s == 0) { return q_bad(); }
+    return q_div(f, mass);
+}
+
+// Angular acceleration tau / I; ok == false unless tau is a torque and I a moment of inertia.
+pub fn ang_accel(tau: Qty, inertia: Qty) -> Qty {
+    if !torque_ok(tau) { return q_bad(); }
+    if !(inertia.ok && q_same_dim(inertia, dim_inertia())) { return q_bad(); }
+    return q_div(tau, inertia);
+}
+
+// State vector (p, v, 1) in fixed point.
+pub fn axis_state(p0: Int, v0: Int) -> Any {
+    let y = ode_vec(3);
+    buf_set(y, 0, p0 * ode_one());
+    buf_set(y, 1, v0 * ode_one());
+    buf_set(y, 2, ode_one());
+    return y;
+}
+
+// The matrix A for constant acceleration a (plain Int, SI units).
+pub fn axis_matrix(a: Int) -> Any {
+    let m = mat_zero(3);
+    mat_set(m, 3, 0, 1, ode_one());
+    mat_set(m, 3, 1, 2, a * ode_one());
+    return m;
+}
+
+// Advance one axis in place by `steps` RK4 steps of size h (fixed point).
+// Returns steps taken (see ode_run).
+pub fn axis_step(y: Any, a: Int, steps: Int, h: Int) -> Int {
+    let m = axis_matrix(a);
+    let n = ode_run(m, y, 3, h, steps, 4);
+    buf_free(m);
+    return n;
+}
+
+// Position and velocity of an axis state, rounded back to plain Int.
+pub fn axis_pos(y: Any) -> Int { return buf_get(y, 0) / ode_one(); }
+pub fn axis_vel(y: Any) -> Int { return buf_get(y, 1) / ode_one(); }
+
+// Kinetic energy 1/2 m v^2 as a quantity (joules), for a speed in m/s.
+pub fn kinetic(mass: Qty, v: Int) -> Qty {
+    let speed = q_new(v, 1, 0, 0 - 1);
+    return q_div_int(q_mul(mass, q_mul(speed, speed)), 2);
+}
+
+// Rotational energy 1/2 I w^2 as a quantity (joules); the angular speed w is in rad/s.
+pub fn rot_kinetic(inertia: Qty, w: Int) -> Qty {
+    let rate = q_new(w, 0, 0, 0 - 1);
+    return q_div_int(q_mul(inertia, q_mul(rate, rate)), 2);
+}
+
+// Work of a constant force F over a displacement d along it: F * d in joules.
+pub fn work(f: Qty, d: Int) -> Qty {
+    return q_mul(f, q_length(d));
+}
+
+// Work of a constant torque over an angle (dimensionless): tau * theta in joules.
+pub fn work_rot(tau: Qty, theta: Int) -> Qty {
+    return q_mul(tau, q_new(theta, 0, 0, 0));
+}

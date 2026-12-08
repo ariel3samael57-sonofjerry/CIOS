@@ -1,0 +1,27 @@
+// Units calculator demo (queue job #3726): dimension-tagged quantities in SEAL.
+// The library is examples/units_lib.seal. For each result the demo prints, one
+// value per line (SEAL has no Int-to-String, see
+// docs/queue/seal-units-calculator-gap-report.md): label, ok, value and the
+// exponents of m, kg, s. Expected: speed 5 m/s; force 6 N (1 1 -2); kinetic
+// energy 9 J (2 1 -2); and speed+time fails (ok false).
+use "units_lib.seal";
+
+fn show(label: String, q: Qty) -> Unit {
+    print(label);
+    print(q.ok);
+    print(q.v);
+    print(q.m);
+    print(q.kg);
+    print(q.s);
+}
+
+fn main() -> Unit {
+    let speed = q_div(q_length(100), q_time(20));
+    let accel = q_div(q_new(10, 1, 0, 0 - 1), q_time(5));
+    let force = q_mul(q_mass(3), accel);
+    let ke = q_div_int(q_mul(q_mass(2), q_mul(q_new(3, 1, 0, 0 - 1), q_new(3, 1, 0, 0 - 1))), 2);
+    show("speed", speed);
+    show("force", force);
+    show("kinetic", ke);
+    show("speed+time", q_add(speed, q_time(1)));
+}

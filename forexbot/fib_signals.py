@@ -61,11 +61,23 @@ def _check_ohlc(o, h, lo, c) -> int:
     return n
 
 
+def _merge_same_kind(out: list[Swing], s: Swing) -> None:
+    """Append ``s`` keeping highs and lows alternating (more extreme wins)."""
+    if out and out[-1].kind == s.kind:
+        better = (s.price > out[-1].price) if s.kind == "high" else (s.price < out[-1].price)
+        if better:
+            out[-1] = s
+        return
+    out.append(s)
+
+
 def find_swings(highs: Sequence[float], lows: Sequence[float], left: int = 3,
-                right: int = 3) -> list[Swing]:
+                right: int = 3, merge: bool = True) -> list[Swing]:
     """Fractal swings: a bar whose high (low) is strictly the max (min) of
     ``left`` bars before and ``right`` bars after. Consecutive swings of the
-    same kind keep only the more extreme one, so highs and lows alternate."""
+    same kind keep only the more extreme one, so highs and lows alternate
+    (``merge=True``). Merging looks at later swings, so a bar-by-bar consumer
+    must use ``merge=False`` and merge as swings become known."""
     if left < 1 or right < 1:
         raise ValueError("left and right must be >= 1")
     if len(highs) != len(lows):
@@ -80,14 +92,11 @@ def find_swings(highs: Sequence[float], lows: Sequence[float], left: int = 3,
             raw.append(Swing(i, i + right, highs[i], "high"))
         if is_low:
             raw.append(Swing(i, i + right, lows[i], "low"))
+    if not merge:
+        return raw
     out: list[Swing] = []
     for s in raw:
-        if out and out[-1].kind == s.kind:
-            better = (s.price > out[-1].price) if s.kind == "high" else (s.price < out[-1].price)
-            if better:
-                out[-1] = s
-            continue
-        out.append(s)
+        _merge_same_kind(out, s)
     return out
 
 
@@ -160,13 +169,16 @@ def generate_signals(o: Sequence[float], h: Sequence[float], lo: Sequence[float]
                      min_leg_pips: float = 30.0, min_score: int = 3) -> list[Signal]:
     """Retracement-entry signals using only information known at each bar."""
     n = _check_ohlc(o, h, lo, c)
-    swings = find_swings(h, lo, left, right)
+    raw = find_swings(h, lo, left, right, merge=False)
     out: list[Signal] = []
-    k = 0               # swings[:k] are confirmed at the current bar
+    swings: list[Swing] = []   # merged as each swing becomes known: no look-ahead
+    r = 0
     used_leg = None     # one signal per leg
     for i in range(1, n):
-        while k < len(swings) and swings[k].known_at <= i - 1:
-            k += 1
+        while r < len(raw) and raw[r].known_at <= i - 1:
+            _merge_same_kind(swings, raw[r])
+            r += 1
+        k = len(swings)
         if k < 2:
             continue
         a, b = swings[k - 2], swings[k - 1]
@@ -184,13 +196,13 @@ def generate_signals(o: Sequence[float], h: Sequence[float], lo: Sequence[float]
                 used_leg = (a.index, b.index)
                 continue
             level_hit = lo[i] <= z_near
-            closes_back = c[i] > z_far
+            closes_back = z_far < c[i] < b.price
         else:
             if h[i] >= stop_lvl:
                 used_leg = (a.index, b.index)
                 continue
             level_hit = h[i] >= z_near
-            closes_back = c[i] < z_far
+            closes_back = b.price < c[i] < z_far
         if not (level_hit and closes_back):
             continue
         conf = confirmation(o[i], h[i], lo[i], c[i], o[i - 1], c[i - 1]) == side

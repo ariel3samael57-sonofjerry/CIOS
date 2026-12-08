@@ -45,5 +45,6 @@ export const ErrorCodes = {
     TYPE_MISMATCH: "AI0032",
     MODULE_NOT_FOUND: "AI0033",
     DUPLICATE_DEFINITION: "AI0034",
+    INVALID_DIMENSION: "AI0035",
     INTERNAL: "AI0099"
 } as const;

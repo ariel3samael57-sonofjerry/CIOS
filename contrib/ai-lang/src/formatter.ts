@@ -147,6 +147,8 @@ export function formatAI(source: string, file = "<input>"): string {
     let prevUnaryMinus = false;
     let atLineStart = true;
     let afterOpenBrace = false;
+    // Inside a dimension annotation (`Float[m/s^2]`): no spaces at all.
+    let inDim = false;
 
     const indentStr = (): string => INDENT.repeat(indent + paren + bracket);
 
@@ -193,7 +195,7 @@ export function formatAI(source: string, file = "<input>"): string {
         if (atLineStart) {
             cur = indentStr();
             atLineStart = false;
-        } else if (needsSpace(prev, tok, prevUnaryMinus)) {
+        } else if (!inDim && needsSpace(prev, tok, prevUnaryMinus)) {
             cur += " ";
         }
         // STRING tokens carry the contents without quotes (see lexer.readString).
@@ -274,12 +276,14 @@ export function formatAI(source: string, file = "<input>"): string {
             }
             case "LBRACKET":
                 bracket++;
+                if (prev !== null && prev.type === "IDENT" && (prev.value === "Int" || prev.value === "Float")) inDim = true;
                 emit(tok);
                 break;
             case "RBRACKET": {
                 if (prev !== null && tok.line > prev.line && !atLineStart) newline(tok);
                 bracket = Math.max(0, bracket - 1);
                 emit(tok);
+                inDim = false;
                 break;
             }
             default: {

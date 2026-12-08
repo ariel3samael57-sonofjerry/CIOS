@@ -1,0 +1,91 @@
+// Circuit timing analyzer: static timing analysis of an N-bit ripple-carry
+// adder built from the gates in circuit_sim.ai. Gate delays are in picoseconds,
+// all inputs arrive at t = 0. Arrival time at an output is the latest arrival
+// over its inputs plus the gate delay; slack is clock period minus the
+// critical path. ai has no `<`, so ordering goes through gt().
+fn gate_delay_not() -> Int {
+    return 1;
+}
+
+fn gate_delay_and() -> Int {
+    return 2;
+}
+
+fn gate_delay_or() -> Int {
+    return 2;
+}
+
+// xor = or(and(a, not b), and(not a, b)): not, and, or in series.
+fn gate_delay_xor() -> Int {
+    return gate_delay_not() + gate_delay_and() + gate_delay_or();
+}
+
+// a > b for non-negative delays: count up until one of them is reached.
+fn gt(a: Int, b: Int) -> Bool {
+    var i: Int = 0;
+    while (i != a and i != b) {
+        i = i + 1;
+    }
+    return i == b and a != b;
+}
+
+fn later(a: Int, b: Int) -> Int {
+    if (gt(a, b)) {
+        return a;
+    }
+    return b;
+}
+
+// Arrival of full_carry's output: from cin through and + or, or from a/b
+// through xor + and + or.
+fn carry_arrival(carry_in: Int) -> Int {
+    let through_cin: Int = carry_in + gate_delay_and() + gate_delay_or();
+    let through_ab: Int = gate_delay_xor() + gate_delay_and() + gate_delay_or();
+    return later(through_cin, through_ab);
+}
+
+// Arrival of full_sum's output: xor(xor(a, b), cin).
+fn sum_arrival(carry_in: Int) -> Int {
+    let through_cin: Int = carry_in + gate_delay_xor();
+    let through_ab: Int = gate_delay_xor() + gate_delay_xor();
+    return later(through_cin, through_ab);
+}
+
+// Critical path of an n-bit adder (n >= 1): the latest sum or carry-out.
+fn critical_path(bits: Int) -> Int {
+    var carry: Int = 0;
+    var worst: Int = 0;
+    var i: Int = 0;
+    while (i != bits) {
+        worst = later(worst, sum_arrival(carry));
+        carry = carry_arrival(carry);
+        i = i + 1;
+    }
+    return later(worst, carry);
+}
+
+fn slack(bits: Int, period: Int) -> Int {
+    return period - critical_path(bits);
+}
+
+fn meets_timing(bits: Int, period: Int) -> Bool {
+    return not gt(critical_path(bits), period);
+}
+
+// Widest adder that still fits in one clock period (0 when even 1 bit fails).
+fn max_width(period: Int) -> Int {
+    var bits: Int = 0;
+    while (meets_timing(bits + 1, period)) {
+        bits = bits + 1;
+    }
+    return bits;
+}
+
+fn main() -> Result<(), Error> effect(io) {
+    io::println(critical_path(1));
+    io::println(critical_path(4));
+    io::println(critical_path(8));
+    io::println(slack(8, 100));
+    io::println(max_width(100));
+    return Ok(());
+}

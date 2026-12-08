@@ -15,6 +15,7 @@ builtins. Prefer Result-style `try_*` APIs; see `docs/ERRORS.md`.
 | `std/net` | no code — documents the `tcp_*` builtins |
 | `std/os` | `extern` declarations for `write`/`exit`; documents `time_*`, `env_*`, `process_*`, `path_exists` |
 | `std/ffi` | `extern` declarations for libc `libc_memcpy`, `memset`, `malloc`, `free`, `puts`, `strlen` |
+| `std/ode` | fixed-step steppers for linear systems `y' = A y` in fixed point (`ode_euler_step`, `ode_midpoint_step`, `ode_rk4_step`, `ode_run`); builds on `std/linalg`, interpreter backend only (job #3737) |
 
 Load them with `use "std/fs.seal";` or `use "std::fs";` (see
 `docs/MODULES.md` for resolution rules).

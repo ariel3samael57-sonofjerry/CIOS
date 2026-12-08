@@ -1,0 +1,115 @@
+// std/ode: fixed-step ODE steppers for linear systems y' = A y (job #3737).
+//
+// SEAL has no floating point and no function values, so a generic
+// "pass in f" stepper is not expressible. This library steps the one family
+// that needs neither: linear systems with a constant n x n matrix A (spring,
+// oscillator, RC and RLC circuits, linearised plants). It builds on
+// std/linalg's row-major Int matrix buffers.
+//
+// Numbers are fixed point with ODE_ONE = 1_000_000 units per 1.0. A matrix
+// entry or state value x means x / ODE_ONE. The step size h is passed the
+// same way (h = 100000 is 0.1). Products are rescaled with truncation toward
+// zero. State vectors are n-element buffers (ode_vec / buf_get / buf_set).
+// Interpreter backend only: buffers cannot be passed to functions natively
+// yet (docs/FEATURE_MATRIX.md).
+//
+//   ode_euler_step    1st order, one derivative evaluation
+//   ode_midpoint_step 2nd order, two evaluations
+//   ode_rk4_step      4th order, four evaluations
+//
+// Each writes the new state into `out` (which must not alias `y`) and
+// returns n. ode_run applies a method for `steps` steps in place.
+
+use "linalg.seal";
+
+pub fn ode_one() -> Int {
+    return 1000000;
+}
+
+pub fn ode_mul(a: Int, b: Int) -> Int {
+    return (a * b) / 1000000;
+}
+
+pub fn ode_vec(n: Int) -> Any {
+    let mut v = buf_new(n);
+    for i in 0..n { buf_push(v, 0); }
+    return v;
+}
+
+// out = A * y  (A is n x n scaled, y and out are scaled vectors).
+pub fn ode_matvec(a: Any, y: Any, n: Int, out: Any) -> Int {
+    for i in 0..n {
+        let mut s = 0;
+        for j in 0..n { s = s + ode_mul(mat_get(a, n, i, j), buf_get(y, j)); }
+        buf_set(out, i, s);
+    }
+    return n;
+}
+
+// out = y + h * k
+fn _axpy(y: Any, h: Int, k: Any, n: Int, out: Any) -> Int {
+    for i in 0..n { buf_set(out, i, buf_get(y, i) + ode_mul(h, buf_get(k, i))); }
+    return n;
+}
+
+pub fn ode_euler_step(a: Any, y: Any, n: Int, h: Int, out: Any) -> Int {
+    let k1 = ode_vec(n);
+    ode_matvec(a, y, n, k1);
+    _axpy(y, h, k1, n, out);
+    buf_free(k1);
+    return n;
+}
+
+pub fn ode_midpoint_step(a: Any, y: Any, n: Int, h: Int, out: Any) -> Int {
+    let k1 = ode_vec(n);
+    let k2 = ode_vec(n);
+    let ym = ode_vec(n);
+    ode_matvec(a, y, n, k1);
+    _axpy(y, h / 2, k1, n, ym);
+    ode_matvec(a, ym, n, k2);
+    _axpy(y, h, k2, n, out);
+    buf_free(k1);
+    buf_free(k2);
+    buf_free(ym);
+    return n;
+}
+
+pub fn ode_rk4_step(a: Any, y: Any, n: Int, h: Int, out: Any) -> Int {
+    let k1 = ode_vec(n);
+    let k2 = ode_vec(n);
+    let k3 = ode_vec(n);
+    let k4 = ode_vec(n);
+    let t = ode_vec(n);
+    ode_matvec(a, y, n, k1);
+    _axpy(y, h / 2, k1, n, t);
+    ode_matvec(a, t, n, k2);
+    _axpy(y, h / 2, k2, n, t);
+    ode_matvec(a, t, n, k3);
+    _axpy(y, h, k3, n, t);
+    ode_matvec(a, t, n, k4);
+    for i in 0..n {
+        let s = buf_get(k1, i) + 2 * buf_get(k2, i) + 2 * buf_get(k3, i) + buf_get(k4, i);
+        buf_set(out, i, buf_get(y, i) + ode_mul(h, s) / 6);
+    }
+    buf_free(k1);
+    buf_free(k2);
+    buf_free(k3);
+    buf_free(k4);
+    buf_free(t);
+    return n;
+}
+
+// Advance y in place by `steps` steps. method: 1 Euler, 2 midpoint, 4 RK4.
+// Returns steps taken, or -1 for an unknown method.
+pub fn ode_run(a: Any, y: Any, n: Int, h: Int, steps: Int, method: Int) -> Int {
+    if method != 1 && method != 2 && method != 4 { return 0 - 1; }
+    let nxt = ode_vec(n);
+    for s in 0..steps {
+        if method == 1 { ode_euler_step(a, y, n, h, nxt); }
+        if method == 2 { ode_midpoint_step(a, y, n, h, nxt); }
+        if method == 4 { ode_rk4_step(a, y, n, h, nxt); }
+        for i in 0..n { buf_set(y, i, buf_get(nxt, i)); }
+    }
+    buf_free(nxt);
+    return steps;
+}

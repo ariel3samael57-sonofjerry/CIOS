@@ -1,0 +1,21 @@
+// Dimension annotations: Float[m/s] and friends are checked at compile time.
+// Adding metres to seconds, or returning m/s where m/s^2 is declared, is AI0032.
+// Dimensions are erased in the emitted TypeScript (they are plain numbers).
+fn speed(distance: Float[m], time: Float[s]) -> Float[m/s] {
+    return distance / time;
+}
+
+fn acceleration(v: Float[m/s], t: Float[s]) -> Float[m/s^2] {
+    return v / t;
+}
+
+fn force(mass: Float[kg], a: Float[m/s^2]) -> Float[kg*m/s^2] {
+    return mass * a;
+}
+
+fn main() -> Result<(), Error> effect(io) {
+    let v: Float[m/s] = speed(100.0, 8.0);
+    let a: Float[m/s^2] = acceleration(v, 2.0);
+    io::println(force(10.0, a));
+    return Ok(());
+}

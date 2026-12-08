@@ -1,0 +1,76 @@
+// Units library for the SEAL calculator (queue job #3726). No main here:
+// examples/units_calc.seal runs it and tests/test_units_calc.seal checks it.
+//
+// SEAL has no unit or dimension types, so a quantity is a struct that carries
+// its dimension as integer exponents of the SI base units metre, kilogram and
+// second. Arithmetic checks the tags at run time: add/sub need equal
+// dimensions, mul/div add/subtract exponents. A failed check (or a division by
+// zero) returns a quantity with ok == false and v == 0 instead of aborting,
+// because SEAL has no exceptions.
+
+struct Qty {
+    v: Int,
+    m: Int,
+    kg: Int,
+    s: Int,
+    ok: Bool,
+}
+
+pub fn q_new(v: Int, m: Int, kg: Int, s: Int) -> Qty {
+    return Qty { v: v, m: m, kg: kg, s: s, ok: true };
+}
+
+pub fn q_bad() -> Qty {
+    return Qty { v: 0, m: 0, kg: 0, s: 0, ok: false };
+}
+
+pub fn q_length(v: Int) -> Qty { return q_new(v, 1, 0, 0); }
+pub fn q_mass(v: Int) -> Qty { return q_new(v, 0, 1, 0); }
+pub fn q_time(v: Int) -> Qty { return q_new(v, 0, 0, 1); }
+
+pub fn q_same_dim(a: Qty, b: Qty) -> Bool {
+    return a.m == b.m && a.kg == b.kg && a.s == b.s;
+}
+
+fn invalid1(a: Qty) -> Bool {
+    return!a.ok;
+}
+
+fn invalid2(a: Qty, b: Qty) -> Bool {
+    return!a.ok || !b.ok;
+}
+
+fn mismatch(a: Qty, b: Qty) -> Bool {
+    return invalid2(a, b) || !q_same_dim(a, b);
+}
+
+pub fn q_add(a: Qty, b: Qty) -> Qty {
+    if mismatch(a, b) { return q_bad(); }
+    return q_new(a.v + b.v, a.m, a.kg, a.s);
+}
+
+pub fn q_sub(a: Qty, b: Qty) -> Qty {
+    if mismatch(a, b) { return q_bad(); }
+    return q_new(a.v - b.v, a.m, a.kg, a.s);
+}
+
+pub fn q_mul(a: Qty, b: Qty) -> Qty {
+    if invalid2(a, b) { return q_bad(); }
+    return q_new(a.v * b.v, a.m + b.m, a.kg + b.kg, a.s + b.s);
+}
+
+// Integer division truncates toward zero; the dimension is exact.
+pub fn q_div(a: Qty, b: Qty) -> Qty {
+    if invalid2(a, b) || b.v == 0 { return q_bad(); }
+    return q_new(a.v / b.v, a.m - b.m, a.kg - b.kg, a.s - b.s);
+}
+
+// Divide by a plain number (a dimensionless Int), e.g. the 1/2 in kinetic energy.
+pub fn q_div_int(a: Qty, n: Int) -> Qty {
+    if invalid1(a) || n == 0 { return q_bad(); }
+    return q_new(a.v / n, a.m, a.kg, a.s);
+}
+
+pub fn q_dimensionless(a: Qty) -> Bool {
+    return a.ok && a.m == 0 && a.kg == 0 && a.s == 0;
+}
