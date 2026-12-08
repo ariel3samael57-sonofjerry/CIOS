@@ -8,3 +8,12 @@ This section presents an offline historical analysis of flash crash recovery pat
 Analysis proceeds through cios-model with the specified fallback chain of gemini, then groq, then openrouter, then local execution. All steps remain confined to paper or testnet environments. No mainnet connections, live orders, or wallet operations occur at any stage.
 
 Recovery signatures are identified by measuring time to reestablish prior liquidity levels and volatility decay rates after abrupt price dislocations. Results feed into kernel-based simulation harnesses for validation against recorded sequences. Output consists of tabulated metrics and annotated timelines suitable for further review in the CIOS documentation queue. The approach prioritizes minimal resource use and reproducible steps on the target freestanding C11 environment.
+
+<!-- drafted by the CIOS dev queue (job #4733, model tier large); merged on green CI, reported -->
+## Paper study of flash-crash recovery patterns 2024-2026
+
+This section records historical analysis of flash-crash events from 2024 through 2026 for use in risk filter design. All work remains limited to paper or testnet environments. No mainnet activity, real wallets, keys, or live orders are involved at any stage. The study draws on public market data sets and backtest harnesses already present in the kernel sources. 
+
+Risk filters under review include downside deviation measures, regime detection via ADX thresholds, and Kelly-style position sizing variants. Recovery patterns examined cover rapid mean-reversion after liquidity shocks and the time required for order-book depth to stabilize. Each pattern is logged with date stamps and outcome metrics suitable for later Monte-Carlo robustness checks. 
+
+Development follows current CIOS practice: changes stay small, are committed locally, and are verified through existing test vectors before any further step. Model selection uses the defined fallback chain beginning with cios-model. Output length is kept within project bounds to avoid unnecessary tokens. The resulting filters will be integrated only after all paper tests pass and the scheduled date window opens.
