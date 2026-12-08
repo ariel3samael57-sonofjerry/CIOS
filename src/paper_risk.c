@@ -1,5 +1,12 @@
 #include <stdint.h>
 
+int paper_check_drawdown(int64_t peak, int64_t current, int64_t limit) {
+    if (peak <= 0) return 0;
+    int64_t dd = ((peak - current) * 10000) / peak;
+    return dd > limit ? 1 : 0;
+}
+#include <stdint.h>
+
 uint32_t kelly_approx(uint32_t p_win, uint32_t b_odds) {
     if (b_odds == 0) return 0;
     uint32_t q = 1000 - p_win;
