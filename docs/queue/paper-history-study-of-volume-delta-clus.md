@@ -1,0 +1,6 @@
+# Paper History Study Of Volume Delta Clus
+
+<!-- drafted by the CIOS dev queue (job #3989, model tier large); merged on green CI, reported -->
+## Paper history study of volume delta clustering during 2026 flash events
+
+This study examines volume delta patterns across archived tick records from public sources during selected 2026 flash events. All analysis remains on paper or testnet environments and draws exclusively from historical datasets without live feeds or execution. The workflow begins with cios-model and applies the fallback sequence of gemini, groq, openrouter, and local execution only when prior steps return incomplete results. Data ingestion focuses on timestamped price and volume fields to compute delta series at multiple granularities. Clustering routines group intervals by delta magnitude and sign to identify recurring structures around rapid price moves. Metrics track cluster size, duration, and proximity to event peaks while respecting strict separation between training windows and validation periods. Output consists of summary tables and regime counts that support later fitness evaluation in the kernel scheduler. The approach avoids any mainnet interaction, wallet references, or secret material. Results feed directly into paper backtest modules for robustness checks under controlled conditions.
