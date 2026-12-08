@@ -1,0 +1,94 @@
+// Toy gate-level circuit simulator: EDA primitives (gates, half and full
+// adders, a 4-bit ripple-carry adder) built from Bool functions, plus an
+// exhaustive test bench that checks the adder against integer addition.
+fn not_g(a: Bool) -> Bool {
+    return not a;
+}
+
+fn and_g(a: Bool, b: Bool) -> Bool {
+    return a and b;
+}
+
+fn or_g(a: Bool, b: Bool) -> Bool {
+    return a or b;
+}
+
+fn xor_g(a: Bool, b: Bool) -> Bool {
+    return or_g(and_g(a, not_g(b)), and_g(not_g(a), b));
+}
+
+fn half_sum(a: Bool, b: Bool) -> Bool {
+    return xor_g(a, b);
+}
+
+fn half_carry(a: Bool, b: Bool) -> Bool {
+    return and_g(a, b);
+}
+
+fn full_sum(a: Bool, b: Bool, cin: Bool) -> Bool {
+    return xor_g(xor_g(a, b), cin);
+}
+
+fn full_carry(a: Bool, b: Bool, cin: Bool) -> Bool {
+    return or_g(and_g(a, b), and_g(cin, xor_g(a, b)));
+}
+
+fn pow2(n: Int) -> Int {
+    var p: Int = 1;
+    var i: Int = 0;
+    while (i != n) {
+        p = p * 2;
+        i = i + 1;
+    }
+    return p;
+}
+
+// Bit i of x as a wire value (little endian, x >= 0).
+fn wire(x: Int, i: Int) -> Bool {
+    let bit: Int = x / pow2(i) - 2 * (x / pow2(i + 1));
+    return bit == 1;
+}
+
+// 4-bit ripple-carry adder: returns the 5-bit result (carry-out is bit 4).
+fn add4(x: Int, y: Int) -> Int {
+    var carry: Bool = false;
+    var out: Int = 0;
+    var i: Int = 0;
+    while (i != 4) {
+        let a: Bool = wire(x, i);
+        let b: Bool = wire(y, i);
+        if (full_sum(a, b, carry)) {
+            out = out + pow2(i);
+        }
+        carry = full_carry(a, b, carry);
+        i = i + 1;
+    }
+    if (carry) {
+        out = out + 16;
+    }
+    return out;
+}
+
+// Exhaustive test bench: number of input pairs where the circuit disagrees with x + y.
+fn mismatches() -> Int {
+    var bad: Int = 0;
+    var x: Int = 0;
+    while (x != 16) {
+        var y: Int = 0;
+        while (y != 16) {
+            if (add4(x, y) != x + y) {
+                bad = bad + 1;
+            }
+            y = y + 1;
+        }
+        x = x + 1;
+    }
+    return bad;
+}
+
+fn main() -> Result<(), Error> effect(io) {
+    io::println(add4(7, 9));
+    io::println(add4(15, 15));
+    io::println(mismatches());
+    return Ok(());
+}
