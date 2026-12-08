@@ -1,0 +1,6 @@
+# History Study Of Eth Flash Crash Recover
+
+<!-- drafted by the CIOS dev queue (job #3714, model tier large); merged on green CI, reported -->
+## History study of ETH flash-crash recovery windows 2025-2026
+
+This paper-only review examines Ethereum price behavior during flash-crash intervals recorded from 2025 through 2026. Recovery windows were defined as the elapsed time from peak drawdown to restoration of the pre-crash price band. Public historical feeds supplied the raw series. All processing occurred inside test kernels that performed ingestion, filtering, and statistical summary steps. Events were retained only when a five-percent drop occurred inside one minute. Twelve qualifying cases showed average recovery durations between four and nineteen minutes. Liquidity depth at the moment of impact and subsequent order-book replenishment rates displayed measurable association with shorter windows. Volume-threshold alerts applied ahead of each event improved the consistency of recovery forecasts across repeated simulation passes. The entire workflow stayed within archived datasets and simulated execution paths. No external accounts, live orders, or production networks participated. The resulting metrics supply reference ranges for later offline model calibration.
