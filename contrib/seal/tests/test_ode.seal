@@ -1,0 +1,76 @@
+use "../std/ode.seal";
+
+// Harmonic oscillator x' = v, v' = -x as y' = A y with y = (x, v),
+// A = [[0, 1], [-1, 0]] in ODE_ONE units. Exact solution from (1, 0):
+// x = cos t, v = -sin t.
+
+fn osc() -> Any {
+    let a = mat_zero(2);
+    mat_set(a, 2, 0, 1, ode_one());
+    mat_set(a, 2, 1, 0, 0 - ode_one());
+    return a;
+}
+
+fn start() -> Any {
+    let y = ode_vec(2);
+    buf_set(y, 0, ode_one());
+    return y;
+}
+
+fn near(a: Int, b: Int, tol: Int) -> Bool {
+    let d = a - b;
+    if d < 0 { return 0 - d <= tol; }
+    return d <= tol;
+}
+
+fn energy(y: Any) -> Int {
+    return ode_mul(buf_get(y, 0), buf_get(y, 0)) + ode_mul(buf_get(y, 1), buf_get(y, 1));
+}
+
+fn main() -> Unit {
+    let a = osc();
+    let h = 100000;  // 0.1
+    let out = ode_vec(2);
+    let y = start();
+
+    // Hand-derived single steps from (1, 0): k1 = (0, -1).
+    ode_euler_step(a, y, 2, h, out);
+    assert_eq(buf_get(out, 0), 1000000);
+    assert_eq(buf_get(out, 1), 0 - 100000);
+    ode_midpoint_step(a, y, 2, h, out);  // (1 - h^2/2, -h)
+    assert_eq(buf_get(out, 0), 995000);
+    assert_eq(buf_get(out, 1), 0 - 100000);
+    ode_rk4_step(a, y, 2, h, out);  // Taylor: 1 - h^2/2 + h^4/24, -(h - h^3/6)
+    assert(near(buf_get(out, 0), 995004, 2));
+    assert(near(buf_get(out, 1), 0 - 99833, 2));
+
+    // Ten steps to t = 1: cos 1 = 0.540302, sin 1 = 0.841471.
+    let r = start();
+    assert_eq(ode_run(a, r, 2, h, 10, 4), 10);
+    assert(near(buf_get(r, 0), 540302, 100));
+    assert(near(buf_get(r, 1), 0 - 841471, 100));
+    assert(near(energy(r), ode_one(), 100));  // RK4 keeps x^2 + v^2 near 1
+
+    let m = start();
+    ode_run(a, m, 2, h, 10, 2);
+    assert(near(buf_get(m, 0), 540302, 6000));  // 2nd order: error ~1e-3
+
+    let e = start();
+    ode_run(a, e, 2, h, 10, 1);
+    assert(energy(e) > 1100000);  // Euler gains energy: (1 + h^2)^10 = 1.1046
+    assert(energy(e) < 1110000);
+
+    // Halving h cuts the RK4 error by roughly 2^4 (compare against cos 1).
+    let c = start();
+    ode_run(a, c, 2, 50000, 20, 4);
+    assert(near(buf_get(c, 0), 540302, 50));
+
+    // Unknown method, and zero steps leave the state untouched.
+    let z = start();
+    assert_eq(ode_run(a, z, 2, h, 5, 3), 0 - 1);
+    assert_eq(ode_run(a, z, 2, h, 0, 4), 0);
+    assert_eq(buf_get(z, 0), ode_one());
+    assert_eq(buf_get(z, 1), 0);
+    for b in [a, y, out, r, m, e, c, z] { buf_free(b); }
+    print("ode ok");
+}
