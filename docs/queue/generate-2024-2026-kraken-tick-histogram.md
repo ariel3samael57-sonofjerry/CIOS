@@ -1,0 +1,6 @@
+# Generate 2024 2026 Kraken Tick Histogram
+
+<!-- drafted by the CIOS dev queue (job #4248, model tier large); merged on green CI, reported -->
+## Generate 2024-2026 Kraken tick histogram report for evolve tuning
+
+This document outlines a paper-only workflow to build a tick histogram from 2024-2026 Kraken data for evolve tuning. All steps remain on testnet or simulated feeds. No mainnet access, live orders, or real keys are used at any point. The process begins by invoking cios-model with the required fallback chain of gemini, then groq, then openrouter, and finally local execution if prior stages return errors. Input data consists of historical tick records stored in the kernel journal and paper backtest modules. The model generates binned frequency counts across price and volume ranges while respecting the t3.micro load guard and additive drive rules. Output is written as a new markdown file under docs/queue that records bin edges, sample counts, and summary statistics. The report feeds directly into evolve fitness calculations without altering existing source files. Each run logs job outcome under the test_vectors category to maintain scheduler history. The approach avoids redundant calls by solving the histogram once per dataset and verifies results against prior paper runs before any tuning adjustment.
