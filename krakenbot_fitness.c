@@ -1,3 +1,8 @@
+#include <math.h>
+
+double paper_krakenbot_fitness_calmar(double returns, double max_drawdown) {
+    return returns / max_drawdown;
+}
 /*
  * krakenbot_fitness.c
  *
