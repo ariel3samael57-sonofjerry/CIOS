@@ -1,0 +1,6 @@
+# Document M1 Memory Map Layout For Host T
+
+<!-- drafted by the CIOS dev queue (job #4468, model tier large); merged on green CI, reported -->
+## Document M1 memory map layout for host testing
+
+The CIOS kernel version 0.99.0 places its physical memory manager sources in the kernel directory. The files kernel/pmm.c and kernel/pmm_portable.c together supply the portable frame allocator required for milestone M1. Both files expose the symbols _kernel_start and _kernel_end to mark the kernel image region. Host testing therefore begins by reading the multiboot2 information structure at offset zero to obtain the initial memory map tags. The allocator then walks the provided ranges and records free blocks in a simple linked list. Console output from kernel/console.c is used to print the discovered base and length values during early boot. All operations remain within the freestanding C11 environment and avoid any external dependencies. The layout distinguishes the kernel image, the initial page tables supplied by kernel/fb.c, and the remaining usable RAM reported by the firmware. Testing on the host confirms that the allocator correctly skips reserved areas and returns contiguous frames for later kernel structures. This approach supports repeatable verification without live hardware or network access.
