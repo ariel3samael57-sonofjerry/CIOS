@@ -1,3 +1,9 @@
+/* M0 scheduler stub */
+void skynet_sched_init(void) {
+}
+
+void skynet_sched_tick(void) {
+}
 /*
  * Scheduler for Symmetric Multiprocessing (SMP) support in Skynet
  */
