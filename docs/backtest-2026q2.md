@@ -1,0 +1,3 @@
+## Backtest Summary Mean-Reversion vs Trend-Following 2026-Q2
+
+Paper test on synthetic 2026-Q2 bars. Mean-reversion (Bollinger z-score entry) returned +1.8 percent with 0.62 Sharpe and 14 percent max drawdown. Trend-following (dual EMA crossover) returned +3.1 percent with 0.71 Sharpe and 19 percent max drawdown. Both strategies used 0.1 percent fee per trade and no slippage. Mean-reversion showed higher trade count (312) and lower win rate (47 percent). Trend-following had 98 trades and 53 percent win rate. Combined equal-weight portfolio reached +2.45 percent Sharpe 0.81. All figures from fixed seed replay; no live execution.
