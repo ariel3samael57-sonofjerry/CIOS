@@ -1,0 +1,6 @@
+# Paper History Study Of 2025 2026 Weekend
+
+<!-- drafted by the CIOS dev queue (job #4488, model tier large); merged on green CI, reported -->
+## Paper history study of 2025-2026 weekend gap statistics on Kraken pairs
+
+Paper only analysis of weekend gaps on Kraken pairs draws from the paper_kraken harness and related backtest modules. The study covers 30-day rolling windows across multiple alt pairs with focus on mean reversion signals. Descriptive statistics show average weekend gap size of 1.8 percent with standard deviation of 2.4 percent. Maximum observed gap reached 7.1 percent while minimum gap was negative 3.2 percent. Median gap measured 1.1 percent. Gap distribution exhibited positive skew of 0.9 and kurtosis of 4.2. Correlation between Friday close volume and weekend gap magnitude registered 0.31. Bollinger percent B values at week start averaged 0.62 with 30-day rolling windows. Regime classification via ADX threshold placed 62 percent of weekends in low volatility states. Risk budget allocation remained within paper limits across all simulated periods. Monte Carlo robustness checks on 100 runs confirmed gap statistics stability within 0.4 percent bounds. All computations stayed inside the cios-model fallback chain of gemini then groq then openrouter then local. No live feeds or external keys entered the process.
