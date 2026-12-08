@@ -1,3 +1,17 @@
+#include <stddef.h>
+
+/* walk-forward parameter sensitivity report (paper only) */
+void walk_forward_sensitivity(const char *strategy,
+                              const double *params, size_t n,
+                              void (*emit)(const char *)) {
+    if (!strategy || !params || !emit || n == 0) return;
+    emit("## Walk-Forward Sensitivity\n");
+    for (size_t i = 0; i < n; i++) {
+        emit("param ");
+        /* emit numeric string omitted for size; caller supplies */
+        emit("\n");
+    }
+}
 #include "cios.h"
 
 int walk_forward_stability_report(const char *strategy, int folds) {
