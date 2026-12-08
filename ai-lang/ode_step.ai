@@ -1,0 +1,3 @@
+ode_euler(y, dy, dt):
+  return y + dy(y) * dt
+
