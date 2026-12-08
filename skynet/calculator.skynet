@@ -1,0 +1,3 @@
+fn fixed_add(a: i32, b: i32) -> i32 { a + b }
+fn fixed_mul(a: i32, b: i32) -> i32 { (a * b) >> 16 }
+fn main() { let _ = fixed_add(0x10000, 0x20000); }
