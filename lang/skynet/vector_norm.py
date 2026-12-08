@@ -1,12 +1,12 @@
 import math
 
-def l1(v):
+def l1_norm(v):
     return sum(abs(x) for x in v)
 
-def l2(v):
+def l2_norm(v):
     return math.sqrt(sum(x*x for x in v)) if v else 0.0
 
-def linf(v):
+def linf_norm(v):
     return max(abs(x) for x in v) if v else 0.0
 
 def normalize(v):
@@ -25,3 +25,15 @@ def cosine(a, b):
     if da == 0 or db == 0:
         raise ValueError
     return dot(a, b) / (da * db)
+
+
+if __name__ == "__main__":
+    assert l1_norm([3, 4]) == 7.0
+    assert l2_norm([3, 4]) == 5.0
+    assert linf_norm([3, 4]) == 4.0
+    assert normalize([3, 4]) == [0.6, 0.8]
+    assert l1_norm([]) == 0.0
+    assert l2_norm([]) == 0.0
+    assert linf_norm([]) == 0.0
+    assert normalize([]) == []
+    print("PASS")
