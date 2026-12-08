@@ -3,6 +3,8 @@
  * uterm_core.h. It keeps a ring of logical lines, takes its size from the
  * window layout, reflows on resize, repaints only the rows that changed,
  * blinks the cursor from PIT ticks, and handles Shift/Caps input.
+ * Slice B (jobs #2508/#3250): scrollback over the uterm_core ring, driven by
+ * Up/Down/PgUp/PgDn keys or the up/down/pgup/pgdn/bottom commands.
  * Design: docs/os/gui-v1-app-1-terminal-finish-userland-ut.md */
 #include "libc.h"
 #include "uterm_core.h"
@@ -44,7 +46,7 @@ static void draw_chrome(void) {
     fb_fill(lay.text.x - 4, lay.text.y - 4, lay.text.w + 8, lay.text.h + 8, COL_TERM);
 
     fb_fill(0, scr_h - 28, scr_w, 28, COL_PANEL);
-    fb_text(12, scr_h - 20, "type help | clear | ver | exit   (userspace terminal)", COL_DIM);
+    fb_text(12, scr_h - 20, "type help | clear | ver | exit   PgUp/PgDn scroll", COL_DIM);
     shown_valid = 0;
 }
 
@@ -84,8 +86,22 @@ static void relayout(void) {
     draw_chrome();
 }
 
+/* Scroll commands move the view only: no echo, so history is unchanged. */
+static int scroll_cmd(void) {
+    if (streq(line, "up"))          ut_view_up(&term, 1);
+    else if (streq(line, "down"))   ut_view_down(&term, 1);
+    else if (streq(line, "pgup"))   ut_view_page_up(&term);
+    else if (streq(line, "pgdn"))   ut_view_page_down(&term);
+    else if (streq(line, "bottom")) ut_view_reset(&term);
+    else return 0;
+    return 1;
+}
+
 static void handle_line(void) {
     char shown_cmd[MAX_LINE + 3];
+    if (scroll_cmd())
+        return;
+    ut_view_reset(&term);              /* any other command follows output */
     shown_cmd[0] = '$';
     shown_cmd[1] = ' ';
     for (int i = 0; i <= line_len; i++)
@@ -98,10 +114,10 @@ static void handle_line(void) {
         ut_clear(&term);
         ut_push(&term, "CIOS uterm 0.30");
     } else if (streq(line, "help")) {
-        ut_push(&term, "commands: help clear ver exit");
+        ut_push(&term, "commands: help clear ver exit up down pgup pgdn bottom");
         ut_push(&term, "ring-3 terminal: Shift/Caps supported, window reflows on resize");
     } else if (streq(line, "ver") || streq(line, "version")) {
-        ut_push(&term, "CIOS uterm 0.30 (GUI v1 app 1, slice A)");
+        ut_push(&term, "CIOS uterm 0.30 (GUI v1 app 1, slice B)");
     } else if (streq(line, "exit")) {
         ut_push(&term, "goodbye");
     } else {
@@ -154,6 +170,12 @@ void _start(void) {
             paint(1);
             if (want_exit)
                 exit(0);
+        } else if (k == UT_K_UP || k == UT_K_DOWN || k == UT_K_PGUP || k == UT_K_PGDN) {
+            if (k == UT_K_UP)        ut_view_up(&term, 1);
+            else if (k == UT_K_DOWN) ut_view_down(&term, 1);
+            else if (k == UT_K_PGUP) ut_view_page_up(&term);
+            else                     ut_view_page_down(&term);
+            paint(1);
         } else if (k == UT_K_BS) {
             if (line_len > 0)
                 line[--line_len] = 0;
