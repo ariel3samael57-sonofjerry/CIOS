@@ -1,0 +1,7 @@
+fn rc_sim(v0, r, c, t, dt):
+    tau = r * c
+    v = v0
+    steps = int(t / dt)
+    for i in 0..steps:
+        v = v * (1 - dt / tau)
+    return v
