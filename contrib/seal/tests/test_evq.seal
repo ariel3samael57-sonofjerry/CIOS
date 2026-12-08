@@ -1,0 +1,60 @@
+// Job #4796: std/evq event-queue stepper.
+use "../std/evq.seal";
+
+fn main() -> Unit {
+    let cap = 8;
+    let q = evq_new(cap);
+    assert_eq(evq_len(q), 0);
+    assert_eq(evq_next_time(q), 0 - 1);
+    assert_eq(evq_pop(q), 0 - 1);
+
+    // out-of-order pushes come out sorted; ties keep push order
+    assert_eq(evq_push(q, cap, 30, 3), 1);
+    assert_eq(evq_push(q, cap, 10, 1), 1);
+    assert_eq(evq_push(q, cap, 20, 2), 1);
+    assert_eq(evq_push(q, cap, 20, 22), 1);
+    assert_eq(evq_len(q), 4);
+    assert_eq(evq_next_time(q), 10);
+    assert_eq(evq_pop(q), 1);
+    assert_eq(evq_pop(q), 2);
+    assert_eq(evq_pop(q), 22);
+    assert_eq(evq_pop(q), 3);
+    assert_eq(evq_len(q), 0);
+
+    // a full queue refuses more
+    let small = evq_new(2);
+    assert_eq(evq_push(small, 2, 1, 1), 1);
+    assert_eq(evq_push(small, 2, 2, 2), 1);
+    assert_eq(evq_push(small, 2, 3, 3), 0);
+    buf_free(small);
+
+    // stepping: dt 5 to t_end 22; events fire at the first step boundary >= time
+    let r = evq_new(cap);
+    evq_push(r, cap, 3, 100);
+    evq_push(r, cap, 10, 200);
+    evq_push(r, cap, 10, 201);
+    evq_push(r, cap, 21, 300);
+    evq_push(r, cap, 40, 400);
+    let log = buf_new(2 * cap);
+    assert_eq(evq_run(r, 0, 5, 22, log), 4);
+    // boundaries 5, 10, 15, 20, 22 (truncated)
+    assert_eq(buf_get(log, 0), 5);
+    assert_eq(buf_get(log, 1), 100);
+    assert_eq(buf_get(log, 2), 10);
+    assert_eq(buf_get(log, 3), 200);
+    assert_eq(buf_get(log, 4), 10);
+    assert_eq(buf_get(log, 5), 201);
+    assert_eq(buf_get(log, 6), 22);
+    assert_eq(buf_get(log, 7), 300);
+    // the t=40 event is still pending
+    assert_eq(evq_len(r), 1);
+    assert_eq(evq_next_time(r), 40);
+
+    // bad arguments
+    assert_eq(evq_run(r, 0, 0, 10, log), 0 - 1);
+    assert_eq(evq_run(r, 10, 5, 5, log), 0 - 1);
+    // zero-length run fires nothing
+    assert_eq(evq_run(r, 22, 5, 22, log), 0);
+    buf_free(q); buf_free(r); buf_free(log);
+    print("evq ok");
+}
