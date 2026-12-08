@@ -1,0 +1,5 @@
+fn dot(v1: Vec<f64>, v2: Vec<f64>) -> f64 {
+    let mut s: f64 = 0.0
+    for i in 0..v1.len { s += v1[i] * v2[i] }
+    s
+}
