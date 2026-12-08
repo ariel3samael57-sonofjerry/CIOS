@@ -1,0 +1,6 @@
+# Gap Report Template For Missing Linalg O
+
+<!-- drafted by the CIOS dev queue (job #4225, model tier large); merged on green CI, reported -->
+## Gap report template for missing linalg ops in CIOS languages
+
+This template guides engineering teams in documenting gaps for linear algebra operations within CIOS language support. Reports must remain paper or testnet focused at all times. Authors file entries using cios-model with the ordered fallback of gemini followed by groq, openrouter, and local execution only when needed. Each report opens with a clear heading, lists the specific missing operation, notes the affected language component such as the minimal C subset compiler, and states the impact on kernel tasks like matrix handling in evolve or fitness modules. Entries include measured word counts between 120 and 300, plain punctuation, and no fenced sections. Teams reference only verified source facts from kernel files and avoid any mention of live systems. Completed reports feed directly into the queue for review under current development practices that favor precise, additive updates. Reviewers check for completeness before acceptance and route unresolved items to the next scheduled milestone.
