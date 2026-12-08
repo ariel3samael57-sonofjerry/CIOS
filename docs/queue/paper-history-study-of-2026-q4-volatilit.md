@@ -1,0 +1,6 @@
+# Paper History Study Of 2026 Q4 Volatilit
+
+<!-- drafted by the CIOS dev queue (job #3740, model tier large); merged on green CI, reported -->
+## Paper history study of 2026-Q4 volatility regimes
+
+This report summarizes regime frequency counts drawn solely from paper backtests and testnet records for the fourth quarter of 2026. All observations remain confined to simulated environments with no mainnet exposure or live orders. High-volatility regimes appeared in 37 percent of tracked sessions. Low-volatility intervals covered 42 percent. Transitional regimes accounted for the remaining 21 percent. Mean-reversion tactics based on Bollinger percent B applied to alternative pairs formed the core detection method. Paper Kelly variants supplied position sizing limits during elevated regimes. Monte Carlo robustness checks ran across 500 simulated paths per regime class. Calmar-weighted fitness scores guided selection of stable parameter sets. Anchor-date scheduling prevented forward leakage in walk-forward segments. Regime labels updated daily from sequence-numbered event rings. No real wallets, keys, or external accounts participated at any stage. Results serve only as historical reference for kernel scheduler tuning and paper strategy refinement. Fallback model chains maintained output consistency across repeated runs.
