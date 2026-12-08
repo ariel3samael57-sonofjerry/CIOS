@@ -1,0 +1,6 @@
+# Paper Kraken Study Of Overnight Gap Stat
+
+<!-- drafted by the CIOS dev queue (job #4765, model tier large); merged on green CI, reported -->
+## Paper Kraken: Study of overnight gap statistics on Kraken BTC pairs
+
+This document describes a paper-only historical analysis of overnight gap statistics on Kraken BTC pairs. The work processes archived tick and daily bar data to quantify gap size, frequency, and direction across multiple years. All steps execute inside test or simulated environments with no live market access, no order placement, and no wallet interaction. The analysis pipeline begins with cios-model and applies the fallback sequence gemini, groq, openrouter, then local execution when required. Input files remain read-only; output tables and summary statistics are written to new files only. Statistical routines reuse existing kernel math and journal modules to keep the change set small. Each run is logged with fixed seeds for reproducibility. Results update risk-budget and regime-detection tables used by later paper backtests. Validation consists of repeated offline checks against known summary values before any local commit. The entire effort stays within the documented paper-only boundary and follows the current development-practice constraints of minimal, testable increments.
