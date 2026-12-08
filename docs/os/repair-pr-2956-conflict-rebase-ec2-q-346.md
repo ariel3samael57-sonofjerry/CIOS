@@ -1,0 +1,6 @@
+# Repair Pr 2956 Conflict Rebase Ec2 Q 346
+
+<!-- drafted by the CIOS dev queue (job #3766, model tier large); merged on green CI, reported -->
+## Design
+
+The repair for PR 2956 centers on rebasing the ec2/q-3461 branch onto main while preserving only essential kernel modifications. Conflicts are resolved by aligning changes in files such as kernel/evolve.c, kernel/shell.c, and kernel/vfs.c with the latest main state. After the rebase, the branch undergoes review to detect and remove any inflated sections that add unneeded complexity. De-grafting occurs at this stage to keep the diff minimal and focused on core components including the buffer cache, virtual memory manager, and network stack. The cleaned branch then enters the continuous integration pipeline. Merge to main is performed exclusively after all checks report green status. This sequence maintains additive-only updates across the freestanding C11 sources and avoids any risk of overwriting existing structures. Validation includes targeted checks on scheduler behavior and device drivers to confirm the re-landed state remains stable. The process favors remote verification steps over local shortcuts to ensure long-term consistency.
