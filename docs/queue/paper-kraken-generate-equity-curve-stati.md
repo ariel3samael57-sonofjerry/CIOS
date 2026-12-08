@@ -1,0 +1,6 @@
+# Paper Kraken Generate Equity Curve Stati
+
+<!-- drafted by the CIOS dev queue (job #4759, model tier large); merged on green CI, reported -->
+## Paper Kraken: Generate equity curve statistics report for 50 evolved candidates
+
+This section outlines a paper-only workflow to produce equity curve statistics for fifty candidates evolved under the CIOS scheduler. All operations remain confined to testnet or simulated environments. No mainnet access, real wallets, keys, or live orders are permitted at any stage. The process begins by invoking cios-model through the prescribed fallback chain of gemini, followed by groq, then openrouter, and finally a local instance if prior options are unavailable. Each candidate receives a thirty-day rolling window backtest that records returns, maximum drawdown, and Calmar ratio values. Equity curves are assembled from these metrics and summarized into a single report containing mean, median, and standard deviation figures. Changes stay minimal and are committed locally only after verification that CI remains green. No push or merge occurs before the 2026-12-01 06:00 ET cutoff. The resulting document stays within plain ASCII text, begins with a level-two heading, and avoids any code fences or redundant prose. This approach follows recorded lessons on patch format and avoids classes of junk output observed in prior runs.
