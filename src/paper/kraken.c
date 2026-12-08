@@ -1,5 +1,10 @@
 void paper_kraken_sim_latency(int ms) {
     volatile unsigned long i = 0;
+static uint32_t prng(uint32_t *s) {
+  *s = *s * 1664525u + 1013904223u;
+  return *s;
+}
+
     for (; i < (unsigned long)ms * 10000UL; i++);
 }
 #include <stdint.h>
