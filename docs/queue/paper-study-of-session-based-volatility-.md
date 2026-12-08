@@ -1,0 +1,55 @@
+# Paper study: session-based volatility on the FX majors (job #5373)
+
+Paper only. Read-only study of the cached OANDA H1 candles
+(`/root/cios/forexbot/state/candles-h1-long.json`: 7 majors, about 19,650 weekday
+hourly bars each, 2023-09-14 to 2026-12-08, high/low only). Code:
+`forexbot/session_volatility.py`; tests: `tests/forex-session-volatility.sh` (6 tests).
+Nothing trades and the live forexbot is untouched.
+
+Method: for each pair, the mean hourly high-low range in pips per UTC hour (Mon-Fri
+only), grouped into sessions. *Intensity* is a session's mean per-hour range divided
+by the pair's all-hours mean, so 1.00 means average activity. The first and second
+halves of the data are compared as a stability check.
+
+Run: `python3 forexbot/session_volatility.py /root/cios/forexbot/state/candles-h1-long.json`
+
+## Result: intensity pooled over the 7 pairs
+
+| session | all data | first half | second half |
+|---|---|---|---|
+| asian (00-08 UTC) | 0.91 | 0.89 | 0.93 |
+| london (08-13 UTC) | 1.13 | 1.13 | 1.13 |
+| overlap (13-17 UTC) | 1.46 | 1.50 | 1.42 |
+| ny (17-21 UTC) | 0.86 | 0.87 | 0.84 |
+| late (21-24 UTC) | 0.60 | 0.59 | 0.61 |
+
+## Per pair (share of the weekday range by session, mean hourly range)
+
+| pair | bars | mean range (pips) | asian | london | overlap | ny | late | busiest hour |
+|---|---|---|---|---|---|---|---|---|
+| AUD_USD | 19655 | 10.6 | 34.3% | 21.5% | 23.2% | 13.8% | 7.2% | 14:00 |
+| EUR_USD | 19655 | 12.6 | 27.8% | 25.7% | 25.5% | 14.7% | 6.2% | 14:00 |
+| GBP_USD | 19655 | 15.5 | 27.2% | 26.4% | 25.4% | 14.4% | 6.6% | 14:00 |
+| NZD_USD | 19659 | 9.7 | 33.7% | 21.7% | 22.3% | 13.4% | 9.0% | 14:00 |
+| USD_CAD | 19655 | 12.4 | 25.8% | 22.1% | 27.5% | 17.2% | 7.4% | 14:00 |
+| USD_CHF | 19655 | 11.1 | 27.6% | 25.5% | 25.0% | 14.0% | 7.9% | 14:00 |
+| USD_JPY | 19655 | 22.5 | 35.4% | 22.0% | 21.7% | 12.8% | 8.1% | 13:00 |
+
+## Reading it
+
+- The London/New York overlap (13-17 UTC) is clearly the most active window, about
+  1.46x the average hour, and the 21-24 UTC late session the quietest (0.60x). The
+  ordering overlap > london > asian > ny > late is the same in both halves of the
+  data, so it is not an artefact of one period.
+- The busiest single hour is 14:00 UTC for six pairs and 13:00 UTC for USD_JPY.
+- JPY, AUD and NZD pairs put more of their range in the Asian session (34-35 %)
+  than EUR, GBP, CHF and CAD (26-28 %), as expected for their home sessions.
+- Caveats: hours are UTC, so the US session moves one hour with daylight-saving
+  changes and the figures blur the summer/winter schedules; ranges include
+  scheduled-news spikes (for example 13:30 UTC US releases) so the overlap number is
+  partly news; the data has high/low only (no volume or spread). Spread is not
+  modelled, and wider spreads in the late session would make it worse than the
+  range alone suggests.
+- Use: a paper forexbot filter that skips the late session and weights entries
+  toward the overlap is supported by the ranges, but this study measures range, not
+  profitability, so it is not evidence that trading those hours pays.
