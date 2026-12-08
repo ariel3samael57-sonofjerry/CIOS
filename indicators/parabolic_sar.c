@@ -1,3 +1,15 @@
+#include <stddef.h>
+
+double cios_parabolic_sar(const double *high, const double *low, size_t n, double af_step, double af_max) {
+    if (!high || !low || n < 2) return 0.0;
+    double sar = low[0];
+    double af = af_step;
+    for (size_t i = 1; i < n; ++i) {
+        if (high[i] > high[i-1]) sar += af * (high[i] - sar);
+        if (af < af_max) af += af_step;
+    }
+    return sar;
+}
 /* paper only; freestanding C11 */
 double cios_parabolic_sar(const double *high, const double *low,
                           int len, double af0, double af_max, double *out) {
