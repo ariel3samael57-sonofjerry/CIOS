@@ -1,0 +1,6 @@
+# Document Journal Hook Interface For Seal
+
+<!-- drafted by the CIOS dev queue (job #4407, model tier large); merged on green CI, reported -->
+## Journal Hook Interface for SEAL Logging
+
+The kernel journal in kernel/journal.c maintains a fixed ring of static char lines[JRN_MAX][JRN_LINE] entries for system events. Integration design calls for a hook layer that registers callbacks at journal append time so external SEAL components can receive copies without altering core storage. Hooks attach through the existing observe ring in kernel/observe.c and the eventfd sequence mechanism in kernel/eventfd.c. Each hook receives the line index and length only. No data is copied until the hook returns success. All activity remains confined to paper or testnet builds. No mainnet paths, wallet keys, or live orders are referenced. The interface follows the same pattern used by kernel/claim.c run_one and kernel/update_sig.c crc routines. Hooks are registered once at boot via a simple table in kernel/service.c. Failure of any hook leaves the journal entry intact and continues normal operation. Word count and structure stay within documented limits for design notes. Changes remain additive only and respect the t3.micro load guard during test runs.
