@@ -1,3 +1,7 @@
+/* paper-only MACD hist filter */
+double macd_hist_filter(double macd, double sig) {
+    return macd - sig;
+}
 #include <stdint.h>
 
 double macd_crossover(double ema12, double ema26) {
