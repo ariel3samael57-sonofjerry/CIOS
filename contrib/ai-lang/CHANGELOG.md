@@ -1,5 +1,9 @@
 # Changelog
 
+## [Unreleased]
+
+- **Dimension annotations** (job #3328): `Float[m/s^2]` / `Int[kg*m]` unit annotations on `Int` and `Float`. The static checker propagates dimensions through `*` and `/`, requires matching dimensions for `+`, `-`, `==`, assignment, arguments, returns and struct fields, and lets bare numeric literals adapt. Violations are `AI0032`; a malformed annotation (or one on a non-numeric type) is the new `AI0035`. Dimensions are erased in the emitted TypeScript. The formatter keeps annotations compact (`Float[m/s^2]`); new `examples/units.ai`; 16 new smoke tests and 2 formatter tests.
+
 ## [1.1.0] — 2026-11-23
 
 Closed-loop self-evolution, merged from the Drive 1.1.0 automation tree and rewired (per Adam's explicit approval, 2026-11-23).

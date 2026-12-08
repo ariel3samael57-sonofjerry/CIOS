@@ -135,6 +135,21 @@ export class Parser {
             );
         }
         this.next();
+        let dim: AST.Dim | undefined;
+        if (this.peek().type === "LBRACKET") {
+            if (t.value !== "Int" && t.value !== "Float") {
+                const b = this.peek();
+                throw new AIError(
+                    ErrorCodes.INVALID_DIMENSION,
+                    `Dimension annotation on non-numeric type '${t.value}'`,
+                    b.line, b.column,
+                    "Int[...] or Float[...]",
+                    `${t.value}[...]`,
+                    "Only Int and Float carry dimensions, e.g. Float[m/s]"
+                );
+            }
+            dim = this.parseDim();
+        }
         const args: AST.TypeExpr[] = [];
         if (this.peek().type === "LT") {
             this.next();
@@ -146,7 +161,70 @@ export class Parser {
         }
         const nullable = this.peek().type === "QUESTION";
         if (nullable) this.next();
-        return { name: t.value, args, nullable };
+        const type: AST.TypeExpr = { name: t.value, args, nullable };
+        if (dim && Object.keys(dim).length > 0) type.dim = dim;
+        return type;
+    }
+
+    /**
+     * Dimension annotation after Int/Float: `[` unit { (`*` | `/`) unit } `]`
+     * where unit is `name`, `name^n` (n an integer, may be negative) or `1`.
+     * Operators associate left to right, so `m/s*s` is m. Exponents of the
+     * same unit add up and zero exponents vanish, so `m/m` is dimensionless.
+     */
+    private parseDim(): AST.Dim {
+        this.expect("LBRACKET", "open dimension");
+        const dim: AST.Dim = {};
+        let sign = 1;
+        for (;;) {
+            const tok = this.peek();
+            if (tok.type === "NUMBER") {
+                if (tok.value !== "1") this.badDim(tok, "the number 1 or a unit name");
+                this.next();
+            } else if (tok.type === "IDENT") {
+                this.next();
+                let exp = 1;
+                if (this.peek().type === "CARET") {
+                    this.next();
+                    let neg = false;
+                    if (this.peek().type === "MINUS") {
+                        this.next();
+                        neg = true;
+                    }
+                    const n = this.peek();
+                    if (n.type !== "NUMBER" || !/^[0-9]+$/.test(n.value)) this.badDim(n, "an integer exponent");
+                    this.next();
+                    exp = (neg ? -1 : 1) * parseInt(n.value, 10);
+                }
+                dim[tok.value] = (dim[tok.value] ?? 0) + sign * exp;
+            } else {
+                this.badDim(tok, "a unit name");
+            }
+            const op = this.peek();
+            if (op.type === "STAR") {
+                this.next();
+                sign = 1;
+            } else if (op.type === "SLASH") {
+                this.next();
+                sign = -1;
+            } else {
+                break;
+            }
+        }
+        this.expect("RBRACKET", "close dimension");
+        for (const k of Object.keys(dim)) if (dim[k] === 0) delete dim[k];
+        return dim;
+    }
+
+    private badDim(tok: Token, expected: string): never {
+        throw new AIError(
+            ErrorCodes.INVALID_DIMENSION,
+            "Malformed dimension annotation",
+            tok.line, tok.column,
+            expected,
+            tok.value === "" ? "end of input" : tok.value,
+            "Write units like Float[m], Float[m/s^2] or Float[kg*m/s^2]"
+        );
     }
 
     private parseBlock(): AST.Stmt[] {
