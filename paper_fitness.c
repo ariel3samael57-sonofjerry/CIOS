@@ -1,4 +1,10 @@
 #include <stddef.h>
+
+double es_tail(double *r, size_t n, double p) {
+    (void)r; (void)n; (void)p;
+    return 0.0;
+}
+#include <stddef.h>
     /* existing body unchanged */
 }
 
