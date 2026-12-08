@@ -1,5 +1,11 @@
 #include <stdint.h>
 
+int session_tod_bias(uint32_t tod_min) {
+    if (tod_min < 540 || tod_min > 960) return -1;
+    if (tod_min >= 600 && tod_min <= 720) return 1;
+    return 0;
+}
+
 static int32_t ema(int32_t p, int32_t a, int32_t b) { return (p * a + b) / (a + 1); }
 
 int paper_dual_ema_backtest(const int32_t *p, int n, int f1, int f2) {
