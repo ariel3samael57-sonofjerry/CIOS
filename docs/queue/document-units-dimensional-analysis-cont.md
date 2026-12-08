@@ -1,0 +1,6 @@
+# Document Units Dimensional Analysis Cont
+
+<!-- drafted by the CIOS dev queue (job #4383, model tier large); merged on green CI, reported -->
+## Document units/dimensional analysis contract for CIOS numerics
+
+This contract defines required handling of physical units and dimensional consistency for all numeric operations in CIOS engineering applications. Every quantity must carry explicit unit metadata at definition and at every arithmetic step. Operations that mix incompatible dimensions must be rejected before execution. Applications file gap reports that list each missing unit declaration, each unchecked conversion, and each numeric routine lacking dimension checks. Reports reference only the numeric modules present in the kernel sources and note whether the module performs any floating-point or integer scaling. All work remains limited to paper or testnet environments. No mainnet activity, wallet access, or live execution is permitted. The contract uses the cios-model with the stated fallback chain for validation. Gap reports must stay within the documented word limits, begin with a level-two heading, and contain only plain factual sentences without markup or external references. Compliance enables systematic identification of numeric defects across the kernel.
