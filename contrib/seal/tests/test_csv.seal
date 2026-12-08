@@ -1,0 +1,40 @@
+// Job #4756: std/csv integer CSV loader.
+use "../std/csv.seal";
+
+fn main() -> Unit {
+    let t = "a,b,c\n1,2,3\n 4 , -5 ,6\n\n7,8,9\r\n";
+    let b = csv_load(t);
+    assert_eq(csv_rows(b), 3);
+    assert_eq(csv_cols(b), 3);
+    assert_eq(csv_get(b, 0, 0), 1);
+    assert_eq(csv_get(b, 1, 1), 0 - 5);
+    assert_eq(csv_get(b, 2, 2), 9);
+    assert_eq(csv_col_index(t, "b"), 1);
+    assert_eq(csv_col_index(t, "c"), 2);
+    assert_eq(csv_col_index(t, "z"), 0 - 1);
+    buf_free(b);
+
+    // header only: zero rows
+    let h = csv_load("x,y\n");
+    assert_eq(csv_rows(h), 0);
+    assert_eq(csv_cols(h), 2);
+    buf_free(h);
+
+    // errors: empty, ragged, non-numeric
+    let e1 = csv_load("");
+    assert_eq(csv_rows(e1), 0 - 1);
+    let e2 = csv_load("a,b\n1,2,3\n");
+    assert_eq(csv_rows(e2), 0 - 1);
+    let e3 = csv_load("a,b\n1,x\n");
+    assert_eq(csv_rows(e3), 0 - 1);
+    let e4 = csv_load("a,b\n1,-\n");
+    assert_eq(csv_rows(e4), 0 - 1);
+    buf_free(e1); buf_free(e2); buf_free(e3); buf_free(e4);
+
+    assert_eq(csv_is_int(" 42 "), 1);
+    assert_eq(csv_is_int("-7"), 1);
+    assert_eq(csv_is_int("4a"), 0);
+    assert_eq(csv_is_int(""), 0);
+    assert_eq(csv_parse_int(" -120 "), 0 - 120);
+    print("csv ok");
+}

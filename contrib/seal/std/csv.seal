@@ -1,0 +1,132 @@
+// std/csv: load a CSV of integers into a buffer (job #4756).
+//
+// SEAL has no exceptions, so csv_load reports problems in the result itself.
+// The result is a buffer: [nrows, ncols, cell(0,0), cell(0,1), ...] row-major,
+// header line excluded. nrows is -1 (and ncols 0) when the text is empty, a
+// row's cell count differs from the header's, or a cell is not an integer.
+// Cells may have surrounding spaces and a leading '-'. Blank lines and CR
+// line ends are skipped. Free the result with buf_free.
+//
+//   csv_load(text)           -> buffer as above
+//   csv_rows(b) / csv_cols(b) / csv_get(b, r, c)
+//   csv_col_index(text, name) -> column index in the header, or -1
+//   csv_is_int(s) / csv_parse_int(s)
+
+pub fn csv_is_int(s: String) -> Int {
+    let t = str_trim(s);
+    let n = str_len(t);
+    if n == 0 { return 0; }
+    let mut start = 0;
+    if str_byte(t, 0) == 45 {
+        start = 1;
+        if n == 1 { return 0; }
+    }
+    let mut ok = 1;
+    for i in start..n {
+        let b = str_byte(t, i);
+        if b < 48 { ok = 0; }
+        if b > 57 { ok = 0; }
+    }
+    return ok;
+}
+
+pub fn csv_parse_int(s: String) -> Int {
+    let t = str_trim(s);
+    let n = str_len(t);
+    let mut start = 0;
+    let mut neg = 0;
+    if n > 0 {
+        if str_byte(t, 0) == 45 {
+            start = 1;
+            neg = 1;
+        }
+    }
+    let mut v = 0;
+    for i in start..n { v = v * 10 + (str_byte(t, i) - 48); }
+    if neg == 1 { return 0 - v; }
+    return v;
+}
+
+fn fail_result() -> Any {
+    let mut b = buf_new(2);
+    buf_push(b, 0 - 1);
+    buf_push(b, 0);
+    return b;
+}
+
+pub fn csv_rows(b: Any) -> Int {
+    return buf_get(b, 0);
+}
+
+pub fn csv_cols(b: Any) -> Int {
+    return buf_get(b, 1);
+}
+
+pub fn csv_get(b: Any, r: Int, c: Int) -> Int {
+    return buf_get(b, 2 + r * buf_get(b, 1) + c);
+}
+
+// Index of the first non-blank line, or -1.
+fn first_line(lines: Any) -> Int {
+    let n = len(lines);
+    let mut found = 0 - 1;
+    for i in 0..n {
+        if found < 0 {
+            if str_len(str_trim(lines[i])) > 0 { found = i; }
+        }
+    }
+    return found;
+}
+
+pub fn csv_col_index(text: String, name: String) -> Int {
+    let lines = str_split(text, "\n");
+    let f = first_line(lines);
+    if f < 0 { return 0 - 1; }
+    let names = str_split(str_trim(lines[f]), ",");
+    let mut idx = 0 - 1;
+    for i in 0..len(names) {
+        if idx < 0 {
+            if str_trim(names[i]) == name { idx = i; }
+        }
+    }
+    return idx;
+}
+
+pub fn csv_load(text: String) -> Any {
+    let lines = str_split(text, "\n");
+    let nl = len(lines);
+    let f = first_line(lines);
+    if f < 0 { return fail_result(); }
+    let ncols = len(str_split(str_trim(lines[f]), ","));
+    // count data rows
+    let mut rows = 0;
+    for i in (f + 1)..nl {
+        if str_len(str_trim(lines[i])) > 0 { rows = rows + 1; }
+    }
+    let mut out = buf_new(2 + rows * ncols);
+    buf_push(out, rows);
+    buf_push(out, ncols);
+    let mut bad = 0;
+    for i in (f + 1)..nl {
+        let line = str_trim(lines[i]);
+        if str_len(line) > 0 {
+            let cells = str_split(line, ",");
+            if len(cells) != ncols {
+                bad = 1;
+            } else {
+                for c in 0..ncols {
+                    if csv_is_int(cells[c]) == 0 {
+                        bad = 1;
+                    } else {
+                        buf_push(out, csv_parse_int(cells[c]));
+                    }
+                }
+            }
+        }
+    }
+    if bad == 1 {
+        buf_free(out);
+        return fail_result();
+    }
+    return out;
+}
