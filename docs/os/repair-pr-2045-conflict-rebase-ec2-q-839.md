@@ -1,0 +1,5 @@
+# Repair Pr 2045 Conflict Rebase Ec2 Q 839
+
+<!-- drafted by the CIOS dev queue (job #3820, model tier large); merged on green CI, reported -->
+## Design
+The repair for PR 2045 centers on a controlled rebase of the ec2/q-839 branch onto main. The sequence first aligns the bytecode verifier changes with the latest kernel sources, then checks the resulting tree for inflation caused by duplicated or expanded hunks. When inflation appears, the graft is removed and the minimal set of modifications is reapplied in strict order. Validation occurs only through remote CI runs that must report green before any merge step. This path avoids rushed local merges and favors intermediate remote checks that catch drift early. The design keeps all actions additive, preserves existing driver and filesystem files, and ensures the final landing contains only verified, conflict-free commits. Each stage records its outcome so later audits can confirm adherence to green-state requirements without introducing new defects.
