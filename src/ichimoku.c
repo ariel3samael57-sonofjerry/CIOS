@@ -1,5 +1,13 @@
 #include <stdint.h>
 
+bool ichimoku_paper_regime(double price, double span_a, double span_b) {
+    double top = span_a > span_b ? span_a : span_b;
+    double bot = span_a < span_b ? span_a : span_b;
+    if (price > top) return true;
+    if (price < bot) return false;
+    return (span_a > span_b);
+}
+
 typedef struct {
     int32_t tenkan, kijun, senkou_a, senkou_b, chikou;
 } ichimoku_t;
