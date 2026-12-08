@@ -1,0 +1,5 @@
+stepper euler {
+  state x, v
+  update { v += -x * dt; x += v * dt }
+}
+toy { run stepper 100 }
