@@ -1,0 +1,112 @@
+// Adaptive step-size ODE solver (job #3829).
+// A state is a list of floats; a system is fn(t, state) -> derivative list.
+// `adaptive` integrates from t = 0 to t_end with classical RK4 and step
+// doubling: each trial step of size h is taken once (full) and as two steps
+// of h / 2 (two). The difference estimates the local error,
+// err = max|full - two| / 15 (RK4 has local error ~ h^5, so one halving
+// shrinks it 32x). A step is accepted when err <= tol and then uses the
+// Richardson-extrapolated state two + (two - full) / 15. After an accepted
+// step the size doubles when err < tol / 32 (the next step would still
+// pass); after a rejected step it is halved. The last step is clipped to
+// land exactly on t_end. Returns [state, accepted, rejected].
+
+fn absf(x) {
+    if x < 0.0 {
+        return -x;
+    }
+    return x;
+}
+
+fn maxdiff(a, b) {
+    let mut m = 0.0;
+    for i in range(0, len(a)) {
+        let d = absf(a[i] - b[i]);
+        if d > m {
+            m = d;
+        }
+    }
+    return m;
+}
+
+fn axpy(a, x, y) {
+    let out = [];
+    for i in range(0, len(x)) {
+        push(out, a * x[i] + y[i]);
+    }
+    return out;
+}
+
+fn rk4(f, t, s, dt) {
+    let k1 = f(t, s);
+    let k2 = f(t + dt / 2.0, axpy(dt / 2.0, k1, s));
+    let k3 = f(t + dt / 2.0, axpy(dt / 2.0, k2, s));
+    let k4 = f(t + dt, axpy(dt, k3, s));
+    let out = [];
+    for i in range(0, len(s)) {
+        push(out, s[i] + dt / 6.0 * (k1[i] + 2.0 * k2[i] + 2.0 * k3[i] + k4[i]));
+    }
+    return out;
+}
+
+fn adaptive(f, s0, t_end, h0, tol) {
+    let mut t = 0.0;
+    let mut s = s0;
+    let mut h = h0;
+    let mut accepted = 0;
+    let mut rejected = 0;
+    while t < t_end {
+        let last = t + h >= t_end;
+        if last {
+            h = t_end - t;
+        }
+        let full = rk4(f, t, s, h);
+        let half = rk4(f, t, s, h / 2.0);
+        let two = rk4(f, t + h / 2.0, half, h / 2.0);
+        let err = maxdiff(full, two) / 15.0;
+        if err <= tol {
+            let next = [];
+            for i in range(0, len(two)) {
+                push(next, two[i] + (two[i] - full[i]) / 15.0);
+            }
+            s = next;
+            if last {
+                t = t_end;
+            } else {
+                t = t + h;
+            }
+            accepted = accepted + 1;
+            if err < tol / 32.0 {
+                h = h * 2.0;
+            }
+        } else {
+            rejected = rejected + 1;
+            h = h / 2.0;
+        }
+    }
+    return [s, accepted, rejected];
+}
+
+// Harmonic oscillator x'' = -x as [x, v]; exact from [1, 0]: [cos t, -sin t].
+fn oscillator(t, s) {
+    return [s[1], -s[0]];
+}
+
+// Fast decay y' = -50 y: a large first step must be rejected.
+fn fast_decay(t, s) {
+    return [-50.0 * s[0]];
+}
+
+// y' = t, exact y = t^2 / 2: RK4 integrates it exactly, so steps only grow.
+fn ramp(t, s) {
+    return [t];
+}
+
+let tau = 6.283185307179586;
+for tol in [0.000001, 0.00000000001] {
+    let r = adaptive(oscillator, [1.0, 0.0], tau, 0.5, tol);
+    print("osc " + str(tol) + " " + str(r[0][0]) + " " + str(r[0][1]) + " " + str(r[1]) + " " + str(r[2]));
+}
+let d = adaptive(fast_decay, [1.0], 1.0, 0.5, 0.000000001);
+print("fast " + str(d[0][0]) + " " + str(d[1]) + " " + str(d[2]));
+let q = adaptive(ramp, [0.0], 4.0, 0.25, 0.000000001);
+print("ramp " + str(q[0][0]) + " " + str(q[1]) + " " + str(q[2]));
