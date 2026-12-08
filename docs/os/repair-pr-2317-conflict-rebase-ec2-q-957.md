@@ -1,0 +1,6 @@
+# Repair Pr 2317 Conflict Rebase Ec2 Q 957
+
+<!-- drafted by the CIOS dev queue (job #3790, model tier large); merged on green CI, reported -->
+## Design for PR 2317 Rebase Repair
+
+The repair targets conflict resolution on branch ec2/q-957-write-doc-section-design during rebase onto main. Initial steps fetch current main state then execute rebase while tracking all file changes within kernel/ sources at version 0.99.0. Detection of inflated grafts triggers immediate de-graft to restore minimal additive scope only. Every modification stays confined to documentation paths under docs/os/ and avoids any kernel/ file overwrites or deletions. CI status must reach green before merge consideration with full hunk recount for unified diff applicability. Scheduler metrics guide selection of test_vectors kind for validation priority. Load limits on constrained instances prevent concurrent operations. The sequence favors remote mid-path verification over local shortcuts to ensure clean re-land. All actions preserve freestanding C11 constraints across listed kernel modules such as kernel/kernel.c and kernel/shell.c without introducing new dependencies. Final merge occurs solely after confirming no redundant elements and complete adherence to additive drive rules.
