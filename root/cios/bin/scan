@@ -1,0 +1,6 @@
+#!/bin/sh
+set -e
+find /root/cios \( -path '/root/cios/state/minisweep*' -o -path '/root/cios/state/llm-bench*' -o -path '/root/cios/state/colab*' \) -prune -o -type f -print | \
+xargs -r grep -n -E 'error|TODO|FIXME' || true
+echo "LIVE: $(find /root/cios -path '/root/cios/state/*' -prune -o -type f -print | wc -l) files"
+echo "SCRATCH: excluded"
