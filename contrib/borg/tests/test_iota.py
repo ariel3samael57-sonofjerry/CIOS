@@ -10,7 +10,8 @@ import hmac
 import unittest
 
 TEST_KEY = b"borg-test-key"
-
+from borg.iota.tangle import TangleClient
+from borg.iota import value, identity, streams
 
 class MockTangle:
     """In-memory stand-in for the Tangle endpoint."""
