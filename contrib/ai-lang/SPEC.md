@@ -116,3 +116,43 @@ Caveats: `Int` and `Float` both map to `number` in the generated TypeScript (the
 - `aic build <entry.ai>` loads the entry file plus all transitive imports and checks them together as one program: cross-file calls, struct references, and effect propagation all work. The build manifest lists every module in `modules`.
 - A project is one namespace: a struct or function name defined in two modules is error `AI0034`. Circular imports are error `AI0033`.
 - `aic <file.ai>` (single-file mode) checks one file standalone and warns when the file has local imports; use `aic build` for multi-file projects.
+
+## 11. Hygienic Macros and Gradual Boundary Contracts (design)
+
+Status: design only. Nothing in this section is implemented yet; it fixes the behavior a later implementation must meet.
+
+### 11.1 Syntax-object macros
+
+- A macro is declared with `macro name(params) { ... }` and receives and returns syntax objects, not text. A syntax object is a token tree plus a source span (`file`, `line`, `col`, `len`) and a *scope set*.
+- Each expansion step adds a fresh scope to every identifier the macro introduces. Name resolution compares scope sets, so an identifier introduced by a macro can only bind to definitions visible at the macro's definition site, and user identifiers passed in as arguments keep only their call-site scopes.
+- Result: a macro-introduced `let tmp = ...` can never capture or shadow a user binding named `tmp`, and a user's `tmp` can never capture the macro's helper. Deliberate capture requires an explicit `unhygienic(ident)` form, which the checker reports as a warning.
+- Expansion runs before type checking and is bounded (default depth 64); exceeding the bound is a compile error that names the macro and its call site.
+
+### 11.2 Expansion provenance
+
+- Every node produced by expansion carries a provenance chain: the call-site span, the macro name, and the span inside the macro body that produced it.
+- All diagnostics (type errors, effect errors, boundary violations) report the user's call-site span first, then the chain ("in expansion of `retry!` at main.ai:12:5, from retry.ai:3:9").
+- The build manifest (section 7) gains a `macro_expansions` list: macro name, call-site span, and a hash of the expanded output, so a build can be audited without re-expanding.
+
+### 11.3 Effects in generated code
+
+- A macro declares the effects its expansion may introduce: `macro log_call(e) effect(io) { ... }`.
+- The checker verifies the expanded code against that declaration. An expansion that performs an undeclared effect is an error at the macro definition, not at each call site.
+- The calling function must still declare every effect its expanded body uses (the existing `effect(io)` rule, error `AI0025`); macros cannot smuggle effects past it.
+
+### 11.4 Typed/untyped boundary contracts
+
+- A module may opt out of static typing with `#![untyped]`. Values crossing between typed and untyped modules pass through a generated runtime contract derived from the typed side's signature.
+- Contracts check shape at the boundary: primitive type tags, struct fields, `List` element types (checked on access, not eagerly copied), and `Result` variants. Function values get wrapped so arguments and results are checked on every call.
+- A violation produces a structured error with blame: `{ code, contract, expected, actual, blamed: "caller" | "callee", blamed_module, span }`. If an untyped caller passes a bad argument, the caller is blamed; if an untyped callee returns a bad value to typed code, the callee is blamed.
+- Typed-to-typed calls never get contracts. Static checking already covers them, so the runtime cost applies only at real boundaries.
+
+### 11.5 Required tests
+
+1. Hygiene: a macro that introduces `tmp` and is expanded where the user has `tmp` in scope leaves the user's binding unchanged (fixture asserts the user's value), and the reverse capture also fails to resolve.
+2. Provenance: a type error inside a macro expansion is reported at the user's call-site span, with the macro-body span in the trace (golden diagnostic file).
+3. Effects: an expansion that performs `io` without `effect(io)` on the macro fails, with the error pointing at the macro definition.
+4. Boundary: an untyped module passing a `String` where typed code expects `Int` yields a structured error naming the caller as the violating side. A typed function receiving a bad return value from an untyped callee names the callee.
+5. No-cost path: a typed-to-typed call emits no contract wrapper (checked in generated output).
+
+New error codes for these rules will be assigned in section 6 when they are implemented.
