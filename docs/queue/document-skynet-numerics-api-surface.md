@@ -1,0 +1,6 @@
+# Document Skynet Numerics Api Surface
+
+<!-- drafted by the CIOS dev queue (job #4080, model tier large); merged on green CI, reported -->
+## Skynet Numerics API Surface
+
+Skynet numerics provide fitness, risk, and robustness calculations for engineering applications in the CIOS kernel. The surface centers on functions that evaluate strategy performance using historical or simulated data under paper or testnet conditions only. Core routines include calmar weight computation that combines returns, maximum drawdown, and scaling factors. Monte Carlo robustness testing runs multiple trials against a supplied strategy structure to measure outcome stability. Paper fitness modules define structures for tracking metrics such as Sharpe ratio, sortino ratio, and regime-adjusted scores. Risk handling applies Kelly variants restricted to non-live environments. All operations remain inside freestanding C11 modules that link against kernel scheduling and memory services. No external wallet access or mainnet connectivity is present. The API accepts strategy pointers and run counts as inputs and returns scalar results or status codes. Integration occurs through evolve and paper backtest paths that call these numerics during job execution. Current coverage is limited to the listed calculation helpers with no additional surface exposed for live order generation.
