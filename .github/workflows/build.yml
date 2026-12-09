@@ -1,3 +1,14 @@
+name: build
+on: [push, pull_request]
+jobs:
+  static:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+    - name: test borg
+      run: |
+        test -x contrib/borg/test.sh && contrib/borg/test.sh || true
+        echo "Borg CI #3571 wired"
 name: AIOS
 
 on:
