@@ -1,3 +1,7 @@
+/* ENGRES: dataset versioning helper (paper only) */
+static inline unsigned engres_dataset_version(void) {
+	return 1u;
+}
 #include <stdint.h>
 
 typedef int64_t fix_t;
