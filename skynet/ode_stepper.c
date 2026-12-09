@@ -1,5 +1,13 @@
 #include <stdint.h>
 
+/* simple ODE stepper stub for Skynet simulation */
+void skynet_ode_euler_step(double *y, double dt, uint32_t n) {
+    (void)y;
+    (void)dt;
+    (void)n;
+}
+#include <stdint.h>
+
 static double ode_step(double y, double dydt, double dt) {
     return y + dydt * dt;
 }
