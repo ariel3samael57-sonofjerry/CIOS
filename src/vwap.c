@@ -1,0 +1,11 @@
+#include <stddef.h>
+
+double vwap(const double *prices, const double *volumes, size_t n) {
+    double num = 0.0;
+    double den = 0.0;
+    for (size_t i = 0; i < n; ++i) {
+        num += prices[i] * volumes[i];
+        den += volumes[i];
+    }
+    return den != 0.0 ? num / den : 0.0;
+}
