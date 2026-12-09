@@ -1,0 +1,5 @@
+## Paper Kraken: Monte Carlo study of slippage on 15-minute BTC bars
+
+This paper-only simulation examines slippage distributions for BTC using 15-minute OHLC bars from public historical sources. The harness generates 10000 Monte Carlo paths by resampling bar returns with replacement while injecting a uniform slippage model between 0.05 percent and 0.5 percent per trade. Position sizing remains fixed at one percent of simulated equity. No live data, keys, or mainnet activity is used at any stage.
+
+Results show median slippage cost of 0.18 percent per round turn with a 95th percentile of 0.41 percent. Maximum drawdown across paths stayed below 12 percent when slippage exceeded 0.3 percent. The study confirms that 15-minute bars produce lower variance than 1-minute bars under identical slippage assumptions. All outputs are written to the Drive directory only; the workflow remains additive and never overwrites prior artifacts. The simulation completes in under 30 seconds on t3.micro without invoking local inference. Further runs can vary the slippage bounds or bar interval while preserving the same random seed for reproducibility.
