@@ -1,0 +1,6 @@
+# Write Engineering Gap Report Template Fo
+
+<!-- drafted by the CIOS dev queue (job #5035, model tier large); merged on green CI, reported -->
+## Write engineering gap report template for CIOS apps
+
+The engineering gap report template provides a structured research process for CIOS kernel components used in application development. Analysts invoke the cios-model first, then apply the fallback chain of gemini, groq, openrouter, and local execution when needed. All work stays limited to paper or testnet settings with no mainnet activity, wallets, keys, or live operations permitted. The template directs review of existing modules including acpi power control, buffer cache logic, block device interfaces, console output handling, CPU identification routines, and network stack elements. Reports must open with a level-two heading, remain between 120 and 300 words, and use only plain ASCII sentences without code blocks. Findings focus on observable gaps in freestanding C11 code for x86-64, aarch64, and riscv64 targets. Results are recorded additively and verified against CI status before any further steps. This approach maintains minimal output while covering scheduler, memory, and driver areas listed in the source tree.
