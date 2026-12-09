@@ -1,3 +1,14 @@
+module linalg
+
+fn vec_add(a: vec, b: vec) -> vec {
+  assert(len(a) == len(b))
+  return [a[i] + b[i] for i in 0..len(a)]
+}
+
+fn mat_mul(a: mat, b: mat) -> mat {
+  // stub: row-col dot product
+  return [[0.0]]
+}
 func transpose(m [][]int) ([][]int, error) {
 	if len(m) == 0 {
 		return nil, errEmpty
