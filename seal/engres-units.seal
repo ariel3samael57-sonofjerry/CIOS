@@ -1,0 +1,7 @@
+## ENGRES units sample
+fn calc_stem(v: f64, u: str) -> f64 {
+    match u {
+        "m/s" => v * 3.6,
+        _ => v,
+    }
+}
