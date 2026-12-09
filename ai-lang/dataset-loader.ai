@@ -1,3 +1,8 @@
+fn load_dataset(path: str) -> Dataset {
+    let ds = open_experiment(path)
+    track_metrics(ds)
+    return ds
+}
 fn load_dataset(path) {
   return open(path)
 }
