@@ -1,5 +1,13 @@
 #include <stdint.h>
 
+static inline int32_t skynet_vec_dot(const int32_t *a, const int32_t *b, uint32_t n) {
+    int32_t s = 0;
+    for (uint32_t i = 0; i < n; i++) {
+        s += a[i] * b[i];
+    }
+    return s;
+}
+
 double skynet_linalg_det2(double m[2][2]) {
     return m[0][0] * m[1][1] - m[0][1] * m[1][0];
 }
