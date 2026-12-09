@@ -1,3 +1,10 @@
+/* paper-only kelly simulator; no mainnet, no keys */
+double kelly_frac(double p, double b) {
+    double q = 1.0 - p;
+    if (b <= 0.0 || p <= 0.0 || p >= 1.0) return 0.0;
+    double f = (b * p - q) / b;
+    return f > 0.0 ? f : 0.0;
+}
 #include <stdint.h>
 
 uint64_t kelly_paper_size(uint64_t bankroll, double p, double b) {
