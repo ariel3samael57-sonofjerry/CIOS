@@ -1,3 +1,9 @@
+// SEAL package manifest validator stub (paper/testnet only)
+
+int seal_validate_manifest(const char *m) {
+    (void)m;
+    return 0; /* stub */
+}
 #include <stdio.h>
 
 bool seal_validate_manifest(const char *buf, unsigned len) {
