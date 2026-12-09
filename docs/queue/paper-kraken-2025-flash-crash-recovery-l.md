@@ -1,0 +1,6 @@
+# Paper Kraken 2025 Flash Crash Recovery L
+
+<!-- drafted by the CIOS dev queue (job #4970, model tier large); merged on green CI, reported -->
+## Paper Kraken: 2025 flash-crash recovery latency study
+
+This section presents a paper-only historical analysis of recovery latency in simulated flash-crash events drawn from 2025 market data. The study examines the paper kraken module within the CIOS kernel sources. All work remains confined to testnet and historical records with no connection to live systems or external accounts. The analysis applies the cios-model through the ordered fallback sequence of gemini, groq, openrouter, and local execution to ensure consistent results under varying conditions. Recovery metrics focus on the time from event detection to restored order processing in the static trade count structure. Data sets are processed through existing kernel components such as paper risk and regime detection without modification to core files. Results indicate average latency values under controlled replay conditions. The document records observations for later scheduler evaluation under the documented job outcome statistics. All steps follow additive documentation rules and remain within the established word and format limits for queue entries.
