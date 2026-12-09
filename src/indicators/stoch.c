@@ -1,5 +1,16 @@
 #include <stdint.h>
 
+static inline int32_t stoch_cross(int32_t close, int32_t high, int32_t low, int32_t k_prev, int32_t d_prev) {
+    int32_t range = high - low;
+    if (range <= 0) return 0;
+    int32_t k = 100 * (close - low) / range;
+    int32_t d = (k + 2 * k_prev) / 3; /* signal */
+    if ((k > d) && (k_prev <= d_prev)) return 1; /* bull cross */
+    if ((k < d) && (k_prev >= d_prev)) return -1; /* bear cross */
+    return 0;
+}
+#include <stdint.h>
+
 /* paper-only stochastic oscillator for backtests */
 float stoch_osc(const float *high, const float *low, const float *close,
                 uint32_t len, uint32_t period) {
