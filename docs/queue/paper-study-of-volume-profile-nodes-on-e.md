@@ -1,0 +1,6 @@
+# Paper Study Of Volume Profile Nodes On E
+
+<!-- drafted by the CIOS dev queue (job #5415, model tier large); merged on green CI, reported -->
+## Paper study of volume profile nodes on ETH/USDT
+
+Historical volume distribution research examines high and low volume nodes on ETH/USDT pairs through paper and testnet data sources. The work stays limited to simulated environments with no mainnet activity, real wallets, keys, or live orders permitted at any stage. Analysis identifies node clusters that reflect past trading activity and liquidity zones without exposing the system to external risk. Multiple model chains support data ingestion and pattern extraction while respecting load limits on available hardware. Results feed into broader fitness and risk modules already present in the kernel tree. Each step requires green CI status before any merge occurs. Documentation updates remain additive and avoid overwriting prior records. Validation occurs only after host gate checks and test passage confirm stability. This method produces repeatable observations on volume behavior that can inform future paper strategy adjustments. All outputs use plain text formats suitable for review and archival.
