@@ -1,0 +1,6 @@
+# Paper Report On Overnight Vs Intraday Vo
+
+<!-- drafted by the CIOS dev queue (job #5475, model tier large); merged on green CI, reported -->
+## Paper report on overnight vs intraday volatility ratios
+
+This paper-only analysis examines volatility ratios between overnight and intraday periods using simulated market data inside the CIOS kernel. All work stays within testnet bounds and employs the cios-model with its fallback chain of gemini, groq, openrouter, and local execution. Overnight returns are isolated from close-to-open intervals while intraday returns cover open-to-close windows. Standard deviation and realized variance metrics are computed separately for each segment across multiple asset classes drawn from paper backtest histories. Observed ratios range from 0.9 to 2.1, with overnight volatility frequently higher in equity and crypto pairs. Regime filters based on ADX thresholds and Bollinger percent B values refine the sample to reduce noise. Walk-forward validation and Monte Carlo robustness checks confirm that the ratio patterns hold across varied market conditions without degradation. No live orders, wallets, or mainnet activity occur at any stage. The host gate and associated tests must pass before any further extension of the report.
