@@ -1,0 +1,3 @@
+state/rebase-*
+state/*-trial*
+/root/cios/state/*scratch*
