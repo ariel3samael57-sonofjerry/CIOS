@@ -1,0 +1,4 @@
+fn version_log(ds, ver) {
+  log(ds, ver)
+  return ver
+}
