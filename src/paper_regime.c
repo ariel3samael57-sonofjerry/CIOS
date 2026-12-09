@@ -1,3 +1,8 @@
+int stochastic_crossover(int k, int d) {
+	if (k > 80 && d > 80 && k < d) return -1;
+	if (k < 20 && d < 20 && k > d) return 1;
+	return 0;
+}
 #include <stdint.h>
 
 static uint32_t hmm_state = 0;
