@@ -18,3 +18,12 @@ The CIOS kernel supplies paper-only modules suited to analysis of flash-crash re
 ## Paper study of flash crash recovery times on Kraken data
 
 This section describes a contained historical review of flash crash events drawn from archived Kraken market records. The review examines price recovery intervals after sharp downward moves in selected pairs. All processing stays inside paper boundaries and uses only stored datasets. The cios-model handles ingestion and timing calculations through the ordered fallback path of gemini, groq, openrouter, and local execution. Steps cover loading daily and intraday series, marking crash thresholds, and computing minutes until prices regain prior levels. Summary tables record average recovery length, variance, and frequency per asset. Findings feed risk parameters inside the scheduler and journal modules. No live orders or external accounts are involved at any stage. Output remains limited to text files placed in the queue directory for later inspection by evolve and paper fitness routines. The work follows additive file rules and keeps every change small and testable before any local commit.
+
+<!-- drafted by the CIOS dev queue (job #5016, model tier large); merged on green CI, reported -->
+## Paper study of flash-crash recovery times on Kraken order book
+
+This section records historical event analysis for paper evolve fitness. The study examines flash-crash recovery intervals drawn from public Kraken order book data sets. All work remains limited to paper or testnet environments. No mainnet activity, real wallets, keys, or live orders are used at any stage.
+
+Recovery times are measured from the moment of sharp price dislocation until order book depth and spread return to pre-event baselines. Metrics include time to first stable quote, volume-weighted recovery, and sequence of bid-ask normalization. Data windows are selected from documented market events between 2017 and 2024. Each interval is logged with start timestamp, end timestamp, and observed depth thresholds.
+
+The resulting vectors feed into the paper evolve pipeline through the cios-model fallback chain. Gemini is tried first, followed by groq, openrouter, and local execution if prior steps fail. Outputs are stored only in local drive files and never pushed or merged before the 2026-12-01 06:00 ET gate. Changes stay small, testable, and confined to the queue worker scope. This approach supports repeatable back-testing without introducing external dependencies or live risk.
