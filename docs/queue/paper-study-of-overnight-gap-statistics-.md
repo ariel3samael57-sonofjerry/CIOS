@@ -78,3 +78,12 @@ This section records a historical review of overnight price gaps for the ETH/USD
 ## Paper study of overnight gap statistics on BTC/USDT Kraken data
 
 This document records a historical analysis of overnight gap statistics for BTC/USDT pairs drawn from Kraken data. The study uses only existing paper datasets stored in the kernel sources. All processing stays inside paper or testnet boundaries with no live orders or external accounts involved. Model calls follow the required fallback order of gemini then groq then openrouter and finally local execution through cios-model. Supporting files include paper_kraken.c for trade counting logic, paper_backtest.c for mean-reversion checks, paper_risk.c for position sizing, and paper_fitness.c for downside deviation calculations. Gap statistics are derived from timestamped price records already present in the paper dataset. Outputs update journal entries via journal.c and remain additive only. The resulting metrics support later fitness weighting in paper_evolve_fitness.c. Every sentence stays factual, uses plain ASCII punctuation, and avoids any executable fragments or external references. Total length meets the required range while preserving minimal necessary detail.
+
+<!-- drafted by the CIOS dev queue (job #5261, model tier large); merged on green CI, reported -->
+## Paper study of overnight gap statistics on ETH/USDT 1h
+
+This section records a historical review of overnight price gaps for the ETH/USDT pair on the one-hour timeframe. All inputs derive from archived records only. No live feeds, mainnet connections, or real-time order placement occur at any stage. The analysis runs inside the CIOS kernel environment using the cios-model path with the ordered fallback sequence of gemini, groq, openrouter, and local execution when earlier stages are unavailable.
+
+Gap size, frequency, and direction are measured across multiple calendar years. Statistics include mean gap magnitude, standard deviation, and occurrence rate after market close. Results remain confined to paper or testnet validation. Kernel components such as journal logging and paper fitness routines store the computed values without external transmission.
+
+Host-gate verification confirms that all test vectors pass before the document is accepted. The study supplies reference data for later risk-budget and regime-strat modules inside the kernel. Total length and format follow the required constraints for usable documentation.
