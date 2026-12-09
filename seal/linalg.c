@@ -1,3 +1,12 @@
+void seal_linalg_solve(double *A, double *b, double *x, int n) {
+    for (int i = 0; i < n; i++) {
+        x[i] = b[i];
+        for (int j = 0; j < n; j++) {
+            if (i != j) x[i] -= A[i*n + j] * x[j];
+        }
+        x[i] /= A[i*n + i];
+    }
+}
 void seal_matmul(float *restrict c, const float *restrict a, const float *restrict b, int m, int n, int k) {
     for (int i = 0; i < m; i++)
         for (int j = 0; j < n; j++) {
