@@ -1,0 +1,9 @@
+func euler_step(y, f, dt) {
+  return y + f(y) * dt
+}
+
+func integrate(y0, f, dt, steps) {
+  y = y0
+  for i in 0..steps { y = euler_step(y, f, dt) }
+  return y
+}
