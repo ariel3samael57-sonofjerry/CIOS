@@ -1,0 +1,9 @@
+module pid_sim
+use fixed
+fn step(e: fixed, i: fixed, d: fixed) -> fixed {
+  let p = mul(e, 0x00010000)
+  let ii = add(i, e)
+  let out = add(p, mul(ii, 0x00008000))
+  out = add(out, mul(d, 0x00020000))
+  return out
+}
