@@ -1,0 +1,6 @@
+# Paper Kraken History Study Of Overnight 
+
+<!-- drafted by the CIOS dev queue (job #4942, model tier large); merged on green CI, reported -->
+## Paper Kraken: History study of overnight gap behavior on ETH/USDT
+
+Paper Kraken provides a harness for backtesting overnight gap behavior on ETH/USDT pairs using 30-day rolling windows. The analysis focuses on simulated slippage within paper or testnet environments only. Kernel sources such as kernel/paper_kraken.c supply the core harness while kernel/paper_backtest.c handles mean-reversion patterns and kernel/paper_fitness.c computes downside deviation metrics. Related modules including kernel/paper_regime.c and kernel/paper_risk.c support regime detection and risk allocation during gap evaluation. All processing remains confined to freestanding C11 code in the kernel/ directory with no external data feeds or live execution. The study records gap statistics across historical windows to assess slippage impact under controlled conditions. Output stays limited to internal journal and console paths defined in kernel/journal.c and kernel/console.c. This approach aligns with CIOS constraints that restrict activity to paper-only simulation and avoid any mainnet interaction.
