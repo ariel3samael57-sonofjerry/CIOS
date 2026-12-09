@@ -1,5 +1,9 @@
 #include "include/journal.h"
 #include "include/kernel.h"
+void cios_journal_log(const char *msg) {
+    (void)msg;
+    /* logging hook stub */
+}
 #include "include/vfs.h"
 #include "include/diskfs.h"
 
