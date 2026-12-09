@@ -1,4 +1,9 @@
 module linalg
+fn transpose(m: [[f64]]) -> [[f64]] {
+  // unit-preserving 2D transpose
+  let r = m.rows; let c = m.cols
+  [[m[j][i] for j in 0..r] for i in 0..c]
+}
 
 fn vec_add(a: vec, b: vec) -> vec {
   assert(len(a) == len(b))
