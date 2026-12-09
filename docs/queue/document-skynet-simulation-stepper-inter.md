@@ -1,0 +1,6 @@
+# Document Skynet Simulation Stepper Inter
+
+<!-- drafted by the CIOS dev queue (job #5117, model tier large); merged on green CI, reported -->
+## Skynet Simulation Stepper Interface Contract
+
+The Skynet simulation stepper provides a controlled interface for advancing paper-only test scenarios in the CIOS kernel. It accepts a strategy descriptor, run count, and regime parameters then returns deterministic outcome vectors without external network access. Callers supply initial state through observe ring buffers and receive updated fitness metrics via the evolve module. The contract requires explicit gate checks before each step to enforce host validation and prevent incomplete runs. All operations remain within freestanding C11 bounds using existing heap and scheduler primitives. Error paths return standardized codes from the zf1 failure classification without side effects on live subsystems. The stepper supports fallback model chains for parameter selection while logging every transition to the journal for later audit. Integration points include monte_carlo robustness tests and paper fitness calculators. Completion occurs only after host gate confirmation and test passage. This design closes identified gaps in engineering application coverage while preserving additive file discipline and minimal token usage.
