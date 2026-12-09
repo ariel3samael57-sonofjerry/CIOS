@@ -1,3 +1,11 @@
+#include <stdint.h>
+
+/* paper-only Kelly estimator; no mainnet */
+double kelly_fraction(double p, double b) {
+    if (b <= 0.0) return 0.0;
+    double f = p - (1.0 - p) / b;
+    return f > 0.0 ? f : 0.0;
+}
 /* paper krakenbot risk: vol targeting */
 double position_size(double target_vol, double realized_vol, double capital) {
     if (realized_vol <= 0.0) return 0.0;
