@@ -1,0 +1,4 @@
+module Units
+type Dim = struct { m:i32, kg:i32, s:i32 }
+fn check(a:Dim, b:Dim) -> bool { a.m==b.m && a.kg==b.kg && a.s==b.s }
+fn add(a:Dim, b:Dim) -> Dim { if check(a,b) { a } else { Dim{0,0,0} } }
