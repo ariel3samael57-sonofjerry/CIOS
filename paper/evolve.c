@@ -1,3 +1,9 @@
+int paper_evolve_momentum_filter(int m) {
+    static int persist = 0;
+    if (m > 0) persist = 1;
+    else if (m < 0) persist = 0;
+    return persist;
+}
 #include <stdint.h>
 
 double mtf_corr_filter(double *tf1, double *tf2, size_t n) {
