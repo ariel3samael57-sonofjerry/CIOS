@@ -1,0 +1,8 @@
+## rigid-body integrator step
+fn step(state, dt, forces):
+    v = state.vel + forces * dt
+    p = state.pos + v * dt
+    return {pos: p, vel: v}
+end
+## vector primitive only; paper sim
+## one function, minimal
