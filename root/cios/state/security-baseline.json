@@ -1,0 +1,10 @@
+{
+  "sshd": {
+    "listen": ["10.8.0.1:22", "127.0.0.1:22"],
+    "socket_disabled": true,
+    "ufw": "22/tcp from 10.8.0.0/24"
+  },
+  "verified": "2026-12-09",
+  "hatch": "ok",
+  "external": "denied"
+}
