@@ -1,3 +1,7 @@
+fn mul_units(a: Dim, b: Dim) -> Dim {
+  check_dim(a, b)
+  a.val * b.val
+}
 ## ENGRES
 fn series(r1: ohm, r2: ohm) -> ohm { r1 + r2 }
 fn parallel(r1: ohm, r2: ohm) -> ohm { (r1 * r2) / (r1 + r2) }
