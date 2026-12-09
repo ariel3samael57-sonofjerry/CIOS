@@ -1,0 +1,4 @@
+fn step(x: vec, A: mat, B: mat, u: vec, dt: f64) -> vec {
+  let dx = A * x + B * u
+  x + dx * dt
+}
