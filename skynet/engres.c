@@ -1,3 +1,13 @@
+void matrix_mult(int m, int n, int p, const double *a, const double *b, double *c) {
+    if (n == 0) return;
+    for (int i = 0; i < m; i++)
+        for (int j = 0; j < p; j++) {
+            double s = 0.0;
+            for (int k = 0; k < n; k++)
+                s += a[i*n + k] * b[k*p + j];
+            c[i*p + j] = s;
+        }
+}
 #include <stdint.h>
 
 static inline void ode_euler(double *y, double (*f)(double,double), double t, double dt, uint32_t n) {
