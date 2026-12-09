@@ -1,3 +1,17 @@
+#include <stddef.h>
+
+int donchian_breakout(const double *hi, const double *lo, size_t n, size_t p,
+                      double *upper, double *lower, int *sig) {
+    if (!hi || !lo || !upper || !lower || !sig || n < p || p == 0) return -1;
+    double maxh = hi[0], minl = lo[0];
+    for (size_t i = 1; i < p; ++i) {
+        if (hi[i] > maxh) maxh = hi[i];
+        if (lo[i] < minl) minl = lo[i];
+    }
+    *upper = maxh; *lower = minl;
+    *sig = (hi[n-1] > maxh) ? 1 : (lo[n-1] < minl) ? -1 : 0;
+    return 0;
+}
 double pos_size_vol_target(double equity, double vol, double tgt_vol) {
     if (vol <= 0.0) return 0.0;
     return equity * (tgt_vol / vol);
