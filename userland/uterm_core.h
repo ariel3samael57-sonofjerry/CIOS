@@ -1,3 +1,6 @@
+/* uterm_core port placeholder for scrollback slice B */
+void ut_scrollback_init(void);
+int ut_scrollback_cmd(const char *line);
 /* uterm_core.h: pure terminal model for userland/uterm.c (job #2489).
  * No syscalls and no libc, so the same code runs in ring 3 and in the host
  * test (tests/uterm-core.sh).
