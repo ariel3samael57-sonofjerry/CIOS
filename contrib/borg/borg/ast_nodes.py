@@ -45,11 +45,28 @@ class Literal(Expr):
     """Literal value (int, float, string, bool, None)."""
     value: Any
 
+    @property
+    def type(self):
+        v = self.value
+        if isinstance(v, bool): return 'Bool'
+        if isinstance(v, str): return 'String'
+        if isinstance(v, (int, float)): return 'Number'
+        if v is None: return 'None'
+        return self.__class__.__name__
+
 
 @dataclass
 class Identifier(Expr):
     """Variable or function name."""
     name: str
+
+    @property
+    def type(self):
+        return 'Identifier'
+
+    @property
+    def value(self):
+        return self.name
 
 
 @dataclass
@@ -59,6 +76,10 @@ class BinaryOp(Expr):
     left: Expr
     right: Expr
 
+    @property
+    def type(self):
+        return 'BinaryOp'
+
 
 @dataclass
 class UnaryOp(Expr):
@@ -66,12 +87,20 @@ class UnaryOp(Expr):
     op: str
     operand: Expr
 
+    @property
+    def type(self):
+        return 'UnaryOp'
+
 
 @dataclass
 class Call(Expr):
     """Function call."""
     func: Expr
     args: List[Expr] = field(default_factory=list)
+
+    @property
+    def type(self):
+        return 'Call'
 
 
 @dataclass
@@ -95,6 +124,10 @@ class Assign(Stmt):
     """Assignment statement."""
     target: Expr
     value: Expr
+
+    @property
+    def type(self):
+        return 'Assign'
 
 
 @dataclass
