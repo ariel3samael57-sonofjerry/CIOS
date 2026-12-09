@@ -1,3 +1,19 @@
+#include <stdint.h>
+
+static int ema_cross_regime_backtest(const double *closes, size_t n,
+                                     int tf_fast, int tf_slow, int regime_len) {
+    if (n < (size_t)(tf_slow + regime_len)) return 0;
+    double ef = 2.0 / (tf_fast + 1), es = 2.0 / (tf_slow + 1);
+    double ema_f = closes[0], ema_s = closes[0];
+    int regime = 0;
+    for (size_t i = 1; i < n; ++i) {
+        ema_f = closes[i] * ef + ema_f * (1 - ef);
+        ema_s = closes[i] * es + ema_s * (1 - es);
+        if (i >= (size_t)regime_len) regime = (closes[i] > closes[i - regime_len]);
+        if (ema_f > ema_s && regime) return 1;
+    }
+    return 0;
+}
 #include <stdio.h>
 int ichimoku_cloud_filter(void) {
     /* stub */
