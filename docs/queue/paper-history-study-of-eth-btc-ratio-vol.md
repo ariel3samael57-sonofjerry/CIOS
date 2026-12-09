@@ -1,0 +1,6 @@
+# Paper History Study Of Eth Btc Ratio Vol
+
+<!-- drafted by the CIOS dev queue (job #4844, model tier large); merged on green CI, reported -->
+## Paper history study of ETH/BTC ratio volatility clustering
+
+This section outlines a contained historical review of ETH/BTC ratio volatility clustering for krakenbot development. All work remains on paper or testnet data sets. No mainnet activity, live orders, real wallets, or keys are involved at any stage. The review draws on existing kernel modules such as paper_backtest.c, paper_fitness.c, paper_kraken.c, paper_regime.c, and paper_risk.c to process past price series and measure clustering patterns. Analysis proceeds through cios-model with the ordered fallback chain of gemini, groq, openrouter, and local execution only when prior options are unavailable. Output stays limited to dated observations and parameter adjustments that fit within the 100-to-450-word bound for usable documents. Changes follow additive drive rules and remain testable on local hardware without external pushes. The study records outcomes against logged job statistics to avoid repeated failure classes such as junk-patch or patch-format. Focus rests on mean-reversion signals and regime detection already present in the source tree.
