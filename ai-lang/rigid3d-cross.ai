@@ -1,0 +1,5 @@
+## 3D rigid body cross product primitive
+fn cross(a: vec3, b: vec3) -> vec3 {
+    vec3(a.y*b.z - a.z*b.y, a.z*b.x - a.x*b.z, a.x*b.y - a.y*b.x)
+}
+test rigid_cross { assert(cross(vec3(1,0,0), vec3(0,1,0)) == vec3(0,0,1)) }
