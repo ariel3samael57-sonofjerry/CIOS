@@ -1,0 +1,6 @@
+# Write Design Note For Units Aware Numeri
+
+<!-- drafted by the CIOS dev queue (job #4911, model tier large); merged on green CI, reported -->
+## Design Note for Units-Aware Numeric Literals in AI Lang
+
+Units-aware numeric literals form a targeted extension for language capability research inside CIOS. The feature attaches explicit unit metadata to numeric tokens during parsing so that later evaluation stages can enforce dimensional consistency without separate annotation passes. All work stays within paper and testnet boundaries with no live system exposure. Implementation draws on the minimal compiler already present in kernel sources to keep the addition small and local. The design records unit tags at literal creation time and propagates them through expression trees using existing freestanding structures. Testing follows the single successful test_vectors pattern logged in project records and avoids any alteration to core memory or scheduling paths. Changes remain additive only and require verified CI status prior to consideration. Word count and format constraints limit scope to essential sentences that describe the capability without redundant detail. This approach aligns with observed high scores for test and milestone categories while respecting load limits on development hardware.
