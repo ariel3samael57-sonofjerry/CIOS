@@ -1,0 +1,13 @@
+## matrix solver for sim step
+fn solve(A: mat, b: vec) -> vec {
+  let n = A.rows
+  for i in 0..n {
+    let piv = A[i][i]
+    for j in i+1..n {
+      let f = A[j][i] / piv
+      A[j] -= f * A[i]
+      b[j] -= f * b[i]
+    }
+  }
+  back_sub(A, b)
+}
