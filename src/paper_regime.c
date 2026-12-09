@@ -1,5 +1,11 @@
 int stochastic_crossover(int k, int d) {
 	if (k > 80 && d > 80 && k < d) return -1;
+/* Ichimoku cloud filter stub for paper regime */
+int ichimoku_cloud_filter(uint32_t *prices, size_t n) {
+    (void)prices; (void)n;
+    return 0;
+}
+
 bool paper_regime_adx_slope(float slope, float thresh) {
     if (slope > thresh) return true;
     return false;
