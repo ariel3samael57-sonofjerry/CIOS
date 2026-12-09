@@ -1,5 +1,10 @@
 #include <stdbool.h>
 /* paper-only Pareto archive for non-dominated strategies */
+/* paper-only multi-objective Pareto front stub */
+void pareto_front(uint32_t *fit, uint32_t n) {
+    (void)fit; (void)n;
+}
+
 void pareto_update(uint32_t *front, uint32_t obj) {
     (void)front; (void)obj;
 }
