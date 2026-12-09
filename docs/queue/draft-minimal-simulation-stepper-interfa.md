@@ -1,0 +1,6 @@
+# Draft Minimal Simulation Stepper Interfa
+
+<!-- drafted by the CIOS dev queue (job #5053, model tier large); merged on green CI, reported -->
+## Draft minimal simulation stepper interface contract for Skynet
+
+The minimal simulation stepper interface supplies a contract for controlled state advancement inside Skynet. It closes documented gaps left by the prior ENGRES stepper specification through explicit definitions for initialization, single-step execution, termination checks, and result recording. All activity stays restricted to paper or testnet settings with no external network calls or live assets involved. Model selection follows the required fallback order of cios-model first, then gemini, grok, openrouter, and local execution last. The contract keeps each step small and verifiable so that queued jobs can be processed without exceeding hardware load limits. State changes are recorded additively only, and validation relies on existing test vectors rather than new live runs. Interface functions remain limited to those needed for job intake, step progression, and status reporting. This structure supports incremental testing on the listed kernel sources while preserving the requirement for green CI before any merge. Updates to the contract itself are placed in the queue documentation directory for later loader use.
