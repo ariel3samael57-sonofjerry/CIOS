@@ -1,0 +1,9 @@
+fn step(m, x, v, k, dt):
+  f = -k * x
+  a = f / m
+  v2 = v + a * dt
+  x2 = x + v2 * dt
+  return x2, v2
+
+fn main():
+  print(step(1.0, 0.5, 0.0, 2.0, 0.01))
