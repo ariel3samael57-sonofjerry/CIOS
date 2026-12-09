@@ -1,5 +1,18 @@
 #include <stddef.h>
 
+static int64_t mae_peak;
+static int64_t mae_low;
+
+void krakenbot_report_mae(int64_t equity) {
+    if (equity > mae_peak) mae_peak = equity;
+    int64_t exc = mae_peak - equity;
+    if (exc > mae_low) mae_low = exc;
+}
+
+int64_t krakenbot_get_mae(void) {
+    return mae_low;
+}
+
 int donchian_breakout(const double *hi, const double *lo, size_t n, size_t p,
                       double *upper, double *lower, int *sig) {
     if (!hi || !lo || !upper || !lower || !sig || n < p || p == 0) return -1;
