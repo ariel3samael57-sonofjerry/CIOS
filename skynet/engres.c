@@ -1,3 +1,8 @@
+double engres_series(double a, double b) { return a + b; }
+double engres_parallel(double a, double b) {
+  if (a == 0 || b == 0) return 0;
+  return (a * b) / (a + b);
+}
 void matrix_mult(int m, int n, int p, const double *a, const double *b, double *c) {
     if (n == 0) return;
     for (int i = 0; i < m; i++)
