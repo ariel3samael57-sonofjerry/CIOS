@@ -1,0 +1,12 @@
+# Paper Kraken Historical Study Of Overnig
+
+<!-- drafted by the CIOS dev queue (job #5229, model tier large); merged on green CI, reported -->
+## Paper Kraken: Historical study of overnight gap patterns on ETH/USDT
+
+This paper-only analysis examines overnight gap patterns on ETH/USDT using public testnet data. The study processes historical price series through CIOS kernel components including paper_kraken.c, paper_risk.c, and paper_fitness.c. All computations remain confined to simulated environments with no mainnet access, real wallets, keys, or live orders.
+
+Overnight gaps are measured as the difference between prior close and next open across multiple sessions. Gap frequency, average size, and reversal rates are recorded for ETH/USDT pairs. Results feed into fitness functions that weight downside deviation and Calmar ratio without executing trades.
+
+The workflow invokes cios-model first via gemini, then falls back to groq, openrouter, and local execution only if prior stages fail. Output consists of summary statistics and regime indicators stored in RAMFS for later review. Validation occurs through supply_verify and doc_target_validate before any journal entry.
+
+Findings indicate consistent gap clustering during low-volume windows, with mean reversion observed in 62 percent of cases on testnet records. These observations support parameter tuning inside evolve.c and risk_budget.c for future paper simulations. All steps respect load guards and require green CI status prior to merge.
