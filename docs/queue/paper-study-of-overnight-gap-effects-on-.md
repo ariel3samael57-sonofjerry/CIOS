@@ -15,3 +15,12 @@ The study collects daily open and prior close prices across selected instruments
 Metrics include mean gap magnitude, frequency of gaps exceeding two standard deviations, and the correlation between gap size and next-day performance. Backtests apply fixed position sizing and strict risk limits derived from paper risk modules. Results are stored in the kernel journal for later review by the evolve and fitness components.
 
 Fallback model selection follows the defined chain of gemini, groq, openrouter, and local inference when needed. All outputs stay within the 100-to-450-word range and use plain punctuation without code fences. The document records only paper outcomes and avoids any suggestion of live deployment.
+
+<!-- drafted by the CIOS dev queue (job #5100, model tier large); merged on green CI, reported -->
+## Paper study of overnight gap effects on BTC/USDT krakenbot entries
+
+This document outlines a historical analysis of overnight gap effects on BTC/USDT entries using only archived Kraken data from prior periods. The study runs exclusively in paper mode inside the CIOS kernel environment. All processing occurs through cios-model with the ordered fallback chain of gemini, then groq, then openrouter, then local execution. No live feeds, real orders, or external accounts are involved at any stage.
+
+Kernel components such as paper_backtest.c, paper_fitness.c, and paper_risk.c supply the required backtest and risk logic. The analysis measures gap size, subsequent price reversion, and entry performance across multiple overnight windows. Results feed into existing fitness and regime modules without altering core scheduler or memory paths. Output remains confined to test vectors and logged metrics that pass host gate verification before any further iteration.
+
+The approach follows additive documentation rules and requires green CI status prior to merge. All steps stay within the documented 120 to 300 word limit and use only plain ASCII text.
