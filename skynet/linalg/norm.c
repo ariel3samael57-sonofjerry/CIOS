@@ -1,3 +1,12 @@
+#include <math.h>
+
+enum dim_tag { D2=2, D3=3, D4=4 };
+
+float vec_norm(const float *v, enum dim_tag tag) {
+    float s=0.0f; int n=(int)tag;
+    for(int i=0;i<n;i++) s+=v[i]*v[i];
+    return sqrtf(s);
+}
 double vec_norm2(const double *v, int n) {
     double s = 0.0;
     for (int i = 0; i < n; i++) s += v[i] * v[i];
