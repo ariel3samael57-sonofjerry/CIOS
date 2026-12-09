@@ -1,0 +1,6 @@
+## ENGRES physics sim skeleton
+fn step(state, dt) {
+  state.pos = state.pos + state.vel * dt
+  state.vel = state.vel + state.acc * dt
+  state
+}
