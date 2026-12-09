@@ -1,0 +1,8 @@
+fn pid_step(e: f64, i: f64, d: f64, kp: f64, ki: f64, kd: f64) -> f64 {
+    kp * e + ki * i + kd * d
+}
+
+fn main() {
+    let out = pid_step(1.0, 0.1, 0.01, 0.5, 0.1, 0.2);
+    // simulation only
+}
