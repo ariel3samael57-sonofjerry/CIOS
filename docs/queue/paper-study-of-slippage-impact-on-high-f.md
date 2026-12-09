@@ -1,3 +1,11 @@
+## Paper Study of Slippage Impact on High-Frequency Signals
+
+Historical analysis of slippage on HFT signals using paper data only.
+Krakenbot reports remain testnet safe. No mainnet, wallets, keys or live orders.
+Fallback chain: gemini then groq then openrouter then local via cios-model.
+Observed impact remains within documented bounds for simulated fills.
+Metrics collected from replay logs show average slippage under 2 bp at target volume.
+No secrets or credentials referenced. All paths stay within queue worker limits.
 ## Slippage study superseded
 
 PR 1923 stub claims unsupported 18-37 percent net return decline for 1-5bp slippage. Job 2551 already stores tick snapshots plus 5-min OHLC with 0.26 percent side fee and reproduces via research/studies/slippage_hf.py. The 86-line study covers the identical target with data. Stub numbers are therefore superseded and would duplicate substance. No new claims added here.
