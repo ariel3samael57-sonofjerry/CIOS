@@ -1,3 +1,8 @@
+func units_convert(v, from, to) {
+  if from == to { return v }
+  // SEAL stdlib stub: paper only
+  return v
+}
 type Dimension = struct { m:i32; l:i32; t:i32; }
 type Quantity = struct { v:f64; d:Dimension }
 fn dim_add(a:Dimension, b:Dimension):Dimension { return a }
