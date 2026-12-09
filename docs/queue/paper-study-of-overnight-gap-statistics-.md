@@ -87,3 +87,8 @@ This section records a historical review of overnight price gaps for the ETH/USD
 Gap size, frequency, and direction are measured across multiple calendar years. Statistics include mean gap magnitude, standard deviation, and occurrence rate after market close. Results remain confined to paper or testnet validation. Kernel components such as journal logging and paper fitness routines store the computed values without external transmission.
 
 Host-gate verification confirms that all test vectors pass before the document is accepted. The study supplies reference data for later risk-budget and regime-strat modules inside the kernel. Total length and format follow the required constraints for usable documentation.
+
+<!-- drafted by the CIOS dev queue (job #5351, model tier large); merged on green CI, reported -->
+## Paper study of overnight gap statistics on BTC perpetuals 2024-2026
+
+This section documents a historical review of overnight gap behavior in Bitcoin perpetual contracts from 2024 to 2026. The review draws solely from public data archives and runs entirely inside paper or testnet settings. No live markets, wallets, or order placement occur at any stage. The workflow invokes cios-model through the ordered fallback of gemini, groq, openrouter, and local execution to guarantee continued operation if any upstream service is unavailable. Gap statistics cover average size, occurrence rate, and linkage to prior-day volume and volatility. All calculations remain additive and are stored without overwriting prior results. The study records outcomes only after host-gate verification and test passage. Findings supply reference values for later risk-budget and fitness modules while preserving strict separation from production paths.
