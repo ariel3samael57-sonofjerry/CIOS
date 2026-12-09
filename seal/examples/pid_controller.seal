@@ -1,0 +1,17 @@
+## PID controller unit example
+
+unit pid {
+  kp: f64 = 1.0
+  ki: f64 = 0.1
+  kd: f64 = 0.05
+  integral: f64 = 0.0
+  prev_error: f64 = 0.0
+
+  fn step(target: f64, measured: f64, dt: f64) -> f64 {
+    error := target - measured
+    integral = integral + error * dt
+    derivative := (error - prev_error) / dt
+    prev_error = error
+    kp * error + ki * integral + kd * derivative
+  }
+}
