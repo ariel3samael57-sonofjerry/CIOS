@@ -1,3 +1,12 @@
+fn rc_sim(v0: f64, r: f64, c: f64, t: f64) -> f64 {
+    let tau = r * c;
+    v0 * exp(-t / tau)
+}
+
+fn main() {
+    let v = rc_sim(5.0, 1e3, 1e-6, 1e-3);
+    print(v);
+}
 ## RC Circuit Simulator (units)
 R=1000; C=1e-6; dt=1e-7; V0=5
 tau=R*C
