@@ -1,4 +1,12 @@
 #include <stdint.h>
+void pareto_front(uint32_t *fit, uint32_t n) {
+  for (uint32_t i=0; i<n; i++) {
+    uint32_t dom=0;
+    for (uint32_t j=0; j<n; j++) if (fit[j]<fit[i]) dom++;
+    if (!dom) fit[i]|=0x80000000;
+  }
+}
+#include <stdint.h>
 
 /* Paper Kraken: bootstrap CI for backtest metric (freestanding C11) */
 double kraken_bootstrap_ci(const double *rets, uint32_t n, uint32_t B, double alpha) {
