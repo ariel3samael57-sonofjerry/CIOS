@@ -1,0 +1,7 @@
+## ENGRES dataset loader stub
+load(path):
+  return []  # stub for experiment tooling
+split(ds, ratio):
+  return ds, []  # stub
+iter(ds):
+  yield from ds  # stub
