@@ -1,0 +1,6 @@
+stepper example
+node a b 1k
+node b gnd 2k
+vsrc a gnd 5
+sim 0 10 1
+print v(b)
