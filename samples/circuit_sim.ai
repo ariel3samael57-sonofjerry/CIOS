@@ -1,0 +1,43 @@
+// Sample circuit simulator in AI lang
+// Demonstrates unit handling and basic simulation steps
+
+unit Volt = 1.0;
+unit Ampere = 1.0;
+unit Ohm = Volt / Ampere;
+unit Farad = Ampere * Second / Volt;
+unit Second = 1.0;
+
+// Component definitions
+component Resistor {
+    Ohm resistance;
+    function voltage(current: Ampere) -> Volt {
+        return resistance * current;
+    }
+}
+
+component Capacitor {
+    Farad capacitance;
+    // state variable: voltage across capacitor
+    var Volt v = 0;
+    function charge(current: Ampere, dt: Second) -> Volt {
+        // i = C * dv/dt  => dv = i * dt / C
+        v = v + current * dt / capacitance;
+        return v;
+    }
+}
+
+// Simple RC circuit simulation
+function simulateRC(R: Ohm, C: Farad, sourceV: Volt, dt: Second, steps: Int) {
+    let r = Resistor { resistance: R };
+    let cap = Capacitor { capacitance: C };
+    for i in 0..steps {
+        // current = (sourceV - cap.v) / R
+        let i = (sourceV - cap.v) / r.resistance;
+        let vCap = cap.charge(i, dt);
+        // output step data
+        print(i, vCap);
+    }
+}
+
+// Example usage
+simulateRC(1000 Ohm, 1e-6 Farad, 5 Volt, 0.001 Second, 5000);
