@@ -1,0 +1,5 @@
+# Repair Pr 2330 Conflict Rebase Ec2 Q 122
+
+<!-- drafted by the CIOS dev queue (job #3784, model tier large); merged on green CI, reported -->
+## Design
+The repair targets PR 2330 by rebasing branch ec2/q-1220-write-doc-section-design onto main. The process begins with a clean local checkout followed by an explicit fetch of the latest main to identify divergent commits. Conflict markers are resolved only in documentation files under docs/os while preserving all original line counts and section order. Inflated grafts are detected through commit-graph inspection and removed before any rebase continuation to keep the history linear. Each step runs under the t3.micro load guard with no concurrent inference tasks. After rebase completion the change set is verified against the unified-diff format requirement so that git apply succeeds without three-way fallback. CI checks are executed in full before any local commit. The final state lands only when all tests report green and the patch remains minimal. This sequence ensures the document section on design integrates without introducing redundant prose or altering unrelated kernel sources.
