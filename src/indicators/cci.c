@@ -1,3 +1,7 @@
+static double cci(double tp, double sma, double md) {
+	if (md == 0.0) return 0.0;
+	return (tp - sma) / (0.015 * md);
+}
 #include <stdint.h>
 
 static inline double tp(double h, double l, double c) { return (h + l + c) / 3.0; }
