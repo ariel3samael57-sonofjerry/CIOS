@@ -1,0 +1,6 @@
+fn hover(tagged_var) {
+  if tagged(tagged_var) {
+    return info(tagged_var)
+  }
+  nil
+}
