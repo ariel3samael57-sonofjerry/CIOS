@@ -1,0 +1,6 @@
+# Paper Kraken Historical Study Of Btc Bas
+
+<!-- drafted by the CIOS dev queue (job #5251, model tier large); merged on green CI, reported -->
+## Paper Kraken: Historical study of BTC basis convergence events
+
+This report reviews simulated convergence events between Bitcoin spot and futures prices using only paper data inside the CIOS kernel. All inputs come from archived test vectors and backtest logs processed by the paper_kraken and paper_fitness modules. Convergence is measured through downside deviation and Calmar-weighted returns without reference to live markets. The study applies regime detection from paper_regime to isolate low-volatility windows where basis tightens. Results show clustering of events during periods flagged by the ADX threshold routine. Paper risk budget and Kelly variant components adjust position sizing on each detected convergence. Validation uses walk-forward anchors and Monte Carlo runs limited to synthetic series. No external feeds, real orders, or mainnet activity occur. The findings guide refinements to the pareto refine and evolve fitness weights for later test cycles. All steps remain within the documented paper-only constraints of the kernel sources.
