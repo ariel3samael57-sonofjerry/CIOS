@@ -1,4 +1,13 @@
 double paper_mo_fitness(double profit, double drawdown, double factor) {
+#include <stdint.h>
+
+static inline double profit_factor(double gross_profit, double gross_loss) {
+    return gross_loss > 0.0 ? gross_profit / gross_loss : 0.0;
+}
+
+static inline double recovery_factor(double net_profit, double max_drawdown) {
+    return max_drawdown > 0.0 ? net_profit / max_drawdown : 0.0;
+}
   if (factor <= 0.0) factor = 1.0;
   return (profit * factor) - (drawdown * 0.5);
 }
