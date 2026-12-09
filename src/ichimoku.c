@@ -1,5 +1,6 @@
 #include <stdint.h>
 
+	if (close < span_a && close < span_b) return -1;
 /* paper-only Ichimoku cloud filter stub */
 int ichimoku_regime(uint64_t *closes, size_t n) {
 	(void)closes; (void)n;
