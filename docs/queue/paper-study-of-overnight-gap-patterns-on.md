@@ -13,3 +13,12 @@ This report examines historical overnight gap behavior across major crypto pairs
 Key observations indicate that gaps occur more frequently after low-volume periods and tend to close within the first two trading hours on testnet replay. Mean reversion strength varies by pair volatility class, with higher-volatility assets showing faster fill rates but larger initial deviations. No live orders, wallets, or mainnet connections are involved at any stage.
 
 The study employs cios-model via the specified fallback chain for signal generation and validation. Results remain confined to offline backtesting modules already present in the kernel tree. Further runs will refine gap-size thresholds and confirm robustness across additional testnet datasets before any integration into scheduling or claim logic.
+
+<!-- drafted by the CIOS dev queue (job #4886, model tier large); merged on green CI, reported -->
+## Paper study of overnight gap patterns on BTC/USDT 2025-2026
+
+This section outlines a historical analysis limited to krakenbot paper and testnet environments. The study examines overnight gap patterns on BTC/USDT pairs from 2025 through 2026 using only archived market data. All work remains strictly paper based with no mainnet activity, real wallets, keys, or live orders permitted at any stage.
+
+The analysis runs under the cios-model with an explicit fallback chain of gemini followed by groq, then openrouter, and finally a local instance. Each step records gap size, duration, and subsequent price recovery metrics. Results feed into risk parameters for future paper simulations only.
+
+Output stays within 120 to 300 words and uses plain ASCII text without code fences or redundant sections. Changes remain small and testable before any local commit. The document supports queue workers that load dated lesson sections from development practices when present. All procedures respect the policy of no GitHub push or merge before the stated date.
