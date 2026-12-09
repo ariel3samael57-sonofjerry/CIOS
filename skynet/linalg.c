@@ -1,5 +1,11 @@
 #include <stdint.h>
 
+void mat_add(const float *a, const float *b, float *c, size_t n) {
+    for (size_t i = 0; i < n; i++) {
+        c[i] = a[i] + b[i];
+    }
+}
+
 static inline int32_t skynet_vec_dot(const int32_t *a, const int32_t *b, uint32_t n) {
     int32_t s = 0;
     for (uint32_t i = 0; i < n; i++) {
