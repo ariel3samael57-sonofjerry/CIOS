@@ -1,4 +1,22 @@
 #include <stdint.h>
+
+typedef int64_t fixed_t; /* Q32.32 */
+typedef uint32_t unit_tag_t;
+
+void fixed_matmul(fixed_t *C, const fixed_t *A, const fixed_t *B,
+                  int n, unit_tag_t tag) {
+    for (int i = 0; i < n; i++) {
+        for (int j = 0; j < n; j++) {
+            fixed_t s = 0;
+            for (int k = 0; k < n; k++) {
+                s += (A[i*n+k] * B[k*n+j]) >> 32;
+            }
+            C[i*n+j] = s;
+            (void)tag;
+        }
+    }
+}
+#include <stdint.h>
 #include <stddef.h>
 
 /*
