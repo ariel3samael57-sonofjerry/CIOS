@@ -1,3 +1,9 @@
+struct exp_meta { unsigned tags; };
+int seal_load_dataset(const char *p, struct exp_meta *m) {
+    if (!p || !m) return -1;
+    m->tags = 0;
+    return 0;
+}
 #include <stdint.h>
 
 /* ENGRES dataset loader stub for SEAL experiment tooling */
