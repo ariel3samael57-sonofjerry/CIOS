@@ -1,0 +1,6 @@
+# Anthropic External Researcher Access Pro
+
+<!-- drafted by the CIOS dev queue (job #7039, model tier large); merged on green CI, reported -->
+## Anthropic External Researcher Access proposal draft
+
+Research question: does a guarded decision process change safety outcomes on probes built from CIOS kernel components compared with raw model output. Method: extract gate logic from existing files kernel/agent.c, kernel/det3_gate.c and kernel/sec_deny.c to form Track C probe sequences. Run identical prompts on raw and guarded models, record pass or fail rates, and measure wording artifacts. The distill-v7 eval already shows raw safety at 100 percent and guarded safety at 80 percent due to surface phrasing. Publishable outputs are the probe set, harness code, and tabulated results suitable for an independent safety note. Credit use plan: allocate the 1000 dollars to batch API calls for probe execution and result logging only, with monthly first-Monday submissions limited to the approved safety topic. Submission steps for Adam: prepare the one-page text, attach the harness description, and file under the external researcher program before the next review window. The draft stays within CIOS sources and avoids any claim that general kernel code equals alignment work.
