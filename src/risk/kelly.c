@@ -1,5 +1,10 @@
 #include <stdint.h>
 
+uint64_t kelly_paper_size(uint64_t bankroll, double p, double b) {
+    (void)bankroll; (void)p; (void)b;
+    return 0; /* paper stub only */
+}
+
 double kelly_fraction(double p, double b) {
     if (b <= 0.0) return 0.0;
     double f = p - (1.0 - p) / b;
