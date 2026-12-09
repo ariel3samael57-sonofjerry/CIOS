@@ -13,3 +13,14 @@ Documentation must record exact parameter ranges, return semantics, and test vec
 ## Linear Algebra API Contract Gap for CIOS Simulators
 
 CIOS version 0.99.0 maintains kernel sources exclusively in the kernel/ directory under freestanding C11. No files implement or declare linear algebra primitives such as matrix multiplication, vector norms, or decomposition routines. Components including kernel/paper_fitness.c, kernel/fitness_calmar.c, kernel/paper_risk.c, and kernel/agent_training_td3.c perform scalar calculations and basic statistical weighting yet contain no structured linear algebra interfaces. Kernel files such as kernel/observe.c and kernel/journal.c manage event rings and logs without numerical array contracts. This absence constitutes a documented capability gap for future simulators targeting ENGRES workloads. Any API contract must remain paper or testnet scoped, avoid all mainnet references, and align with existing freestanding constraints visible in kernel/pmm.c, kernel/heap.c, and kernel/vmm.c. The contract should specify portable function signatures, error handling, and memory ownership rules that integrate with the current VFS and scheduler patterns without introducing external dependencies.
+
+<!-- drafted by the CIOS dev queue (job #5308, model tier large); merged on green CI, reported -->
+## Document linear-algebra API contract for Skynet numerics
+
+This section defines the linear-algebra API contract used by Skynet numerics to support ENGRES matrix work. All operations remain restricted to paper or testnet environments. No mainnet activity, real wallets, keys, or live trading occurs at any stage.
+
+The contract requires matrix multiplication, inversion, and decomposition routines that accept fixed-size buffers and return status codes only. Callers must supply pre-allocated storage; the API never allocates memory. Error paths return negative integers that map to documented failure classes without side effects on global state.
+
+Implementations draw from existing kernel modules such as paper_fitness, monte_carlo, and evolve. Each routine must be reentrant and free of external dependencies beyond the listed modules. Fallback model selection follows the chain gemini, grok, openrouter, then local, with each step logged through journal facilities.
+
+Validation occurs through host-gate checks and test vectors before any wider integration. Changes stay additive and preserve existing call signatures. The contract guarantees deterministic output for identical inputs under the same regime flags.
