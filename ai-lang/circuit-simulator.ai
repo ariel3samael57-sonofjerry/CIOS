@@ -1,0 +1,6 @@
+circuit sim {
+  numeric v = 5.0
+  numeric i = 0.5
+  numeric r = v / i
+  print(r)
+}
