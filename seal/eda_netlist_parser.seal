@@ -1,0 +1,6 @@
+// EDA netlist parser stub
+module eda_netlist_parser {
+  func parse(s: string) -> bool {
+    return false
+  }
+}
