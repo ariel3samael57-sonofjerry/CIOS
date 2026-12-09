@@ -1,0 +1,10 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "required": ["designation", "origin", "biography"],
+  "properties": {
+    "designation": {"type": "object"},
+    "origin": {"type": "object"},
+    "biography": {"type": "array", "items": {"type": "object", "required": ["date", "provenance"]}}
+  }
+}
