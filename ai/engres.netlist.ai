@@ -1,0 +1,5 @@
+fn export_netlist(gates: list) {
+  let net = []
+  for g in gates { net += g.id + " " + g.type }
+  return net.join("\n")
+}
