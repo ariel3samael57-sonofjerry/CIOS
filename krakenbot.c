@@ -1,4 +1,12 @@
 #include <stdint.h>
+double kraken_pivot_s1(double h, double l, double c) {
+    double p = (h + l + c) / 3.0;
+    return 2.0 * p - h;
+}
+double kraken_pivot_r1(double h, double l, double c) {
+    double p = (h + l + c) / 3.0;
+    return 2.0 * p - l;
+}
 
 static int ema_cross_regime_backtest(const double *closes, size_t n,
                                      int tf_fast, int tf_slow, int regime_len) {
