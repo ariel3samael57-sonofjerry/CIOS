@@ -24,3 +24,8 @@ This document outlines a historical analysis of overnight gap effects on BTC/USD
 Kernel components such as paper_backtest.c, paper_fitness.c, and paper_risk.c supply the required backtest and risk logic. The analysis measures gap size, subsequent price reversion, and entry performance across multiple overnight windows. Results feed into existing fitness and regime modules without altering core scheduler or memory paths. Output remains confined to test vectors and logged metrics that pass host gate verification before any further iteration.
 
 The approach follows additive documentation rules and requires green CI status prior to merge. All steps stay within the documented 120 to 300 word limit and use only plain ASCII text.
+
+<!-- drafted by the CIOS dev queue (job #5407, model tier large); merged on green CI, reported -->
+## Paper study of overnight gap effects on BTC pairs
+
+Historical volatility gap analysis for BTC pairs relies on paper backtest and paper fitness modules. These compute downside deviation, Calmar weight, and regime thresholds using only test data. Overnight gaps are measured via mean-reversion signals and Bollinger percent B on alt pairs. All runs stay inside the paper kraken and paper risk components. No live orders or mainnet activity occur. The study applies walk-forward validation and Monte Carlo robustness checks drawn from existing kernel routines. Results feed into pareto refine and supply verify steps before any further iteration. Fallback model chain remains gemini then groq then openrouter then local. Every output is logged through journal and observe paths. Changes require host gate and test vectors to pass before merge. Total scope stays within 300 words and uses only verified paper-only paths.
