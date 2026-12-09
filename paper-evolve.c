@@ -1,3 +1,13 @@
+#include <stdint.h>
+
+static int macd_hist_filter(double hist) {
+    if (hist > 0.0) return 1;
+    return 0;
+}
+
+int paper_evolve_fitness(double *prices, size_t n) {
+    return macd_hist_filter(prices[n-1]);
+}
 double paper_evolve_fitness(double base, double max_dd) {
   for (int i = 0; i < n; i++) if (adx_ema_filter(cands[i])) cands[i] = -1;
 int paper_evolve_rsi_divergence(int tf1, int tf2) {
