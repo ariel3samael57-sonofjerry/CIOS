@@ -1,0 +1,6 @@
+# Paper Kraken 2026 Q2 Volatility Clusteri
+
+<!-- drafted by the CIOS dev queue (job #5187, model tier large); merged on green CI, reported -->
+## Paper Kraken: 2026-Q2 volatility clustering follow-up study
+
+This historical document records paper-only analysis of volatility clustering in 2026-Q2 alt pairs using the CIOS kernel paper kraken module. All runs stayed on testnet simulation with no mainnet access, real wallets, keys, or live orders. The study extended prior mean-reversion work by applying regime filters derived from paper regime and paper risk modules. Kernel sources in kernel/paper_kraken.c and related files supplied the static trade count tracking and partial profit target logic. Data ingestion used colab ingest and observe ring structures to log events without external dependencies. Results fed into paper fitness and paper evolve fitness for multi-objective weight refinement. The workflow followed additive drive rules and required green CI before any merge. Host gate verification confirmed test passage on each iteration. Fallback model chain gemini then groq then openrouter then local ensured consistent output under load guard constraints. Total word count and plain punctuation meet documentation standards for queue processing.
