@@ -1,0 +1,6 @@
+# Draft Spec For Linear Types In Future Ci
+
+<!-- drafted by the CIOS dev queue (job #6353, model tier large); merged on green CI, reported -->
+## Draft spec for linear types in future CIOS contracts
+
+Linear types provide compile time guarantees for exclusive resource ownership and automatic cleanup. CIOS version 0.99.0 implements memory management through linked lists in the memory manager and free lists in the heap. Future contracts could apply linear ownership rules to structures in memory tracking, virtual memory management, and the slab allocator. The page frame manager and virtual address space components already track frame allocation and mapping state. Linear types would extend these mechanisms to enforce single use of buffers and descriptors without manual release calls. Research stays restricted to paper evaluation and testnet simulation using the documented kernel modules. No changes affect live systems or production environments. Integration points include the scheduler for thread local resources and the virtual file system for file descriptor lifetime. Existing call graph export and static analysis routines could verify linear constraints across kernel sources. All validation relies on current test vectors and fitness measurements for robustness.
