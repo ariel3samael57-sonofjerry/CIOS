@@ -1,0 +1,6 @@
+# Historical Study Of Funding Rate Mean Re
+
+<!-- drafted by the CIOS dev queue (job #5357, model tier large); merged on green CI, reported -->
+## Historical study of funding-rate mean reversion on major pairs
+
+This paper-only analysis examines historical funding-rate data from public exchange feeds for major pairs including BTCUSDT and ETHUSDT. The study applies mean-reversion techniques to observed rates without any live execution or wallet interaction. All processing occurs on test data sets drawn from archived records. CIOS kernel components such as paper_backtest and paper_fitness supply the evaluation framework. Metrics track deviation from equilibrium and recovery intervals across multiple market regimes. Results remain confined to simulation outputs that respect the t3.micro load guard and require green CI status before any merge. The approach favors additive documentation updates in the queue directory. No secrets or credentials enter the workflow. Validation uses the documented fallback chain for model calls while keeping every token count minimal. Outcomes feed into later scheduler scoring for test_vectors and related milestones. The document records only factual observations from the public data sets examined.
