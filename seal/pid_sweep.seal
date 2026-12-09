@@ -1,0 +1,10 @@
+## PID gain sweep
+for kp in 0.1 0.5 1.0 2.0
+  for ki in 0.01 0.05 0.1
+    for kd in 0.001 0.01
+      run pid_test kp ki kd
+      log result
+    end
+  end
+end
+## end sweep
