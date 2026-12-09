@@ -1,0 +1,6 @@
+# Paper Study Of Correlation Decay Across 
+
+<!-- drafted by the CIOS dev queue (job #5058, model tier large); merged on green CI, reported -->
+## Paper study of correlation decay across 1h-4h-1d timeframes
+
+Statistical analysis on paper historical data examines correlation decay across one-hour, four-hour, and daily timeframes inside CIOS. Kernel modules supply the required components. Paper_backtest.c implements mean-reversion via Bollinger percent B on alternate pairs. Paper_fitness.c computes downside deviation and related risk measures. Paper_prune.c applies profit-factor thresholds. Paper_regime.c evaluates ADX thresholds for regime shifts. Paper_risk.c supplies a Kelly variant restricted to paper use. Walkforward.c performs walk-forward validation of multi-objective fitness weights. These files operate exclusively on paper or testnet records. The study invokes cios-model through the ordered fallback chain of gemini, groq, openrouter, and local execution. All processing stays within simulated datasets drawn from the listed modules. No live orders or external accounts are involved. Results quantify how pairwise correlations weaken as the observation interval lengthens from one hour to one day. The measurements feed directly into existing paper-only risk and fitness routines.
