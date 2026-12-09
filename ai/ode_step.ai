@@ -1,0 +1,7 @@
+## ODE step
+integrate(state, dt, f) {
+  k1 = f(state)
+  k2 = f(state + dt/2 * k1)
+  state = state + dt * k2
+  norm(state)
+}
