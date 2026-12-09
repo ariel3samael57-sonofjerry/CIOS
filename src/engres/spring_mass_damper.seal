@@ -1,0 +1,12 @@
+## ENGRES spring-mass-damper
+fn step(m f64, k f64, c f64, x f64, v f64, dt f64) -> (f64, f64) {
+    let a = (-k * x - c * v) / m
+    let v2 = v + a * dt
+    let x2 = x + v2 * dt
+    (x2, v2)
+}
+
+fn unit_test() -> bool {
+    let (x, v) = step(1.0, 1.0, 0.1, 0.0, 1.0, 0.01)
+    x > -0.01 && x < 0.01 && v < 1.0
+}
