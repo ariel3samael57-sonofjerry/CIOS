@@ -132,6 +132,11 @@ class Interpreter:
             result = self.execute(stmt, self.globals)
         return result
 
+    def run(self, program):
+        if isinstance(program, (list, tuple)):
+            return self.interpret(list(program))
+        return self.interpret([program])
+
     def execute_block(self, stmts, env):
         for stmt in stmts:
             self.execute(stmt, env)
