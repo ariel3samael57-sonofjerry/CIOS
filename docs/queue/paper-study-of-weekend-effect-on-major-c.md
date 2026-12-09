@@ -1,0 +1,6 @@
+# Paper Study Of Weekend Effect On Major C
+
+<!-- drafted by the CIOS dev queue (job #4852, model tier large); merged on green CI, reported -->
+## Paper study of weekend effect on major crypto pairs
+
+This historical volatility report examines weekend effects on major crypto pairs using only paper or testnet methods. No mainnet activity, real wallets, keys, secrets, or live trading occurs at any stage. The analysis runs through cios-model with the fallback chain of gemini, then groq, then openrouter, then local execution. Kernel sources in kernel/ support the work via paper_backtest.c for mean-reversion tests, paper_fitness.c for downside deviation metrics, paper_kraken.c for rolling window harnesses, and paper_risk.c for Kelly variant risk checks. Additional files such as paper_regime.c and synth_mean_reversion.c supply regime and synthetic data helpers. All changes remain small, local, and testable under current CIOS practices. Results stay confined to documented paper outputs without external pushes or merges before the stated date. The study records volatility patterns across pairs while respecting load guards and additive drive rules. Total scope fits within 198 logged job outcomes and prioritizes the single prior test_vectors success pattern.
