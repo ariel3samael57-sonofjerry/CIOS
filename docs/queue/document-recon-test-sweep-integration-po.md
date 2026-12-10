@@ -1,0 +1,6 @@
+# Document Recon Test Sweep Integration Po
+
+<!-- drafted by the CIOS dev queue (job #5476, model tier large); merged on green CI, reported -->
+## Document Recon test sweep integration points
+
+Document Recon test sweep integration occurs only in paper or testnet environments. All activity remains offline with no mainnet access, real wallets, keys, or live orders permitted. The workflow routes through cios-model using the fallback sequence gemini then groq then openrouter then local. Kernel sources supply the required hooks via existing files such as kernel/claim.c for job execution, kernel/queue_monitor.c for runnable state checks, kernel/doc_target_validate.c for target validation, and kernel/supply_verify.c for path and hash confirmation. Integration points also reference kernel/paper_backtest.c, kernel/paper_fitness.c, and kernel/walkforward.c to anchor test sweeps against recorded outcomes. Changes follow additive drive rules and require host gate plus test passage before any merge. Only unified diffs that apply cleanly are accepted. The approach favors mid-remote evaluation paths to reduce junk-patch recurrence while keeping total output minimal and within the 120-300 word range.
