@@ -1,3 +1,17 @@
+#include <stddef.h>
+
+double fitness(const double *returns, size_t n, double dd_penalty) {
+    if (n == 0) return 0.0;
+    double equity = 1.0, peak = 1.0, max_dd = 0.0;
+    for (size_t i = 0; i < n; ++i) {
+        equity *= (1.0 + returns[i]);
+        if (equity > peak) peak = equity;
+        double dd = (peak - equity) / peak;
+        if (dd > max_dd) max_dd = dd;
+    }
+    double base = equity - 1.0;
+    return base - dd_penalty * max_dd;
+}
 double paper_mo_fitness(double profit, double drawdown, double factor) {
 #include <stdint.h>
 double multi_objective_fitness(double profit_factor, double max_drawdown) {
