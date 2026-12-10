@@ -1,0 +1,7 @@
+fn step_rigid(pos: vec3, orient: mat3, linvel: vec3, angvel: vec3, dt: f32) -> (vec3, mat3) {
+    let new_pos = pos + linvel * dt
+    let omega = skew(angvel)
+    let dR = omega * orient * dt
+    let new_orient = orthonormalize(orient + dR)
+    return (new_pos, new_orient)
+}
