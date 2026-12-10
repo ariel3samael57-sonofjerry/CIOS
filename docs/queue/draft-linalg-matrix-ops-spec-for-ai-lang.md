@@ -1,0 +1,6 @@
+# Draft Linalg Matrix Ops Spec For Ai Lang
+
+<!-- drafted by the CIOS dev queue (job #6107, model tier large); merged on green CI, reported -->
+## Draft linalg matrix ops spec for AI lang numerics
+
+This section defines linear algebra matrix operations needed for AI lang numerics to close capability gaps in simulation stepping. Work remains limited to paper or testnet use with no mainnet activity, real wallets, keys, or live orders. Kernel sources already contain related elements such as kernel/cios_monte_carlo.c for fixed-point random generation, kernel/monte_carlo.c for strategy robustness runs, kernel/paper_fitness.c for base fitness with turnover adjustment, kernel/paper_backtest.c for mean-reversion checks, and kernel/evolve.c for fixed-point fitness scoring. Matrix primitives would allow precise multi-objective stepping across these modules while preserving freestanding C11 constraints in kernel/. Acceptance requires real logic in the target file, tests that fail without the addition, and green host gate plus CI results. Model generation follows the cios-model chain with gemini, groq, openrouter, and local fallback. All changes stay additive and respect t3.micro load limits. Evidence consists of test output plus a unified diff that applies cleanly.
