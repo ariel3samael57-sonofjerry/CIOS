@@ -1,0 +1,5 @@
+fn emit_netlist(g: Gates) {
+  for gate in g { out(gate.id, gate.ins, gate.out) }
+}
+type Gates = list<Gate>
+type Gate = {id: u32, ins: list<u32>, out: u32}
