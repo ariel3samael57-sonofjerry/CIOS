@@ -1,0 +1,6 @@
+unit Circuit {
+  sim(v: Volt) -> Amp { v / 10 }
+}
+testnet run {
+  assert(Circuit.sim(5) == 0.5)
+}
