@@ -1,0 +1,7 @@
+fn conv1d(x: vec, k: vec) -> vec {
+  // 1D convolution kernel example in SEAL
+  // linear algebra + signal; names missing FFT
+  let n = len(x)
+  // TODO: FFT path
+  return x
+}
