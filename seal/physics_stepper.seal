@@ -1,0 +1,7 @@
+fn step(p v a dt):
+  p2 = p + v * dt + 0.5 * a * dt * dt
+  v2 = v + a * dt
+  (p2, v2)
+
+fn main():
+  step(0.0, 1.0, 9.8, 0.01)
