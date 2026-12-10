@@ -1,0 +1,6 @@
+## ENGRES CSV writer
+func write_csv(rows, path) {
+  f = open(path, "w")
+  for r in rows { f.write(join(r, ",") + "\n") }
+  f.close()
+}
