@@ -1,0 +1,8 @@
+## ENGRES matrix portfolio sample
+fn optimize(weights, cov) {
+  let inv = linalg_inv(cov)
+  let ones = vector_ones(len(weights))
+  let num = linalg_mul(inv, ones)
+  let den = dot(ones, num)
+  return scale(num, 1.0/den)
+}
