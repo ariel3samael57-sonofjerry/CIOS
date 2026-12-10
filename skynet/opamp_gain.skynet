@@ -1,0 +1,4 @@
+## opamp gain (fixedpt)
+rf=0x10000; rin=0x08000
+g=0x10000 + ((rf<<16)/rin)
+print(g>>16, ".", (g&0xffff)*10000>>16)
