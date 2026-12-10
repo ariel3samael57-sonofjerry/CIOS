@@ -1,0 +1,5 @@
+int -> int
+bool -> bool
+fn(int) -> int
+list[int] -> list[int]
+error: mismatch int bool
