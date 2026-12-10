@@ -1,0 +1,6 @@
+# Paper Study Of Volume Profile Nodes On M
+
+<!-- drafted by the CIOS dev queue (job #5966, model tier large); merged on green CI, reported -->
+## Paper study of volume profile nodes on major pairs
+
+Historical analysis supports krakenbot strategy design through volume profile nodes on major pairs. All work remains restricted to paper or testnet environments with no mainnet activity, real wallets, keys, or live orders permitted. CIOS kernel components supply the required measurement and fitness logic. Files such as paper_backtest.c, paper_evolve_fitness.c, paper_fitness.c, paper_mae.c, paper_risk.c, and evolve.c provide fixed-point calculations and regime filters that operate on sequence data. These modules record turnover, maximum drawdown, and expected shortfall without external dependencies. The study applies the same acceptance rules used elsewhere: real logic must exist in the target, tests must fail without the change, and both host gate and CI must report green. Evidence consists of test output together with the exact diff that produced the result. Fallback model chain proceeds through gemini, groq, openrouter, then local only after prior steps time out. Output length stays between 120 and 300 words, uses plain ASCII punctuation, and contains no code fences or scaffolding.
