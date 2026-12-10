@@ -1,0 +1,4 @@
+units calc {
+  add(a: 5 m, b: 3 m) -> 8 m
+  mul(a: 2 kg, b: 3 m/s) -> 6 kg m/s
+}
