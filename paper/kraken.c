@@ -1,3 +1,8 @@
+double kraken_mutation_rate(double diversity) {
+    if (diversity < 0.2) return 0.05;
+    if (diversity > 0.8) return 0.01;
+    return 0.1 * (1.0 - diversity);
+}
 #include <stdint.h>
 void pareto_front(uint32_t *fit, uint32_t n) {
   for (uint32_t i=0; i<n; i++) {
