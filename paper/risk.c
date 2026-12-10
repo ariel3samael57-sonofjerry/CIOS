@@ -1,5 +1,11 @@
 #include <stdint.h>
 
+int paper_scale_profit(double pnl, double pos, double thresh) {
+    if (pnl <= 0 || pos <= 0) return 0;
+    if (pnl < thresh) return 0;
+    return (int)(pos * 0.5);
+}
+
 double paper_vwap_dev(const double *prices, const double *vols, size_t n) {
     double pv = 0.0, v = 0.0;
     for (size_t i = 0; i < n; i++) { pv += prices[i] * vols[i]; v += vols[i]; }
