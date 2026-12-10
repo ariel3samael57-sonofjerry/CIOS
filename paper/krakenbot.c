@@ -1,3 +1,16 @@
+#include <stdint.h>
+
+static double cmf(const double *high, const double *low, const double *close,
+                  const double *volume, int len, int period) {
+    double sum_mf = 0.0, sum_vol = 0.0;
+    for (int i = len - period; i < len; i++) {
+        double mfm = ((close[i] - low[i]) - (high[i] - close[i])) /
+                     (high[i] - low[i] + 1e-12);
+        sum_mf += mfm * volume[i];
+        sum_vol += volume[i];
+    }
+    return sum_vol > 0.0 ? sum_mf / sum_vol : 0.0;
+}
 #include <stddef.h>
 #include <math.h>
 
