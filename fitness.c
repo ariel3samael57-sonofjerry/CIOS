@@ -1,3 +1,13 @@
+double max_adverse_excursion(const double *pnl, int n) {
+	double peak = 0.0;
+	double mae = 0.0;
+	for (int i = 0; i < n; i++) {
+		if (pnl[i] > peak) peak = pnl[i];
+		double dd = peak - pnl[i];
+		if (dd > mae) mae = dd;
+	}
+	return mae;
+}
 double paper_mo_fitness(double profit, double drawdown, double factor) {
 #include <stdint.h>
 double multi_objective_fitness(double profit_factor, double max_drawdown) {
