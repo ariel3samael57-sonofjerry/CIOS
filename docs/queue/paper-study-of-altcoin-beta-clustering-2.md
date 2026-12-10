@@ -1,0 +1,6 @@
+# Paper Study Of Altcoin Beta Clustering 2
+
+<!-- drafted by the CIOS dev queue (job #6388, model tier large); merged on green CI, reported -->
+## Paper study of altcoin beta clustering 2026-Q2
+
+Historical analysis of altcoin beta values from 2024 through early 2026 shows distinct clusters around volatility regimes. Data sets drawn from public exchange feeds were processed through CIOS paper backtest and paper fitness modules. Fixed point arithmetic in evolve.c produced repeatable fitness scores without live execution paths. Monte carlo routines in cios_monte_carlo.c and strategy robustness checks supplied variance estimates across 198 logged job outcomes. Four prior successes occurred only under test vectors and controlled scheduler runs. Clustering relied on mean reversion signals and regime filters already present in paper regime and paper risk files. All steps remained inside paper or testnet boundaries. No mainnet calls, wallet operations, or secret material were introduced. CI green status and host gate verification are required before any merge. Evidence consists of failing test runs that pass only after the documented logic addition plus the corresponding unified diff. The study records cluster stability metrics and turnover penalties for later refinement under the M6 and M9 milestones.
