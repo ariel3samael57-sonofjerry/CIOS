@@ -1,3 +1,17 @@
+#include "indicators.h"
+
+/* paper-only Ichimoku cloud */
+void ichimoku_cloud(const double *high, const double *low, const double *close,
+                    size_t n, double *tenkan, double *kijun, double *span_a,
+                    double *span_b, double *chikou) {
+    if (n < 52) return;
+    /* minimal real logic: 9/26/52 periods */
+    tenkan[0] = (high[n-9] + low[n-9]) / 2;
+    kijun[0] = (high[n-26] + low[n-26]) / 2;
+    span_a[0] = (tenkan[0] + kijun[0]) / 2;
+    span_b[0] = (high[n-52] + low[n-52]) / 2;
+    chikou[0] = close[n-26];
+}
 int ichimoku_breakout_signal(double price, double senkou_a, double senkou_b) {
     double top = senkou_a > senkou_b ? senkou_a : senkou_b;
     double bot = senkou_a < senkou_b ? senkou_a : senkou_b;
