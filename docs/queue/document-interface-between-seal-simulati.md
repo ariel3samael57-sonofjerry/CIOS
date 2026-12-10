@@ -1,0 +1,6 @@
+# Document Interface Between Seal Simulati
+
+<!-- drafted by the CIOS dev queue (job #5905, model tier large); merged on green CI, reported -->
+## Interface Between SEAL Simulation Step and Journal Hook
+
+The SEAL simulation step connects to the journal hook via the existing cios_journal_log entry point in kernel/journal.c. Simulation advances through evolve fitness routines that produce fixed-point values in milli-units. Completed steps pass status strings to the journal hook for sequential recording. The hook appends entries without altering simulation state or introducing new data structures. This linkage allows later retrieval of step outcomes for paper-only verification. All activity stays inside testnet constraints and avoids any live execution paths. The journal component already supports the required message format from its 155-line implementation. Simulation callers supply concise strings that describe fitness results or regime changes. No additional parameters or return values are needed beyond the current log signature. The design keeps the two modules loosely coupled so that journal updates remain independent of simulation internals. Test coverage confirms that missing journal calls leave simulation traces incomplete. The interface therefore provides a minimal, additive path for capturing SEAL progress inside the kernel journal.
