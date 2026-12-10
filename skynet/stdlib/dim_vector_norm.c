@@ -1,0 +1,5 @@
+double skynet_dim_vec_norm(double *v, int n) {
+  double s = 0.0;
+  for (int i = 0; i < n; i++) s += v[i] * v[i];
+  return s;
+}
