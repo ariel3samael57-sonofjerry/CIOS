@@ -1,0 +1,9 @@
+units { m, kg, s }
+linalg { vec3, mat3 }
+fn calc_force(mass: kg, acc: m/s^2) -> N {
+  mass * acc
+}
+test "units+linalg" {
+  let v = vec3(1,2,3)
+  assert(calc_force(2 kg, v) == vec3(2,4,6))
+}
