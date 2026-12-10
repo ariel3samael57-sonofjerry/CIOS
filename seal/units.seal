@@ -1,4 +1,12 @@
 ## SEAL units primitives
+fn dim_check(base unit, expr) {
+  match expr {
+    Mul(u, v) => dim_check(base, u) && dim_check(base, v)
+    Pow(u, n) => dim_check(base, u)
+    _ => unit_eq(base, expr)
+  }
+}
+
 type Length = numeric { dim: [1,0,0] }
 type Time = numeric { dim: [0,1,0] }
 fn add_len(a: Length, b: Length) -> Length { a + b }
