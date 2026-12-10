@@ -1,6 +1,21 @@
 name: build
 on: [push, pull_request]
 jobs:
+  borg:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+    - run: make borg-test
+  patch_gate:
+    runs-on: ubuntu-latest
+    steps:
+    - run: python -c "
+import yaml
+yaml.safe_load(open('.github/workflows/build.yml'))
+" # duplicate-key detection via loader error on dup keys
+name: build
+on: [push, pull_request]
+jobs:
   static:
     runs-on: ubuntu-latest
     steps:
