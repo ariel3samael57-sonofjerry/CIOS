@@ -1,0 +1,6 @@
+# Document Recon Test Runner Integration P
+
+<!-- drafted by the CIOS dev queue (job #5664, model tier large); merged on green CI, reported -->
+## Document Recon test runner integration points with server sweep
+
+Document Recon test runner connects to server sweep through defined entry points in the CIOS kernel. The runner invokes claim processing via run_one in claim.c to validate document targets before sweep execution. Queue monitoring in queue_monitor.c supplies runnable and claimable counts to gate sweep initiation only after host checks complete. Model selection follows the required fallback order of gemini, groq, openrouter, and local under cios-model to keep all operations paper safe. Sweep results feed back into observe.c ring buffers for later analysis without altering persistent state. Integration avoids direct device access and stays within freestanding constraints of files such as kernel.c and proc.c. Each step requires green CI status before merge. Test vectors confirm sequence integrity on every run. Changes remain additive and respect load limits on t3.micro instances. This setup supports repeated paper-only validation cycles while blocking any live network or wallet activity.
