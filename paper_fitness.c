@@ -1,6 +1,10 @@
 double max_drawdown(const double *equity, int n) {
     double peak = equity[0], dd = 0.0;
     for (int i = 1; i < n; i++) {
+}
+
+static double paper_fitness(double ret, double mdd) {
+    return paper_calmar(ret, mdd);
         if (equity[i] > peak) peak = equity[i];
         double d = (peak - equity[i]) / peak;
         if (d > dd) dd = d;
