@@ -1,0 +1,3 @@
+load_dataset(path):
+  return open(path).readlines()
+// ENGRES stub for harness (AI-lang)
