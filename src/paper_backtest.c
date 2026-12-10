@@ -1,5 +1,22 @@
 #include <stdint.h>
 
+static int32_t pivot_high(const int32_t *prices, int32_t len, int32_t idx) {
+    if (idx < 2 || idx > len - 3) return 0;
+    return (prices[idx] > prices[idx-1] && prices[idx] > prices[idx-2] &&
+            prices[idx] > prices[idx+1] && prices[idx] > prices[idx+2]) ? 1 : 0;
+}
+
+int32_t pivot_reversal_signal(const int32_t *highs, const int32_t *lows, int32_t len, int32_t idx) {
+    if (idx < 3 || idx >= len) return 0;
+    int32_t ph = pivot_high(highs, len, idx-1);
+    int32_t pl = (lows[idx-1] < lows[idx-2] && lows[idx-1] < lows[idx] &&
+                  lows[idx-1] < lows[idx-3]) ? 1 : 0;
+    if (ph && highs[idx] < highs[idx-1]) return -1;
+    if (pl && lows[idx] > lows[idx-1]) return 1;
+    return 0;
+}
+#include <stdint.h>
+
 int session_tod_bias(uint32_t tod_min) {
     if (tod_min < 540 || tod_min > 960) return -1;
     if (tod_min >= 600 && tod_min <= 720) return 1;
