@@ -1,0 +1,3 @@
+## SEAL simulation step harness
+stepper: missing
+fallback: gemini->groq->openrouter->local
