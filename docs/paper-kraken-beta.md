@@ -1,0 +1,3 @@
+## Paper Kraken: Rolling Beta vs BTC Benchmark
+
+This paper-only metric computes rolling beta of target asset returns against BTC benchmark over 30-day windows. Formula uses covariance of asset and BTC daily log returns divided by BTC variance. Output stored in reports only. No mainnet, no keys, no live orders. Fallback chain uses cios-model then gemini, groq, openrouter. All calculations remain testnet or simulated. Host gate and tests must pass before any merge. Change limited to this single document. Beta values above 1.0 indicate higher volatility than BTC. Update frequency daily on close. Data sources restricted to public historical feeds. Risk metric aids portfolio analysis without execution.
