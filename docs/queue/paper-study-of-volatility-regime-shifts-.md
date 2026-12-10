@@ -1,0 +1,6 @@
+# Paper Study Of Volatility Regime Shifts 
+
+<!-- drafted by the CIOS dev queue (job #5607, model tier large); merged on green CI, reported -->
+## Paper study of volatility regime shifts using GARCH on ETH historical data only
+
+This section outlines a contained paper study of volatility regime shifts on ETH historical series via GARCH models. All work stays within paper or testnet bounds and uses only archived price records. The cios-model pipeline runs first through gemini, then groq, then openrouter, and finally local fallback when needed. Kernel components such as paper_regime.c, paper_backtest.c, paper_fitness.c, and walkforward.c supply the regime detection, backtest harness, downside deviation metrics, and anchor-date scheduling. Data ingestion occurs through colab_ingest.c and supply_verify.c to confirm hash integrity before any calculation. Results feed into pareto_refine.c and fitness_calmar.c for multi-objective weight adjustment. The study records regime transitions, GARCH parameter stability, and threshold crossings without live orders or external keys. Host gate verification and test passage complete each increment before further extension. Output remains limited to factual summaries under 300 words.
