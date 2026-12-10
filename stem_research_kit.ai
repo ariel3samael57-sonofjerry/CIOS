@@ -1,0 +1,8 @@
+## STEM research kit skeleton
+units: base_si + derived
+linalg: matmul + eigen
+def research_kit():
+    u = units.new("m/s")
+    m = linalg.matrix([[1,0],[0,1]])
+    return u, m
+report: exercised units + linalg, gaps: none in skeleton
