@@ -1,3 +1,6 @@
+## Subsidiarity Schedule Design
+
+Subsidiarity requires decisions at lowest competent level. For LEGALSYS WG2 the schedule assigns powers by tier: root holds veto and audit, mid tiers allocate resources, leaves execute tasks. Powers schedule encodes these tiers as fixed slots with escalation only on failure. This keeps kernel boilerplate out while embedding legal checks at each boundary. Allocation uses static tables to avoid runtime drift. Review cycles occur at module load. All changes must preserve tier invariants.
 # Subsidiarity Schedule
 
 <!-- drafted by the CIOS dev queue (job #1407, model tier mid); merged on green CI, reported -->
