@@ -1,0 +1,7 @@
+fn matmul(a: Matrix<RangeChecked<f64,0,1>>, b: Matrix<RangeChecked<f64,0,1>>) -> Matrix<RangeChecked<f64,0,1>> {
+    let mut c = zero_matrix();
+    for i in 0..a.rows() { for j in 0..b.cols() { for k in 0..a.cols() {
+        c[i][j] = checked_add(c[i][j], checked_mul(a[i][k], b[k][j]));
+    }}}
+    c
+}
