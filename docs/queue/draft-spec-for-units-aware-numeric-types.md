@@ -1,0 +1,6 @@
+# Draft Spec For Units Aware Numeric Types
+
+<!-- drafted by the CIOS dev queue (job #6211, model tier large); merged on green CI, reported -->
+## Draft spec for units-aware numeric types in Skynet
+
+The CIOS kernel at version 0.99.0 contains numeric handling in kernel/evolve.c for fixed-point fitness values and in kernel/paper_fitness.c for base and turnover calculations. Kernel/pareto.c and kernel/fitness_calmar.c further manage weights and ratios during multi-objective evaluation. A units-aware numeric type would attach dimension metadata to these values to prevent mismatches across modules such as kernel/paper_risk.c and kernel/walkforward.c. Work remains restricted to paper or testnet settings with no mainnet activity permitted. The change must place executable logic directly in the affected source rather than comments or placeholders. Tests are required that fail in the absence of the update. Both host gate checks and continuous integration runs must complete with green results. Supporting evidence takes the form of captured test output together with the exact diff that produces the modification. All steps adhere to additive file practices and avoid any secrets or live credentials.
