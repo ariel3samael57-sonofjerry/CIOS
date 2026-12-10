@@ -9,3 +9,12 @@ This 2026-Q3 paper analysis examines funding rate effects on swing strategies in
 ## History study of funding-rate impact on paper perpetuals
 
 This section records a paper-only analysis of funding rate effects on perpetual contracts inside the CIOS risk module. All work stays within simulated test data and offline records. The study runs through the cios-model using the ordered fallback of gemini then groq then openrouter and finally local execution. Historical rate series are reviewed to measure impacts on margin requirements, position sizing, and liquidation points. Findings feed directly into the paper risk budget allocator and related fitness routines already present in the kernel sources. No mainnet activity, real wallets, or external orders are involved at any point. The resulting observations remain local and testable before any later integration step after the stated date threshold. The document supports continued refinement of the risk engine without introducing live elements.
+
+<!-- drafted by the CIOS dev queue (job #5844, model tier large); merged on green CI, reported -->
+## History study of funding rate impact on paper perpetual strategies
+
+This section examines historical funding rate patterns and their measured effects on paper perpetual trading strategies. Analysis relies exclusively on public datasets and testnet environments. No mainnet activity, real wallets, or live orders are involved at any stage.
+
+CIOS kernel components such as paper_fitness.c, paper_risk.c, and paper_backtest.c supply the fixed-point evaluation and risk budgeting routines used for the study. Funding rate series are ingested through console and journal interfaces, then processed by the evolve fitness engine to compute turnover-adjusted returns in milli-units. Monte Carlo robustness checks from cios_monte_carlo.c and strategy_robustness.c quantify variance across multiple simulated regimes.
+
+Results indicate that elevated positive funding rates correlate with reduced holding periods in mean-reversion setups, while negative rates extend position duration under the same paper constraints. All metrics remain within the documented paper-only guardrails. The study produces summary tables stored in RAMFS for later review by the shell and procfs subsystems. Further runs can be scheduled via the worker router without altering production kernel paths.
