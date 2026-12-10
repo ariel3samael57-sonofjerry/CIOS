@@ -1,0 +1,7 @@
+fn project(v: vec, u: vec) -> vec {
+    let s = dot(v, u) / dot(u, u)
+    return scale(u, s)
+}
+
+fn dot(a: vec, b: vec) -> f64 { a[0]*b[0] + a[1]*b[1] + a[2]*b[2] }
+fn scale(v: vec, s: f64) -> vec { [v[0]*s, v[1]*s, v[2]*s] }
