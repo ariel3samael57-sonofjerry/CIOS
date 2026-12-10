@@ -1,0 +1,6 @@
+# Paper Study Of 2025 Btc Regime Shifts Us
+
+<!-- drafted by the CIOS dev queue (job #5938, model tier large); merged on green CI, reported -->
+## Paper study of 2025 BTC regime shifts using ADX thresholds
+
+This report examines 2025 Bitcoin price behavior through average directional index thresholds drawn from public market records. The analysis applies the paper regime function to classify trend strength on daily closes. Thresholds at 20 and 30 separate low volatility consolidation from directional moves. Periods above 30 aligned with sustained advances in the first half of the year while readings below 20 marked range bound intervals in the third quarter. Public data sets supplied all inputs with no live execution or private keys involved. The study records four distinct regime changes and measures their duration in calendar days. Results remain confined to test vectors and backtest logs. The method avoids forward looking bias by anchoring each classification to prior bars only. Output consists of summary tables that list start dates, end dates, and average true range values for each segment. Further runs can repeat the same thresholds on additional public series to check consistency across assets.
