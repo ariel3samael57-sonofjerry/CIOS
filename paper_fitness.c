@@ -1,3 +1,6 @@
+double keltner_width(double atr, double mult) {
+	return 2.0 * mult * atr;
+}
 double paper_fitness_momentum(double prev, double curr) {
     return (curr > prev) ? (curr - prev) : 0.0;
 }
