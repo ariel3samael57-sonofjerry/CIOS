@@ -1,3 +1,10 @@
+/* paper-only RSI divergence (backtest) */
+static int rsi_divergence(const float *price, const float *rsi, int n) {
+    if (n < 3) return 0;
+    if (price[n-1] > price[n-2] && rsi[n-1] < rsi[n-2]) return -1;
+    if (price[n-1] < price[n-2] && rsi[n-1] > rsi[n-2]) return 1;
+    return 0;
+}
 #include <stdint.h>
 
 /* paper-only RSI divergence detector for Krakenbot suite */
