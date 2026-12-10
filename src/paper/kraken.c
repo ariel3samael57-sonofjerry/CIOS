@@ -1,3 +1,9 @@
+#include <stdint.h>
+
+uint64_t kraken_sim_slippage(uint64_t depth, uint64_t size) {
+    if (size > depth) return size - depth;
+    return 0;
+}
 void paper_kraken_sim_latency(int ms) {
     volatile unsigned long i = 0;
 static uint32_t prng(uint32_t *s) {
