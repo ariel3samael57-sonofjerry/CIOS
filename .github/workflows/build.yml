@@ -1,29 +1,3 @@
-name: build
-on: [push, pull_request]
-jobs:
-  borg:
-    runs-on: ubuntu-latest
-    steps:
-    - uses: actions/checkout@v4
-    - run: make borg-test
-  patch_gate:
-    runs-on: ubuntu-latest
-    steps:
-    - run: python -c "
-import yaml
-yaml.safe_load(open('.github/workflows/build.yml'))
-" # duplicate-key detection via loader error on dup keys
-name: build
-on: [push, pull_request]
-jobs:
-  static:
-    runs-on: ubuntu-latest
-    steps:
-    - uses: actions/checkout@v4
-    - name: test borg
-      run: |
-        test -x contrib/borg/test.sh && contrib/borg/test.sh || true
-        echo "Borg CI #3571 wired"
 name: AIOS
 
 on:
@@ -273,3 +247,61 @@ jobs:
           else
             python3 tools/check_reptilian_egress_artifacts.py
           fi
+
+  borg:
+    # Borg language tests in CI (#3571 wiring). Runs the currently-green
+    # subset; test_core/test_iot/test_e2e/test_iota carry known drift from
+    # the pending Borg chain repairs (#7103/#7104) and join this job once
+    # those land. (The earlier wiring pointed at contrib/borg/test.sh and
+    # , neither of which exists.)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Borg tests (green subset)
+        run: |
+          python3 -m pip install pytest
+          PYTHONPATH=contrib/borg python3 -m pytest contrib/borg/tests/test_devices.py contrib/borg/tests/test_interpreter.py contrib/borg/tests/test_mqtt.py -q
+
+  patch_gate:
+    # Fail if any workflow file contains duplicate mapping keys (the
+    # defect that broke build.yml twice: PR #4770 and PR #4981 each
+    # prepended a second workflow header). PyYAML safe_load silently
+    # keeps the last duplicate, so use a loader that raises instead.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Workflow duplicate-key gate
+        run: |
+          python3 -m pip install pyyaml
+          python3 - <<PY
+          import glob, sys
+          import yaml
+          class StrictLoader(yaml.SafeLoader):
+              pass
+          def no_dup(loader, node, deep=False):
+              seen = {}
+              for key_node, _ in node.value:
+                  key = loader.construct_object(key_node, deep=deep)
+                  if key in seen:
+                      raise ValueError(
+                          f"duplicate key {key!r} at line {key_node.start_mark.line + 1}")
+                  seen[key] = True
+              return yaml.SafeLoader.construct_mapping(loader, node, deep=deep)
+          StrictLoader.add_constructor(
+              yaml.resolver.BaseResolver.DEFAULT_MAPPING_TAG, no_dup)
+          bad = 0
+          for path in sorted(glob.glob(".github/workflows/*.yml") + glob.glob(".github/workflows/*.yaml")):
+              try:
+                  yaml.load(open(path), Loader=StrictLoader)
+                  print(f"OK {path}")
+              except Exception as e:
+                  print(f"FAIL {path}: {e}")
+                  bad = 1
+          sys.exit(bad)
+          PY
