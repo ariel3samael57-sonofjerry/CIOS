@@ -85,3 +85,8 @@ XRP were a coin flip.
 - Two years and four large caps. Results for small caps may differ.
 - Correlation, not causation. The big weekends cluster in turbulent
   periods, including Q4 2026.
+
+<!-- drafted by the CIOS dev queue (job #6489, model tier large); merged on green CI, reported -->
+## Paper study of weekend gap effects on crypto futures
+
+This paper-only history analysis examines weekend gap patterns in crypto futures using archived price series. All work stays within testnet simulation bounds and employs no mainnet connections, wallets, or live orders. The study applies fixed-point fitness scoring that adjusts base returns by turnover penalties in milli-units, combined with expected shortfall tail metrics and momentum oscillators on the same data windows. Monte Carlo robustness checks run multiple simulated paths to measure outcome variance under different volatility regimes. Walk-forward anchoring splits the history at fixed dates to avoid lookahead bias while testing mean-reversion signals derived from Bollinger percent B on alt pairs. Pareto refinement ranks candidate weight sets across Calmar ratio, maximum drawdown, and partial profit scaling rules. Supply verification and batch status gates confirm each incremental result before the next remote in the fallback chain is invoked. Evidence consists of test output logs and the exact unified diff that introduced the logic. The host gate and CI pipeline must both report green before any document update is accepted.
