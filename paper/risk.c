@@ -1,3 +1,11 @@
+#include <stdbool.h>
+
+bool paper_risk_check_drawdown(double dd, double max_dd) {
+    if (dd >= max_dd) {
+        return true;
+    }
+    return false;
+}
 #include <stdint.h>
 
 double paper_vwap_dev(const double *prices, const double *vols, size_t n) {
