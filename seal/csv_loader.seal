@@ -1,0 +1,6 @@
+## CSV experiment log loader
+fn load_csv(path):
+    rows = []
+    for line in read(path).split('\n'):
+        if line: rows.append(parse_csv(line))
+    return rows
