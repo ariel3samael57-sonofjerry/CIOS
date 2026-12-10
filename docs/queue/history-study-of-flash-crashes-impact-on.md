@@ -1,0 +1,6 @@
+# History Study Of Flash Crashes Impact On
+
+<!-- drafted by the CIOS dev queue (job #6180, model tier large); merged on green CI, reported -->
+## History study of flash crashes impact on slippage models
+
+Flash crashes have long altered slippage assumptions in paper-only simulations. The 2010 event and similar episodes widened effective spreads and raised execution costs beyond standard models. CIOS paper backtest modules capture these shifts through monte carlo runs that inject sudden volume spikes and price gaps. Fitness functions adjust base returns by turnover penalties that rise sharply when slippage exceeds normal thresholds. Regime filters isolate crash intervals so that walkforward validation measures their isolated effect on strategy drawdowns. Kernel utilities such as evolve and paper fitness apply fixed-point arithmetic to keep all calculations reproducible on test hardware. Historical data fed into these routines shows mean-reversion approaches lose the most when slippage triples during the event window. The resulting metrics feed scheduler scores that rank test vectors higher when they include verified crash patterns. All analysis stays within paper boundaries and produces logged outcomes for later review.
