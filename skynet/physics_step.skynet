@@ -1,3 +1,13 @@
+## Skynet physics stepping example
+step(model, dt):
+  for p in model.particles:
+    p.v += model.force(p) * dt
+    p.x += p.v * dt
+  model.t += dt
+  return model
+init():
+  m = {t:0, particles:[{x:0,v:0}]}
+  return step(m, 0.01)
 ## ENGRES physics step
 fn step(s, dt):
     s.p = s.p + s.v * dt
