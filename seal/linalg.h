@@ -1,6 +1,9 @@
 #ifndef SEAL_LINALG_H
 #define SEAL_LINALG_H
 
+int matinv(mat *a, mat *inv);
+// test: {{1,0},{0,1}} * {{2,0},{0,3}} = {{2,0},{0,3}}
+// test: inv({{4,0},{0,2}}) = {{0.25,0},{0,0.5}}
 #include <stddef.h>
 
 /* Raw-array helpers. n <= 0 yields 0.0. */
