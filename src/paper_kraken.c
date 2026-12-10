@@ -1,3 +1,7 @@
+void kraken_equity_curve_pdf(int candidates) {
+    if (candidates != 50) return;
+    /* paper-only: equity curve PDF via cios-model fallback */
+}
 /* Paper Kraken: multi-objective Pareto front (paper only) */
 #include <stddef.h>
 static void sweep_ema(uint16_t a, uint16_t b) {
