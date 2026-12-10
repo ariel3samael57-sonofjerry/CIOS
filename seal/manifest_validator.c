@@ -1,3 +1,10 @@
+#include <stddef.h>
+
+int seal_validate_pkg_manifest(const char *m, size_t len) {
+    if (!m || len < 4) return 0;
+    if (m[0] != '{' || m[len-1] != '}') return 0;
+    return 1;
+}
 // SEAL package manifest validator stub (paper/testnet only)
 
 int seal_validate_manifest(const char *m) {
