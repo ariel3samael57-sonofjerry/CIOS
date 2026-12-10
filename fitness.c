@@ -1,3 +1,7 @@
+double paper_fitness_weight(double ret, double bench, double te) {
+  if (te == 0.0) return 0.0;
+  return (ret - bench) / te;
+}
 double paper_mo_fitness(double profit, double drawdown, double factor) {
 #include <stdint.h>
 double multi_objective_fitness(double profit_factor, double max_drawdown) {
