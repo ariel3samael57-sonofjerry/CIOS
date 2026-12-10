@@ -1,0 +1,7 @@
+## AI lang Solidity test vectors
+
+input: contract Simple { uint x; }
+expect: pragma solidity ^0.8.0; contract Simple { uint256 x; }
+
+input: function add(uint a, uint b) returns (uint)
+expect: function add(uint256 a, uint256 b) public returns (uint256) { return a + b; }
