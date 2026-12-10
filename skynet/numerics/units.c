@@ -1,5 +1,17 @@
 #include <stdbool.h>
 
+int units_check(int dim_a, int dim_b) {
+    return dim_a == dim_b;
+}
+
+int units_mul(int dim_a, int dim_b) {
+    return dim_a + dim_b;
+}
+
+int units_div(int dim_a, int dim_b) {
+    return dim_a - dim_b;
+}
+
 typedef struct {
     int mass;
     int length;
