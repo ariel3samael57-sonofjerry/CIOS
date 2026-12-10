@@ -1,5 +1,11 @@
 /* Kelly-criterion position sizing stub for paper risk module.
  * Freestanding C11, no libc. Paper/testnet only. */
+double kelly_fraction(double p, double b) {
+    if (p <= 0.0 || b <= 0.0) return 0.0;
+    double f = p - (1.0 - p) / b;
+    return f > 0.0 ? f : 0.0;
+}
+
 
 #include <stddef.h>
 #include <stdint.h>
