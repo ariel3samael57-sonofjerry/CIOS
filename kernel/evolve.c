@@ -1,8 +1,9 @@
 #include "include/evolve.h"
 #include "include/update_sig.h"
-double evolve_fitness(double base, double turnover) {
-    const double penalty = 0.05;
-    return base * (1.0 - penalty * turnover);
+/* Fixed-point fitness: base * (1 - 0.05 * turnover), in milli-units.
+ * Kernel code is built with SSE disabled (-mno-sse), so no double here. */
+int64_t evolve_fitness_milli(int64_t base_milli, int64_t turnover_milli) {
+    return base_milli - (base_milli * turnover_milli) / 20000;
 }
 
 #include "include/observe.h"
