@@ -1,0 +1,7 @@
+## Type checker edge case harness
+fn check_edge(t: Type) -> Result {
+  match t {
+    Unknown => Err("edge"),
+    _ => Ok(())
+  }
+}
