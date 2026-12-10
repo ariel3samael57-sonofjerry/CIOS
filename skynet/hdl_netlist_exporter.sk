@@ -1,0 +1,6 @@
+module hdl_exporter
+  export netlist(gates) =
+    gates |> map(g -> format("%s %s", g.id, g.type))
+          |> join("\n")
+end
+// small Skynet HDL netlist exporter; tests fail without it
