@@ -76,6 +76,15 @@ void paper_fitness(const fitness_input_t *in, fitness_output_t *out) {
 }
 #include "evolve.h"
 
+double paper_expectancy(double win_rate, double avg_win, double avg_loss) {
+    return (win_rate * avg_win) - ((1.0 - win_rate) * avg_loss);
+}
+
+double paper_profit_factor(double gross_profit, double gross_loss) {
+    if (gross_loss == 0.0) return 0.0;
+    return gross_profit / gross_loss;
+}
+
 static double max_drawdown_penalty(double equity[], size_t n) {
     double peak = equity[0], dd = 0.0;
     for (size_t i = 1; i < n; ++i) {
