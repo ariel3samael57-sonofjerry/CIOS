@@ -1,5 +1,12 @@
 int paper_evolve_momentum_filter(int m) {
     static int persist = 0;
+/* paper-only; no mainnet */
+int stoch_crossover(double k, double d) {
+	if (k > 80.0 && d < 80.0) return 1;
+	if (k < 20.0 && d > 20.0) return -1;
+	return 0;
+}
+
     if (m > 0) persist = 1;
     else if (m < 0) persist = 0;
     return persist;
