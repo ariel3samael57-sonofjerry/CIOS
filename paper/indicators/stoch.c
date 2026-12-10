@@ -1,3 +1,13 @@
+double stoch_osc(double closes[], double lows[], double highs[], int n, int k, int d) {
+  if (n < k) return 0.0;
+  double ll = lows[n-k], hh = highs[n-k];
+  for (int i = n-k+1; i < n; i++) {
+    if (lows[i] < ll) ll = lows[i];
+    if (highs[i] > hh) hh = highs[i];
+  }
+  double pk = (hh == ll) ? 50.0 : 100.0 * (closes[n-1] - ll) / (hh - ll);
+  return pk;
+}
 /* paper-only stochastic oscillator with %D signal */
 void stoch(const double *hi, const double *lo, const double *cl,
            double *pctk, double *pctd, int n, int m, int len) {
