@@ -1,3 +1,9 @@
+#include <stdint.h>
+
+int32_t order_flow_imbalance_proxy(int64_t bids, int64_t asks) {
+    if (bids + asks == 0) return 0;
+    return (int32_t)((bids - asks) * 1000 / (bids + asks));
+}
 #include <stdbool.h>
 
 bool vwap_deviation_ok(double price, double vwap, double max_dev) {
