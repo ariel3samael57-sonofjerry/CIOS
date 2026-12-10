@@ -56,3 +56,8 @@
 ---
 
 This template ensures that all necessary details are captured and standardized, facilitating efficient resolution of missing feature reports in CIOS languages.
+
+<!-- drafted by the CIOS dev queue (job #5839, model tier large); merged on green CI, reported -->
+## Document Gap Report Template for Engineering Apps in CIOS Langs
+
+This template directs engineers to locate and record missing documentation for freestanding C11 kernel modules. It applies only to paper or testnet research and excludes any mainnet activity or live credentials. Reports begin by naming the target module from the kernel sources, stating its line count, and listing core functions such as acpi_power_off, virtio_blk_dev, or console_write. Each gap entry notes the absent description, required usage constraints, and cross references to related files including heap.c, vfs.c, and sched.c. Model queries follow the fixed chain of cios-model first, then gemini, groq, openrouter, and local fallback. Entries remain limited to verified facts drawn from the source tree and avoid any invented symbols or paths. Completed reports are added as new files only and must pass CI checks before merge. The format keeps total length between 120 and 300 words, uses plain sentences, and supports additive refinement of engineering documentation.
