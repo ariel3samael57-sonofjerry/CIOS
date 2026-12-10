@@ -1,0 +1,5 @@
+// basic HDL gate primitives stub
+fn and(a: u1, b: u1) -> u1 { a & b }
+fn or(a: u1, b: u1) -> u1 { a | b }
+fn not(a: u1) -> u1 { !a }
+fn xor(a: u1, b: u1) -> u1 { a ^ b }
