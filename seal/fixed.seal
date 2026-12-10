@@ -1,0 +1,5 @@
+module Fixed
+type Fix units Phys = struct { v: i64; scale: i64 }
+fn add(a: Fix, b: Fix) -> Fix { Fix { v: a.v + b.v, scale: a.scale } }
+fn mul(a: Fix, b: Fix) -> Fix { Fix { v: (a.v * b.v) / a.scale, scale: a.scale } }
+fn from_i64(x: i64, s: i64) -> Fix { Fix { v: x * s, scale: s } }
