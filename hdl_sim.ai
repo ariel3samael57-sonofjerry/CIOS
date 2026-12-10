@@ -1,0 +1,6 @@
+// HDL gate-level simulator skeleton
+module GateSim {
+  func eval(gates: list) {
+    // skeleton only
+  }
+}
