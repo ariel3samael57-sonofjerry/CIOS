@@ -1,0 +1,10 @@
+fn sim_circuit(nodes, edges):
+    A = linalg.zeros(nodes, nodes)
+    for e in edges:
+        A[e.i][e.j] = -1.0 / e.r
+        A[e.j][e.i] = -1.0 / e.r
+        A[e.i][e.i] += 1.0 / e.r
+        A[e.j][e.j] += 1.0 / e.r
+    b = linalg.zeros(nodes)
+    b[0] = 1.0
+    return linalg.solve(A, b)
