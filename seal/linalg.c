@@ -1,3 +1,10 @@
+#include <stddef.h>
+
+double seal_dot(const double *a, const double *b, size_t n) {
+    double s = 0.0;
+    for (size_t i = 0; i < n; i++) s += a[i] * b[i];
+    return s;
+}
 void seal_matmul(float *restrict c, const float *restrict a, const float *restrict b, int m, int n, int k) {
     for (int i = 0; i < m; i++)
         for (int j = 0; j < n; j++) {
