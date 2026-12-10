@@ -1,0 +1,6 @@
+## ENGRES linalg portfolio sample
+fn optimize(returns: Matrix, cov: Matrix) -> Vec {
+    let inv = invert(cov)
+    let raw = mul(inv, returns)
+    normalize(raw)
+}
