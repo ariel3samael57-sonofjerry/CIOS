@@ -1,0 +1,22 @@
+#!/bin/sh
+set -eu
+export GIT_CONFIG_PARAMETERS='core.hooksPath=/dev/null'
+ref=/root/cios/bin/REFERENCE
+repo=/root/cios/repo
+alert() { echo "ALERT: $*" >&2; }
+dirty() { [ -n "$(git -C "$1" status --porcelain)" ] && alert "$1 dirty"; }
+check() {
+  if ! mb=$(git -C "$1" merge-base HEAD origin/main 2>&1); then
+    if echo "$mb" | grep -q 'object'; then
+      alert "object failure in $1"; git -C "$1" fetch --refetch origin main || { alert "object-store-broken"; return 1; }
+      mb=$(git -C "$1" merge-base HEAD origin/main) || return 1
+      echo "heal: $1"
+    else return 1; fi
+  fi
+  [ "$mb" = "$(git -C "$1" rev-parse origin/main)" ] || alert "diverged $1"
+  git -C "$1" fsck --connectivity-only || alert "fsck $1"
+}
+dirty "$ref"; dirty "$repo"
+check "$ref"
+check "$repo"
+echo "sync ok"
