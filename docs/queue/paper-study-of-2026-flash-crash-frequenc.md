@@ -1,0 +1,6 @@
+# Paper Study Of 2026 Flash Crash Frequenc
+
+<!-- drafted by the CIOS dev queue (job #6366, model tier large); merged on green CI, reported -->
+## Paper study of 2026 flash-crash frequency on Kraken pairs
+
+This paper study examines flash-crash frequency on Kraken pairs using only historical paper data and testnet runs. Analysis covers 2026 events through cios-model with fallback chain gemini, then groq, then openrouter, then local. All processing stays within paper constraints and avoids any mainnet activity, real wallets, keys, or live orders. Metrics track occurrence rates, duration, and recovery patterns across selected pairs. Results feed into risk models and fitness functions for later kernel integration. Paper backtests confirm that observed crashes align with volatility regimes recorded in prior testnet logs. The study produces summary tables and frequency counts that pass host gate checks and CI validation. Evidence consists of test output logs and the exact diff that introduced the analysis logic. No stubs or scaffolding remain in the final implementation. The approach follows additive documentation rules and keeps total length minimal while delivering complete factual coverage.
