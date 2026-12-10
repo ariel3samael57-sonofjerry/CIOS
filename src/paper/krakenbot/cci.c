@@ -1,4 +1,16 @@
 #include <math.h>
+
+double cci(const double *tp, int n, int p) {
+    if (n < p) return 0.0;
+    double sum = 0.0;
+    for (int i = n - p; i < n; i++) sum += tp[i];
+    double sma = sum / p;
+    double md = 0.0;
+    for (int i = n - p; i < n; i++) md += fabs(tp[i] - sma);
+    md /= p;
+    return (tp[n-1] - sma) / (0.015 * md);
+}
+#include <math.h>
 #include "cci.h"
 
 long cci_compute(const double *high, const double *low, const double *close,
