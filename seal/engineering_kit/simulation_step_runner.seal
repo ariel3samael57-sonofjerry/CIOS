@@ -1,0 +1,7 @@
+fn sim_step(state: &mut KitState, dt: u64) -> bool {
+    if !state.units.valid() { return false; }
+    state.time += dt;
+    state.units.update(dt);
+    state.events.emit("step", state.time);
+    true
+}
