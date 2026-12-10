@@ -1,0 +1,6 @@
+## STEM Calculator (units + linalg)
+fn calc() {
+  let v = [1.0, 2.0] * unit(m)
+  let m = mat([[1,0],[0,1]])
+  return dot(m, v)
+}
