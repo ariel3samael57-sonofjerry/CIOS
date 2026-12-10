@@ -1,0 +1,6 @@
+# History Study Of Volume Spike Patterns O
+
+<!-- drafted by the CIOS dev queue (job #6392, model tier large); merged on green CI, reported -->
+## History study of volume spike patterns on Kraken BTC
+
+This paper research section reviews historical volume spike patterns for Bitcoin drawn from archived test data sets associated with the Kraken venue. All examination occurs inside simulated environments using CIOS kernel modules for data ingestion and metric computation. The process applies fixed point fitness calculations from the evolve component to quantify spike amplitude and duration across multiple intervals. Patterns are cross checked against paper backtest outputs that isolate mean reversion signals without live execution. Fallback model chains handle inference steps when primary paths are unavailable. Observed spikes align with regime shifts captured in the walkforward and regime modules. Metrics remain limited to paper only outputs that feed risk budget and position sizing stubs. Test vectors confirm that spike detection logic produces consistent results on the supplied data. Integration requires host gate verification and green CI status before any merge. The study adds to the documented set of paper fitness functions while preserving separation from any operational trading paths.
