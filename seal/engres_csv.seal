@@ -1,0 +1,16 @@
+module Engres
+unit_aware_csv :: String -> [(Float, String)]
+unit_aware_csv csv =
+  map parse_line (lines csv)
+  where
+    parse_line l =
+      let [v,u] = split ',' l
+      in (read v, trim u)
+
+split :: Char -> String -> [String]
+split c s = case break (==c) s of
+  (a,'':_) -> [a]
+  (a,_:b)  -> a : split c b
+
+trim :: String -> String
+trim = dropWhile (==' ') . reverse . dropWhile (==' ') . reverse
