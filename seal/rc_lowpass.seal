@@ -1,0 +1,7 @@
+## RC low-pass filter ODE sim
+param R=1e3 C=1e-6
+fn step(vin, vout, dt):
+  dv = (vin - vout) / (R*C)
+  vout + dv*dt
+report gap: ode_step - analytic
+test_vectors: [0.0, 1.0, 0.5]
