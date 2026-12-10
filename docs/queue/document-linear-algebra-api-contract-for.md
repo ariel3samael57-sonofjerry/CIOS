@@ -24,3 +24,14 @@ The contract requires matrix multiplication, inversion, and decomposition routin
 Implementations draw from existing kernel modules such as paper_fitness, monte_carlo, and evolve. Each routine must be reentrant and free of external dependencies beyond the listed modules. Fallback model selection follows the chain gemini, grok, openrouter, then local, with each step logged through journal facilities.
 
 Validation occurs through host-gate checks and test vectors before any wider integration. Changes stay additive and preserve existing call signatures. The contract guarantees deterministic output for identical inputs under the same regime flags.
+
+<!-- drafted by the CIOS dev queue (job #5498, model tier large); merged on green CI, reported -->
+## Linear Algebra API Contract for CIOS Research Kit
+
+The linalg capability supplies matrix and vector primitives for the CIOS research kit under a strict paper or testnet contract. All operations remain offline and synthetic. No mainnet access, real wallets, keys, or live orders are permitted at any stage.
+
+Implementation uses the cios-model endpoint with an ordered fallback chain of gemini, then groq, then openrouter, then local execution. Each call must return deterministic results for the documented functions. Inputs are plain numeric arrays. Outputs are likewise numeric with explicit shape metadata.
+
+The contract requires that every routine validate dimensions before computation and reject malformed requests with a clear status code. Memory use stays bounded by the kernel heap limits already present in the source tree. No persistent state crosses test runs.
+
+Host gate verification and the full test suite must pass before any merge. Changes are additive only. The document records the exact function signatures, error conditions, and fallback behavior so downstream modules can rely on stable behavior without further modification.
