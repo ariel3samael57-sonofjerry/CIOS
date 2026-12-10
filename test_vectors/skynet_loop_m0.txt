@@ -1,0 +1,3 @@
+loop: inc r0
+jnz r0, loop
+halt
