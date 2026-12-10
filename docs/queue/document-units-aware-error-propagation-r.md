@@ -1,0 +1,6 @@
+# Document Units Aware Error Propagation R
+
+<!-- drafted by the CIOS dev queue (job #6257, model tier large); merged on green CI, reported -->
+## Units-aware error propagation rules for CIOS contracts
+
+CIOS contracts require error values to carry explicit unit metadata during propagation. Every error code returned from kernel functions such as claim run_one or evolve fitness calculations must include a scale factor expressed in milli-units or base units. Callers inspect the attached scale before combining results with other values. Mismatched scales trigger an immediate documented conversion step rather than silent numeric addition. Propagation paths through journal logging and observe ring buffers preserve the original scale tag so downstream analysis can reconstruct exact magnitudes. Contracts operating on paper fitness or monte carlo outputs reject any error whose unit tag is absent or unknown. This rule applies uniformly to static analysis results and supply verification checks. All handling remains inside testnet boundaries with no external network effects. The approach ensures numeric integrity across buffer cache, virtual memory, and scheduler interactions without introducing extra runtime overhead.
