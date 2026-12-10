@@ -1,3 +1,11 @@
+DEFAULTS = {
+    "trail": 0.006,
+    "atr_stop_mult": 0.0,
+}
+
+def paper_trailing_stop(price, atr):
+    return price * (1 - DEFAULTS["trail"])
+
 """Paper exit + sizing policy added in 1.1.0 (PAPER ONLY; the live worker never imports this).
 
 Ariel's 1.1.0 rules for paper trading:
