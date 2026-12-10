@@ -1,0 +1,4 @@
+leverage=2 equity=10000 risk_pct=1 max_pos=5000
+leverage=5 equity=10000 risk_pct=2 max_pos=4000
+leverage=10 equity=50000 risk_pct=0.5 max_pos=25000
+leverage=1 equity=20000 risk_pct=5 max_pos=100000
