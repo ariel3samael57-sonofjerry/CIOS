@@ -1,5 +1,20 @@
 #include <math.h>
 static double cci(const double *tp, const double *sma, const double *md, int n) {
+static double mean(double *x, int n) {
+    double s = 0.0; for (int i = 0; i < n; i++) s += x[i]; return s / n;
+}
+
+double cci_signal(double *tp, int n, int period) {
+    if (n < period) return 0.0;
+    double m = mean(tp + n - period, period);
+    double md = 0.0;
+    for (int i = n - period; i < n; i++) md += fabs(tp[i] - m);
+    md /= period;
+    if (md == 0.0) return 0.0;
+    double cci = (tp[n-1] - m) / (0.015 * md);
+    return (cci < -100.0) ? 1.0 : (cci > 100.0) ? -1.0 : 0.0;
+}
+
     if (n <= 0 || md[n-1] == 0.0) return 0.0;
     return (tp[n-1] - sma[n-1]) / (0.015 * md[n-1]);
 }
