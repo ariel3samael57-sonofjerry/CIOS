@@ -1,0 +1,7 @@
+module ENGRES
+unit Length : meter
+unit Mass : kilogram
+unit Time : second
+derive Velocity = Length / Time
+derive Force = Mass * Length / (Time * Time)
+test dim_force = Force(1) == 1 * kg * m / s^2
