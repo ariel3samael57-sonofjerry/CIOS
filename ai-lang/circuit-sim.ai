@@ -1,3 +1,8 @@
+fn sim_circuit(nodes: i32, edges: [[f64;3]]) -> [f64] {
+  let mut g = zeros(nodes, nodes)
+  for e in edges { g[e[0]][e[0]] += 1.0/e[2]; g[e[1]][e[1]] += 1.0/e[2]; g[e[0]][e[1]] -= 1.0/e[2]; g[e[1]][e[0]] -= 1.0/e[2] }
+  solve(g, zeros(nodes))
+}
 // simple circuit simulator stub
 func simulate(c) {
   // stub: no eval
