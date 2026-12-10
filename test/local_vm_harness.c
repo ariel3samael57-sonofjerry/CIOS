@@ -1,3 +1,10 @@
+#include <stdint.h>
+
+static int vm_deploy(uint8_t *code, size_t len) {
+    (void)code; (void)len;
+    return 0;
+}
+
 #include "cios.h"
 
 int local_vm_run(const char *contract) {
