@@ -1,5 +1,10 @@
 #include "include/evolve.h"
 #include "include/update_sig.h"
+double evolve_fitness(double base, double turnover) {
+    const double penalty = 0.05;
+    return base * (1.0 - penalty * turnover);
+}
+
 #include "include/observe.h"
 #include "include/vfs.h"
 #include "include/diskfs.h"
