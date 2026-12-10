@@ -17,6 +17,11 @@ double obv_update(ObvState *s, double prev_close, double close, double volume) {
     return s->value;
 }
 
+/* ensure single definition */
+long compute_obv(long close, long prev_close, long vol, long prev_obv) {
+    return obv(close, prev_close, vol, prev_obv);
+}
+
 /*
  * On-Balance Volume (OBV)
  * Paper-only indicator for krakenbot fitness functions.
