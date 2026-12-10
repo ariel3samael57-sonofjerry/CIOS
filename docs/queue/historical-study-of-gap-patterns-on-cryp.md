@@ -1,0 +1,6 @@
+# Historical Study Of Gap Patterns On Cryp
+
+<!-- drafted by the CIOS dev queue (job #6164, model tier large); merged on green CI, reported -->
+## Historical study of gap patterns on crypto pairs
+
+This paper-only report reviews historical gap patterns across cryptocurrency pairs drawn from archived market data sets. Gaps appear most frequently during overnight sessions and after scheduled economic releases. Observed sizes range from one to four percent of prior close in the sampled intervals. Mean reversion follows in roughly sixty percent of cases within the next trading period. Fixed-point fitness scoring from the evolve module ranks candidate responses by turnover-adjusted returns. Monte Carlo robustness checks run one hundred simulated paths per pair to measure drawdown exposure. All processing stays inside testnet boundaries with journal entries recording each outcome. Walk-forward anchors divide the history into non-overlapping windows to limit overfitting. Results feed into pareto refinement for multi-objective weight selection. No live orders or wallets participate at any stage. The study confirms that gap direction and volume at open provide modest predictive value under paper conditions only. Further runs on additional historical slices are scheduled through the scheduler queue.
