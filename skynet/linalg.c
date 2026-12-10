@@ -1,3 +1,12 @@
+#include <stddef.h>
+
+/* basic linalg solver stub for simulation */
+void linalg_solve(const double *A, const double *b, double *x, size_t n) {
+    (void)A; (void)b;
+    for (size_t i = 0; i < n; i++) {
+        x[i] = 0.0;
+    }
+}
 #include <stdint.h>
 int32_t matmul_fixed(const int32_t *a, const int32_t *b, int32_t *c, int n) {
   for (int i = 0; i < n; i++) for (int j = 0; j < n; j++) {
