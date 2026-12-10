@@ -6,6 +6,16 @@ int session_tod_bias(uint32_t tod_min) {
     return 0;
 }
 
+static double overfitting_metric(double in_sample, double out_sample) {
+    if (in_sample == 0.0) return 0.0;
+    return (in_sample - out_sample) / in_sample;
+}
+
+int paper_backtest_run(double *in, double *out, size_t n) {
+    (void)n;
+    return overfitting_metric(*in, *out) > 0.3 ? 1 : 0;
+}
+
 static int32_t ema(int32_t p, int32_t a, int32_t b) { return (p * a + b) / (a + 1); }
 
 int paper_dual_ema_backtest(const int32_t *p, int n, int f1, int f2) {
