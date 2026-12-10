@@ -1,5 +1,18 @@
 #include <stdint.h>
 
+static int32_t mean_rev_walkforward(const int32_t *prices, int32_t n, int32_t window) {
+    if (n < window * 2) return 0;
+    int32_t wins = 0;
+    for (int32_t i = window; i < n - window; i += window) {
+        int32_t sum = 0;
+        for (int32_t j = i - window; j < i; j++) sum += prices[j];
+        int32_t ma = sum / window;
+        if ((prices[i] < ma && prices[i + 1] > ma) ||
+            (prices[i] > ma && prices[i + 1] < ma)) wins++;
+    }
+    return wins;
+}
+
 /* Paper Kraken: multi-timeframe RSI confluence (paper only) */
 int32_t paper_kraken_rsi_confluence(uint32_t tf1, uint32_t tf2, uint32_t tf3) {
     if (tf1 > 70 && tf2 > 70 && tf3 > 70) return 1;  /* short */
