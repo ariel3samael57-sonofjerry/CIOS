@@ -1,0 +1,6 @@
+# Paper Kraken History Study Of Correlatio
+
+<!-- drafted by the CIOS dev queue (job #6727, model tier large); merged on green CI, reported -->
+## Paper Kraken: History study of correlation breakdowns
+
+Paper Kraken performs paper-only analysis of correlation breakdowns using historical market data series. The module ingests time-stamped price vectors from test sources and computes rolling Pearson coefficients across asset pairs. When a coefficient falls below a configurable threshold for a sustained window, the routine flags a breakdown event and records the preceding regime statistics. These events feed into downstream risk-budget and position-sizing logic that remains confined to simulated ledgers. No live orders, keys, or external accounts are involved at any stage. The implementation draws on existing kernel components for vector arithmetic and journal logging to ensure deterministic replay. Validation occurs through repeated Monte-Carlo runs on fixed test vectors; each run records the count of detected breakdowns and the associated draw-down statistics. Output files stay within the documented paper directories and carry explicit testnet markers. The study therefore supplies reproducible evidence of correlation instability without reference to production environments or real capital.
