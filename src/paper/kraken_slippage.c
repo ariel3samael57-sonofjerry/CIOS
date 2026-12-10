@@ -1,5 +1,11 @@
 #include <stdint.h>
 
+double paper_kraken_vwap_slippage(uint64_t vol, double px, double depth) {
+    if (depth <= 0.0) return px;
+    return px * (1.0 + (double)vol / depth * 0.0005);
+}
+#include <stdint.h>
+
 double paper_kraken_slippage(double mid, double qty) {
     if (qty <= 0.0) return mid;
     double slip = 0.00005 * qty;
