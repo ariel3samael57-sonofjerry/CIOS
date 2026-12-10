@@ -1,0 +1,5 @@
+fn norm(v: vec) -> f64 {
+    let mut s = 0.0
+    for x in v { s += x*x }
+    sqrt(s)
+}
