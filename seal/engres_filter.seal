@@ -1,0 +1,4 @@
+fn sim_filter(x: f64, coef: f64) -> f64 {
+    let y = coef * x
+    y
+}
