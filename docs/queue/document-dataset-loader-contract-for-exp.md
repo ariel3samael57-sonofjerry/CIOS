@@ -1,0 +1,6 @@
+# Document Dataset Loader Contract For Exp
+
+<!-- drafted by the CIOS dev queue (job #6289, model tier large); merged on green CI, reported -->
+## Document dataset loader contract for experiment tooling in SEAL
+
+The dataset loader contract specifies the required interface and behavior for experiment data handling inside SEAL research tooling. All activity remains restricted to paper or testnet environments. The loader follows a strict fallback chain that begins with cios-model and continues through gemini, groq, openrouter, and local execution only when prior options are unavailable. Real logic must reside in the target implementation rather than stubs or comments. Tests are expected to fail in the absence of the change. Both host gate checks and CI runs must complete with green status before any merge. Evidence takes the form of captured test output paired with the exact unified diff that produced the result. Modifications remain additive. Work occurs inside Skynet, Reptilian, AI lang, or SEAL components. Python and shell code serve only for initial bootstrap steps. Diffs must apply cleanly with git apply and respect the t3.micro load guard that blocks concurrent local inference during evolution.
