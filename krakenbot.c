@@ -1,4 +1,12 @@
 #include <stdint.h>
+
+static double kraken_fitness(double profit, uint32_t trades, uint32_t window) {
+    if (window == 0) return profit;
+    double freq = (double)trades / (double)window;
+    double penalty = freq > 1.0 ? 1.0 : freq;
+    return profit * (1.0 - 0.25 * penalty);
+}
+#include <stdint.h>
 double kraken_pivot_s1(double h, double l, double c) {
     double p = (h + l + c) / 3.0;
     return 2.0 * p - h;
