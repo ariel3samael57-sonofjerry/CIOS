@@ -1,3 +1,22 @@
+#include <stddef.h>
+
+void skynet_mat_mul(const float *a, const float *b, float *c, size_t n) {
+    for (size_t i = 0; i < n; i++)
+        for (size_t j = 0; j < n; j++) {
+            float s = 0.0f;
+            for (size_t k = 0; k < n; k++) s += a[i*n+k] * b[k*n+j];
+            c[i*n+j] = s;
+        }
+}
+
+int skynet_mat_inv2(const float *m, float *r) {
+    float d = m[0]*m[3] - m[1]*m[2];
+    if (d == 0.0f) return 0;
+    float id = 1.0f / d;
+    r[0] =  m[3] * id; r[1] = -m[1] * id;
+    r[2] = -m[2] * id; r[3] =  m[0] * id;
+    return 1;
+}
 #include <stdint.h>
 int32_t matmul_fixed(const int32_t *a, const int32_t *b, int32_t *c, int n) {
   for (int i = 0; i < n; i++) for (int j = 0; j < n; j++) {
