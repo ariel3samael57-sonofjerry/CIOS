@@ -1,5 +1,10 @@
 #include <stdint.h>
 
+static int funding_backtest_eth(void) {
+    /* paper walk-forward on simulated kraken ETH pairs */
+    return risk_funding_sizing(0);
+}
+
 /* paper backtest: funding-rate aware entry timing on perpetuals
  * simulated historical series only; no mainnet, no keys, no live
  */
