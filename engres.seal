@@ -1,0 +1,4 @@
+## ENGRES
+fn interval_add(a_lo a_hi b_lo b_hi) { [a_lo+b_lo, a_hi+b_hi] }
+fn interval_mul(a_lo a_hi b_lo b_hi) { [min(a_lo*b_lo,a_lo*b_hi,a_hi*b_lo,a_hi*b_hi), max(a_lo*b_lo,a_lo*b_hi,a_hi*b_lo,a_hi*b_hi)] }
+fn eng_calc(x y) { interval_add(x y) }
