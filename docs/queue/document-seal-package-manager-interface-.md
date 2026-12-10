@@ -1,3 +1,10 @@
+## SEAL Package Manager Interface Contract
+
+Job #2193 defines the core interface contract, verified against contrib/seal/sealc.py and superseding the #2118 draft. All operations remain paper/testnet only.
+
+## Future/LSP Section
+
+PR #2084 adds LSP integration for package enumeration, simulated installation, dependency checks, and LSP handler registration. This section is marked future and consistent with sealc.py reality; no network or live execution is implied. CI checks must pass before merge.
 # SEAL Package Manager — Interface Contract
 
 <!-- job #2193 (LANG). Replaces the earlier #2118 draft, which described entry
