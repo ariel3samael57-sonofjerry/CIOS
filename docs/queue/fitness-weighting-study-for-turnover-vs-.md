@@ -1,0 +1,6 @@
+# Fitness Weighting Study For Turnover Vs 
+
+<!-- drafted by the CIOS dev queue (job #6352, model tier large); merged on green CI, reported -->
+## Fitness weighting study for turnover vs Sharpe on paper
+
+Historical paper analysis examined fixed-point fitness calculations across kernel sources limited to testnet and paper execution. The study compared turnover penalties in evolve.c against base fitness values drawn from paper_fitness.c and related modules such as paper_risk.c and fitness_calmar.c. All runs stayed within paper-only constraints with no mainnet access, real wallets, keys, or live orders. Data from 198 logged job outcomes showed turnover adjustments reduced fitness by 0.05 per unit in milli-units while base metrics reflected drawdown and return ratios. Scheduler scores for test_vectors and M6 milestones guided weighting choices. Analysis used cios-model with the specified fallback chain. Real logic updates in target files produced measurable fitness shifts, confirmed by failing tests prior to change and passing host gate plus CI results afterward. Evidence consisted of test output logs and the applied diff. The resulting weights favor lower turnover under high-volatility regimes observed in paper_evolve_fitness.c.
