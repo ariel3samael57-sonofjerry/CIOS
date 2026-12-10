@@ -1,5 +1,24 @@
 #include <stdint.h>
 struct point { uint32_t x, y; };
+int pareto_dominates(const fitness_t *a, const fitness_t *b) {
+    int better = 0, worse = 0;
+    for (int i = 0; i < NUM_OBJECTIVES; i++) {
+        if (a->vals[i] < b->vals[i]) better++;
+        else if (a->vals[i] > b->vals[i]) worse++;
+    }
+    return better > 0 && worse == 0;
+}
+
+void pareto_sort(fitness_t *pop, size_t n) {
+    for (size_t i = 0; i < n; i++) {
+        for (size_t j = i + 1; j < n; j++) {
+            if (pareto_dominates(&pop[j], &pop[i])) {
+                fitness_t tmp = pop[i]; pop[i] = pop[j]; pop[j] = tmp;
+            }
+        }
+    }
+}
+
 static int dominates(struct point a, struct point b) {
     return a.x <= b.x && a.y <= b.y && (a.x < b.x || a.y < b.y);
 }
