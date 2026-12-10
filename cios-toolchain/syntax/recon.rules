@@ -1,0 +1,5 @@
+keyword: recon|scan|probe
+string: ".*"
+comment: #.*
+number: \b\d+\b
+operator: [+\-*/=]
