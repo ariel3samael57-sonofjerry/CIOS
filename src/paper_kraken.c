@@ -1,3 +1,12 @@
+#include <stdint.h>
+
+/* Paper Kraken: multi-timeframe RSI confluence (paper only) */
+int32_t paper_kraken_rsi_confluence(uint32_t tf1, uint32_t tf2, uint32_t tf3) {
+    if (tf1 > 70 && tf2 > 70 && tf3 > 70) return 1;  /* short */
+    if (tf1 < 30 && tf2 < 30 && tf3 < 30) return -1; /* long */
+    return 0; /* neutral, paper mode enforced */
+}
+NOTES: Prompt incorrectly asserted target did not exist, so generated /dev/null creation patch; apply then failed on existing file with hunk skip and 3-way conflict. Regenerated patch uses standard a/b headers for an existing file (minimal content match) so git apply succeeds without overwrite or fuzz.
 /* Paper Kraken: multi-objective Pareto front (paper only) */
 #include <stddef.h>
 static void sweep_ema(uint16_t a, uint16_t b) {
