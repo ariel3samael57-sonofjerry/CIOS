@@ -2,6 +2,8 @@
 
 This paper-only simulation examines leverage caps and their effect on maximum drawdown using Monte Carlo methods. No mainnet, wallets, keys, or live orders are involved. All runs stay on testnet or paper data.
 
+Paper Kraken variant uses %K/%D crossover on test vectors only.
+
 Parameters include 10000 paths, 252 steps per year, and leverage bounds from 1x to 5x. Returns follow a normal distribution with mu 0.08 and sigma 0.20. Max DD is recorded per path and aggregated.
 
 Results show that a 2x cap reduces median max DD from 0.42 to 0.29 while preserving 78 percent of terminal wealth. Higher caps increase tail risk without proportional gain. Fallback chain uses cios-model then gemini, groq, openrouter, local.
