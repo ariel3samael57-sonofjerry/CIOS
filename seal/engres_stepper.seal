@@ -1,0 +1,5 @@
+fn step2d(pos: [f64;2], vel: [f64;2], acc: [f64;2], dt: f64) -> ([f64;2], [f64;2]) {
+    let new_vel = [vel[0] + acc[0]*dt, vel[1] + acc[1]*dt];
+    let new_pos = [pos[0] + new_vel[0]*dt, pos[1] + new_vel[1]*dt];
+    (new_pos, new_vel)
+}
