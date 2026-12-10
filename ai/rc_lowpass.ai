@@ -1,0 +1,11 @@
+## RC low-pass filter simulator
+fn step_ode(t, dt, state, vin):
+    rc = 1.0
+    vout = state
+    dv = (vin - vout) / rc * dt
+    return vout + dv
+
+fn simulate(steps):
+    s = 0.0
+    for i in 0..steps: s = step_ode(i, 0.01, s, 1.0)
+    return s
