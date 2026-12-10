@@ -121,6 +121,26 @@ void seal_vec_free(seal_vec *v) {
     v->len = 0;
 }
 
+void matmul(int32_t *c, const int32_t *a, const int32_t *b, int n) {
+    for (int i = 0; i < n; i++) {
+        for (int j = 0; j < n; j++) {
+            int32_t s = 0;
+            for (int k = 0; k < n; k++) {
+                s += a[i*n+k] * b[k*n+j];
+            }
+            c[i*n+j] = s;
+        }
+    }
+}
+
+int main(void) {
+    int32_t a[4] = {1,2,3,4};
+    int32_t b[4] = {5,6,7,8};
+    int32_t c[4];
+    matmul(c, a, b, 2);
+    return c[0] + c[3];
+}
+
 void seal_mat_free(seal_mat *m) {
     if (!m) return;
     free(m->data);
