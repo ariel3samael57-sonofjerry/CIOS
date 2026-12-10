@@ -1,3 +1,16 @@
+#include <stddef.h>
+int pareto_rank(const int *objs, size_t n, int *front) {
+    if (!objs || !front || n == 0) return 0;
+    int rank = 0;
+    for (size_t i = 0; i < n; ++i) {
+        int dominated = 0;
+        for (size_t j = 0; j < n; ++j) {
+            if (objs[j] < objs[i]) { dominated = 1; break; }
+        }
+        if (!dominated) front[rank++] = (int)i;
+    }
+    return rank;
+}
 typedef struct { int o[2]; } pt;
 void pareto_front(pt *p, int n, int *f) {
  for(int i=0;i<n;i++)f[i]=1;
