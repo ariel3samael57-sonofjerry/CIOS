@@ -1,0 +1,6 @@
+// STEM research kit skeleton
+module stem_research_kit
+
+fn init() -> void {
+    // skeleton entry
+}
