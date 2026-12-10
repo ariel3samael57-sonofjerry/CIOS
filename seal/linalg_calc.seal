@@ -1,0 +1,12 @@
+fn mat_calc(a: matrix, b: matrix) -> matrix {
+    let sum = a + b
+    let prod = a * b
+    let det = det(sum)
+    return prod - det
+}
+
+fn main() {
+    let m1 = [[1,2],[3,4]]
+    let m2 = [[5,6],[7,8]]
+    print(mat_calc(m1, m2))
+}
