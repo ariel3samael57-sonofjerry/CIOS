@@ -1,3 +1,11 @@
+#include <stdint.h>
+
+extern void *skynet_syscall_table[];
+
+int test_skynet_syscall_table(void) {
+    if (skynet_syscall_table[0] == 0) return 1;
+    return 0;
+}
 /* SPDX-License-Identifier: MIT */
 /* Host-runnable unit tests for Skynet kernel syscall stubs */
 #include <stdint.h>
