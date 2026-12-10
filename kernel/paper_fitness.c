@@ -1,3 +1,7 @@
+double paper_fitness(double base, double turnover) {
+    const double penalty = 0.05 * turnover;
+    return base - penalty;
+}
 static double downside_dev(const double *r, int n, double rf) {
     double sum = 0; int d = 0;
     for (int i = 0; i < n; i++) if (r[i] < rf) { double x = r[i]-rf; sum += x*x; d++; }
