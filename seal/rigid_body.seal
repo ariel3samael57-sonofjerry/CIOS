@@ -1,3 +1,15 @@
+module RigidBody
+type Vec3 = dim(3, Float)
+type Quat = dim(4, Float)
+fn step(pos: Vec3, vel: Vec3, dt: Float) -> (Vec3, Vec3):
+    new_pos = pos + vel * dt
+    new_vel = vel
+    return (new_pos, new_vel)
+fn main():
+    p = Vec3(0,0,0)
+    v = Vec3(1,0,0)
+    (p2, v2) = step(p, v, 0.1)
+    assert p2[0] == 0.1
 ## rigid body sim
 fn step(state: Rigid, dt: f64) -> Rigid {
   use linalg::{vec3, mat3, integrate}
