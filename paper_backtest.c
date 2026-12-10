@@ -1,3 +1,15 @@
+int backtest_breakout(const int *prices, int n, int lookback) {
+  if (n < lookback + 1) return 0;
+  int high = prices[0];
+  for (int i = 1; i < lookback; i++) if (prices[i] > high) high = prices[i];
+  int pos = 0;
+  for (int i = lookback; i < n; i++) {
+    if (prices[i] > high) pos = 1;
+    if (prices[i] < high) pos = 0;
+    if (prices[i] > high) high = prices[i];
+  }
+  return pos;
+}
 #include <stdio.h>
 static double mean_rev(double *p, int n, double th) {
     double m = 0; for(int i=0;i<n;i++) m+=p[i]; m/=n;
