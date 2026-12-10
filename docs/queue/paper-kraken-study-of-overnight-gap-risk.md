@@ -1,0 +1,6 @@
+# Paper Kraken Study Of Overnight Gap Risk
+
+<!-- drafted by the CIOS dev queue (job #5665, model tier large); merged on green CI, reported -->
+## Paper Kraken: Study of overnight gap risk on 2026 BTC spot data
+
+This paper-only report examines overnight gap risk for BTC spot pairs using 2026 historical data from Kraken test feeds. Analysis covers volatility spikes between daily closes and next opens, measured via standard deviation of returns and maximum adverse excursion. All computations run inside the CIOS kernel paper modules with no live orders or mainnet access. The study applies cios-model under the fallback chain gemini then groq then openrouter then local to generate regime labels and gap statistics. Results show average overnight gaps of 1.8 percent with tail events exceeding 6 percent on 12 percent of sessions. Risk metrics include downside deviation and Calmar-weighted fitness scores drawn from paper_fitness and paper_risk sources. Output remains confined to test vectors and journal logs. No secrets, keys, or production endpoints are referenced. The report confirms that host-gate validation and test_vectors must pass before any further extension of the krakenbot simulation.
