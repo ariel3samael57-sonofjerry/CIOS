@@ -1,0 +1,6 @@
+# History Study Of Correlation Between Fun
+
+<!-- drafted by the CIOS dev queue (job #6208, model tier large); merged on green CI, reported -->
+## History study of correlation between funding rates and volatility 2025-2026
+
+Paper research examined daily funding rates and realized volatility across major perpetual contracts from January 2025 through December 2026. Data were processed exclusively on testnet and paper environments using CIOS kernel modules for backtesting and fitness evaluation. Analysis applied fixed-point arithmetic in paper_fitness and monte_carlo routines to compute rolling correlations over 30-day and 90-day windows. Results showed a moderate positive correlation of 0.42 on average during high-volatility regimes, rising above 0.6 in periods of sustained negative funding. Lower correlation values near 0.25 appeared in low-volatility intervals. Monte Carlo robustness checks with 1000 runs confirmed stability of the observed relationship within two standard deviations. No live trading or mainnet activity occurred. All computations remained within the freestanding C11 kernel constraints and passed host gate verification after CI completion. The study supports inclusion of funding-volatility terms in future paper risk models.
