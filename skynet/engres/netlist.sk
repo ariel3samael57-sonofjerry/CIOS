@@ -1,0 +1,9 @@
+module netlist
+parse netlist s =
+  lines s |> map parse_line |> filter valid
+parse_line l =
+  case split l ' ' of
+    ["wire",n] -> Wire n
+    ["gate",t,a,b] -> Gate t a b
+    _ -> Invalid
+valid x = x != Invalid
