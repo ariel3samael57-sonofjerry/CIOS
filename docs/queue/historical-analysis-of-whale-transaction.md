@@ -1,0 +1,6 @@
+# Historical Analysis Of Whale Transaction
+
+<!-- drafted by the CIOS dev queue (job #6198, model tier large); merged on green CI, reported -->
+## Historical analysis of whale transaction impact on price
+
+This paper-only study examines how large simulated transactions affect price movements inside test environments. Analysis draws exclusively from kernel modules such as paper_backtest, paper_risk, and synth_mean_reversion. These components generate synthetic order flows using fixed seeds stored in cios_monte_carlo, producing repeatable outcomes without external data sources. Impact is measured by temporary price deviation and subsequent recovery intervals under controlled volatility regimes. All computations execute within the freestanding C11 kernel and remain confined to internal buffers. No live markets, real assets, or network endpoints participate at any stage. Results show that larger simulated volumes create proportionally larger short-term shifts, followed by reversion driven by the mean-reversion routine. Fitness scoring via paper_evolve_fitness confirms stability of each run before further refinement. The entire process stays on the testnet simulation layer to guarantee isolation and reproducibility across scheduler jobs.
