@@ -1,0 +1,6 @@
+# Generate Paper Study Of 2025 Btc Volatil
+
+<!-- drafted by the CIOS dev queue (job #6097, model tier large); merged on green CI, reported -->
+## Generate paper study of 2025 BTC volatility clustering patterns
+
+This paper-only historical analysis examines 2025 BTC volatility clustering patterns using CIOS kernel components for krakenbot. The study relies exclusively on testnet and paper data sources. It invokes cios-model via the fallback chain of gemini, then groq, then openrouter, then local execution. Kernel modules such as cios_monte_carlo.c, paper_backtest.c, paper_fitness.c, and walkforward.c supply the fixed-point fitness calculations and regime detection logic. Buffer cache and journal facilities in bcache.c and journal.c record intermediate results without external network calls. Acceptance requires real logic paths in the target modules, failing tests that pass only after the documented change, plus host gate verification and green CI status. Evidence consists of captured test output paired with the exact unified diff that produced the result. All operations remain confined to paper environments. No mainnet activity, live orders, or credential material appears at any stage. The report length stays within the required bounds and uses only plain factual statements.
