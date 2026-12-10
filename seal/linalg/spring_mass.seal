@@ -1,0 +1,13 @@
+fn spring_mass_1d(steps: u32, k: f64, m: f64, dt: f64) -> f64 {
+    let mut x: f64 = 1.0;
+    let mut v: f64 = 0.0;
+    let mut t: u32 = 0;
+    while t < steps {
+        let f: f64 = -k * x;
+        let a: f64 = f / m;
+        v = v + a * dt;
+        x = x + v * dt;
+        t = t + 1;
+    }
+    x
+}
