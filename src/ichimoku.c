@@ -1,4 +1,8 @@
 #include <stdint.h>
+int ichimoku_cloud_filter(int tenkan, int kijun) {
+    if (tenkan > kijun) return 1;
+    return 0;
+}
 
 	if (close < span_a && close < span_b) return -1;
 /* paper-only Ichimoku cloud filter stub */
