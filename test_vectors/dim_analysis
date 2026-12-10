@@ -1,0 +1,6 @@
+## dim analysis vectors
+kg*m/s^2 == N
+m/s == velocity
+s^2 == time*time
+fail: m + kg
+pass: 9.8 m/s^2 * 2 kg = 19.6 N
