@@ -1,4 +1,16 @@
 #include <stdint.h>
+static double chaikin_mf(const double *h, const double *l, const double *c, const double *v, int n, int p) {
+    double num=0, den=0;
+    for(int i=n-p;i<n;i++){
+        double mfv = (((c[i]-l[i])-(h[i]-c[i]))/(h[i]-l[i]))*v[i];
+        num += mfv; den += v[i];
+    }
+    return den>0 ? num/den : 0;
+}
+double paper_evolve_fitness_input(const double *h, const double *l, const double *c, const double *v, int n) {
+    return chaikin_mf(h,l,c,v,n,20);
+}
+#include <stdint.h>
 
 double cmf(const double *high, const double *low, const double *close,
            const double *vol, int n, int period) {
