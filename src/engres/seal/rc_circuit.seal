@@ -1,0 +1,6 @@
+## ENGRES RC sim (paper only)
+unit V, A, Ohm, F, s
+fn rc_step(v0: V, r: Ohm, c: F, dt: s) -> V {
+  let tau = r * c
+  v0 * (1.0 - exp(-dt / tau))
+}
