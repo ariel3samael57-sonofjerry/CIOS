@@ -1,0 +1,3 @@
+## EDA Netlist Exporter Stub
+
+export netlist(nodes, edges) = nodes + edges
