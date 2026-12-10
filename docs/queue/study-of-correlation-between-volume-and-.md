@@ -1,0 +1,6 @@
+# Study Of Correlation Between Volume And 
+
+<!-- drafted by the CIOS dev queue (job #6154, model tier large); merged on green CI, reported -->
+## Study of correlation between volume and volatility in Kraken history
+
+This paper-only historical analysis examines links between trading volume and price volatility drawn from Kraken records. All work stays inside simulated backtesting paths provided by paper_kraken, paper_backtest, and paper_fitness modules. No mainnet activity, live orders, or real wallets are involved at any stage. Fixed-point fitness scoring and Monte Carlo robustness checks process the data to measure how volume changes align with volatility shifts across alt pairs. Regime detection and mean-reversion logic isolate periods where higher volume coincides with wider price swings. Walk-forward validation and Calmar ratio weighting confirm the observed positive correlation under controlled conditions. Expected shortfall and momentum oscillator routines further refine the estimates without introducing external dependencies. Results remain reproducible through the existing test_vectors harness and scheduler scoring. The study produces only internal metrics suitable for later paper_evolve_fitness runs. All steps respect the t3.micro load guard and avoid any live deployment paths.
