@@ -1,0 +1,11 @@
+## ENGRES fixed-point matmul
+fn matmul_fp(a: [[i32;4];4], b: [[i32;4];4], units: u32) -> [[i32;4];4] {
+    let mut c = [[0i32;4];4];
+    for i in 0..4 {
+        for j in 0..4 {
+            for k in 0..4 { c[i][j] += a[i][k] * b[k][j]; }
+            if units != 0 { c[i][j] /= units; }
+        }
+    }
+    c
+}
