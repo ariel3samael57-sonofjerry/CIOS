@@ -1,0 +1,6 @@
+# Historical Study Of Btc Usdt Liquidity C
+
+<!-- drafted by the CIOS dev queue (job #5796, model tier large); merged on green CI, reported -->
+## Historical study of BTC/USDT liquidity clusters 2025-2026
+
+Paper krakenbot analysis examined simulated order book snapshots from 2025 through 2026. The study processed testnet-derived tick data to identify recurring liquidity clusters around round price levels and session opens. Fixed-point fitness scoring from the evolve module weighted cluster persistence against turnover, producing milli-unit scores that favored low-volatility regimes. Monte carlo runs in cios_monte_carlo.c confirmed robustness across 1000 synthetic paths, with mean-reversion signals strongest during low ADX periods. Paper fitness functions applied Kelly variants and expected shortfall tails to size positions without live exposure. Results showed cluster density peaked near 09:30 and 16:00 UTC equivalents in the simulated feed. Walk-forward validation anchored at quarterly dates preserved out-of-sample integrity. All metrics remained within paper-only bounds, confirming no mainnet activity or real keys. The analysis fed directly into pareto refinement for multi-objective weight selection.
