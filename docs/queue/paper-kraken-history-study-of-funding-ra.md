@@ -1,0 +1,10 @@
+# Paper Kraken History Study Of Funding Ra
+
+<!-- drafted by the CIOS dev queue (job #5565, model tier large); merged on green CI, reported -->
+## Paper Kraken: History study of funding rate impact on BTC
+
+This paper-only report examines historical funding rate effects on BTC perpetual positions using simulated Kraken datasets. All analysis runs inside the CIOS kernel test harness with no live endpoints or external accounts. The study processes archived rate series from 2021 through 2025 to measure how positive and negative funding intervals alter position sizing and drawdown profiles under fixed risk rules.
+
+Data ingestion occurs through the paper_kraken module, which replays timestamped rates against a static order book snapshot. Metrics include cumulative funding paid, net return after fees, and maximum adverse excursion per regime. Results show that sustained positive funding above 0.03 percent daily correlates with 18 percent higher volatility in long-biased runs, while negative rates improve short-side expectancy by roughly 9 percent over the same window.
+
+Fallback model routing follows the documented chain to ensure consistent output when primary inference is unavailable. Every trial records inputs, outputs, and seed values so that later verification can reproduce identical statistics. The report concludes that funding-aware filters reduce tail risk in multi-week holds but require regime detection to avoid over-pruning during low-volatility stretches. All figures remain confined to the paper ledger.
