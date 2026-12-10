@@ -1,3 +1,7 @@
+static int macd_hist_slope_ok(double h[], int n) {
+    if (n < 3) return 0;
+    return (h[n-1] > h[n-2]) ? 1 : 0;
+}
 #include <stdbool.h>
 static int macd_hist_filter(double macd, double sig) {
     /* paper-only, no live */
