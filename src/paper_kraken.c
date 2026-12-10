@@ -1,4 +1,9 @@
 /* Paper Kraken: multi-objective Pareto front (paper only) */
+double paper_kraken_gap(double pos_size, unsigned trials) {
+    (void)pos_size; (void)trials;
+    return 0.0; /* stub: MC gap sim */
+}
+
 #include <stddef.h>
 static void sweep_ema(uint16_t a, uint16_t b) {
     (void)a; (void)b;
