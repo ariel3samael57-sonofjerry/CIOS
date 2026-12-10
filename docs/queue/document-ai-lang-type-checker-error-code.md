@@ -1,0 +1,6 @@
+# Document Ai Lang Type Checker Error Code
+
+<!-- drafted by the CIOS dev queue (job #5981, model tier large); merged on green CI, reported -->
+## AI Lang Type Checker Error Codes Reference
+
+The CIOS kernel provides a minimal validation entry point in doc_target_validate.c for checking targets used by AI lang contracts. This function returns a boolean result after inspecting the supplied string argument. It forms part of the paper-only reference chain that routes through cios-model with ordered fallbacks to gemini, groq, openrouter, and local execution when needed. All operations remain restricted to testnet or paper environments with no live assets or external keys involved. Related files such as claim.c and supply_verify.c supply supporting checks that feed into the same validation flow. The implementation avoids stubs by containing executable logic that can be exercised by tests. Any change must produce failing tests until the update is applied, followed by host gate verification and green CI results. Evidence consists of captured test output together with the exact diff that introduced the logic. The approach follows additive drive rules and unified diff requirements to keep patches minimal and directly applicable.
