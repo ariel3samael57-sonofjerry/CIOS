@@ -1,3 +1,15 @@
+#include <stddef.h>
+
+/* paper-only max drawdown duration tracker */
+size_t max_dd_duration(const double *equity, size_t n) {
+    size_t max_dur = 0, cur_dur = 0;
+    double peak = equity[0];
+    for (size_t i = 1; i < n; ++i) {
+        if (equity[i] > peak) { peak = equity[i]; cur_dur = 0; }
+        else if (++cur_dur > max_dur) max_dur = cur_dur;
+    }
+    return max_dur;
+}
 #include <stdint.h>
 
 static double profit_factor(double gross_profit, double gross_loss) {
