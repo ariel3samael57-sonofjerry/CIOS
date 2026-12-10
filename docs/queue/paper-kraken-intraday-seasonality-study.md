@@ -1,0 +1,6 @@
+# Paper Kraken Intraday Seasonality Study
+
+<!-- drafted by the CIOS dev queue (job #6697, model tier large); merged on green CI, reported -->
+## Paper Kraken: Intraday seasonality study
+
+This section records a paper-only historical analysis of intraday seasonality patterns drawn from archived market records. All work stays inside test or simulated environments using CIOS kernel modules such as paper_kraken.c, paper_fitness.c, and evolve.c. No live connections, wallets, or order placement occur at any stage. The study applies fixed-point fitness calculations and regime filters from paper_regime.c to segment daily intervals. Monte carlo routines in monte_carlo.c supply repeated trials that measure pattern stability across volatility buckets. Outputs feed into paper_position_manager.c and risk_paper.c for sizing checks that remain entirely offline. Documentation updates follow additive file rules and require green CI runs plus host gate verification before merge. Evidence consists of test logs that demonstrate failure without the added logic and a minimal unified diff that passes apply checks. The chain routes first through cios-model then to gemini, groq, openrouter, and local fallback only on timeout. Total length stays within documented word limits and uses only plain punctuation.
