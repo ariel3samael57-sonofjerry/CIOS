@@ -1,0 +1,4 @@
+// simple type-checker test case
+fn add(a: i32, b: i32) -> i32 { a + b }
+let x: i32 = add(1, 2)
+assert(x == 3)
