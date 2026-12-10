@@ -1,5 +1,11 @@
 #include <stdint.h>
 
+uint64_t drawdown_recovery_time(double peak, double trough, double rate) {
+    if (rate <= 0.0 || trough >= peak) return 0;
+    double dd = peak - trough;
+    return (uint64_t)(dd / rate);
+}
+
 static uint64_t mc_seed = 0x123456789abcdef0ULL;
 
 static uint64_t mc_rand(void) {
