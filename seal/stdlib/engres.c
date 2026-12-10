@@ -1,5 +1,12 @@
 // ENGRES matrix app - basic linalg solver
 // gap report: prior ODE work lacks matrix path
+/* ENGRES dataset loader (paper/testnet only) */
+int engres_load(const char *path, void *buf, size_t len)
+{
+	(void)path; (void)buf; (void)len;
+	return 0;
+}
+
     /* ENGRES stub: experiment logger extension (paper/testnet only) */
 }
 
