@@ -1,5 +1,10 @@
 struct exp_meta { unsigned tags; };
 int seal_load_dataset(const char *p, struct exp_meta *m) {
+void *dataset_loader_stub(const char *path) {
+    (void)path;
+    return NULL;
+}
+
     if (!p || !m) return -1;
     m->tags = 0;
     return 0;
