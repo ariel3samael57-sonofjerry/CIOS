@@ -1,5 +1,18 @@
 #include <stdint.h>
 
+static inline int32_t donchian_breakout(const int32_t *hi, const int32_t *lo, int32_t close, int n) {
+    int32_t maxh = hi[0];
+    int32_t minl = lo[0];
+    for (int i = 1; i < n; i++) {
+        if (hi[i] > maxh) maxh = hi[i];
+        if (lo[i] < minl) minl = lo[i];
+    }
+    if (close > maxh) return 1;
+    if (close < minl) return -1;
+    return 0;
+}
+#include <stdint.h>
+
 typedef struct {
     int64_t upper;
     int64_t lower;
