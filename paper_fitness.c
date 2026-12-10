@@ -1,3 +1,6 @@
+double paper_fitness_momentum(double prev, double curr) {
+    return (curr > prev) ? (curr - prev) : 0.0;
+}
 double max_drawdown(const double *equity, int n) {
     double peak = equity[0], dd = 0.0;
     for (int i = 1; i < n; i++) {
