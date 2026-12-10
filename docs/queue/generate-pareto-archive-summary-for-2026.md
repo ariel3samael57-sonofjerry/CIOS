@@ -1,0 +1,6 @@
+# Generate Pareto Archive Summary For 2026
+
+<!-- drafted by the CIOS dev queue (job #5497, model tier large); merged on green CI, reported -->
+## Generate Pareto archive summary for 2026-W49 paper runs
+
+This section produces a paper-only summary of the Pareto archive drawn from existing evolve logs in kernel/evolve.c and related fitness modules. All processing stays within test vectors and logged outcomes; no live execution, wallets, or external services are invoked. The workflow begins by invoking cios-model with the ordered fallback chain gemini, groq, openrouter, then local, ensuring each step completes only after the prior host gate and test pass. Input data is restricted to the 198 recorded job outcomes, with emphasis on the single successful test_vectors case and the four overall successes. The summary extracts multi-objective weights from kernel/paper_fitness.c and kernel/pareto.c, computes downside deviation and Calmar-weighted scores, then records the resulting front without altering any source files. Output is written additively to the designated report location. Every token and sentence is limited to what directly supports the archive extraction. The process halts if any gate reports failure, requiring diagnosis of the exact mismatch before continuation. This yields a concise factual record suitable for later milestone review.
