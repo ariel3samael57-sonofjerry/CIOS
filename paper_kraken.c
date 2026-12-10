@@ -1,4 +1,22 @@
 #include <stdint.h>
+static double mean(double *x, int n) {
+  double s = 0.0; for (int i = 0; i < n; i++) s += x[i]; return s / n;
+}
+double bootstrap_ci(double *ret, int n, int B, double alpha) {
+  if (n <= 0 || B <= 0) return 0.0;
+  double m = mean(ret, n);
+  int below = 0;
+  for (int b = 0; b < B; b++) {
+    double s = 0.0;
+    for (int i = 0; i < n; i++) {
+      uint32_t idx = (b * 6364136223846793005ULL + i) & (n - 1);
+      s += ret[idx];
+    }
+    if (s / n < m) below++;
+  }
+  return (double)below / B < alpha ? m : 0.0;
+}
+#include <stdint.h>
 
 static uint64_t mc_seed = 0x123456789abcdef0ULL;
 
