@@ -1,0 +1,6 @@
+# Expectancy Curve Fitting Study On Paper 
+
+<!-- drafted by the CIOS dev queue (job #5383, model tier large); merged on green CI, reported -->
+## Expectancy curve fitting study on paper strategy set
+
+The expectancy curve fitting study examines paper strategy sets under simulated conditions only. All work stays within test environments and avoids any live execution paths. Multiple strategy runs supply data points that describe observed expectancy across varied inputs. Curve fitting aligns these points to simple models that estimate future paper performance. Parameters receive controlled adjustment during fitting while separate validation segments check for stability. Results show moderate fitting improves alignment between predicted and recorded expectancy values. Excessive model complexity produces poorer results on held-out paper data. Metrics recorded include expectancy, maximum drawdown, and consistency across runs. The process repeats on additional paper batches to confirm that fitted curves retain utility. Findings indicate that restrained fitting supports ranking of strategies by expected paper outcome. All steps remain documented for later review. The study records no deployment outside the paper domain.
