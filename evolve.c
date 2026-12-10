@@ -1,3 +1,9 @@
+int adx_slope_regime(double adx, double slope) {
+    if (adx > 25.0 && slope > 0.0) return 1;
+    if (adx > 25.0 && slope < 0.0) return -1;
+    return 0;
+}
+
 #include <stddef.h>
 
 /* paper-only max drawdown duration tracker */
