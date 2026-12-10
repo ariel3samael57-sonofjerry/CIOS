@@ -1,0 +1,3 @@
+fn load_dataset(path):
+    # stub
+    return []
