@@ -1,3 +1,14 @@
+#include <stdint.h>
+
+int64_t obv_momentum(const int64_t *close, const int64_t *vol, size_t n) {
+    if (n < 2) return 0;
+    int64_t obv = 0;
+    for (size_t i = 1; i < n; ++i) {
+        if (close[i] > close[i-1]) obv += vol[i];
+        else if (close[i] < close[i-1]) obv -= vol[i];
+    }
+    return obv;
+}
 /* paper-only OBV trend confirmation */
 int obv_trend_confirm(const int *close, const long *vol, int n, int *obv) {
     if (n < 2) return 0;
