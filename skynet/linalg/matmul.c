@@ -1,3 +1,11 @@
+void matmul_fixed(int64_t *c, const int64_t *a, const int64_t *b, int n) {
+    for (int i = 0; i < n; i++)
+        for (int j = 0; j < n; j++) {
+            int64_t s = 0;
+            for (int k = 0; k < n; k++) s += a[i * n + k] * b[k * n + j];
+            c[i * n + j] = s >> 16;
+        }
+}
 void matmul(float *C, const float *A, const float *B, int n) {
     for (int i = 0; i < n; i++) {
         for (int j = 0; j < n; j++) {
