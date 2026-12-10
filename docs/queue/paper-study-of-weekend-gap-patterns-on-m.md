@@ -1,0 +1,6 @@
+# Paper Study Of Weekend Gap Patterns On M
+
+<!-- drafted by the CIOS dev queue (job #5788, model tier large); merged on green CI, reported -->
+## Paper study of weekend gap patterns on major pairs
+
+This section outlines historical volatility research for krakenbot using only paper or testnet environments. The study examines weekend gap patterns on major pairs through fixed-point fitness calculations and multi-objective evaluation. Kernel sources supply the required components without live execution. Files such as paper_backtest.c implement mean-reversion checks via Bollinger percent B on alternate pairs. monte_carlo.c runs robustness tests across multiple scenarios with a seeded random generator. paper_fitness.c computes downside deviation and related risk metrics. evolve.c applies turnover-adjusted fitness in milli-units. Additional modules including paper_risk.c, walkforward.c, and pareto.c support regime detection, anchor-date scheduling, and front refinement. All operations remain confined to the listed kernel sources in freestanding C11. Results feed into scheduler scoring for test_vectors and milestone targets. The approach avoids any mainnet activity or external keys. Output stays within documented constraints for length and format.
