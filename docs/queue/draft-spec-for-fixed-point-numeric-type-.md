@@ -1,0 +1,6 @@
+# Draft Spec For Fixed Point Numeric Type 
+
+<!-- drafted by the CIOS dev queue (job #5885, model tier large); merged on green CI, reported -->
+## Draft spec for fixed-point numeric type in AI lang (ENGRES)
+
+This section defines a minimal fixed-point numeric type for AI lang contracts that target ENGRES dimensional checks. The type uses signed 32-bit base with 16-bit fractional scaling to support deterministic simulation of fitness, risk, and regime models without floating-point variance. All operations remain integer-only to match freestanding C11 constraints in kernel sources such as evolve.c and paper_fitness.c. Values are stored as milli-units to preserve precision across Monte Carlo runs and walk-forward anchors. The specification requires explicit overflow guards and rounding modes that match existing paper-only Kelly and Calmar implementations. Future simulation apps will import this type through the ENGRES gate to ensure consistent scoring across test vectors. Development stays restricted to paper and testnet environments. No mainnet deployment, live orders, or external keys are permitted. The type integrates with existing callgraph export and heap allocators to avoid new dependencies. Acceptance requires passing host gate checks and CI runs that demonstrate measurable fitness deltas on supplied test cases.
