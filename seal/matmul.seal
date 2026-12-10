@@ -1,0 +1,7 @@
+fn matmul(a: mat, b: mat) -> mat {
+  let c = zeros(a.rows, b.cols)
+  for i in 0..a.rows { for j in 0..b.cols { for k in 0..a.cols {
+    c[i][j] += a[i][k] * b[k][j]
+  }}}
+  c
+}
