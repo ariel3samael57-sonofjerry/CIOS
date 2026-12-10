@@ -1,0 +1,9 @@
+fn parse_netlist(s: str) -> Netlist {
+    let mut n = Netlist::new();
+    for line in s.split('\n') {
+        if line.starts_with("wire ") {
+            n.add_wire(line.substr(5));
+        }
+    }
+    n
+}
