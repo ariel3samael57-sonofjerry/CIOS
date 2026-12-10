@@ -1,3 +1,10 @@
+double vol_target_sim(double realized_vol, double target_vol, double pos) {
+  if (realized_vol <= 0.0) return 0.0;
+  double scale = target_vol / realized_vol;
+  if (scale > 2.0) scale = 2.0;
+  if (scale < 0.5) scale = 0.5;
+  return pos * scale;
+}
 #include <stdint.h>
 
 double paper_vol_target(double realized_vol, double target_vol, double equity) {
