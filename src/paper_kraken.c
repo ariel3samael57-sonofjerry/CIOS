@@ -1,3 +1,19 @@
+#include <stddef.h>
+
+double perm_importance(const double *returns, const double *param, size_t n) {
+    if (!returns || !param || n < 2) return 0.0;
+    double base = 0.0;
+    for (size_t i = 0; i < n; i++) base += returns[i];
+    base /= n;
+    double imp = 0.0;
+    for (size_t i = 0; i < n; i++) {
+        double p = param[i];
+        double s = 0.0;
+        for (size_t j = 0; j < n; j++) s += (j == i ? p : returns[j]);
+        imp += (base - s / n);
+    }
+    return imp / n;
+}
 #include <stdint.h>
 
 static int32_t mean_rev_walkforward(const int32_t *prices, int32_t n, int32_t window) {
