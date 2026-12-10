@@ -1,0 +1,6 @@
+fn gate_and(a: u1, b: u1) -> u1 { a & b }
+fn gate_or(a: u1, b: u1) -> u1 { a | b }
+fn gate_not(a: u1) -> u1 { !a }
+fn simulate_level(inputs: [u1; 4]) -> u1 {
+    gate_and(gate_or(inputs[0], inputs[1]), gate_not(inputs[2]))
+}
