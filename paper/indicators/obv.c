@@ -1,3 +1,10 @@
+#include "indicators.h"
+
+double obv(double close, double prev_close, double volume, double prev_obv) {
+    if (close > prev_close) return prev_obv + volume;
+    if (close < prev_close) return prev_obv - volume;
+    return prev_obv;
+}
 /* paper-only OBV trend confirmation */
 int obv_trend_confirm(const int *close, const long *vol, int n, int *obv) {
     if (n < 2) return 0;
