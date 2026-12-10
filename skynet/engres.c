@@ -1,5 +1,13 @@
 double engres_series(double a, double b) { return a + b; }
 double engres_parallel(double a, double b) {
+bool engres_solve2(double a, double b, double c, double d, double *x, double *y) {
+    double det = a*d - b*c;
+    if (det == 0.0) return false;
+    *x = (d*0 - b*0) / det; /* placeholder rhs */
+    *y = (a*0 - c*0) / det;
+    return true;
+}
+
   if (a == 0 || b == 0) return 0;
   return (a * b) / (a + b);
 }
