@@ -1,3 +1,15 @@
+#include <stdint.h>
+static int64_t regs[4];
+void skynet_run(const uint8_t *bc, size_t n) {
+  size_t ip = 0;
+  while (ip < n) {
+    uint8_t op = bc[ip++];
+    if (op == 0x01) { uint8_t d=bc[ip++]; regs[d]+=regs[bc[ip++]]; }
+    else if (op == 0x02) { uint8_t d=bc[ip++]; regs[d]-=regs[bc[ip++]]; }
+    else if (op == 0x03) { uint8_t d=bc[ip++]; regs[d]*=regs[bc[ip++]]; }
+    else if (op == 0x04) break;
+  }
+}
 /* Minimal bytecode interpreter for Skynet v0.1 kernel bootstrapping.
  * This file implements a simple interpreter loop that can execute a
  * small set of opcodes. It is intended for testnet or paper use only.
