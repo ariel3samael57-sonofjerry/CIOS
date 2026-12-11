@@ -45,3 +45,12 @@ This section records a historical analysis of overnight gap patterns observed on
 Analysis proceeds through the cios-model with the prescribed fallback chain of gemini, then groq, then openrouter, and finally local execution. Input data consists solely of historical records. Metrics track gap size, frequency, and subsequent reversion behavior under multiple volatility regimes. Results feed into multi-objective fitness calculations that weight profit factor against maximum drawdown and stability scores. 
 
 All generated artifacts stay within the documented paper-only modules. Host gate verification and CI checks must pass before any update is accepted. Evidence consists of test output confirming logic execution plus the precise diff that introduced the change. The approach follows additive documentation rules and avoids any scaffolding or stub implementations.
+
+<!-- drafted by the CIOS dev queue (job #7426, model tier large); merged on green CI, reported -->
+## Paper study of overnight gap patterns on BTC/USDT Kraken history
+
+This section outlines a paper-only analysis of overnight gap patterns drawn from public historical BTC/USDT data on Kraken. All work remains confined to historical records and testnet simulation. No mainnet activity, live orders, or real wallets are involved at any stage. The study employs the cios-model through a fallback chain of gemini, then groq, then openrouter, then local execution to ensure continuity when remote endpoints vary.
+
+Data ingestion uses only publicly released CSV files. Gap detection logic identifies price differences between daily close and next open, then measures frequency, average size, and correlation with volume. Metrics feed into a fixed-point fitness function that ranks pattern stability across multiple windows. Results are logged to journal entries and validated by existing test vectors before any merge.
+
+Host gate checks and CI runs must pass on every change. Evidence consists of test output showing failures without the new logic followed by passes after the update, plus the exact unified diff that introduced the logic. The approach stays additive, keeps token use minimal, and avoids any scaffolding or comment-only placeholders.
