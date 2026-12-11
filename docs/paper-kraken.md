@@ -1,3 +1,6 @@
+## Paper Kraken multi-objective evolve
+
+Multi-objective fitness adds turnover cost to penalize excessive position changes during paper evolution. Objectives balance return, drawdown, and turnover on testnet data only. Scheduler selects variants by weighted score without live orders or keys. Fallback chain uses gemini then groq then openrouter. All runs stay paper-only and respect t3.micro guard. Small patch adds cost term to evolve loop. No secrets, no mainnet, additive drive only. CI green before merge.
 ## Paper Kraken: Monte Carlo study of leverage caps on max DD
 
 This paper-only simulation examines leverage caps and their effect on maximum drawdown using Monte Carlo methods. No mainnet, wallets, keys, or live orders are involved. All runs stay on testnet or paper data.
