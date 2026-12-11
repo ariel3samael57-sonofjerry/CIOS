@@ -1,0 +1,6 @@
+fn monte_carlo_step(state, samples) {
+  for i in 0..samples {
+    state = update(state, rand())
+  }
+  state
+}
