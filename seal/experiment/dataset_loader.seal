@@ -1,0 +1,8 @@
+module DatasetLoader
+
+fn load_paper_dataset(path: str) -> Dataset {
+    // stub: paper-only, no mainnet
+    Dataset { source: path }
+}
+
+struct Dataset { source: str }
