@@ -5,8 +5,8 @@ HARNESS = "/root/cios/forexbot/out/carry-native-2026-12-11.md"
 VERDICT = "/root/cios/forexbot/out/carry-native-sleeve-verdict-2026-12-11.md"
 def main():
     with open(ORACLE) as f: o = json.load(f)
-    n = o["n"]; pf = o["PF"]; er = o["expR"]; wp = o["win_pos_windows"]
-    fin = o.get("financing_total", 0.0); net = o.get("price_net", 0.0); tw = o.get("trades_per_week", 0)
+    p = o["carry_native_primary"]; n = p["oos"]; pf = p["PF"]; er = p["expR"]; wp = p["pos_windows"]
+    fin = p.get("financing_total", 0.0); net = p.get("gross_price_total", 0.0); tw = p.get("trades_per_week", 0)
     with open(HARNESS) as f: h = f.read()
     if n != 26 or abs(pf - 1.300) > 0.01 or abs(er - 0.2444) > 0.01 or wp < 3:
         v = f"no-build: n={n} PF={pf:.4f} expR={er:.4f} windows={wp}/5 financing={fin} price_net={net} trades/week={tw}"
