@@ -1,5 +1,11 @@
 double psar_trail(double high, double low, double close, double *sar, double *ep, double *af) {
 	if (close > *sar) {
+bool ema_alignment_filter(double ema1, double ema5, double ema15) {
+    bool bull = ema1 > ema5 && ema5 > ema15;
+    bool bear = ema1 < ema5 && ema5 < ema15;
+    return bull || bear;
+}
+
 		*sar += *af * (*ep - *sar);
 		if (low < *sar) *sar = low;
 		if (close > *ep) *ep = close;
