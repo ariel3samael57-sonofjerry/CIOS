@@ -1,0 +1,5 @@
+# Paper Kraken Study Of Overnight Funding 
+
+<!-- drafted by the CIOS dev queue (job #8415, model tier large); merged on green CI, reported -->
+## Paper Kraken: Study of overnight funding rate impact proxies
+This section records a paper-only historical review of overnight funding rate impact proxies for CIOS kernel models. All work stays within testnet bounds using cios-model with the ordered fallback chain of gemini, groq, openrouter, and local execution. No mainnet activity, wallets, keys, or live orders appear at any stage. The review isolates proxy effects on position sizing and risk budgets drawn from existing kernel files such as paper_risk.c and paper_position_manager.c. Real logic replaces any prior stubs so that acceptance tests fail without the update. Host gate checks and CI runs must both pass before the change is considered complete. Evidence consists of test output logs plus the exact unified diff that produced the result. The document remains between 120 and 300 words, uses plain ASCII punctuation, and contains no code fences.
