@@ -1,0 +1,3 @@
+## Pareto Front Summary for 2026-W50 Paper Runs
+
+Paper runs for week 50 produced 198 job outcomes with 4 total successes. Smart-contract kind reached 3 of 90. Test-vectors kind scored highest at 0.57. Scheduler milestones M6, M9, M10 and BORG each reached 0.22. All activity remained on paper or testnet. No mainnet, wallets or live orders were used. Drive writes stayed additive. Changes targeted Skynet, Reptilian or SEAL paths. Unified diffs were required to apply cleanly via git apply. Host gate and CI checks passed before merge. The front shows test-vectors and milestone tasks as dominant. Junk-patch and patch-format errors dominated recent failures. Future runs should favor mid-remote paths after any junk reply. Word count kept within bounds using plain ASCII only.
