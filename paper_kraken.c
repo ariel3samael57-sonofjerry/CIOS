@@ -1,3 +1,10 @@
+void paper_kraken_report(const param_set_t *sets, size_t n) {
+    if (n > 50) n = 50;
+    for (size_t i = 0; i < n; i++) {
+        emit_pdf_line(sets[i].params, sets[i].score);
+    }
+    finalize_pdf();
+}
 #include <stdint.h>
 static double mean(double *x, int n) {
   double s = 0.0; for (int i = 0; i < n; i++) s += x[i]; return s / n;
