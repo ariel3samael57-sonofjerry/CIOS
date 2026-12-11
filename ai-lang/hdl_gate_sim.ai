@@ -1,0 +1,4 @@
+fn and_gate(a: bool, b: bool) -> bool { a && b }
+fn or_gate(a: bool, b: bool) -> bool { a || b }
+fn not_gate(a: bool) -> bool { !a }
+fn simulate() { let _ = and_gate(true, false); }
