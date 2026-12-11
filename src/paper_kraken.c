@@ -1,5 +1,15 @@
 #include "cios.h"
 
+void paper_kraken_equity(int seeds[10]) {
+    for (int i = 0; i < 10; i++) {
+        double curve[256];
+        cios_model_equity(seeds[i], curve, 256);
+        cios_report_append("equity", seeds[i], curve);
+    }
+    cios_report_flush();
+}
+#include "cios.h"
+
 void paper_kraken_sharpe_pdf(void) {
     /* 30-day rolling Sharpe distribution PDF (paper only) */
     cios_model("gemini", "groq", "openrouter", "local");
