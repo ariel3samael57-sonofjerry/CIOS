@@ -1,0 +1,9 @@
+## numeric literal inference
+fn infer() {
+  let x = 42
+  assert(type(x) == i32)
+  let y = 3.14
+  assert(type(y) == f64)
+}
+test infer
+## end
