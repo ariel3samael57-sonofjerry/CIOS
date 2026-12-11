@@ -1,0 +1,7 @@
+## ENGRES HDL primitives stub
+AND(x,y): x&y
+OR(x,y): x|y
+NOT(x): ~x
+XOR(x,y): x^y
+NAND(x,y): ~(x&y)
+NOR(x,y): ~(x|y)
