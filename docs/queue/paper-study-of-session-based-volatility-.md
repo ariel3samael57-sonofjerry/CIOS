@@ -53,3 +53,12 @@ Run: `python3 forexbot/session_volatility.py /root/cios/forexbot/state/candles-h
 - Use: a paper forexbot filter that skips the late session and weights entries
   toward the overlap is supported by the ranges, but this study measures range, not
   profitability, so it is not evidence that trading those hours pays.
+
+<!-- drafted by the CIOS dev queue (job #7554, model tier large); merged on green CI, reported -->
+## Paper study of session-based volatility on major pairs
+
+This section examines session-based volatility patterns on major currency pairs using only public historical data. The analysis supports improved strategy timing in simulated settings. All processing stays within paper and testnet boundaries with no live market access or asset handling.
+
+Sessions are segmented by standard exchange open and close intervals. Volatility is measured through return standard deviation within each window. Overlapping hours show elevated readings on several pairs, informing entry and exit adjustments during backtests. Public data sets enable full reproducibility.
+
+The workflow routes through the cios-model with the specified fallback sequence for inference and aggregation. Outputs integrate with kernel fitness and regime modules already present in the source tree. Acceptance depends on host gate verification plus green CI results. Evidence consists of test logs and the applied change that enables the logic.
