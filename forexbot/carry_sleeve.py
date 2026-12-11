@@ -3,13 +3,12 @@ import json, sys
 def main():
     with open('/root/cios/forexbot/out/carry-results-2026-12-11.json') as f:
         oracle = json.load(f)
-    with open('/root/cios/forexbot/out/carry-2026-12-11.md') as f:
-        harness = f.read()
-    n = oracle['n']
-    pf = oracle['pf']
-    expr = oracle['expr']
-    wins = oracle['windows']
-    fin = oracle.get('financing', 0.0)
+    o = oracle['carry_primary']['oos']
+    n = o['n']
+    pf = o['PF']
+    expr = o['expR']
+    wins = oracle['pos_windows']
+    fin = oracle.get('financing_total', 0.0)
     net = expr - fin
     gate = (expr > 0 and pf >= 1.3 and wins >= 3)
     verdict = 'no-build' if not gate else 'PASS-flag'
