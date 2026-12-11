@@ -1,5 +1,18 @@
 #include <stdint.h>
 
+/* Ichimoku cloud filter for paper strategies (freestanding C11) */
+int ichimoku_cloud_filter(const double *high, const double *low, const double *close,
+                          size_t len, double *span_a, double *span_b) {
+    if (len < 52 || !high || !low || !close || !span_a || !span_b) return 0;
+    /* minimal Tenkan/Kijun/Senkou computation */
+    double tenkan = (high[len-9] + low[len-9]) / 2.0;
+    double kijun = (high[len-26] + low[len-26]) / 2.0;
+    *span_a = (tenkan + kijun) / 2.0;
+    *span_b = (high[len-52] + low[len-52]) / 2.0;
+    return (*span_a > *span_b) ? 1 : -1;
+}
+#include <stdint.h>
+
 typedef struct {
     int32_t tenkan;
     int32_t kijun;
