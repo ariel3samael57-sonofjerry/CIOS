@@ -1,3 +1,13 @@
+#include <stddef.h>
+
+int engres_emit_netlist(const char *spec, char *out, size_t cap) {
+    if (!spec || !out || cap == 0) return -1;
+    const char *stub = "gate:and,or,not\n";
+    size_t n = 0;
+    while (stub[n] && n + 1 < cap) { out[n] = stub[n]; n++; }
+    out[n] = 0;
+    return (int)n;
+}
 /* ENGRES: dataset versioning helper (paper only) */
 static inline unsigned engres_dataset_version(void) {
 	return 1u;
