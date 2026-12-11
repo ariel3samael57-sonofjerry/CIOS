@@ -1,0 +1,13 @@
+unit Physics {
+  step(state: State, dt: f64) -> State {
+    state.pos += state.vel * dt
+    state.vel += state.acc * dt
+    state
+  }
+}
+
+test step_exercise {
+  s0 = State{pos:0.0, vel:1.0, acc:0.5}
+  s1 = Physics.step(s0, 2.0)
+  assert(s1.pos == 2.0)
+}
