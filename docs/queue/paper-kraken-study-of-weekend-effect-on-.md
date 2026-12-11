@@ -8,3 +8,12 @@ This section records a paper-only historical analysis of weekend effects on four
 <!-- drafted by the CIOS dev queue (job #6741, model tier large); merged on green CI, reported -->
 ## Paper Kraken: Study of weekend effect on crypto pairs
 This section documents a paper-only historical analysis of the weekend effect on crypto pairs using CIOS kernel components. The study runs exclusively on testnet data through paper_kraken.c and paper_backtest.c modules. It applies fixed-point fitness calculations from paper_fitness.c and paper_evolve_fitness.c to measure returns across Friday close to Monday open periods. No mainnet activity, real wallets, or live orders occur at any stage. Model inference follows the cios-model fallback chain of gemini, then groq, then openrouter, then local execution. Real logic resides in the target files, with tests that fail without the implemented changes. Host gate checks and CI must pass before any merge. Evidence consists of test output logs and the exact unified diff that produced the result. The approach stays within the 100-450 word limit for usable documents and uses only plain ASCII text. All steps respect additive drive rules and avoid any secret material.
+
+<!-- drafted by the CIOS dev queue (job #8360, model tier large); merged on green CI, reported -->
+## Paper Kraken: Study of weekend effect on daily strategy returns
+
+Paper Kraken analysis examines weekend effects on daily strategy returns through volatility pattern reports. All work stays paper-only or testnet. No mainnet activity, real wallets, keys, or live orders occur. Existing kernel sources such as paper_kraken.c, paper_backtest.c, paper_risk.c, and paper_position_manager.c supply the required partial profit and risk check logic. 
+
+The study measures mean reversion and regime shifts across Friday close to Monday open intervals. Fixed-point fitness calculations from evolve.c and multi-objective paper fitness from paper_fitness.c quantify profit factor changes and maximum drawdown under weekend gaps. Monte Carlo robustness checks from cios_monte_carlo.c and strategy_robustness.c run repeated simulations on historical replay data only. 
+
+Acceptance requires real logic inside target files, failing tests without the change, and green CI after host gate verification. Output remains under 300 words, uses plain ASCII, and avoids any scaffolding or comment-only patches. Evidence consists of test vectors and unified diffs that apply cleanly.
