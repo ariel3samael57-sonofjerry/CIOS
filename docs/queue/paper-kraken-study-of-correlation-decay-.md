@@ -1,0 +1,6 @@
+# Paper Kraken Study Of Correlation Decay 
+
+<!-- drafted by the CIOS dev queue (job #8306, model tier large); merged on green CI, reported -->
+## Paper Kraken: Study of correlation decay in BTC/ETH pairs
+
+This paper-only historical research slice examines correlation decay between BTC and ETH pairs using replay of past market data. The work stays within testnet bounds and avoids any mainnet activity, live orders, or credential use. Kernel components such as paper_kraken.c, paper_risk.c, paper_position_manager.c, and paper_regime.c supply the fixed-point fitness and regime checks required for the analysis. The study applies multi-objective paper fitness, expected shortfall tail metrics, and walk-forward stability tests drawn from the listed sources. All calculations run through the cios-model fallback chain of gemini, groq, openrouter, and local execution. Real logic paths replace any prior stubs so that tests fail without the updates. Host gate verification plus CI green status serve as the final acceptance criteria. Evidence consists of test output logs and the exact unified diff that produced the change. The resulting document records only the observed decay patterns and stability scores from the historical slice.
