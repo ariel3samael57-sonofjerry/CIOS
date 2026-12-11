@@ -1,0 +1,9 @@
+fn step_euler(y: f64, f: fn(f64)->f64, dt: f64) -> f64 {
+    y + dt * f(y)
+}
+
+fn simulate(y0: f64, steps: u32, dt: f64) -> f64 {
+    var y = y0
+    for _ in 0..steps { y = step_euler(y, linear_deriv, dt) }
+    y
+}
