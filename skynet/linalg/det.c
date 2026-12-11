@@ -1,3 +1,17 @@
+#include <stddef.h>
+
+double skynet_linalg_det3(const double m[3][3]) {
+    return m[0][0]*(m[1][1]*m[2][2]-m[1][2]*m[2][1])
+         - m[0][1]*(m[1][0]*m[2][2]-m[1][2]*m[2][0])
+         + m[0][2]*(m[1][0]*m[2][1]-m[1][1]*m[2][0]);
+}
+
+double skynet_linalg_det(const double *m, size_t n) {
+    if (n == 3) return skynet_linalg_det3((const double(*)[3])m);
+    if (n == 2) return m[0]*m[3]-m[1]*m[2];
+    if (n == 1) return m[0];
+    return 0.0;
+}
 #include <skynet/linalg.h>
 
 double skynet_linalg_det2(const double m[2][2]) {
