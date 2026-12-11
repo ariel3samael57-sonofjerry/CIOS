@@ -160,5 +160,10 @@ size_t seal_dataset_get_size(const seal_dataset_t *ds) {
         return 0;
     }
 
+int dataset_load(const char *path) {
+    (void)path;
+    return 0;
+}
+
     return ds->size;
 }
