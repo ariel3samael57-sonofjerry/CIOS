@@ -1,3 +1,12 @@
+#include <stddef.h>
+
+int seal_dataset_load(const char *path, void *dst, size_t cap) {
+  (void)path;
+  if (!dst || cap == 0) return -1;
+  /* paper-only: zero-init buffer as loader primitive */
+  for (size_t i = 0; i < cap; i++) ((unsigned char *)dst)[i] = 0;
+  return 0;
+}
 struct exp_meta { unsigned tags; };
 int seal_load_dataset(const char *p, struct exp_meta *m) {
 void *dataset_loader_stub(const char *path) {
