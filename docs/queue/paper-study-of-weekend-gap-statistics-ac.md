@@ -1,0 +1,6 @@
+# Paper Study Of Weekend Gap Statistics Ac
+
+<!-- drafted by the CIOS dev queue (job #8054, model tier large); merged on green CI, reported -->
+## Paper study of weekend gap statistics across 20 pairs
+
+This paper-only study examines weekend gap statistics for twenty trading pairs using CIOS kernel components. All work stays within testnet and historical replay boundaries. No mainnet activity, live orders, real wallets, or keys appear at any point. The analysis draws on paper backtest routines to replay depth snapshots and compute gap sizes, frequencies, and directional biases across selected pairs. Metrics include mean gap magnitude, occurrence rates by weekday close, and links to volatility indicators from the paper regime module. Multi-objective fitness functions evaluate how gap exposure affects overall profit factor and drawdown under paper conditions. Walk-forward stability checks confirm consistency across rolling windows without altering production paths. Results remain additive to existing journal logs and drive files. The study enforces host gate verification and CI passage before any further refinement. Output supports risk budget adjustments in simulated environments only. All steps follow documented paper constraints to maintain isolation from live systems.
