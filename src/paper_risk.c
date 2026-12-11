@@ -1,3 +1,12 @@
+#include <stdint.h>
+
+/* paper-only conditional VaR estimator */
+double cios_paper_cvar(const double *returns, uint32_t n, double alpha) {
+    if (!returns || n == 0 || alpha <= 0.0 || alpha >= 1.0) return 0.0;
+    double sum = 0.0; uint32_t cnt = 0;
+    for (uint32_t i = 0; i < n; i++) if (returns[i] < 0.0) { sum += returns[i]; cnt++; }
+    return (cnt > 0) ? (sum / cnt) * (1.0 / alpha) : 0.0;
+}
 #include <stdbool.h>
 
 typedef struct {
