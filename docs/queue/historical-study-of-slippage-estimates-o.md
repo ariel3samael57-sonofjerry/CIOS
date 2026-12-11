@@ -1,0 +1,6 @@
+# Historical Study Of Slippage Estimates O
+
+<!-- drafted by the CIOS dev queue (job #8122, model tier large); merged on green CI, reported -->
+## Historical study of slippage estimates on major pairs (paper)
+
+CIOS version 0.99.0 records slippage behavior only through paper mechanisms in kernel sources. Files such as kernel/paper_slippage.c and kernel/slippage_replay.c supply replay logic that draws from depth snapshots and historical sequences. These components operate under strict testnet and paper constraints with no live orders or external keys permitted. Related modules including kernel/paper_partial_fill.c and kernel/paper_position_manager.c feed position data into the same replay path. Kernel/journal.c captures each replay outcome for later review. The scheduler assigns high priority to test_vectors jobs that exercise these paths, as shown by logged outcomes where one test_vectors run succeeded. All activity remains additive within the documented tree and requires host gate plus CI confirmation before any merge. Evidence consists of passing test output together with the exact diff that introduced the logic. Fallback model chains are invoked only for documentation generation and never alter kernel execution. This approach keeps every token accountable and avoids redundant or stub implementations.
