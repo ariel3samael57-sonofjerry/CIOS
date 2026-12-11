@@ -1,0 +1,5 @@
+## STEM Research Kit
+SEAL units feature skeleton.
+Define base units: mass, length, time.
+Name via SEAL: unit(name, dim).
+No runtime, paper only.
