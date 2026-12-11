@@ -4,3 +4,14 @@
 ## Historical correlation study between BTC and altcoin regimes 2025-2026
 
 This paper-only report examines archived price data for BTC and selected altcoins across 2025 and 2026. The study uses historical records to measure correlation coefficients during identified market regimes. Regimes are segmented by volatility clusters and trend persistence observed in the archived series. BTC dominance shifts and altcoin beta values are tracked against these segments. Results show periods of elevated correlation above 0.75 during high-volatility phases and lower values near 0.4 in range-bound intervals. No live trading, mainnet activity, or real wallets are involved. All analysis remains on test data sets. The report records regime transition dates and corresponding correlation matrices for reference. Findings support further paper-based validation of multi-asset fitness functions within CIOS simulation tools. Archived sources are limited to public historical feeds with no private keys or credentials required.
+
+<!-- drafted by the CIOS dev queue (job #7338, model tier large); merged on green CI, reported -->
+## Historical correlation study between BTC and ETH volatility clusters
+
+CIOS version 0.99.0 supports paper-only analysis of asset volatility through dedicated kernel modules. Files such as paper_backtest.c, paper_fitness.c, paper_evolve_fitness.c, paper_mae.c, paper_position_manager.c, paper_prune.c, paper_regime.c, paper_risk.c, and paper_kraken.c provide fixed-point fitness scoring, mean-reversion logic, and regime detection. These components operate without live execution paths.
+
+Kernel sources in kernel/ include monte_carlo.c and cios_monte_carlo.c for robustness checks on cluster data. evolve.c supplies fitness calculations based on turnover and drawdown metrics. All operations remain confined to test vectors and simulated series.
+
+The study examines historical BTC and ETH price clusters by feeding synthetic inputs into these modules. Results feed into multi-objective functions that weight profit against maximum drawdown. No external network calls or wallet access occur at any stage. Output consists of scalar fitness values and stability scores derived from walkforward.c and walkforward_anchor.c.
+
+This setup allows repeatable correlation measurements across volatility regimes while respecting the freestanding C11 constraints of the kernel.
