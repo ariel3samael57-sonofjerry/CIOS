@@ -1,3 +1,11 @@
+int correlation_breakout_backtest(double *prices, int n) {
+    if (!prices || n < 2) return 0;
+    double corr = 0.0;
+    for (int i = 1; i < n; i++) {
+        corr += prices[i] - prices[i-1];
+    }
+    return (corr > 0.0) ? 1 : 0;
+}
 #include <stdint.h>
 static double peak = 0.0;
 static double max_dd = 0.0;
