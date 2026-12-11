@@ -1,5 +1,11 @@
 #include <stdbool.h>
 
+bool paper_risk_max_dd(double peak, double equity, double limit) {
+    if (peak <= 0.0) return true;
+    double dd = (peak - equity) / peak;
+    return dd <= limit;
+}
+
 static const double MAX_DD = 0.2;
 
 bool paper_max_dd_breaker(double dd) {
