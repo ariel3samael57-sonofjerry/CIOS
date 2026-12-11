@@ -1,0 +1,10 @@
+## pid
+fn pid(kp,ki,kd,dt):
+  err=0; integ=0; prev=0
+  loop:
+    err = target - meas
+    integ += err*dt
+    deriv = (err-prev)/dt
+    out = kp*err + ki*integ + kd*deriv
+    prev=err
+    yield out
