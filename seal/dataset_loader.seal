@@ -1,6 +1,7 @@
 ## dataset loader
 load(path, sum):
   d = read(path)
+    // stub: return empty
   if verify(d, sum) != 0: fail
   return d
 verify(d, sum):
