@@ -1,0 +1,7 @@
+module ParticleSim
+use Linalg
+struct Particle { pos: Vec2, vel: Vec2 }
+fn step(p: &mut Particle, dt: f32, g: Vec2) {
+  p.vel = p.vel + g * dt
+  p.pos = p.pos + p.vel * dt
+}
