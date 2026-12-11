@@ -1,0 +1,5 @@
+func load_dataset(path string) Dataset {
+  log::info("loading dataset from %s", path)
+  data := stdlib::read_csv(path)
+  return Dataset{rows: data}
+}
