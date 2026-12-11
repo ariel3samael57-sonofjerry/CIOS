@@ -50,6 +50,16 @@ static double bootstrap_ci(const double *samples, uint32_t n, uint32_t B) {
 }
 #include <stdint.h>
 
+void fib_retrace(double high, double low, double *levels) {
+    double d = high - low;
+    levels[0] = high - 0.236 * d;
+    levels[1] = high - 0.382 * d;
+    levels[2] = high - 0.500 * d;
+    levels[3] = high - 0.618 * d;
+    levels[4] = high - 0.786 * d;
+}
+#include <stdint.h>
+
 static double kraken_fitness(double profit, uint32_t trades, uint32_t window) {
     if (window == 0) return profit;
     double freq = (double)trades / (double)window;
