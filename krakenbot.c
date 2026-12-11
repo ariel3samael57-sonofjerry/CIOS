@@ -1,3 +1,12 @@
+#include <stdint.h>
+
+double keltner_breakout(double price, double ema, double atr, double mult) {
+    double upper = ema + atr * mult;
+    double lower = ema - atr * mult;
+    if (price > upper) return 1.0;
+    if (price < lower) return -1.0;
+    return 0.0;
+}
 #include <stddef.h>
 
 void fib_retrace(double high, double low, double *levels, size_t n) {
