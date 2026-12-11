@@ -10,8 +10,8 @@ def _loadj(p):
 def main():
     print("sha oracle:", _sha(ORACLE))
     print("sha harness:", _sha(HARNESS))
-    o = _loadj(ORACLE)
-    n = o["n"]; pf = o["PF"]; er = o["expR"]; wins = o["windows"]
+    o = _loadj(ORACLE)["famC"]["oos"]
+    n = o["n"]; pf = o["PF"]; er = o["expR"]; wins = o["pos_windows"]
     gate = (er > 0 and pf >= 1.3 and wins >= 3)
     v = f"""## FAM-C sleeve verdict 2026-12-11
 n={n} PF={pf:.4f} expR={er:.4f} windows={wins}/5 gate={gate}
