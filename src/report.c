@@ -1,3 +1,11 @@
+void generate_top20_report(void) {
+    backtest_load();
+    sort_by_fitness(20);
+    pdf_emit_header();
+    for (int i = 0; i < 20; i++) pdf_emit_strategy(i);
+    pdf_emit_footer();
+}
+
 #include "cios.h"
 
 int report_equity_curve(const double *equity, size_t n, const char *path) {
