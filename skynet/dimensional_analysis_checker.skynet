@@ -1,0 +1,12 @@
+fn check_units(dim_a: str, dim_b: str) -> bool {
+    if dim_a == dim_b { return true; }
+    let base = map_base(dim_a);
+    let target = map_base(dim_b);
+    return base == target;
+}
+
+fn map_base(d: str) -> str {
+    if d == "m/s" { return "velocity"; }
+    if d == "kg*m/s^2" { return "force"; }
+    return d;
+}
