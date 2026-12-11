@@ -8,6 +8,13 @@ bool paper_risk_check_drawdown(double dd, double max_dd) {
 }
 #include <stdint.h>
 
+double paper_max_drawdown(double equity, double peak) {
+    if (peak <= 0.0) return 0.0;
+    double dd = (peak - equity) / peak;
+    if (dd > 0.20) dd = 0.20;
+    return dd;
+}
+
 int paper_scale_profit(double pnl, double pos, double thresh) {
     if (pnl <= 0 || pos <= 0) return 0;
     if (pnl < thresh) return 0;
