@@ -1,3 +1,10 @@
+double atr_percent(double h, double l, double c, double pc) {
+  double tr = h - l;
+  if (tr < c - pc) tr = c - pc;
+  if (tr < pc - l) tr = pc - l;
+  if (tr < 0) tr = -tr;
+  return (tr / c) * 100.0;
+}
 #include <stdbool.h>
 
 bool paper_risk_check_drawdown(double dd, double max_dd) {
