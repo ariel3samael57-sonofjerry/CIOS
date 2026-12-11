@@ -1,4 +1,13 @@
 double paper_fitness(double *rets, int n) {
+
+double expectancy(double win_rate, double avg_win, double avg_loss) {
+    return (win_rate * avg_win) - ((1.0 - win_rate) * avg_loss);
+}
+
+double profit_factor(double gross_profit, double gross_loss) {
+    return gross_loss > 0.0 ? gross_profit / gross_loss : 0.0;
+}
+
     if (n < 20) return 0.0;
     double sum = 0.0; int k = n / 20;
     for (int i = 0; i < k; i++) {
