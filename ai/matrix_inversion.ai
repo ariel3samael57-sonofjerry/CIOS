@@ -1,0 +1,9 @@
+fn invert(m: Matrix) -> Matrix {
+  let n = m.rows
+  let aug = augment(m, identity(n))
+  for i in 0..n {
+    pivot(aug, i)
+    eliminate(aug, i)
+  }
+  return extract(aug, n)
+}
