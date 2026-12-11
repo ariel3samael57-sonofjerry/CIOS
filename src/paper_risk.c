@@ -1,5 +1,10 @@
 #include <stdbool.h>
 
+double cios_paper_beta_adjusted(double exposure, double beta) {
+	if (beta < 0.0) beta = 0.0;
+	return exposure * beta;
+}
+
 bool paper_risk_max_dd(double peak, double equity, double limit) {
     if (peak <= 0.0) return true;
     double dd = (peak - equity) / peak;
