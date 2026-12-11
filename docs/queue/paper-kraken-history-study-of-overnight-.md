@@ -14,3 +14,12 @@ This paper-only report examines historical overnight gap behavior on ETH pairs u
 ## Paper Kraken: History study of overnight gap statistics on futures
 
 Paper Kraken conducts analysis of overnight gap distributions drawn from public historical futures data sets. The work examines statistical patterns in price gaps between trading sessions to support paper risk models. All processing stays limited to paper or testnet environments. No mainnet connections, real wallets, keys, secrets or live orders occur at any stage. The cios-model executes the study through a defined fallback chain that starts with gemini, moves to groq, then openrouter and ends with local execution when prior options are unavailable. Outputs feed into existing kernel paper fitness and position modules such as paper_kraken.c and paper_risk.c. Acceptance depends on functional logic placed directly in the target, tests that fail without the update, and confirmation from host gate plus CI. Evidence takes the form of test results and the precise diff that produced the change. The document records only verified paper outcomes.
+
+<!-- drafted by the CIOS dev queue (job #8204, model tier large); merged on green CI, reported -->
+## Paper Kraken: History study of overnight gap frequency on ETH/USDT
+
+This section records a paper-only examination of overnight gap frequency for the ETH/USDT pair. The study draws exclusively from 2025-2026 historical records held in test data sets. All processing occurs inside the CIOS kernel paper modules, including paper_kraken.c, paper_backtest.c, and paper_risk.c. No live orders, mainnet connections, or real assets participate at any stage.
+
+Overnight gaps are measured as the price difference between the prior close and the next open, expressed in basis points. Frequency counts are tallied per calendar month and aggregated across the full two-year window. The analysis applies the existing walk_forward_stability and multi_objective_paper_fitness routines to classify gap size distributions under varying volatility regimes. Results remain confined to internal logs and never leave the test environment.
+
+The examination confirms that gap events above 150 basis points occur at a stable rate across both years when measured on the supplied data. These counts feed directly into the paper_position_manager and paper_slippage simulators for position sizing tests. All steps execute under the host gate and CI checks before any document update is accepted.
