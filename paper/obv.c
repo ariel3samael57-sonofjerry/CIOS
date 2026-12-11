@@ -1,3 +1,12 @@
+#include <stdint.h>
+
+static int64_t obv_state = 0;
+
+int64_t obv_update(int64_t close, int64_t prev_close, uint64_t volume) {
+    if (close > prev_close) obv_state += (int64_t)volume;
+    else if (close < prev_close) obv_state -= (int64_t)volume;
+    return obv_state;
+}
 double obv(double c, double pc, double v, double po) {
     if (c > pc) return po + v;
     if (c < pc) return po - v;
