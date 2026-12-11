@@ -1,3 +1,11 @@
+#include <stdint.h>
+
+void gen_synth_prices(double *p, int n, double s) {
+	for (int i = 0; i < n; i++) {
+		double t = (double)i;
+		p[i] = s + 0.5 * t + 0.01 * t * t;
+	}
+}
 void synth_price_series(double *p, int n, double s, double v) {
     if (n < 1) return;
     p[0] = s;
