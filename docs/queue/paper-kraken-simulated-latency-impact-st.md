@@ -1,0 +1,6 @@
+# Paper Kraken Simulated Latency Impact St
+
+<!-- drafted by the CIOS dev queue (job #8242, model tier large); merged on green CI, reported -->
+## Paper Kraken: Simulated latency impact study on fill rates
+
+Paper Kraken models execution under controlled latency conditions for fill rate analysis. All runs remain in paper mode with historical replay data. The study measures how added delays alter order completion percentages across multiple market regimes. Inputs draw from existing paper slippage and partial fill modules to keep behavior consistent. Latency values range from zero to several hundred milliseconds in discrete steps. Each configuration records fill rate, slippage, and position sizing outcomes. Results feed into multi objective fitness calculations without any live order routing. The approach relies on deterministic replay so outcomes stay reproducible across test runs. Validation requires the host gate to confirm no deviation from paper only constraints. Test vectors compare baseline fills against delayed cases to isolate latency effects. Changes to the model must include failing tests that pass only after the update. This keeps the simulation focused on measurable impacts rather than assumptions.
