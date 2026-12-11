@@ -1,0 +1,7 @@
+## HDL gate primitives
+fn and(a:bit, b:bit) -> bit { a & b }
+fn or(a:bit, b:bit) -> bit { a | b }
+fn not(a:bit) -> bit { ~a }
+fn nand(a:bit, b:bit) -> bit { ~(a & b) }
+fn nor(a:bit, b:bit) -> bit { ~(a | b) }
+fn xor(a:bit, b:bit) -> bit { a ^ b }
