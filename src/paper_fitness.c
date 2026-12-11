@@ -76,3 +76,8 @@ double profit_factor(double gross_profit, double gross_loss) {
 double expectancy(double win_rate, double avg_win, double loss_rate, double avg_loss) {
     return (win_rate * avg_win) - (loss_rate * avg_loss);
 }
+
+double paper_fitness_calmar(double net_return, double max_drawdown) {
+    if (max_drawdown <= 0.0) return 0.0;
+    return net_return / max_drawdown;
+}
