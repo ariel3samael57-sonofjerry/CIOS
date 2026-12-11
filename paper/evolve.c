@@ -1,5 +1,15 @@
 int paper_evolve_momentum_filter(int m) {
     static int persist = 0;
+uint32_t genetic_tune(uint32_t pop, uint32_t fit) {
+    if (fit > 50) return pop * 2;
+    return pop / 2 + 1;
+}
+
+int evolve_step(uint32_t *pop, uint32_t fit) {
+    *pop = genetic_tune(*pop, fit);
+    return 0;
+}
+
 /* paper-only; no mainnet */
 int stoch_crossover(double k, double d) {
 	if (k > 80.0 && d < 80.0) return 1;
