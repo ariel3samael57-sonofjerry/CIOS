@@ -1,5 +1,9 @@
 double paper_fitness_calmar(double ret, double mdd) {
     if (mdd <= 0.0) return ret;
+double paper_fitness(double gross_profit, double gross_loss) {
+    if (gross_loss == 0.0) return gross_profit > 0.0 ? 100.0 : 0.0;
+    return gross_profit / gross_loss;
+}
     return ret / mdd;
 }
 static double ir_fitness(double ret, double bench, double te) {
