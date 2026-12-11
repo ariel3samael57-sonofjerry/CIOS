@@ -1,4 +1,13 @@
 double engres_series(double a, double b) { return a + b; }
+int engres_window(const double *ts, size_t n, size_t w, double *out) {
+    if (!ts || !out || w == 0 || n < w) return -1;
+    for (size_t i = 0; i <= n - w; ++i) {
+        double s = 0.0;
+        for (size_t j = 0; j < w; ++j) s += ts[i + j];
+        out[i] = s / w;
+    }
+    return (int)(n - w + 1);
+}
 double engres_parallel(double a, double b) {
   if (a == 0 || b == 0) return 0;
   return (a * b) / (a + b);
