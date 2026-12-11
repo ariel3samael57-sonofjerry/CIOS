@@ -44,3 +44,12 @@ The SEAL journal hook contract specifies the interface for attaching engineering
 The SEAL journal hook contract defines a minimal interface for extending cios_journal_log in kernel/journal.c with deterministic callbacks. The hook receives the message pointer and length, then returns a status code without side effects outside the journal ring. Integration occurs only through the existing static obs_event ring in observe.c and the fixed-point fitness path in evolve.c. All operations remain paper-only or testnet, with no mainnet access, wallet references, or live keys permitted at any layer. 
 
 The contract requires that any added logic produce failing tests until the change lands, followed by host gate verification and CI green status. Evidence consists of captured test output plus the exact unified diff that introduced the hook. Changes must stay within the 120-300 word bound for this document, use plain ASCII, and avoid any scaffolding or comment-only placeholders. The fallback model chain ensures generation occurs on the first viable remote before local fallback. This approach records the hook contract as a reusable, auditable extension point for future journal consumers.
+
+<!-- drafted by the CIOS dev queue (job #7547, model tier large); merged on green CI, reported -->
+## Document SEAL journal hook contract for engineering apps
+
+The SEAL journal hook contract defines a minimal integration point for engineering applications that must log structured events through the kernel journal without introducing live dependencies. All work remains paper or testnet only. No mainnet activity, real wallets, keys, or secrets are permitted at any stage. The implementation uses the cios-model with the ordered fallback chain of gemini, then groq, then openrouter, then local execution.
+
+Acceptance requires concrete logic inside the target file rather than stubs, comments, or scaffolding. Tests must fail in the absence of the change and pass once the hook is present. The host gate must succeed and CI must report green before any merge. Evidence consists of captured test output together with the exact unified diff that produced the result.
+
+The contract limits scope to additive changes only. Existing journal paths in kernel/journal.c and syscall_journal.c remain untouched except for the new hook registration. Every token in the resulting document earns its place by stating a verifiable requirement or constraint.
