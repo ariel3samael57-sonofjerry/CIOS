@@ -1,0 +1,6 @@
+# Analysis Of Leverage Effects In Simulate
+
+<!-- drafted by the CIOS dev queue (job #7627, model tier large); merged on green CI, reported -->
+## Analysis of leverage effects in simulated paper positions
+
+This section examines leverage effects strictly within paper-only simulations for the CIOS kernel. All analysis uses testnet or simulated data paths such as those in paper_risk.c and paper_position_manager.c. No mainnet activity, real wallets, or live orders are involved at any stage. Leverage caps appear in paper_leverage_cap, which scales with volatility measured in basis points. Position sizing routines reference paper_size and risk budget allocators to bound exposure. Multi-objective fitness functions in paper_fitness.c and paper_evolve_fitness.c incorporate drawdown and profit factors while treating leverage as a controllable variable. Monte Carlo runs in cios_monte_carlo.c and strategy_robustness.c test robustness across volatility regimes without executing external trades. Partial fill and slippage models further isolate leverage impact on simulated equity curves. Results remain confined to internal journal logs and fitness scores. The approach follows additive documentation rules and requires host gate plus CI verification before any update. All paths stay within freestanding kernel components listed in the source tree.
