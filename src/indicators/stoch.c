@@ -1,3 +1,18 @@
+#include <stddef.h>
+
+int stoch_crossover(double closes[], double lows[], double highs[], size_t n, int period, int* cross_up) {
+    if (n < (size_t)period || period < 2) return 0;
+    double hh = highs[0], ll = lows[0];
+    for (size_t i = 1; i < (size_t)period; ++i) {
+        if (highs[i] > hh) hh = highs[i];
+        if (lows[i] < ll) ll = lows[i];
+    }
+    double k = 100.0 * (closes[period-1] - ll) / (hh - ll);
+    static double prev_k = 50.0;
+    *cross_up = (prev_k <= 20.0 && k > 20.0) ? 1 : 0;
+    prev_k = k;
+    return 1;
+}
 #include <stdint.h>
 
 /* paper-only stochastic oscillator %K */
