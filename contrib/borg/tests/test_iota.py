@@ -1,94 +1,99 @@
-def test_iota_real():
-    from contrib.borg.borg.iota.tangle import Tangle
-    assert Tangle
 """Borg IOTA offline tests (job #434).
 
-Offline tests against a mocked Tangle endpoint: client, transfers,
-streams, identity. No network, no real Tangle, no keys: the mock
-stores messages in memory and signs with a fixed test key.
+Offline tests against the real borg.iota modules.
+
+Client, feeless value transfers, streams channels, and device identity,
+all testnet-only with in-memory endpoints/ledgers. No network, no real
+Tangle, no real keys or wallets.
 """
 
-import hashlib
-import hmac
 import unittest
 
-TEST_KEY = b"borg-test-key"
-from borg.iota.tangle import TangleClient
-from borg.iota import value, identity, streams
-
-class MockTangle:
-    """In-memory stand-in for the Tangle endpoint."""
-
-    def __init__(self):  # real tangle/value/identity modules (mocked endpoint)
-        self.messages = {}
-        self.transfers = []
-        self.channels = {}
-        self.identities = {}
-
-    def publish(self, payload):
-        msg_id = hashlib.sha256(payload.encode()).hexdigest()[:16]
-        self.messages[msg_id] = payload
-        return msg_id
-
-    def get_message(self, msg_id):
-        return self.messages[msg_id]
-
-    def transfer(self, sender, receiver, value=0):
-        assert value == 0, "Borg transfers are feeless testnet only"
-        self.transfers.append((sender, receiver, value))
-        return len(self.transfers) - 1
-
-    def create_channel(self, owner):
-        channel_id = hashlib.sha256(owner.encode()).hexdigest()[:16]
-        self.channels[channel_id] = []
-        return channel_id
-
-    def channel_publish(self, channel_id, payload):
-        self.channels[channel_id].append(payload)
-        return self.publish(payload)
-
-    def create_identity(self, device_id):
-        did = "did:iota:testnet:" + hashlib.sha256(device_id.encode()).hexdigest()[:16]
-        self.identities[did] = {"device": device_id, "key": TEST_KEY.hex()}
-        return did
-
-    def resolve_identity(self, did):
-        return self.identities[did]
+from borg.iota.tangle import TangleClient, MockEndpoint
+from borg.iota import identity, streams, value
 
 
-def sign(payload, key=TEST_KEY):
-    return hmac.new(key, payload.encode(), hashlib.sha256).hexdigest()
-
-
-class TestIotaOffline(unittest.TestCase):
+class TestTangleClient(unittest.TestCase):
     def setUp(self):
-        self.tangle = MockTangle()
+        self.client = TangleClient(MockEndpoint())
 
-    def test_client_publish_and_fetch(self):
-        msg_id = self.tangle.publish("hello tangle")
-        self.assertEqual(self.tangle.get_message(msg_id), "hello tangle")
+    def test_publish_and_fetch_roundtrip(self):
+        out = self.client.submit_message({"reading": "hello tangle"}, index="sensor-1")
+        self.assertEqual(out["network"], "testnet")
+        back = self.client.read_message(out["message_id"])
+        self.assertEqual(back["data"], {"reading": "hello tangle"})
+        self.assertEqual(back["index"], "sensor-1")
+
+    def test_unknown_message_raises(self):
         with self.assertRaises(KeyError):
-            self.tangle.get_message("missing")
+            self.client.read_message("0" * 64)
 
-    def test_feeless_transfer(self):
-        idx = self.tangle.transfer("sensor-1", "gateway-1")
-        self.assertEqual(self.tangle.transfers[idx], ("sensor-1", "gateway-1", 0))
-        with self.assertRaises(AssertionError):
-            self.tangle.transfer("sensor-1", "gateway-1", value=1)
+    def test_mainnet_refused(self):
+        with self.assertRaises(ValueError):
+            TangleClient(network="mainnet")
+        with self.assertRaises(ValueError):
+            TangleClient(endpoint="https://api.mainnet.example")
 
-    def test_streams_channel_roundtrip(self):
-        channel = self.tangle.create_channel("sensor-1")
-        self.tangle.channel_publish(channel, "reading-1")
-        self.tangle.channel_publish(channel, "reading-2")
-        self.assertEqual(self.tangle.channels[channel], ["reading-1", "reading-2"])
 
-    def test_identity_create_and_resolve(self):
-        did = self.tangle.create_identity("sensor-1")
+class TestFeelessTransfer(unittest.TestCase):
+    def test_transfer_moves_balance_without_fees(self):
+        ledger = value.MockLedger({"sensor-1": 100})
+        record = value.transfer("sensor-1", "gateway-1", 40, ledger=ledger)
+        self.assertEqual(record["fees"], 0)
+        self.assertEqual(record["network"], "testnet")
+        self.assertEqual(ledger.balance("sensor-1"), 60)
+        self.assertEqual(ledger.balance("gateway-1"), 40)
+
+    def test_transfer_recorded_on_tangle(self):
+        ledger = value.MockLedger({"sensor-1": 10})
+        client = TangleClient(MockEndpoint())
+        record = value.transfer("sensor-1", "gateway-1", 5, ledger=ledger, client=client)
+        back = client.read_message(record["message_id"])
+        self.assertEqual(back["data"]["amount"], 5)
+        self.assertEqual(back["index"], "borg-value")
+
+    def test_invalid_transfers_refused(self):
+        ledger = value.MockLedger({"sensor-1": 10})
+        with self.assertRaises(ValueError):
+            value.transfer("sensor-1", "sensor-1", 1, ledger=ledger)
+        with self.assertRaises(ValueError):
+            value.transfer("sensor-1", "gateway-1", 0, ledger=ledger)
+        with self.assertRaises(ValueError):
+            value.transfer("sensor-1", "gateway-1", 999, ledger=ledger)
+
+
+class TestStreamsChannel(unittest.TestCase):
+    def test_channel_create_and_publish(self):
+        channel = streams.create_iota_channel("sensor-1")
+        self.assertEqual(channel["channel"], "iota-streams-sensor-1")
+        self.assertEqual(channel["state"], "created")
+        out = streams.publish_feed(channel["channel"], {"temp_c": 21.5})
+        self.assertEqual(out["status"], "published")
+        self.assertEqual(out["channel"], "iota-streams-sensor-1")
+
+
+class TestDeviceIdentity(unittest.TestCase):
+    def test_did_create_sign_verify(self):
+        private, public = identity.generate_keypair(seed="sensor-1-test-seed")
+        self.assertEqual(identity.generate_keypair(seed="sensor-1-test-seed"), (private, public))
+        did, document = identity.create_did(public)
         self.assertTrue(did.startswith("did:iota:testnet:"))
-        doc = self.tangle.resolve_identity(did)
-        self.assertEqual(doc["device"], "sensor-1")
-        self.assertEqual(sign("reading-1"), sign("reading-1"))
-        self.assertNotEqual(sign("reading-1"), sign("reading-2"))
+        self.assertEqual(document["id"], did)
+        self.assertEqual(document["verificationMethod"][0]["publicKeyHex"], public)
+        signature = identity.sign(document, private)
+        self.assertTrue(identity.verify(document, signature, public))
+
+    def test_tampered_document_fails_verification(self):
+        private, public = identity.generate_keypair(seed="sensor-2-test-seed")
+        did, document = identity.create_did(public)
+        signature = identity.sign(document, private)
+        tampered = dict(document, id="did:iota:testnet:tampered")
+        self.assertFalse(identity.verify(tampered, signature, public))
+
+    def test_mainnet_did_refused(self):
+        _private, public = identity.generate_keypair(seed="sensor-3-test-seed")
+        with self.assertRaises(ValueError):
+            identity.create_did(public, network="mainnet")
 
 
 if __name__ == "__main__":
