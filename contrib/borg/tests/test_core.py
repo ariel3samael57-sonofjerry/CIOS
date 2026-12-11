@@ -37,7 +37,7 @@ def test_interpreter_executes_hello_world(capsys):
     captured = capsys.readouterr()
     assert captured.out.strip() == "Hello"
 
-def test_interpreter_handles_arithmetic():
+def test_interpreter_handles_arithmetic(capsys):
     src = "print(2 + 3 * 4)"
     lexer = Lexer(src)
     parser = Parser(lexer)
@@ -49,9 +49,9 @@ def test_interpreter_handles_arithmetic():
 
 def test_parser_error_raises():
     src = "print('unclosed"
-    lexer = Lexer(src)
-    parser = Parser(lexer)
     with pytest.raises(SyntaxError):
+        lexer = Lexer(src)
+        parser = Parser(lexer)
         parser.parse()
 
 if __name__ == "__main__":
