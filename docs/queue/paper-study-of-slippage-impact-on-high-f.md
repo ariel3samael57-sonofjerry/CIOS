@@ -106,3 +106,12 @@ Synthetic order flow is generated from historical tick distributions replayed th
 Metrics collected include average slippage per trade, maximum adverse excursion, and net expectancy after transaction costs. Results are logged only to in-memory journal structures and exported as plain text summaries. The study uses the documented cios-model fallback sequence of gemini, groq, openrouter, and local inference to ensure reproducible scoring without external dependencies.
 
 Findings indicate that latency above 50 ms and queue position beyond the top three levels increase slippage variance by more than 30 percent across all tested variants. These observations remain strictly within the paper-only boundary and support further refinement of the scheduler and claim logic for test vector workloads.
+
+<!-- drafted by the CIOS dev queue (job #7506, model tier large); merged on green CI, reported -->
+## Paper study of slippage impact on high-frequency paper strategies
+
+This section examines how slippage affects high-frequency paper strategies within the CIOS kernel environment. The study relies exclusively on public data and testnet simulations. Kernel components such as slippage_replay, paper_risk, paper_position_manager, and paper_partial_fill supply the required models for order execution and risk sizing. Synthetic order book replay functions generate controlled price and quantity sequences that isolate slippage effects without live trading.
+
+Analysis proceeds by running multiple paper backtests that vary spread width and latency. Fitness metrics from paper_fitness and paper_evolve_fitness quantify profit factor changes and maximum drawdown under each slippage regime. Monte carlo routines in cios_monte_carlo and strategy_robustness confirm result stability across random seeds. All evaluations remain inside the kernel's freestanding C11 modules and respect the t3.micro load guard.
+
+Results indicate that even modest slippage increases of a few basis points materially reduce Sharpe ratios on high-turnover strategies. The paper_prune and paper_regime helpers allow systematic removal of fragile parameter sets. Documentation of each run includes raw equity curves and regime classifications produced by walkforward_anchor. The approach stays additive, produces reproducible test vectors, and requires host gate verification before any further refinement.
