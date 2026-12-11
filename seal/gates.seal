@@ -1,0 +1,7 @@
+## SEAL HDL primitives
+gate NOT(x) = ~x
+gate AND(a,b) = a & b
+gate OR(a,b) = a | b
+gate XOR(a,b) = a ^ b
+gate NAND(a,b) = ~(a & b)
+gate NOR(a,b) = ~(a | b)
