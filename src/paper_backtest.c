@@ -1,5 +1,22 @@
 #include <stdint.h>
 
+static double simulate_eth_price(uint32_t step) {
+    return 2000.0 + ((step % 20) - 10) * 5.0;
+}
+
+int paper_backtest_mean_reversion(void) {
+    double mean = 2000.0;
+    double threshold = 15.0;
+    int trades = 0;
+    for (uint32_t i = 0; i < 100; i++) {
+        double p = simulate_eth_price(i);
+        if (p > mean + threshold) { trades++; }
+        else if (p < mean - threshold) { trades++; }
+    }
+    return trades;
+}
+#include <stdint.h>
+
 static int32_t pivot_high(const int32_t *prices, int32_t len, int32_t idx) {
     if (idx < 2 || idx > len - 3) return 0;
     return (prices[idx] > prices[idx-1] && prices[idx] > prices[idx-2] &&
