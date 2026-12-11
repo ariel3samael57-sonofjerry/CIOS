@@ -1,3 +1,12 @@
+#include <stdio.h>
+static double wsum(const double *w, int n) {
+    double s = 0; for (int i = 0; i < n; i++) s += w[i]; return s;
+}
+int main(void) {
+    double a[] = {0.4, 0.3, 0.3}, b[] = {0.5, 0.25, 0.25};
+    printf("%f %f\n", wsum(a, 3), wsum(b, 3));
+    return 0;
+}
 #include "test.h"
 
 int test_fitness_ablation(void) {
