@@ -1,5 +1,18 @@
 #include <stdint.h>
 
+static double mc_pos_size(double vol, uint32_t n) {
+    double sum = 0.0;
+    double v2 = vol * vol;
+    for (uint32_t i = 0; i < n; i++) {
+        double r = (double)(i % 17) / 16.0 - 0.5;
+        double pnl = r * vol;
+        if (pnl > -v2) sum += 1.0 / (1.0 + v2);
+    }
+    return sum / (double)n;
+}
+
+#include <stdint.h>
+
 static uint32_t prng(uint32_t *s) {
     *s = *s * 1664525u + 1013904223u;
     return *s;
