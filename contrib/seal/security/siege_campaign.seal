@@ -1,0 +1,11 @@
+module SiegeCampaign
+fn cluster_profiles(profiles: [Profile]) -> [Verdict]
+  // sliding 24h window, >=2 hosts or >=3 IPs
+  // persist via Seal file format
+  []
+
+test synthetic_campaign
+  assert(cluster_profiles(same_profile_3ip_2host) == [campaign])
+
+test distinct_control
+  assert(cluster_profiles(distinct) == [])
