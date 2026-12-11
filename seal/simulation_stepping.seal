@@ -1,0 +1,5 @@
+## stepping primitive example
+fn step_simulation(sys, dt) {
+    sys.state = sys.state + sys.deriv * dt
+    return sys
+}
