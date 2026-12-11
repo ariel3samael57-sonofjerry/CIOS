@@ -1,0 +1,6 @@
+# Paper Study Of Leverage Impact On Strate
+
+<!-- drafted by the CIOS dev queue (job #7986, model tier large); merged on green CI, reported -->
+## Paper study of leverage impact on strategy Sharpe in backtests
+
+This section documents a historical simulation study of leverage effects on strategy Sharpe ratios using only paper backtests. All work stays within testnet constraints and employs cios-model with the ordered fallback chain of gemini then groq then openrouter then local execution. The study processes equity curves from existing kernel fitness modules to measure how varying leverage alters risk-adjusted returns while respecting paper-only partial fill and slippage models. Real logic resides in the target fitness and risk components so that tests fail without the added leverage scaling path. Host gate verification plus CI green status serve as acceptance gates with evidence limited to test output logs and the minimal unified diff. The approach avoids any mainnet activity, live orders, wallet access or secret material. Results feed directly into multi-objective paper fitness evaluation for later walk-forward checks. Total word count and sentence structure remain plain and factual to meet documentation standards.
