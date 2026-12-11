@@ -1,3 +1,17 @@
+double psar_trail(double high, double low, double close, double *sar, double *ep, double *af) {
+	if (close > *sar) {
+		*sar += *af * (*ep - *sar);
+		if (low < *sar) *sar = low;
+		if (close > *ep) *ep = close;
+		if (*af < 0.2) *af += 0.02;
+	} else {
+		*sar += *af * (*ep - *sar);
+		if (high > *sar) *sar = high;
+		if (close < *ep) *ep = close;
+		if (*af < 0.2) *af += 0.02;
+	}
+	return *sar;
+}
 #include <stdint.h>
 
 static inline int stoch_crossover(uint16_t k, uint16_t d, uint16_t prev_k, uint16_t prev_d) {
