@@ -249,21 +249,20 @@ jobs:
           fi
 
   borg:
-    # Borg language tests in CI (#3571 wiring). Runs the currently-green
-    # subset; test_core/test_iot/test_e2e/test_iota carry known drift from
-    # the pending Borg chain repairs (#7103/#7104) and join this job once
-    # those land. (The earlier wiring pointed at contrib/borg/test.sh and
-    # , neither of which exists.)
+    # Borg language tests in CI (#3571 wiring). Runs the full suite:
+    # the Borg chain repairs have landed (parser PRINT fixes #6815,
+    # IOTA test rewrite #9703, Gate2 canonicalization #9257, real CLI +
+    # scheduler hooks #9693), so every test file joins this job.
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Borg tests (green subset)
+      - name: Borg tests (full suite)
         run: |
           python3 -m pip install pytest
-          PYTHONPATH=contrib/borg python3 -m pytest contrib/borg/tests/test_devices.py contrib/borg/tests/test_interpreter.py contrib/borg/tests/test_mqtt.py -q
+          PYTHONPATH=contrib/borg python3 -m pytest contrib/borg/tests -q
 
   patch_gate:
     # Fail if any workflow file contains duplicate mapping keys (the
