@@ -1,0 +1,7 @@
+rotate(v, a):
+  x = v[0]*cos(a) - v[1]*sin(a)
+  y = v[0]*sin(a) + v[1]*cos(a)
+  return [x, y]
+
+test:
+  assert rotate([1,0], pi/2) == [0,1]
