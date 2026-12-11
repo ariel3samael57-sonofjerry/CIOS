@@ -1,3 +1,11 @@
+#include <stdint.h>
+
+static uint32_t seed = 0x12345678;
+
+uint32_t paper_order_fill_latency(void) {
+    seed = seed * 1103515245 + 12345;
+    return (seed >> 16) & 0xFF;
+}
 int backtest_breakout(const int *prices, int n, int lookback) {
   if (n < lookback + 1) return 0;
   int high = prices[0];
