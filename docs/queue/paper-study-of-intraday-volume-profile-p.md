@@ -1,0 +1,6 @@
+# Paper Study Of Intraday Volume Profile P
+
+<!-- drafted by the CIOS dev queue (job #6808, model tier large); merged on green CI, reported -->
+## Paper study of intraday volume profile patterns
+
+The CIOS kernel at version 0.99.0 supplies paper-only modules that support historical microstructure analysis of trading patterns. Kernel/paper_backtest.c implements mean-reversion checks through Bollinger percent B calculations on alternative pairs. Kernel/paper_fitness.c and kernel/paper_fitness.c variants compute multi-objective scores from profit, maximum drawdown, and related measures. Kernel/paper_mae.c derives mean absolute error values from equity series. Kernel/synth_mean_reversion.c produces controlled synthetic sequences for repeated validation runs. Kernel/monte_carlo.c and kernel/strategy_robustness.c enable robustness trials across variable market conditions. Kernel/evolve.c applies fixed-point fitness adjustments based on turnover rates. Kernel/paper_risk.c and kernel/paper_position_manager.c handle partial scaling and leverage limits under testnet rules. All listed components enforce no mainnet activity, no real wallets, and no live orders. These elements together allow systematic review of intraday volume behaviors within the documented constraints of the kernel source tree.
