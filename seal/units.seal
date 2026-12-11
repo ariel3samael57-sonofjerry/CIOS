@@ -1,3 +1,11 @@
+fn calc_units(a: f64, ua: str, b: f64, ub: str) -> f64 {
+    if ua != ub { panic("dim mismatch") }
+    a + b
+}
+
+test "dim_add" {
+    assert(calc_units(1.0, "m", 2.0, "m") == 3.0)
+}
 ## SEAL units primitives
 fn dim_check(base unit, expr) {
   match expr {
