@@ -1,3 +1,12 @@
+static double pid_step(double kp, double ki, double kd, double err, double* i, double* d) {
+  *i += err; *d = err - *d; double out = kp*err + ki**i + kd**d; *d = err; return out;
+}
+int engres_sweep(void) {
+  for (double kp=0.5; kp<5.0; kp+=0.5) for (double ki=0.0; ki<1.0; ki+=0.2) {
+    double i=0,d=0,e=1.0; for(int t=0;t<100;t++) e = 1.0 - pid_step(kp,ki,0.1,e,&i,&d);
+  }
+  return 0;
+}
 #include "ai-lang.h"
 
 int engres_dim_pass(struct resistor_net *net) {
