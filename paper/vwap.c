@@ -1,5 +1,15 @@
 #include <stddef.h>
 
+double paper_vwap(const double *prices, const double *volumes, size_t n) {
+    if (!prices || !volumes || n == 0) return 0.0;
+    double pv = 0.0, v = 0.0;
+    for (size_t i = 0; i < n; i++) {
+        pv += prices[i] * volumes[i];
+        v += volumes[i];
+    }
+    return v > 0.0 ? pv / v : 0.0;
+}
+
 double paper_vwap(const double *p, const double *v, size_t n) {
     double pv = 0.0, vv = 0.0;
     for (size_t i = 0; i < n; ++i) {
