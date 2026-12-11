@@ -1,3 +1,15 @@
+## STEM Research Kit
+features:
+  - dataset_loader
+  - model_eval
+  - vector_test
+  - host_gate
+entry: main
+main:
+  load_dataset
+  run_eval
+  assert_ci_green
+  exit 0
 // STEM research kit skeleton
 module stem_research_kit
 
