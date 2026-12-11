@@ -1,0 +1,4 @@
+fn export_netlist(design) {
+    // basic HDL netlist exporter stub
+    return stub_netlist
+}
