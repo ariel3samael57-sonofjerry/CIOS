@@ -1,3 +1,19 @@
+#include <stdint.h>
+
+typedef struct {
+    uint32_t accuracy;
+    uint32_t size;
+    uint64_t latency_ns;
+} metrics_t;
+
+static inline uint32_t fitness(const metrics_t *m) {
+    uint64_t penalty = m->latency_ns / 1000;
+    if (penalty > 100000) penalty = 100000;
+    uint64_t score = (uint64_t)m->accuracy * 1000 + m->size;
+    if (score > penalty) score -= penalty;
+    else score = 0;
+    return (uint32_t)score;
+}
 double fitness(double ret[], int n, double max_dd) {
     double sum = 0.0;
     for (int i = 0; i < n; i++) sum += ret[i];
