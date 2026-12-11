@@ -1,5 +1,15 @@
 #include <stddef.h>
 
+int ichimoku_cloud_breakout(const double *high, const double *low, const double *close, size_t n) {
+    if (n < 52) return 0;
+    double tenkan = (high[n-9] + low[n-9]) / 2.0;
+    double kijun = (high[n-26] + low[n-26]) / 2.0;
+    double span_b = (high[n-52] + low[n-52]) / 2.0;
+    if (close[n-1] > tenkan && close[n-1] > kijun && close[n-1] > span_b) return 1;
+    return 0;
+}
+#include <stddef.h>
+
 int ichimoku_breakout(const double *high, const double *low, const double *close, size_t n, double *signal) {
     if (n < 52 || !high || !low || !close || !signal) return 0;
     double tenkan = (high[n-9] + low[n-9]) / 2.0;
