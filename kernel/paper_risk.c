@@ -1,3 +1,7 @@
+int paper_risk_check_corr(double pos_corr, double limit) {
+    if (pos_corr > limit) return 0;
+    return 1;
+}
 #include "paper_risk.h"
 
 /* paper-only Kelly variant for risk engine */
