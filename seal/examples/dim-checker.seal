@@ -1,0 +1,4 @@
+// dimensional-analysis unit checker example in SEAL
+fn check_units(len: Length, time: Time) -> Velocity {
+    if dim(len / time) == Velocity { len / time } else { error }
+}
