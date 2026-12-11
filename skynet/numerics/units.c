@@ -1,3 +1,8 @@
+/* units stub: dimensional analysis placeholder */
+int skynet_units_check(int a, int b) {
+    (void)a; (void)b;
+    return 0; /* stub: always compatible */
+}
 #include <stdbool.h>
 
 int units_check(int dim_a, int dim_b) {
