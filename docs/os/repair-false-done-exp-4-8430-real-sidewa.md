@@ -1,0 +1,6 @@
+# Repair False Done Exp 4 8430 Real Sidewa
+
+<!-- drafted by the CIOS dev queue (job #8708, model tier large); merged on green CI, reported -->
+## Design for Repair of False-Done EXP-4 #8430
+
+The repair addresses a false completion flag in experiment four, issue 8430. Prior runs reported success without executing real sideways walkforward logic on either variant. The design introduces a dedicated harness that drives both variants through full sequence validation on paper data only. The harness enforces strict state transitions and records intermediate fitness values at each anchor point. Real computation replaces all prior stubs so that tests now fail when the change is absent. Integration occurs through existing kernel scheduling paths that already support portable execution across architectures. Acceptance requires the host gate to pass and continuous integration to remain green after the update. Evidence consists of test output logs that demonstrate failure before the harness and success after. The approach stays additive and avoids any overwrite of prior drive contents. All changes remain confined to test vectors and related fitness modules to keep the kernel sources untouched. This ensures minimal surface area while restoring correct experiment behavior.
