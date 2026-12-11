@@ -1,0 +1,10 @@
+## ENGRES ODE stepper (SEAL)
+fn euler_step(x, v, a, dt):
+    v2 = v + a * dt
+    x2 = x + v * dt
+    return x2, v2
+
+fn simulate(x0, v0, a, steps, dt):
+    x, v = x0, v0
+    for i in 0..steps: x, v = euler_step(x, v, a, dt)
+    return x, v
