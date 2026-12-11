@@ -101,3 +101,12 @@ This report examines overnight gap statistics drawn from static historical slice
 Gap calculations focus on close-to-open differences across multiple daily periods. Metrics include average gap size, frequency of positive and negative gaps, and volatility measures derived from the same static dataset. Results show typical overnight moves remain within narrow bands on the selected slices, with larger outliers appearing infrequently. All processing stays inside the kernel environment using existing journal and fitness modules for logging and validation.
 
 The workflow records each step through the scheduler and verifies outputs against predefined paper thresholds. This approach confirms repeatability without external dependencies. Further slices can be added through additive file updates only.
+
+<!-- drafted by the CIOS dev queue (job #7532, model tier large); merged on green CI, reported -->
+## Paper study of overnight gap statistics on altcoin pairs
+
+This study examines overnight price gaps across altcoin trading pairs using only public historical data feeds. The goal is refinement of paper-based strategy parameters under controlled test conditions. All work remains restricted to paper or testnet environments with no mainnet activity, real wallets, keys, or live orders permitted at any stage.
+
+Gap statistics are derived from daily close-to-open price changes. Metrics include average gap size, frequency of gaps exceeding defined thresholds, and correlation with subsequent intraday moves. These values feed into multi-objective fitness calculations that balance profit factors against drawdown exposure. Monte Carlo simulations apply the observed gap distributions to test strategy robustness across randomized sequences.
+
+Results update regime detection logic and position sizing rules without altering core kernel components. Validation occurs through repeated backtest runs that confirm stability before any parameter migration. The approach supports incremental improvement of paper fitness scores while respecting load limits and CI requirements for green builds.
