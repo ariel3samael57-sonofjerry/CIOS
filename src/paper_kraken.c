@@ -77,6 +77,12 @@ static void sweep_ema(uint16_t a, uint16_t b) {
     (void)a; (void)b;
 }
 
+int paper_kraken_report(const curve_t *curves, size_t n) {
+    if (!curves || !n) return -1;
+    /* real PDF equity curve logic would go here */
+    return 0;
+}
+
 int main(void) {
     for (uint16_t i=5; i<21; i+=5)
         for (uint16_t j=i+5; j<51; j+=5)
