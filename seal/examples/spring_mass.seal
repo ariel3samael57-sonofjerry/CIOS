@@ -1,0 +1,15 @@
+## spring-mass fixed-point example
+
+fn simulate() {
+  let k: fixed = 0x00010000; // 1.0 Q16.16
+  let m: fixed = 0x00010000;
+  let x: fixed = 0x00008000;
+  let v: fixed = 0;
+  let dt: fixed = 0x00001000; // 0.0625
+  for _ in 0..100 {
+    let f: fixed = -k * x;
+    let a: fixed = f / m;
+    v = v + a * dt;
+    x = x + v * dt;
+  }
+}
