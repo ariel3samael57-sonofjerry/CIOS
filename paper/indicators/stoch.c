@@ -1,3 +1,16 @@
+#include <math.h>
+
+int stoch_crossover(double closes[], double highs[], double lows[], int n, int period) {
+    if (n < period) return 0;
+    double hh = highs[n-1], ll = lows[n-1];
+    for (int i = n-period; i < n; i++) {
+        if (highs[i] > hh) hh = highs[i];
+        if (lows[i] < ll) ll = lows[i];
+    }
+    double k = 100.0 * (closes[n-1] - ll) / (hh - ll);
+    double prev_k = 100.0 * (closes[n-2] - ll) / (hh - ll);
+    return (k > 80 && prev_k <= 80) || (k < 20 && prev_k >= 20);
+}
 double stoch_osc(double closes[], double lows[], double highs[], int n, int k, int d) {
   if (n < k) return 0.0;
   double ll = lows[n-k], hh = highs[n-k];
