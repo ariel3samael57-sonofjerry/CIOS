@@ -1,3 +1,17 @@
+int walk_forward(int *data, int n, int window, int expanding) {
+  int i, sum = 0;
+  for (i = 0; i < n; i++) {
+    if (expanding) {
+      sum += data[i];
+    } else if (i >= window) {
+      sum += data[i] - data[i - window];
+    } else {
+      sum += data[i];
+    }
+  }
+  return sum;
+}
+
 #include "cios.h"
 
 void paper_kraken_equity(int seeds[10]) {
