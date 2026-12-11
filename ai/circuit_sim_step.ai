@@ -1,0 +1,5 @@
+step(circuit):
+  for each gate in topo_order(circuit):
+    gate.value = eval(gate, inputs)
+  circuit.tick += 1
+  return circuit.state
