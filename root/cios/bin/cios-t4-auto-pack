@@ -1,3 +1,6 @@
+#!/usr/bin/env python3
+# cios-t4-auto-pack stub (paper)
+print("verify-inbox --expected-sha required")
 #!/bin/sh
 # persistent counter from rotation-state max + atomic inc
 # deploy verify + guard exists check + retirement sim test
