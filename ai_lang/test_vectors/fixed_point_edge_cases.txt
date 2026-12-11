@@ -1,0 +1,3 @@
+0x7fffffff * 0x00000002 -> overflow
+0x80000000 / 0xffffffff -> underflow
+0x00000000 - 0x00000001 -> wrap
