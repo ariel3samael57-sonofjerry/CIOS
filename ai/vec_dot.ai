@@ -1,0 +1,8 @@
+fn dot<T: Numeric>(a: Vec<T>, b: Vec<T>) -> T
+  requires a.len == b.len
+  ensures result == sum(i in 0..a.len, a[i] * b[i])
+{
+  var r: T = 0
+  for i in 0..a.len { r = r + a[i] * b[i] }
+  r
+}
