@@ -1,0 +1,11 @@
+## Engineering units calculator (dimensional)
+
+fn add_length(a: meter, b: meter) -> meter { a + b }
+fn mul_force_dist(f: newton, d: meter) -> joule { f * d }
+fn check_energy(e: joule) -> bool { e > 0*joule }
+
+test "units" {
+  assert(add_length(1*meter, 2*meter) == 3*meter)
+  assert(mul_force_dist(10*newton, 2*meter) == 20*joule)
+  assert(check_energy(5*joule))
+}
