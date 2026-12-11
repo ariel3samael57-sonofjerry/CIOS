@@ -1,5 +1,17 @@
 #include <stdint.h>
 
+typedef struct {
+    float pos[3];
+    float vel[3];
+} rigid_body_t;
+
+void rigid_body_step(rigid_body_t *b, float dt) {
+    for (int i = 0; i < 3; i++) {
+        b->pos[i] += b->vel[i] * dt;
+    }
+}
+#include <stdint.h>
+
 typedef struct { float x, y, z, w; } quat;
 typedef struct { float x, y, z; } vec3;
 
