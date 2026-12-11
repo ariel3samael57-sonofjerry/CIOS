@@ -3,6 +3,11 @@ static inline unsigned engres_dataset_version(void) {
 	return 1u;
 }
 #include <stdint.h>
+double engres_solve(double r1, double r2, int series) {
+    if (series) return r1 + r2;
+    if (r1 == 0.0 || r2 == 0.0) return 0.0;
+    return (r1 * r2) / (r1 + r2);
+}
 
 typedef int64_t fix_t;
 #define FIX_SHIFT 16
