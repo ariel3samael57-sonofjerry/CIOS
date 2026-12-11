@@ -1,3 +1,10 @@
+#include <math.h>
+static double cci(double tp, double sma, double md) {
+    return (tp - sma) / (0.015 * md);
+}
+int cci_cross(double prev, double curr, double thr) {
+    return (prev <= thr && curr > thr) || (prev >= -thr && curr < -thr);
+}
 // paper-only CCI for evolve (no mainnet, no keys)
 #include <stdint.h>
 
