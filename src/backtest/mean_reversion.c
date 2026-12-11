@@ -1,5 +1,17 @@
 #include <stdint.h>
 
+int regime_filter_backtest(const double *prices, size_t n, double threshold) {
+    if (!prices || n < 2) return 0;
+    double mean = 0.0;
+    for (size_t i = 0; i < n; i++) mean += prices[i];
+    mean /= n;
+    int count = 0;
+    for (size_t i = 0; i < n; i++)
+        if (prices[i] < mean - threshold || prices[i] > mean + threshold) count++;
+    return count;
+}
+#include <stdint.h>
+
 static int32_t mean_rev_backtest(const int32_t *prices, int32_t n, int32_t window) {
     if (n < window) return 0;
     int64_t sum = 0;
