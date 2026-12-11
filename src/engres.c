@@ -1,4 +1,10 @@
 static double pid_step(double kp, double ki, double kd, double err, double* i, double* d) {
+
+double beam_deflect_cantilever(double P, double L, double E, double I) {
+    if (E == 0.0 || I == 0.0) return 0.0;
+    return (P * L * L * L) / (3.0 * E * I);
+}
+
   *i += err; *d = err - *d; double out = kp*err + ki**i + kd**d; *d = err; return out;
 }
 int engres_sweep(void) {
