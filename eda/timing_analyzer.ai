@@ -1,0 +1,4 @@
+// Circuit timing analyzer stub (AI lang)
+fn analyze_timing(netlist) { return 0; }
+// EDA only; paper/testnet
+// fallback: gemini->groq->openrouter->local
