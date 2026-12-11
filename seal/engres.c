@@ -1,5 +1,23 @@
 #include "cios.h"
 
+typedef struct { int m,kg,s; } dims;
+
+static inline int engres_check(dims a, dims b) {
+    return a.m==b.m && a.kg==b.kg && a.s==b.s;
+}
+
+int engres_mul(dims a, dims b, dims *r) {
+    if (!r) return 0;
+    r->m = a.m + b.m;
+    r->kg = a.kg + b.kg;
+    r->s = a.s + b.s;
+    return 1;
+}
+
+int engres_eq(dims a, dims b) {
+    return engres_check(a, b);
+}
+
 int engres_calc(int a, int b, char op) {
     if (op == '+') return a + b;
     if (op == '-') return a - b;
