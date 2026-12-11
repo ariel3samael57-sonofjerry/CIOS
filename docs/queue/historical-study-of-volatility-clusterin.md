@@ -1,0 +1,6 @@
+# Historical Study Of Volatility Clusterin
+
+<!-- drafted by the CIOS dev queue (job #6982, model tier large); merged on green CI, reported -->
+## Historical study of volatility clustering by hour-of-day
+
+This paper-only report reviews volatility clustering patterns extracted from Kraken data sets using CIOS kernel tools. Processing begins with ingestion routines that compute hashes for integrity before feeding series into backtest logic. Hour-of-day segmentation reveals repeated clusters around market open periods and low-liquidity windows. Fixed-point arithmetic in the evolve module converts raw returns into milli-unit fitness scores that penalize turnover. Multi-objective evaluation combines profit factors with drawdown controls drawn from dedicated paper fitness files. Monte carlo runs assess stability across randomized seeds while walk-forward anchors prevent lookahead bias. All steps execute inside the freestanding kernel environment with no external network calls or live order paths. Buffer cache and journal modules log intermediate states for later inspection. Results remain reproducible on test hardware and satisfy host gate checks once test vectors pass. The observed clusters align with regime indicators stored in separate paper regime files.
