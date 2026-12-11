@@ -1,3 +1,10 @@
+#include <stdint.h>
+
+static double paper_expectancy_ratio(uint64_t wins, uint64_t losses, double avg_win, double avg_loss) {
+    if (losses == 0) return (wins > 0) ? 1.0 : 0.0;
+    double wr = (double)wins / (wins + losses);
+    return wr * avg_win - (1.0 - wr) * avg_loss;
+}
 double keltner_width(double atr, double mult) {
 	return 2.0 * mult * atr;
 double paper_fitness(double ret, double dd) {
