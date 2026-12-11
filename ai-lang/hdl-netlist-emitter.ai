@@ -1,0 +1,8 @@
+## HDL gate-level netlist emitter
+
+emit-netlist = (gates) ->
+  for g in gates
+    print g.name + " " + g.inputs.join(" ") + " -> " + g.output
+
+// fallback chain: gemini groq openrouter local
+// testnet only; no mainnet keys
