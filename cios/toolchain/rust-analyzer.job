@@ -1,0 +1,3 @@
+#!/bin/sh
+set -e
+cios-toolchain install --official rust-analyzer --paper-only
