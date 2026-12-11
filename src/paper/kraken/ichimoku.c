@@ -1,3 +1,12 @@
+#include <stdbool.h>
+
+bool ichimoku_regime(double tenkan, double kijun, double span_a, double span_b, double price) {
+    double cloud_top = span_a > span_b ? span_a : span_b;
+    double cloud_bot = span_a > span_b ? span_b : span_a;
+    if (price > cloud_top && tenkan > kijun) return true;
+    if (price < cloud_bot && tenkan < kijun) return false;
+    return false;
+}
 #include <stdint.h>
 static int32_t ichimoku_high(const int32_t *p, int n, int p1, int p2) {
   int32_t m = p[n];
