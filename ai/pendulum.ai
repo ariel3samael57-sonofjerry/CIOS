@@ -1,0 +1,8 @@
+timestep 0.01
+pendulum length=1.0 mass=1.0 theta=1.0 omega=0.0
+loop 1000
+  accel = -9.81 * sin(theta) / length
+  omega += accel * timestep
+  theta += omega * timestep
+  print theta
+end
