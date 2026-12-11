@@ -1,0 +1,6 @@
+# Paper Report Comparing Linear Vs Log Ret
+
+<!-- drafted by the CIOS dev queue (job #6775, model tier large); merged on green CI, reported -->
+## Paper report comparing linear vs log returns in evolve fitness
+
+Analysis of the evolve fitness module compares linear and logarithmic return handling under paper conditions only. Linear returns compute direct differences between successive values. Log returns instead apply the natural logarithm to normalized price ratios. Both approaches feed into the fixed point fitness formula that applies a turnover penalty scaled at five percent. Paper test vectors show log returns dampen the impact of outlier price moves and yield more stable milli unit scores across repeated monte carlo draws. Linear returns preserve raw magnitude and can amplify volatility in short series. All evaluation stays inside testnet boundaries with no external orders or keys. Model fallback ordering gemini then groq then openrouter then local guarantees completion when any single path times out. Controlled runs confirm the choice alters strategy ranking without changing the underlying scheduler or heap logic. Additional paper only batches are required to measure long term ranking drift.
