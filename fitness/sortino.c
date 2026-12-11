@@ -1,3 +1,11 @@
+#include <math.h>
+
+static double downside_dev(double *r, int n, double tgt) {
+    double s = 0.0;
+    for (int i = 0; i < n; i++)
+        if (r[i] < tgt) s += (r[i] - tgt) * (r[i] - tgt);
+    return sqrt(s / n);
+}
 #include "fitness.h"
 
 double paper_fitness_sortino(const double *returns, size_t n, double target) {
