@@ -1,4 +1,16 @@
 #include <stddef.h>
+struct point { double sharpe, dd; };
+int pareto(struct point *p, size_t n) {
+  int front = 0;
+  for (size_t i = 0; i < n; i++) {
+    int dom = 0;
+    for (size_t j = 0; j < n; j++)
+      if (p[j].sharpe >= p[i].sharpe && p[j].dd <= p[i].dd && (j != i)) dom = 1;
+    if (!dom) front++;
+  }
+  return front;
+}
+#include <stddef.h>
 int pareto_rank(const int *objs, size_t n, int *front) {
     if (!objs || !front || n == 0) return 0;
     int rank = 0;
