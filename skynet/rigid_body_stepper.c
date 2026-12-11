@@ -1,5 +1,17 @@
 #include <stdint.h>
 
+void skynet_rigid_step(double *pos, double *vel, double acc, double dt) {
+    *vel += acc * dt;
+    *pos += *vel * dt;
+}
+
+int main(void) {
+    double p = 0.0, v = 1.0;
+    skynet_rigid_step(&p, &v, 0.5, 0.1);
+    return (int)p;
+}
+#include <stdint.h>
+
 typedef struct {
     float pos[3];
     float vel[3];
