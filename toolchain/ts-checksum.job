@@ -1,0 +1,7 @@
+## TypeScript checksum install job
+
+Use cios-toolchain to fetch official tsc with sha256 verify.
+Job runs in CI only; no mainnet, no secrets.
+Fallback: gemini then groq.
+Test: checksum match fails without change.
+Host gate required before merge.
