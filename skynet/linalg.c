@@ -1,5 +1,11 @@
 #include <stddef.h>
 
+double mat_dot(const double *a, const double *b, size_t n) {
+    double s = 0.0;
+    for (size_t i = 0; i < n; i++) s += a[i] * b[i];
+    return s;
+}
+
 /* basic linalg solver stub for simulation */
 void linalg_solve(const double *A, const double *b, double *x, size_t n) {
     (void)A; (void)b;
