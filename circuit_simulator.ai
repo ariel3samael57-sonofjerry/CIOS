@@ -1,3 +1,6 @@
+circuit {
+  stub
+}
 unit Volt
 unit Amp
 fn sim_circuit(v: Volt, i: Amp) -> Volt {
