@@ -1,3 +1,16 @@
+#include <stdint.h>
+
+static inline int adx_slope_ok(const int16_t *adx, size_t n, int16_t thresh) {
+    if (n < 3) return 0;
+    int16_t d1 = adx[n-1] - adx[n-2];
+    int16_t d2 = adx[n-2] - adx[n-3];
+    return (d1 > thresh) && (d2 > 0);
+}
+
+int regime_adx_slope(const int16_t *adx_hist, size_t len) {
+    if (!adx_hist || len == 0) return 0;
+    return adx_slope_ok(adx_hist, len, 5);
+}
 int adx_slope_change(int curr, int prev) {
     if (curr > prev) return 1;
     if (curr < prev) return -1;
