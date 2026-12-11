@@ -1,3 +1,11 @@
+#include <stdbool.h>
+
+static const double MAX_DD = 0.2;
+
+bool paper_max_dd_breaker(double dd) {
+    if (dd > MAX_DD) return true;
+    return false;
+}
 #include <stdint.h>
 
 double paper_vol_target(double realized_vol, double target_vol, double equity) {
