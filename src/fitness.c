@@ -1,5 +1,21 @@
 #include "fitness.h"
 
+double multi_objective_fitness(double returns[], double drawdowns[], size_t n) {
+    if (n == 0) return 0.0;
+    double calmar = 0.0, sortino = 0.0;
+    double sum_ret = 0.0, sum_dd = 0.0, downside = 0.0;
+    for (size_t i = 0; i < n; i++) {
+        sum_ret += returns[i];
+        if (drawdowns[i] > 0) sum_dd += drawdowns[i];
+        if (returns[i] < 0) downside += returns[i] * returns[i];
+    }
+    double avg_ret = sum_ret / n;
+    double max_dd = sum_dd / n;
+    calmar = (max_dd > 0) ? avg_ret / max_dd : 0.0;
+    sortino = (downside > 0) ? avg_ret / sqrt(downside / n) : 0.0;
+    return 0.6 * calmar + 0.4 * sortino;
+}
+
 double multi_objective_paper_fitness(double perf, double turnover) {
     const double lambda = 0.1;
     return perf - lambda * turnover;
