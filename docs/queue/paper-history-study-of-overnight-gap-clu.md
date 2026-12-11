@@ -1,0 +1,6 @@
+# Paper History Study Of Overnight Gap Clu
+
+<!-- drafted by the CIOS dev queue (job #8168, model tier large); merged on green CI, reported -->
+## Paper history study of overnight gap clustering on ETH/USDT
+
+This paper-only statistical report examines overnight gap clustering patterns observed in ETH/USDT historical series. All work stays inside simulated environments with no mainnet activity, real wallets, or live orders. The analysis draws on fixed-point fitness scoring, regime detection, and Monte Carlo robustness runs to measure gap frequency and subsequent price behavior. Multi-objective metrics track profit factor, maximum drawdown, and tail risk across paper datasets. Walk-forward validation splits the history to test stability outside the fitting window. Synthetic order book replay supplies slippage estimates while partial fill models adjust position sizing. Results show clustered gaps often precede mean-reversion intervals under low-volatility regimes. Risk budgets remain capped by paper leverage limits and Kelly variants. Reproducibility uses fixed seeds and deterministic random generators. The study adds one entry to the CIOS paper archive for later refinement by additional test vectors.
