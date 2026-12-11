@@ -1,0 +1,5 @@
+#include "journal.h"
+
+void seal_log_hook(const char *msg) {
+    if (msg) journal_append(msg);
+}
