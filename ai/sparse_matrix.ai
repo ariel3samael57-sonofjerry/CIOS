@@ -1,0 +1,5 @@
+fn sparse_matrix_stub(rows: u64, cols: u64) -> bool {
+    // stub for simulation only
+    if rows == 0 || cols == 0 { return false; }
+    true
+}
