@@ -1,0 +1,7 @@
+## ODE Euler Stepper
+fn step(f, y, t, dt):
+    y = y + dt * f(t, y)
+    t = t + dt
+    return (t, y)
+init = (0.0, 1.0)
+res = step(lambda t,y: -y, init[1], init[0], 0.1)
