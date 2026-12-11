@@ -1,0 +1,4 @@
+fn sim() {
+  let m = matrix([[1, -1], [2, 3]])
+  solve(m, [0, 5])
+}
