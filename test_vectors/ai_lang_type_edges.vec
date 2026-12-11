@@ -1,0 +1,7 @@
+nil:bool
+42:int
+"":str
+[]:list
+fn()->void
+{k:1}:map
+err:unknown
