@@ -1,4 +1,5 @@
 #include <stdint.h>
+#include <stddef.h>
 
 /* minimal forex signal: SMA crossover stub */
 int32_t sma_crossover(const int32_t *prices, size_t n, size_t short_p, size_t long_p) {
