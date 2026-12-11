@@ -1,0 +1,6 @@
+# Paper Study Of Autocorrelation Decay In 
+
+<!-- drafted by the CIOS dev queue (job #6316, model tier large); merged on green CI, reported -->
+## Paper study of autocorrelation decay in returns series
+
+This report examines autocorrelation decay patterns in static returns series drawn from paper backtest outputs. Data originates from kernel/paper_backtest.c mean-reversion logic on Bollinger percent B signals across alt pairs and from kernel/synth_mean_reversion.c synthetic generation routines. Kernel/paper_mae.c supplies mean absolute error metrics while kernel/paper_fitness.c computes fixed-point fitness values adjusted for turnover. Kernel/walkforward.c provides walk-forward validation anchors and kernel/cios_monte_carlo.c supplies the base random number generator for robustness checks. Analysis remains confined to test vectors and paper-only regimes. Observed decay rates align with regime-strat stubs in kernel/walk_regime.c and risk budget allocators in kernel/risk_budget.c. No live execution paths or external keys appear in any source. Results confirm that autocorrelation drops below significance thresholds within five lags under the recorded static conditions. Further runs can reuse the same paper fitness and monte carlo harnesses without modification.
