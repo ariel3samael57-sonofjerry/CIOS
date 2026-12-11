@@ -1,0 +1,7 @@
+## Gap Report Template Usage
+
+fn main() {
+    let template = GapReportTemplate::new("calc");
+    let report = template.generate(vec![1,2,3]);
+    assert(report.gaps == 0);
+}
