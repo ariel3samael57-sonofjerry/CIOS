@@ -1,3 +1,12 @@
+#include <stdbool.h>
+
+bool paper_partial_close(double pos, double frac) {
+    if (frac <= 0.0 || frac > 1.0) return false;
+    double close_sz = pos * frac;
+    if (close_sz <= 0.0) return false;
+    /* paper only: update virtual position */
+    return true;
+}
 double atr_percent(double h, double l, double c, double pc) {
   double tr = h - l;
   if (tr < c - pc) tr = c - pc;
