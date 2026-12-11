@@ -1,0 +1,6 @@
+# Paper Kraken Multi Objective Fitness Wei
+
+<!-- drafted by the CIOS dev queue (job #7771, model tier large); merged on green CI, reported -->
+## Paper Kraken: Multi-objective fitness weighting report
+
+This evolve experiment examines multi-objective fitness weighting for paper kraken risk and position logic inside the CIOS kernel. All work remains on paper or testnet. No mainnet activity, real wallets, keys, or live orders occur at any stage. The report draws from kernel/paper_fitness.c, kernel/paper_evolve_fitness.c, kernel/evolve.c, and kernel/paper_risk.c. These sources supply the fixed-point fitness calculation, multi-objective profit and drawdown terms, and paper-only Kelly variant. Weight adjustments target turnover reduction while preserving expected shortfall and momentum signals. Changes follow additive drive rules and require host gate plus CI green before merge. Test vectors confirm that fitness scores shift only when the weighting logic executes. Evidence consists of passing test output and a minimal unified diff that applies cleanly. The experiment records outcomes under the scheduler high-score metrics for milestone M6 and BORG. All steps respect the t3.micro load guard and avoid redundant calls.
