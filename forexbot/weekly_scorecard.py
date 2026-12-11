@@ -3,7 +3,7 @@ import os, json, glob, datetime
 STATE = "/root/cios/forexbot/state/"
 OUT = "/root/cios/forexbot/out/weekly-scorecard.md"
 def load_trades():
-    files = glob.glob(STATE + "paper-trades*.json")
+    files = glob.glob(STATE + "paper-trades*.jsonl")
     trades = []
     for f in files:
         with open(f) as fh: trades.extend(json.load(fh))
