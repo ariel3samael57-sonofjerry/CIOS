@@ -1,0 +1,6 @@
+{
+  "candidates": [
+    {"candidate":"FRED_real_yield_spread","mechanism":"real-rate diff drives carry orthogonal to trend/COT","data":"FRED rates/macro","construction":"10y TIPS US minus EU","correlation_arg":"residual corr <0.2 after trend removal"},
+    {"candidate":"OANDA_tick_vol_ratio","mechanism":"microstructure liquidity shock precedes positioning change","data":"OANDA tick-volume","construction":"EURUSD vs USDJPY vol ratio z-score","correlation_arg":"leads COT by 1-3 sessions, low trend overlap"}
+  ]
+}
