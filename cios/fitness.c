@@ -1,4 +1,18 @@
 #include <math.h>
+static int cmp(const void *a, const void *b) {
+  double da = *(const double*)a, db = *(const double*)b;
+  return (da > db) - (da < db);
+}
+double cvar_weight(double *r, int n, double alpha) {
+  if (n <= 0 || alpha <= 0.0 || alpha >= 1.0) return 0.0;
+  qsort(r, n, sizeof(double), cmp);
+  int k = (int)(n * alpha);
+  if (k < 1) k = 1;
+  double s = 0.0;
+  for (int i = 0; i < k; i++) s += r[i];
+  return s / k;
+}
+
 #include <stdint.h>
 
 typedef struct {
