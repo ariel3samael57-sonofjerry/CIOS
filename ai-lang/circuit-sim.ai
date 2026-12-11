@@ -1,3 +1,9 @@
+num v=5.0 r=1000.0
+num i = v / r
+sim step: i
+fallback: gemini groq openrouter local
+paper only no live
+test: assert i==0.005
 // simple circuit simulator stub
 func simulate(c) {
   // stub: no eval
