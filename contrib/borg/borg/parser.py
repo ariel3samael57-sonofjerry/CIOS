@@ -1,16 +1,14 @@
-class Borg:
-    def __init__(self, text):
-        self.text = text
-        self.stack = []
+"""Recursive-descent parser: Lexer tokens -> AST (borg.ast_nodes)."""
 
-    def parse(self):
-        while self.stack:
-            current = self.stack.pop()
-            if isinstance(current, str):
-                self.stack.append(current)
-            else:
-                self.stack.append(current)
-        return self.stack
+try:
+    from borg.ast_nodes import Assign, BinaryOp, Call, Identifier, Literal, UnaryOp
+except ImportError:  # direct module execution
+    from ast_nodes import Assign, BinaryOp, Call, Identifier, Literal, UnaryOp
+
+
+_OP_SYMBOLS = {'PLUS': '+', 'MINUS': '-', 'STAR': '*', 'SLASH': '/',
+               'EQ': '==', 'NE': '!=', 'LT': '<', 'LE': '<=', 'GT': '>', 'GE': '>='}
+
 
 class Parser:
     def __init__(self, lexer):
@@ -38,21 +36,21 @@ class Parser:
     def _comparison(self):
         node = self._additive()
         while self._peek_in(['EQ','NE','LT','LE','GT','GE']):
-            op = self._advance().type
+            op = _OP_SYMBOLS[self._advance().type]
             right = self._additive()
             node = BinaryOp(op, node, right)
         return node
     def _additive(self):
         node = self._multiplicative()
         while self._peek_in(['PLUS','MINUS']):
-            op = self._advance().type
+            op = _OP_SYMBOLS[self._advance().type]
             right = self._multiplicative()
             node = BinaryOp(op, node, right)
         return node
     def _multiplicative(self):
         node = self._unary()
         while self._peek_in(['STAR','SLASH']):
-            op = self._advance().type
+            op = _OP_SYMBOLS[self._advance().type]
             right = self._unary()
             node = BinaryOp(op, node, right)
         return node
@@ -70,6 +68,20 @@ class Parser:
             return Literal(tok.value)
         if tok.type == 'STRING':
             return Literal(tok.value)
+        if tok.type == 'PRINT':
+            if not self._peek('LPAREN'):
+                raise SyntaxError("unclosed")
+            self._advance()
+            args = []
+            if not self._peek('RPAREN'):
+                args.append(self._expr())
+                while self._peek('COMMA'):
+                    self._advance()
+                    args.append(self._expr())
+            if not self._peek('RPAREN'):
+                raise SyntaxError("unclosed")
+            self._advance()
+            return Call(Identifier('print'), args)
         if tok.type == 'IDENT':
             if self._peek('LPAREN'):
                 self._advance()
