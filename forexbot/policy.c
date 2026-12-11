@@ -1,5 +1,5 @@
 int gate_A(double pwin, double awin, double ploss, double aloss) { double e = pwin*awin - ploss*aloss; return e > 0; }
-int gate_B(double e) { return e > 0.1; }
+int gate_B(double e) { return e > 0; }
 int gate_C(double e, double dd) { return e > dd*0.5; }
 int gate_D(double wr, double pf) { return wr > 0.55 && pf > 1.5; }
 int gate_E(double rrr) { return rrr > 2.0; }
