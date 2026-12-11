@@ -1,4 +1,10 @@
 #include <stdint.h>
+    if ((e1 > e5 && e5 > e15) || (e1 < e5 && e5 < e15))
+        return 1;
+    return 0;
+}
+
+int multi_tf_ema_align(int e1, int e5, int e15) {
 
 /* paper-only Kelly estimator; no mainnet */
 double kelly_fraction(double p, double b) {
