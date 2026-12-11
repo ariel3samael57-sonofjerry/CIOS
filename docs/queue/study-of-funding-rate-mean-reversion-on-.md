@@ -1,0 +1,6 @@
+# Study Of Funding Rate Mean Reversion On 
+
+<!-- drafted by the CIOS dev queue (job #8004, model tier large); merged on green CI, reported -->
+## Study of funding rate mean-reversion on perpetual contracts
+
+Paper historical analysis examines funding rate sequences from public exchange records to identify mean-reversion patterns on perpetual contracts. The study runs exclusively on test data and simulated environments. No mainnet activity, live orders, or wallet keys are involved at any stage. CIOS kernel components such as paper_backtest.c and paper_fitness.c supply the fixed-point evaluation routines that score each regime. The cios-model processes inputs through the ordered fallback chain of gemini, groq, openrouter, and local execution when remote endpoints are unavailable. Real logic resides in the target modules rather than stubs or comments. Tests are constructed to fail without the implemented change, after which the host gate and CI pipeline must both report green status. Evidence consists of the recorded test output together with the minimal unified diff that produced the passing result. All steps remain within the documented paper-only constraints and respect the t3.micro load guard.
