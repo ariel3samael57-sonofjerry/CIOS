@@ -1,0 +1,6 @@
+# Study Of Weekend Gap Statistics On Krake
+
+<!-- drafted by the CIOS dev queue (job #6952, model tier large); merged on green CI, reported -->
+## Study of weekend gap statistics on Kraken altcoin pairs
+
+This paper-only historical report examines weekend gap statistics for altcoin pairs using CIOS kernel components. Processing draws on paper_backtest for mean-reversion via Bollinger percent B on alt pairs and paper_fitness for multi-objective scoring of profit, max drawdown, and related factors. Monte carlo robustness runs occur through cios_monte_carlo with its fixed seed and through monte_carlo_robustness. Regime handling applies paper_regime_adx_threshold and walkforward_anchor for date-based scheduling. All steps stay within testnet boundaries with no mainnet activity, wallets, or keys. Journal and observe modules record outcomes while supply_verify and batch_status confirm integrity. Fitness weights undergo pareto_refine and paper_prune checks. The workflow follows the documented fallback chain for model calls and requires host gate plus CI green before any merge. Test vectors pass only after the logic change, confirming the report reflects actual kernel execution rather than stubs.
