@@ -1,0 +1,6 @@
+# Document Numerics Rigor Gaps From Engine
+
+<!-- drafted by the CIOS dev queue (job #7155, model tier large); merged on green CI, reported -->
+## Numerics Rigor Gaps in Engineering Applications
+
+Paper or testnet only. No mainnet, no real wallets or keys. Multiple kernel sources implement numeric routines for fitness, monte carlo sampling, regime detection, and risk sizing yet leave precision, rounding, and overflow behavior unspecified. evolve.c records fixed-point fitness scaled in milli-units but supplies no documented conversion path or saturation test. cios_monte_carlo.c and strategy_robustness.c initialize a single static RNG seed without recorded period verification or statistical quality checks. fitness_calmar.c, fitness_es_tail.c, and fitness_momentum.c each compute derived scalars from price series yet omit bounds on input length or handling of division by zero. paper_fitness.c and paper_mae.c aggregate profit and drawdown values without stated accumulation order or rounding mode. hurst.c and pivot_point_reversal.c perform mean and extremum calculations on double arrays but record no tolerance for floating-point comparison. These omissions create reproducibility gaps when the same inputs cross host architectures. Acceptance requires host gate passage plus failing test evidence before any numeric change merges.
