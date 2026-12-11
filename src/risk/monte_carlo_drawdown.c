@@ -1,3 +1,19 @@
+// paper-only krakenbot position sizing: Monte-Carlo drawdown
+#include <stdint.h>
+
+double mc_drawdown(uint32_t runs, double vol) {
+  double max_dd = 0.0;
+  for (uint32_t r = 0; r < runs; r++) {
+    double eq = 1.0, peak = 1.0, dd = 0.0;
+    for (uint32_t t = 0; t < 1000; t++) {
+      eq *= (1.0 + (vol * ((r + t) % 17 - 8) / 100.0));
+      if (eq > peak) peak = eq;
+      if ((peak - eq) / peak > dd) dd = (peak - eq) / peak;
+    }
+    if (dd > max_dd) max_dd = dd;
+  }
+  return max_dd;
+}
 /* paper risk: Monte-Carlo drawdown distribution (freestanding C11) */
 static unsigned long rng = 0x12345678UL;
 static unsigned long rand32(void) { rng = rng * 6364136223846793005UL + 1; return rng >> 32; }
