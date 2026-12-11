@@ -43,6 +43,12 @@ static int32_t mean_rev_walkforward(const int32_t *prices, int32_t n, int32_t wi
     return wins;
 }
 
+int32_t aggregate_mtf(int32_t s1h, int32_t s4h) {
+	if (s1h == s4h && s1h != 0)
+		return s1h;
+	return 0;
+}
+
 /* Paper Kraken: multi-timeframe RSI confluence (paper only) */
 int32_t paper_kraken_rsi_confluence(uint32_t tf1, uint32_t tf2, uint32_t tf3) {
     if (tf1 > 70 && tf2 > 70 && tf3 > 70) return 1;  /* short */
