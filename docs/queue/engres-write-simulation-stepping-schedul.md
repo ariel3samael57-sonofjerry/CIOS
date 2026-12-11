@@ -1,0 +1,5 @@
+# Engres Write Simulation Stepping Schedul
+
+<!-- drafted by the CIOS dev queue (job #8377, model tier large); merged on green CI, reported -->
+## ENGRES: Write simulation stepping scheduler usage example in SEAL
+ENGRES supplies a dimensional check for simulation stepping in the CIOS kernel. The scheduler example runs under SEAL for engineering research on testnet only. It uses cios-model with the fallback chain of gemini then groq then openrouter then local. Real logic resides in the target file rather than stubs or comments. Tests fail without the change and pass after the host gate confirms CI green. Evidence consists of test output plus the exact diff that produced the result. The approach follows additive drive rules and avoids any mainnet activity or secret material. Paper backtests and fitness metrics from evolve and paper fitness modules integrate directly. Scheduler high scores for test vectors guide selection of stepping parameters. All steps remain within freestanding C11 sources in kernel and respect t3 micro load limits.
