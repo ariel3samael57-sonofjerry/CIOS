@@ -1,0 +1,12 @@
+fn solve(A: Matrix, b: Vector) -> Vector {
+    let lu = factor_lu(A)
+    let y = forward_sub(lu.L, b)
+    back_sub(lu.U, y)
+}
+
+fn main() {
+    let A = matrix([[4.0, 3.0], [6.0, 3.0]])
+    let b = vector([10.0, 12.0])
+    let x = solve(A, b)
+    assert_eq(x, vector([1.5, 1.0]))
+}
