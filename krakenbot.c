@@ -1,5 +1,25 @@
 #include <stdint.h>
 
+static uint64_t permute(uint64_t *returns, size_t n, uint32_t seed) {
+    uint64_t sum = 0;
+    for (size_t i = 0; i < n; i++) {
+        size_t j = (seed + i) % n;
+        sum += returns[j];
+    }
+    return sum;
+}
+
+int kraken_monte_carlo(const uint64_t *strat_returns, size_t n, uint32_t iters) {
+    uint64_t base = 0;
+    for (size_t i = 0; i < n; i++) base += strat_returns[i];
+    uint32_t robust = 0;
+    for (uint32_t k = 0; k < iters; k++) {
+        if (permute((uint64_t*)strat_returns, n, k) < base) robust++;
+    }
+    return (robust * 100) / iters;
+}
+#include <stdint.h>
+
 static double kraken_fitness(double profit, uint32_t trades, uint32_t window) {
     if (window == 0) return profit;
     double freq = (double)trades / (double)window;
