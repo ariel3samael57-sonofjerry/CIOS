@@ -1,0 +1,13 @@
+## discrete event stepper (AI lang example)
+fn step(state, events):
+    for e in events:
+        if e.time >= state.now:
+            state = apply(state, e)
+    return state
+
+fn apply(s, e):
+    s.now = e.time
+    if e.kind == "tick":
+        s.count += 1
+    return s
+## test: step yields count==1 after one tick
