@@ -53,3 +53,10 @@ The SEAL journal hook contract defines a minimal integration point for engineeri
 Acceptance requires concrete logic inside the target file rather than stubs, comments, or scaffolding. Tests must fail in the absence of the change and pass once the hook is present. The host gate must succeed and CI must report green before any merge. Evidence consists of captured test output together with the exact unified diff that produced the result.
 
 The contract limits scope to additive changes only. Existing journal paths in kernel/journal.c and syscall_journal.c remain untouched except for the new hook registration. Every token in the resulting document earns its place by stating a verifiable requirement or constraint.
+
+<!-- drafted by the CIOS dev queue (job #8265, model tier large); merged on green CI, reported -->
+## SEAL Journal Hook Contract Specification
+
+The SEAL journal hook contract defines a minimal interface for logging kernel events in future CIOS editions. The contract requires a single entry point that accepts a message string and an optional sequence identifier. Implementations must record entries to an in-memory ring or journal buffer without external dependencies. All operations remain confined to paper or testnet environments. No mainnet activity, wallet access, or live keys are permitted at any stage.
+
+The interface supports fallback model selection through cios-model using the ordered chain gemini, groq, openrouter, and local. Each call returns a status code indicating success or a defined error class. Acceptance criteria demand executable logic inside the target module, failing tests that pass only after the change, and verified host gate plus CI results. Evidence consists of test output logs paired with the exact unified diff that introduced the logic. The specification avoids stubs, scaffolding, or comment-only placeholders. Changes must remain additive and respect load limits on constrained hardware.
