@@ -1,3 +1,12 @@
+#include <stddef.h>
+
+int ichimoku_breakout(const double *high, const double *low, const double *close, size_t n, double *signal) {
+    if (n < 52 || !high || !low || !close || !signal) return 0;
+    double tenkan = (high[n-9] + low[n-9]) / 2.0;
+    double kijun = (high[n-26] + low[n-26]) / 2.0;
+    *signal = (close[n-1] > tenkan && close[n-1] > kijun) ? 1 : 0;
+    return 1;
+}
 #include <stdint.h>
 
 /* Ichimoku cloud filter for paper strategies (freestanding C11) */
