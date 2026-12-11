@@ -1,3 +1,8 @@
+double obv(double c, double pc, double v, double po) {
+    if (c > pc) return po + v;
+    if (c < pc) return po - v;
+    return po;
+}
 #include <stdint.h>
 
 double cios_paper_obv(double close, double vol, double prev_obv, double prev_close) {
