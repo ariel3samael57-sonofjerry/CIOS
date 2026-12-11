@@ -1,3 +1,10 @@
+#include <stddef.h>
+
+void *dataset_load(const char *path, size_t *out_size) {
+    (void)path;
+    if (out_size) *out_size = 0;
+    return NULL;
+}
 void dataset_load(const char *p) {
     skynet_file_read(p);
     skynet_file_close(p);
