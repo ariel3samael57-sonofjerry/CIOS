@@ -1,0 +1,4 @@
+units linalg
+fn dot(u,v) { sum(u[i]*v[i]) }
+fn scale(u,s) { map(u, x->x*s) }
+test dot([1m,2m],[3,4]) == 11 m^2
