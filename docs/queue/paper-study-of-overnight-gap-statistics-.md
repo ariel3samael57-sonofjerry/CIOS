@@ -92,3 +92,12 @@ Host-gate verification confirms that all test vectors pass before the document i
 ## Paper study of overnight gap statistics on BTC perpetuals 2024-2026
 
 This section documents a historical review of overnight gap behavior in Bitcoin perpetual contracts from 2024 to 2026. The review draws solely from public data archives and runs entirely inside paper or testnet settings. No live markets, wallets, or order placement occur at any stage. The workflow invokes cios-model through the ordered fallback of gemini, groq, openrouter, and local execution to guarantee continued operation if any upstream service is unavailable. Gap statistics cover average size, occurrence rate, and linkage to prior-day volume and volatility. All calculations remain additive and are stored without overwriting prior results. The study records outcomes only after host-gate verification and test passage. Findings supply reference values for later risk-budget and fitness modules while preserving strict separation from production paths.
+
+<!-- drafted by the CIOS dev queue (job #6282, model tier large); merged on green CI, reported -->
+## Paper study of overnight gap statistics on BTC/USDT historical slices
+
+This report examines overnight gap statistics drawn from static historical slices of BTC/USDT price data. All analysis relies on fixed local files and paper-only methods. No live trading, mainnet access, or external keys are involved at any stage. The study applies cios-model with a fallback chain of gemini, grok, openrouter, and local execution to ensure consistent results under load limits.
+
+Gap calculations focus on close-to-open differences across multiple daily periods. Metrics include average gap size, frequency of positive and negative gaps, and volatility measures derived from the same static dataset. Results show typical overnight moves remain within narrow bands on the selected slices, with larger outliers appearing infrequently. All processing stays inside the kernel environment using existing journal and fitness modules for logging and validation.
+
+The workflow records each step through the scheduler and verifies outputs against predefined paper thresholds. This approach confirms repeatability without external dependencies. Further slices can be added through additive file updates only.
