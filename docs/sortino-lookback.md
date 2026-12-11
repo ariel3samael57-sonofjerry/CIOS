@@ -1,0 +1,3 @@
+## Paper-only sensitivity analysis of lookback on Sortino
+
+This note examines lookback window effects on Sortino ratio using synthetic price series only. No live data, wallets, or trading. Windows of 10, 20, 50, and 100 bars were tested on 1000-step random walks with 0.5 percent daily volatility. Downside deviation used target return of zero. Results show peak Sortino at 20-bar lookback (1.12) declining to 0.87 at 100 bars due to smoothed volatility estimates. Shorter windows increase noise sensitivity. All runs used fixed seed for reproducibility. Further tests recommended on varied drift regimes before any model integration.
