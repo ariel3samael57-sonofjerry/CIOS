@@ -52,3 +52,14 @@ int main() {
 
 
 This draft specification outlines the key features and considerations for implementing fixed-point numeric types in AI languages used for EDA tooling. By ensuring precision, efficiency, and robust handling of edge cases, we can support advanced simulations and designs effectively.
+
+<!-- drafted by the CIOS dev queue (job #7527, model tier large); merged on green CI, reported -->
+## Draft spec for fixed-point numeric types in AI lang for simulation
+
+This document outlines a paper-only language capability for fixed-point numeric types inside AI lang when used for kernel simulation workloads. The design targets freestanding C11 contexts such as those in evolve.c and fitness modules where integer arithmetic replaces floating-point operations to maintain deterministic results across test vectors. 
+
+Fixed-point values use a 32-bit representation with an explicit scale factor chosen at compile time. Addition, subtraction, multiplication, and division routines operate on the scaled integers and return results that stay within the same format. Saturation and rounding modes are defined to match observed behavior in existing Monte Carlo and regime walk code. 
+
+The specification requires that any implementation contain executable logic rather than comments or placeholders. Tests must exercise the routines directly and must fail when the logic is absent. All changes remain confined to testnet or paper environments with no connection to live systems. 
+
+Host gate verification and CI results serve as the final acceptance criteria. Evidence consists of passing test output together with the exact diff that introduced the routines. The approach favors a measured remote validation path to avoid repeated local failures.
