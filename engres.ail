@@ -1,0 +1,5 @@
+func engres_add(a, da, b, db) {
+  res = a + b
+  dres = sqrt(da*da + db*db)
+  return res, dres
+}
