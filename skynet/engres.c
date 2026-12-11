@@ -1,3 +1,14 @@
+#include <stdint.h>
+
+typedef struct {
+    int64_t value;
+    uint8_t dim[4];
+} dim_vec4;
+
+static inline dim_vec4 dim_add(dim_vec4 a, dim_vec4 b) {
+    dim_vec4 r = {a.value + b.value, {a.dim[0], a.dim[1], a.dim[2], a.dim[3]}};
+    return r;
+}
 double engres_series(double a, double b) { return a + b; }
 int engres_window(const double *ts, size_t n, size_t w, double *out) {
     if (!ts || !out || w == 0 || n < w) return -1;
