@@ -1,3 +1,15 @@
+#include <stdint.h>
+static int32_t mean_rev(int32_t *p, int n, int32_t lo, int32_t hi) {
+    int32_t pos = 0, pnl = 0;
+    for (int i = 1; i < n; i++) {
+        if (p[i] < lo && pos <= 0) { pos = 1; pnl -= p[i]; }
+        else if (p[i] > hi && pos >= 0) { pos = -1; pnl += p[i]; }
+    }
+    if (pos > 0) pnl += p[n-1];
+    else if (pos < 0) pnl -= p[n-1];
+    return pnl;
+}
+int main(void) { return 0; }
 /* walk-forward backtest loop
  * ------------------------------------------------------------
  * This file implements a simple walk‑forward backtest driver for
