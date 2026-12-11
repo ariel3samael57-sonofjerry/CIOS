@@ -1,3 +1,14 @@
+## Paper Kraken Fitness Report
+
+This report computes risk metrics on simulated paper data only.
+Calmar ratio equals annualized return divided by maximum drawdown.
+Ulcer index sums squared drawdowns and takes the square root.
+Both metrics use daily closes from testnet history.
+No mainnet activity, no keys, and no live orders appear.
+Fallback chain selects gemini then groq then openrouter.
+All values remain below configured t3.micro load limits.
+Scheduler records this as kind doc with milestone M6.
+Further runs will append additive entries only.
 ## Paper Kraken multi-objective evolve
 
 Multi-objective fitness adds turnover cost to penalize excessive position changes during paper evolution. Objectives balance return, drawdown, and turnover on testnet data only. Scheduler selects variants by weighted score without live orders or keys. Fallback chain uses gemini then groq then openrouter. All runs stay paper-only and respect t3.micro guard. Small patch adds cost term to evolve loop. No secrets, no mainnet, additive drive only. CI green before merge.
