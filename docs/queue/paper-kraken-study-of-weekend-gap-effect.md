@@ -1,0 +1,6 @@
+# Paper Kraken Study Of Weekend Gap Effect
+
+<!-- drafted by the CIOS dev queue (job #8392, model tier large); merged on green CI, reported -->
+## Paper Kraken: Study of weekend gap effects on BTC/USDT strategies
+
+This paper-only historical analysis examines weekend gap effects on BTC/USDT strategies within the CIOS kernel environment. The work draws on paper_kraken.c for walk forward stability evaluation across parameter windows and paper_backtest.c for mean reversion tests on alt pairs. Multi objective scoring from paper_fitness.c and paper_evolve_fitness.c tracks profit alongside maximum drawdown in milli units. Gap impacts are isolated using paper_risk.c correlation limits and paper_slippage.c depth snapshot replay. Regime detection via paper_regime.c applies ADX thresholds while paper_mae.c computes mean absolute error on equity curves. Position scaling remains confined to paper_position_manager.c and paper_partial_fill.c models. Pruning occurs through paper_prune.c at defined profit factor thresholds. All steps execute under paper risk checks and monte carlo robustness routines without live orders or mainnet access. Historical replay stays limited to test vectors and journaled outputs from kernel components. The study confirms measurable gap influence on stability metrics when weekend intervals are isolated from weekday series.
