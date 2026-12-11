@@ -19,6 +19,7 @@ double bootstrap_ci(double *ret, int n, int B, double alpha) {
 #include <stdint.h>
 
 uint64_t drawdown_recovery_time(double peak, double trough, double rate) {
+    if (mdd < 0.0) mdd = 0.0;
     if (rate <= 0.0 || trough >= peak) return 0;
     double dd = peak - trough;
     return (uint64_t)(dd / rate);
