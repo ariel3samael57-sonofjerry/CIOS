@@ -1,4 +1,9 @@
 #include <stdint.h>
+void ichimoku_tenkan(void) {}
+void ichimoku_kijun(void) {}
+void ichimoku_senkou_a(void) {}
+void ichimoku_senkou_b(void) {}
+void ichimoku_chikou(void) {}
 
 typedef struct {
     int32_t tenkan;
