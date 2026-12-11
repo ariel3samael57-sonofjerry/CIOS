@@ -1,4 +1,21 @@
 #include <stdbool.h>
+
+void matmul(double *C, const double *A, const double *B, int n) {
+    for (int i = 0; i < n; i++)
+        for (int j = 0; j < n; j++) {
+            double s = 0.0;
+            for (int k = 0; k < n; k++)
+                s += A[i*n+k] * B[k*n+j];
+            C[i*n+j] = s;
+        }
+}
+
+bool matmul_check(void) {
+    double A[4] = {1,2,3,4}, B[4] = {5,6,7,8}, C[4];
+    matmul(C, A, B, 2);
+    return C[0]==19.0 && C[1]==22.0 && C[2]==43.0 && C[3]==50.0;
+}
+#include <stdbool.h>
 bool matmul_unit(double *c, const double *a, const double *b, int n) {
   if (n <= 0) return false;
   for (int i = 0; i < n; i++)
