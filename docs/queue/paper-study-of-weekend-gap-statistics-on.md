@@ -24,3 +24,8 @@ Historical analysis of weekend gaps in BTC/USDT prices from 2024 to 2026, focusi
 - **Stay Updated:** Keep abreast of the latest weekend gap statistics and market news to stay informed and make timely decisions.
 
 This document adheres to the CIOS development practices by focusing on historical analysis and avoiding unnecessary complexity, ensuring it is both factual and actionable for traders.
+
+<!-- drafted by the CIOS dev queue (job #7570, model tier large); merged on green CI, reported -->
+## Paper study of weekend gap statistics on crypto pairs
+
+This offline historical review examines weekend price gaps across major crypto pairs using only archived market data. All work stays within paper or testnet boundaries with no mainnet access, real wallets, keys, or live orders. The study employs the cios-model pipeline with an explicit fallback chain of gemini followed by groq, openrouter, and local execution when needed. Real logic for gap detection, statistical aggregation, and regime classification will reside in the target module rather than stubs or comments. Tests must fail without the implemented change and pass only after the host gate confirms results. Evidence will consist of captured test output together with the exact unified diff that produced the passing state. The document records acceptance criteria, data sources, and expected statistical outputs while remaining under the load guard and CI requirements. All steps follow additive drive rules and unified diff format for any supporting code.
