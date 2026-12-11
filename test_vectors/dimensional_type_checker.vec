@@ -1,0 +1,6 @@
+## dim type vectors
+len*wid=area: pass
+len+time: fail
+mass*acc=force: pass
+vec3+vec3: pass
+scalar*vec: pass
