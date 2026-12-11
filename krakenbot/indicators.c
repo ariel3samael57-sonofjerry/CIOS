@@ -1,3 +1,16 @@
+static double vrsi(const double *p, const double *v, int n) {
+  if (n < 2) return 50.0;
+  double up = 0, dn = 0, w = 0;
+  for (int i = 1; i < n; i++) {
+    double d = p[i] - p[i-1];
+    double vw = v[i];
+    if (d > 0) up += d * vw; else dn -= d * vw;
+    w += vw;
+  }
+  if (w == 0) return 50.0;
+  double rs = (dn == 0) ? 100 : (up / dn);
+  return 100 - (100 / (1 + rs));
+}
 /* paper-only MACD hist filter */
 double macd_hist_filter(double macd, double sig) {
     return macd - sig;
