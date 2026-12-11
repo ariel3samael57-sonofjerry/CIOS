@@ -1,0 +1,11 @@
+fn step(x, v, a, dt):
+    v = v + a * dt
+    x = x + v * dt
+    return x, v
+
+fn simulate(steps, x0, v0, a, dt):
+    x = x0
+    v = v0
+    for i in 0..steps:
+        x, v = step(x, v, a, dt)
+    return x, v
