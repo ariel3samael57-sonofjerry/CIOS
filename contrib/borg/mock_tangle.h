@@ -1,1 +1,0 @@
-/* placeholder for consistent MockTangle decl */
