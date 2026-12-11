@@ -36,3 +36,12 @@ Historical analysis of overnight gap patterns relies exclusively on public marke
 Public datasets supply daily open and close prices across multiple alt pairs to quantify gap size, frequency, and subsequent reversion behavior. Paper fitness functions already present in the kernel tree, including paper_backtest and paper_mae modules, supply the measurement logic. These functions accept equity series and return scalar metrics without requiring external services. 
 
 Validation occurs through host gate checks followed by CI execution that must remain green. Test cases exercise the gap detection path and fail when the measurement logic is absent, confirming that the implementation supplies concrete behavior rather than placeholders. Output consists of tabulated gap statistics and regression summaries derived from the public records. All steps adhere to additive documentation rules and avoid any modification of existing source files outside the designated queue directory.
+
+<!-- drafted by the CIOS dev queue (job #7332, model tier large); merged on green CI, reported -->
+## Paper study of overnight gap patterns on BTC 2025-2026
+
+This section records a historical analysis of overnight gap patterns observed on BTC during 2025-2026. All work remains confined to paper or testnet environments. No mainnet activity, real wallets, keys, or live orders are involved at any stage. The study draws on existing CIOS kernel components such as paper_backtest, paper_fitness, monte_carlo_robustness, and walkforward routines to process archived price series. 
+
+Analysis proceeds through the cios-model with the prescribed fallback chain of gemini, then groq, then openrouter, and finally local execution. Input data consists solely of historical records. Metrics track gap size, frequency, and subsequent reversion behavior under multiple volatility regimes. Results feed into multi-objective fitness calculations that weight profit factor against maximum drawdown and stability scores. 
+
+All generated artifacts stay within the documented paper-only modules. Host gate verification and CI checks must pass before any update is accepted. Evidence consists of test output confirming logic execution plus the precise diff that introduced the change. The approach follows additive documentation rules and avoids any scaffolding or stub implementations.
