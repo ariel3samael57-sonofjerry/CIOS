@@ -1,0 +1,6 @@
+# Paper Kraken Report On 2026 Volatility C
+
+<!-- drafted by the CIOS dev queue (job #7761, model tier large); merged on green CI, reported -->
+## Paper Kraken: Report on 2026 volatility clustering patterns
+
+This historical study examines volatility clustering patterns observed in 2026 test data using CIOS kernel modules. All analysis remains confined to paper and testnet environments with no mainnet activity or live assets involved. The kernel sources provide supporting components including paper_backtest.c for mean-reversion checks, paper_evolve_fitness.c for multi-objective scoring, paper_fitness.c for profit and drawdown metrics, paper_mae.c for equity tracking, paper_position_manager.c for scaling logic, paper_risk.c for partial profit targets, paper_slippage.c for depth replay, and paper_regime.c for ADX thresholds. Additional files such as walkforward.c, monte_carlo.c, and fitness_calmar.c contribute robustness and Calmar ratio calculations. These modules enable fixed-point fitness evaluation and regime detection without external dependencies. Results indicate clustered volatility regimes appear in replayed sequences, with stability verified through walk-forward anchors and expected shortfall tails. All outputs stay within documented paper constraints and require host gate confirmation plus passing tests before any further integration.
