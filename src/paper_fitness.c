@@ -1,3 +1,13 @@
+double paper_fitness(double *equity, int n, double lambda) {
+    double peak = equity[0], mdd = 0.0;
+    for (int i = 1; i < n; i++) {
+        if (equity[i] > peak) peak = equity[i];
+        double dd = (peak - equity[i]) / peak;
+        if (dd > mdd) mdd = dd;
+    }
+    return -mdd * lambda;
+}
+
 #include <stdint.h>
 
 double paper_fitness(double profit, double drawdown, double trades) {
