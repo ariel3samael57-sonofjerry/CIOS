@@ -1,3 +1,10 @@
+#include <stdint.h>
+
+double paper_fitness(double profit, double drawdown, double trades) {
+    if (trades < 1.0) return 0.0;
+    double pf = profit / (drawdown > 0.0 ? drawdown : 1.0);
+    return 0.6 * pf + 0.3 * (profit / trades) - 0.1 * drawdown;
+}
 double paper_fitness_calmar(double ret, double mdd) {
     if (mdd <= 0.0) return ret;
 double paper_fitness(double gross_profit, double gross_loss) {
