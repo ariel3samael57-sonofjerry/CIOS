@@ -1,3 +1,10 @@
+double fitness(double pnl, double drawdown_duration) {
+    double base = pnl;
+    if (drawdown_duration > 0.0) {
+        base -= drawdown_duration * 0.05;
+    }
+    return base;
+}
 double max_adverse_excursion(const double *pnl, int n) {
 	double peak = 0.0;
 	double mae = 0.0;
