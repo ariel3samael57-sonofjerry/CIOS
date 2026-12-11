@@ -1,0 +1,5 @@
+## engineering calculator sample
+fn add_units(a, b) { a + b }
+fn dot_linalg(v1, v2) { sum(v1 * v2) }
+print(add_units(1.0, 2.0))
+print(dot_linalg([1,2], [3,4]))
