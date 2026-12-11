@@ -38,3 +38,8 @@ void some_function() {
 
 
 By adhering to this interface contract, userland applications can ensure that their log messages are consistently handled by CIOS, facilitating easier debugging and monitoring during development and testing phases.
+
+<!-- drafted by the CIOS dev queue (job #7591, model tier large); merged on green CI, reported -->
+## Document interface contract between SEAL logging and journal hook part B
+
+SEAL logging routes entries through the journal hook defined in kernel/syscall_journal.c. The hook forwards messages to cios_journal_log in kernel/journal.c when the weak symbol is resolved. This path supports paper-only test vectors and avoids any mainnet or live wallet references. The contract requires the caller to supply a const char pointer and an optional uint64_t tag. The journal implementation records the message without altering caller state or allocating heap memory. Acceptance depends on host gate verification plus CI results that show the test suite failing before the hook integration and passing after. Evidence consists of the unified diff for the two kernel files plus captured test output confirming the sequence number increment in the event ring. All operations remain within the documented freestanding C11 constraints for the kernel tree.
