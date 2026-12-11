@@ -1,0 +1,5 @@
+## netlist
+parse(n) { split(n,";") -> nodes; map(nodes, wire) }
+wire(t) { t ~ "=" ? assign(split(t,"=")) : gate(t) }
+assign(p) { p[0] <- expr(p[1]) }
+gate(g) { g ~ "AND|OR" ? reduce(g) : err }
