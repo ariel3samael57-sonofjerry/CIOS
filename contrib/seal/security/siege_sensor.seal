@@ -1,0 +1,7 @@
+// siege_sensor.seal: shadow tailer + classifier (J4)
+fn main() {
+  let off = checkpoint("/root/cios/state/siege.offset");
+  tail_journal("sshd", off, |l| classify(l, emit_jsonl));
+  tail_file("/var/log/cios-phone-dns.log", off, rotate_safe, classify);
+  hourly_sweep(count_verdicts);
+}
