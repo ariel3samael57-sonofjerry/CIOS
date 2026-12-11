@@ -1,5 +1,22 @@
 /* paper-only Monte Carlo robustness for backtest strategies */
 void monte_carlo_robustness(void) {
+/* Paper-only Monte Carlo backtest for strategy robustness */
+uint32_t monte_carlo_perturb(uint32_t base, uint32_t seed) {
+    uint32_t x = seed;
+    x ^= x << 13;
+    x ^= x >> 17;
+    x ^= x << 5;
+    return base + (x % 100) - 50; /* +/- 50 perturbation */
+}
+
+int run_backtest(uint32_t initial) {
+    uint32_t s = initial;
+    for (int i = 0; i < 1000; i++) {
+        s = monte_carlo_perturb(s, (uint32_t)i + 1);
+    }
+    return s > initial ? 1 : 0; /* robustness pass */
+}
+
     /* cios-model fallback: gemini,groq,openrouter,local */
     /* no mainnet, no keys, no live */
 }
