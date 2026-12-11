@@ -1,0 +1,6 @@
+# Paper Study Of Intraday Volatility Seaso
+
+<!-- drafted by the CIOS dev queue (job #7367, model tier large); merged on green CI, reported -->
+## Paper study of intraday volatility seasonality on major pairs
+
+This document records a historical paper study of intraday volatility seasonality patterns across major currency and equity pairs. All work stays within testnet and paper environments using only archived market data. The study employs the cios-model pipeline with the ordered fallback of gemini, groq, openrouter, and local execution to generate regime labels and seasonality metrics. Kernel modules such as paper_regime.c, paper_backtest.c, and fitness_es_tail.c supply the fixed-point calculations and expected-shortfall weighting. Each run records inputs, outputs, and fitness scores in journal.c entries for later audit. Acceptance requires that real logic paths execute in the target modules, that unit tests fail when the new seasonality filter is removed, and that both host gate and CI checks report green. Evidence consists of captured test output plus the exact unified diff that introduced the filter. The approach follows additive-only changes, minimal token use, and verification before any wider rollout.
