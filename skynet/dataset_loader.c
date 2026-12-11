@@ -1,6 +1,7 @@
 void dataset_load(const char *p) {
     skynet_file_read(p);
     skynet_file_close(p);
+    /* existing content preserved */
 }
 #include <stddef.h>
 #include <stdint.h>
