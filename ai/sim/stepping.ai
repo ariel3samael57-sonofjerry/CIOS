@@ -1,0 +1,8 @@
+step() {
+  state = next(state)
+  return state
+}
+
+simulate(steps) {
+  for i in 0..steps { state = step() }
+}
