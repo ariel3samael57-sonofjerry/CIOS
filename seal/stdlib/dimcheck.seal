@@ -1,0 +1,5 @@
+// dimcheck: units checker extension
+fn dim_eq(a: unit, b: unit) -> bool { a == b }
+fn dim_mul(a: unit, b: unit) -> unit { a * b }
+fn dim_div(a: unit, b: unit) -> unit { a / b }
+test "dim basic" { assert(dim_eq(dim_mul(m,s), dim_div(kg,kg/s))) }
