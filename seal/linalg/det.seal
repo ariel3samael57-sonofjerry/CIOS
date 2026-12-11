@@ -1,4 +1,13 @@
 fn det(m: [[f64]]) -> f64 {
+    if m.len() == 1 { return m[0][0]; }
+    if m.len() == 2 { return m[0][0]*m[1][1] - m[0][1]*m[1][0]; }
+    let mut res = 0.0;
+    for i in 0..m.len() {
+        res += ((-1.0f64).powi(i as i32)) * m[0][i] * det(minor(m,0,i));
+    }
+    res
+}
+fn det(m: [[f64]]) -> f64 {
   if m.len() == 1 { return m[0][0]; }
   if m.len() == 2 { return m[0][0]*m[1][1] - m[0][1]*m[1][0]; }
   0.0
