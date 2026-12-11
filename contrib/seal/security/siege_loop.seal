@@ -1,0 +1,9 @@
+## SEAL SIEGE J11
+weekly: compare verdicts vs outcomes
+alert: precision, residue clustering, missed-class from red-team
+emit: queue-ready spec drafts
+require: shadow agreement report
+no auto-promote
+test: shadow week -> proposal names ssh.service benign-rule + residue counts
+format: proposal tests pass
+guard: no module modified (test verified)
