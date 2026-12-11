@@ -1,0 +1,6 @@
+// HDL gate emitter stub (AI lang)
+func emit_gate(op, a, b) {
+    if op == "and" { return "AND(" + a + "," + b + ")" }
+    if op == "or"  { return "OR("  + a + "," + b + ")" }
+    return "WIRE(" + a + ")"
+}
