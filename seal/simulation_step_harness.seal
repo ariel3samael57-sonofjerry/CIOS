@@ -1,3 +1,15 @@
+module SimulationStepping
+event_queue: Queue<Event>
+step(): void
+  while not event_queue.empty
+    e = event_queue.pop
+    dispatch(e)
+  end
+end
+enqueue(e: Event): void
+  event_queue.push(e)
+end
+end module
 ## SEAL simulation step harness
 stepper: missing
 fallback: gemini->groq->openrouter->local
