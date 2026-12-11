@@ -1,3 +1,10 @@
+#include <stdint.h>
+double kraken_vol_target(double tgt_vol, double cur_vol, double equity) {
+    if (cur_vol <= 0.0) return 0.0;
+    double scale = tgt_vol / cur_vol;
+    if (scale < 0.0) scale = 0.0;
+    return scale * equity;
+}
 #include <stddef.h>
 
 /* risk parity weights via inverse-vol (paper only) */
