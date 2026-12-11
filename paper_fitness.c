@@ -67,6 +67,10 @@ static inline double paper_expectancy(double wr, double aw, double lr, double al
     return wr * aw - lr * al;
 }
 
+float paper_fitness_expectancy(float wr, float aw, float lr, float al) {
+    return expectancy_ratio(wr, aw, lr, al);
+}
+
 double paper_fitness_weighted(uint64_t wins, uint64_t losses, double avg_win, double avg_loss) {
     double wr = (double)wins / (wins + losses);
     double lr = 1.0 - wr;
