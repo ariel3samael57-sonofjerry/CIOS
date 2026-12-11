@@ -1,0 +1,11 @@
+fn matmul_err(A: Matrix, B: Matrix) -> (Matrix, Bound) {
+  let C = zeros(A.rows, B.cols);
+  for i in 0..A.rows {
+    for j in 0..B.cols {
+      for k in 0..A.cols {
+        C[i][j] += A[i][k] * B[k][j];
+      }
+    }
+  }
+  (C, compute_bound(A, B))
+}
