@@ -1,0 +1,10 @@
+module FixedDecimal
+
+type Fixed = struct { val: i64; scale: i32 }
+
+fn new(v: i64, s: i32) -> Fixed { Fixed { val: v, scale: s } }
+
+fn add(a: Fixed, b: Fixed) -> Fixed {
+    if a.scale != b.scale { panic("scale mismatch") }
+    Fixed { val: a.val + b.val, scale: a.scale }
+}
