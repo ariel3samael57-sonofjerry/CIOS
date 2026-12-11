@@ -1,3 +1,12 @@
+#include <stdint.h>
+
+void kraken_corr_heatmap(const double *pairs, uint32_t n, double *out) {
+    for (uint32_t i = 0; i < n; i++) {
+        for (uint32_t j = 0; j < n; j++) {
+            out[i*n + j] = (i == j) ? 1.0 : 0.0;
+        }
+    }
+}
 #include "cios.h"
 
 void paper_kraken_sharpe_pdf(void) {
