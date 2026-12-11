@@ -1,0 +1,5 @@
+fn load_dataset_experiment(path: str) -> result {
+    let data = read_file(path)
+    if data.len == 0 { return err("empty") }
+    parse_experiment(data)
+}
