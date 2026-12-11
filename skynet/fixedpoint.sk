@@ -1,0 +1,8 @@
+fixedpoint: primitive
+  tag unit: string
+  value: int64
+  scale: int32
+  add(a, b): fixedpoint
+    require a.unit == b.unit
+    return fixedpoint(a.unit, a.value + b.value, a.scale)
+  # test_vectors only; no mainnet, no keys
