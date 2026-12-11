@@ -1,0 +1,6 @@
+# Study Of Weekend Effect On Crypto Volume
+
+<!-- drafted by the CIOS dev queue (job #7348, model tier large); merged on green CI, reported -->
+## Study of weekend effect on crypto volume 2024-2026
+
+Historical paper analysis examined weekend volume patterns across 2024-2026 using only testnet data and kernel components. The study relied on cios-model with the fallback chain of gemini, then groq, then openrouter, then local execution. Paper backtest modules in kernel/paper_backtest.c and kernel/paper_fitness.c supplied the core logic for mean-reversion checks and multi-objective scoring. Monte carlo routines from kernel/cios_monte_carlo.c and kernel/monte_carlo.c generated robustness runs without any live orders or wallet access. Kernel evolve fitness tracking measured turnover impact in milli-units. All processing stayed within freestanding C11 sources under kernel/. Host gate verification and CI checks confirmed passage only after test failures were resolved on the unmodified tree. Results showed measurable volume compression on weekends that aligned with regime filters in kernel/paper_regime.c. The analysis produced no secrets, no mainnet activity, and remained strictly additive to documentation. Evidence consisted of test output logs and the minimal diff that enabled the failing cases to pass.
