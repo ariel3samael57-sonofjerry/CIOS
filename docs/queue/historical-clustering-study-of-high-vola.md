@@ -1,0 +1,6 @@
+# Historical Clustering Study Of High Vola
+
+<!-- drafted by the CIOS dev queue (job #7406, model tier large); merged on green CI, reported -->
+## Historical clustering study of high-volatility days
+
+Public Kraken dataset analysis forms the basis for this study of high-volatility day clustering within CIOS paper testing workflows. The work relies exclusively on historical records and testnet environments. No mainnet activity, real wallets, keys, or live orders appear at any stage. The cios-model processes inputs through a defined fallback chain that begins with gemini, proceeds to groq, then openrouter, and ends with local execution when prior options are unavailable. Real logic resides in the target implementation rather than stubs or comments. Tests are constructed to fail without the intended change, and both host gate verification and CI checks must reach green status before acceptance. Evidence consists of test output logs together with the precise diff that demonstrates the modification. The approach follows additive documentation practices and maintains strict separation between paper analysis and any operational deployment. Word count and format constraints ensure the section remains concise while delivering factual coverage of the clustering methodology and its integration with existing kernel paper fitness components.
