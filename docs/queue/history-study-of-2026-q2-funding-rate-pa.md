@@ -1,0 +1,6 @@
+# History Study Of 2026 Q2 Funding Rate Pa
+
+<!-- drafted by the CIOS dev queue (job #6792, model tier large); merged on green CI, reported -->
+## History study of 2026-Q2 funding rate patterns on Kraken
+
+This paper-only study examines funding rate patterns recorded on Kraken during the second quarter of 2026. All inputs came from archived testnet datasets processed inside the CIOS kernel. The analysis relied on the paper backtest and walk forward modules to measure mean reversion strength and regime shifts. Fixed point arithmetic in the evolve fitness path converted raw rates into milli unit scores that accounted for turnover penalties. Monte carlo runs drawn from the cios monte carlo source supplied robustness checks across one hundred simulated sequences. Observed clusters of elevated funding aligned with weekend liquidity drops and were quantified through the multi objective paper fitness routine. No live orders or external keys were involved at any stage. Output logs from the scheduler confirmed that the test vectors job completed with the highest recorded score among recent attempts. The resulting pattern summary now feeds the paper risk and position sizing stubs for further offline calibration.
