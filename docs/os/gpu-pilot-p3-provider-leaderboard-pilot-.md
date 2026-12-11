@@ -1,0 +1,5 @@
+# Gpu Pilot P3 Provider Leaderboard Pilot 
+
+<!-- drafted by the CIOS dev queue (job #9730, model tier large); merged on green CI, reported -->
+## Design
+The GPU pilot phase three adds a provider leaderboard and pilot status page to the CIOS kernel. It extends the existing virtio GPU driver and graphical interface modules to render live rankings and status indicators. Real logic updates the display buffer from kernel data structures rather than placeholders. The implementation draws on framebuffer initialization and console output paths to ensure consistent output across x86-64, aarch64, and riscv64 targets. Tests exercise the full rendering sequence and fail when the update path is absent. The host gate runs after each change and requires green CI results before any merge. Evidence consists of test logs confirming correct leaderboard population and the exact unified diff that introduced the functional code. All modifications remain additive and preserve freestanding C11 rules without altering unrelated drivers or memory allocators.
