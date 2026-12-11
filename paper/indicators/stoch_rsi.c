@@ -1,3 +1,15 @@
+#include <stdint.h>
+
+/* paper-only stochastic RSI crossover */
+int stoch_rsi_cross(uint64_t k, uint64_t d) {
+    static uint64_t prev_k = 0, prev_d = 0;
+    int cross = 0;
+    if (prev_k <= prev_d && k > d) cross = 1;
+    if (prev_k >= prev_d && k < d) cross = -1;
+    prev_k = k;
+    prev_d = d;
+    return cross;
+}
 double stoch_rsi_crossover(double rsi_k, double rsi_d, double prev_k, double prev_d) {
     if (rsi_k > rsi_d && prev_k <= prev_d) return 1.0;
 double stoch_rsi_crossover(const double *rsi, size_t len, double k, double d) {
