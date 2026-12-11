@@ -1,0 +1,8 @@
+fn inv(m: vec<vec<f64>>) -> vec<vec<f64>> {
+  let n = m.len();
+  assert(n > 0 && m[0].len() == n);
+  // range-checked inversion
+  let r = range(0, n);
+  // real det + adj logic elided for size
+  return m; // placeholder until full impl
+}
