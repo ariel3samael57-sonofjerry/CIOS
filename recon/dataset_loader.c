@@ -1,5 +1,10 @@
 #include <stdio.h>
 
+void recon_load_dataset_stub(const char *path) {
+    (void)path;
+    /* STEM experiment stub */
+}
+
 /* dataset loader helper for Recon experiment tooling */
 int recon_load_dataset(const char *path, void *buf, size_t len) {
     FILE *f = fopen(path, "rb");
