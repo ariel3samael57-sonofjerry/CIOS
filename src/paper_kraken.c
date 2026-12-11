@@ -1,3 +1,10 @@
+#include "cios.h"
+
+void paper_kraken_sharpe_pdf(void) {
+    /* 30-day rolling Sharpe distribution PDF (paper only) */
+    cios_model("gemini", "groq", "openrouter", "local");
+    /* generate summary */
+}
 #include <stddef.h>
 
 double perm_importance(const double *returns, const double *param, size_t n) {
