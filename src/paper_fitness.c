@@ -1,3 +1,8 @@
+#include "paper_fitness.h"
+
+double information_ratio(double ret, double bench, double track_err) {
+    return (ret - bench) / track_err;
+}
 double paper_fitness_calmar(double ret, double mdd) {
     if (mdd <= 0.0) return ret;
     return ret / mdd;
