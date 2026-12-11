@@ -1,3 +1,11 @@
+/* paper validation: walk-forward + embargo */
+static int walk_forward_embargo(int folds, int embargo) {
+    for (int i = 0; i < folds; i++) {
+        if (embargo > 0) apply_embargo(i, embargo);
+        validate_fold(i);
+    }
+    return 0;
+}
 #include <stdint.h>
 
 /* Paper Kraken walk-forward with synthetic embargo */
