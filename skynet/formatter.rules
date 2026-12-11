@@ -1,0 +1,7 @@
+indent: 4
+max_line: 80
+brace_style: allman
+no_tabs: true
+sort_includes: true
+align_assign: false
+kernel_style: true
