@@ -1,6 +1,11 @@
 func dot(v1: vec, v2: vec) -> scalar {
     assert(len(v1) == len(v2))
     sum: scalar = 0
+}
+
+fn norm(v: Vec<unit>) -> scalar<unit> {
+    let s = dot(v, v)
+    sqrt(s)
     for i in 0..len(v1) { sum += v1[i] * v2[i] }
     sum
 }
