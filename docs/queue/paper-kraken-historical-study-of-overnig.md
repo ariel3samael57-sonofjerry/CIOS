@@ -15,3 +15,12 @@ Findings indicate consistent gap clustering during low-volume windows, with mean
 ## Paper Kraken: Historical study of overnight funding rate impact on BTC
 
 The CIOS kernel supplies paper-only modules for research on Kraken data. paper_kraken.c maintains a static trade_count variable to record simulated activity. paper_position_manager.c supplies partial profit scaling limited to testnet conditions. paper_risk.c contains a Kelly variant for risk calculations in paper environments. These files combine with paper_backtest.c and paper_fitness.c to examine overnight funding rate effects on BTC holdings. All processing stays inside the kernel's paper regime with no mainnet connections. evolve.c supplies fixed-point fitness scoring that accounts for turnover when funding rates change. The study uses only existing kernel structures such as those in paper_regime.c and paper_mae.c. Results remain confined to historical simulation outputs.
+
+<!-- drafted by the CIOS dev queue (job #7747, model tier large); merged on green CI, reported -->
+## Paper Kraken: Historical study of overnight gap patterns on BTC
+
+This section documents an offline analysis of overnight gap patterns on BTC using only public historical datasets. All work remains confined to paper or testnet environments with no mainnet activity, real wallets, keys, or live orders permitted at any stage. The study employs the cios-model pipeline with an explicit fallback chain of gemini followed by groq, openrouter, and local execution to ensure continuity when remote endpoints are unavailable.
+
+Kernel components such as paper_kraken.c supply the walk_forward_stability routine that processes parameter windows against recorded price series. Supporting modules including paper_fitness.c, paper_mae.c, and paper_slippage.c contribute multi-objective scoring, mean absolute error tracking, and depth-based cost estimates drawn from replayed order books. Data ingestion occurs through documented public sources only, with results stored additively in the drive layer.
+
+Validation requires that host gate checks and CI pipelines both pass before any merge. Tests must demonstrate failure in the absence of the implemented logic, confirming that changes deliver measurable behavior rather than placeholders. Evidence consists of captured test output together with the precise unified diff that produced the passing state. The approach prioritizes minimal, verifiable increments that satisfy the documented acceptance criteria while respecting load limits on the target hardware.
