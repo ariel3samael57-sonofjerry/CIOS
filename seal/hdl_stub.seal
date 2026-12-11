@@ -1,0 +1,11 @@
+module hdl_stub_gen
+  input netlist: GateNetlist
+  output stub: HDLModule
+
+fn generate(netlist) -> stub:
+  stub = HDLModule(name: "stub_" + netlist.name)
+  for g in netlist.gates:
+    stub.add_port(g.name, g.width)
+  return stub
+end
+end
