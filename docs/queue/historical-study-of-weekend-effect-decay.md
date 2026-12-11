@@ -1,0 +1,6 @@
+# Historical Study Of Weekend Effect Decay
+
+<!-- drafted by the CIOS dev queue (job #8016, model tier large); merged on green CI, reported -->
+## Historical study of weekend effect decay in crypto markets
+
+The weekend effect describes price anomalies between Friday close and Monday open. In crypto markets this pattern has shown measurable decay since 2020. Paper backtests run through CIOS modules on altcoin pairs indicate declining statistical significance after that year. Monte carlo robustness checks applied to historical series confirm the erosion across multiple volatility regimes. Multi objective paper fitness scores combined with calmar weight calculations place any remaining edge below typical simulated slippage and fee levels. Paper regime adx threshold logic segments the data into pre and post decay periods for clearer comparison. Walk forward stability tests further validate that parameter sets tuned on earlier data lose predictive power on later windows. The paper partial fill and paper slippage models ensure realistic position sizing during replay. Overall the study finds the effect has attenuated to levels that no longer support positive expectancy in controlled paper environments. Continued monitoring through supply verify and batch status routines tracks any future shifts without live exposure.
