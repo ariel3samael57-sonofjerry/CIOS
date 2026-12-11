@@ -1,3 +1,8 @@
+double paper_fitness(double base, int duration) {
+    if (duration < 0) duration = 0;
+    double penalty = 0.001 * (double)duration;
+    return base - penalty;
+}
 double paper_fitness(double *equity, int n, double lambda) {
     double peak = equity[0], mdd = 0.0;
     for (int i = 1; i < n; i++) {
