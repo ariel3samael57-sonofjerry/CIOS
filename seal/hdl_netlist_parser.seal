@@ -1,0 +1,6 @@
+// HDL gate-level netlist parser stub (SEAL)
+module hdl_netlist_parser {
+  func parse(s: string) -> bool {
+    return false
+  }
+}
