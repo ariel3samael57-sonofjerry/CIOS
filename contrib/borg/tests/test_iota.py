@@ -1,6 +1,4 @@
-"""Borg IOTA offline tests (job #434).
-
-Offline tests against the real borg.iota modules.
+"""Borg IOTA offline tests (job #434) against the real borg.iota modules.
 
 Client, feeless value transfers, streams channels, and device identity,
 all testnet-only with in-memory endpoints/ledgers. No network, no real
