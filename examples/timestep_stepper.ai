@@ -1,0 +1,6 @@
+## timestep stepper
+fn step(t: f64, dt: f64) -> f64 {
+    let next = t + dt
+    observe(next)
+    next
+}
