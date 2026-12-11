@@ -1,3 +1,14 @@
+fn euler_step(state: f64, deriv: fn(f64)->f64, dt: f64) -> f64 {
+    state + dt * deriv(state)
+}
+
+fn rk4_step(state: f64, deriv: fn(f64)->f64, dt: f64) -> f64 {
+    let k1 = deriv(state);
+    let k2 = deriv(state + 0.5*dt*k1);
+    let k3 = deriv(state + 0.5*dt*k2);
+    let k4 = deriv(state + dt*k3);
+    state + (dt/6.0)*(k1 + 2.0*k2 + 2.0*k3 + k4)
+}
 fn euler_step(state: f64, deriv: f64, dt: f64) -> f64 {
     state + deriv * dt
 }
