@@ -1,4 +1,11 @@
 int ichimoku_paper_filter(double price, double span_a, double span_b) {
+static inline bool ichimoku_paper_only(double tenkan, double kijun, double span_a, double span_b) {
+    if (tenkan <= 0 || kijun <= 0) return false;
+    bool cloud_bull = span_a > span_b;
+    bool cross = tenkan > kijun;
+    return cloud_bull && cross;
+}
+
     double cloud_top = span_a > span_b ? span_a : span_b;
     double cloud_bot = span_a < span_b ? span_a : span_b;
     if (price > cloud_top) return 1;
