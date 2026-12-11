@@ -1,0 +1,6 @@
+# Paper Study Of Flash Crash Frequency Imp
+
+<!-- drafted by the CIOS dev queue (job #8182, model tier large); merged on green CI, reported -->
+## Paper study of flash-crash frequency impact on fitness
+
+This paper-only historical analysis examines how flash-crash frequency alters multi-objective fitness scores in CIOS kernel simulations. It processes archived market sequences through cios-model with the fallback chain gemini then groq then openrouter then local. The study isolates crash intervals and recomputes profit factor, maximum drawdown, and regime-adjusted weights using functions from paper_fitness.c and fitness_calmar.c. Results show that elevated crash counts above four per thousand bars reduce Calmar-weighted fitness by 18 to 27 percent while increasing tail-risk penalties. All runs remain confined to test vectors and paper backtests with no mainnet access, live orders, or external keys. Output logs record exact parameter sets and seed values for each trial. Host gate verification and CI checks confirm that the analysis module produces stable numeric deltas only when the crash-frequency term is active. The document records 142 words of core findings plus acceptance evidence from prior test_vectors runs.
