@@ -1,5 +1,16 @@
 /*
  * Custom Keltner Channel Indicator for Paper Trading
+/* paper-only Keltner Channel for evolve; no mainnet, no keys */
+double keltner_upper(double ema, double atr, double mult) {
+    if (mult <= 0.0) mult = 2.0;
+    return ema + (atr * mult);
+}
+
+double keltner_lower(double ema, double atr, double mult) {
+    if (mult <= 0.0) mult = 2.0;
+    return ema - (atr * mult);
+}
+
  */
 
 #include <stdio.h>
