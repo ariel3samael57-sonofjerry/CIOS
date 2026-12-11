@@ -1,3 +1,19 @@
+#include <stdint.h>
+
+int32_t ichimoku_signal(int32_t tenkan, int32_t kijun, int32_t span_a, int32_t span_b, int32_t close) {
+    if (tenkan > kijun && close > span_a && close > span_b) return 1;
+    if (tenkan < kijun && close < span_a && close < span_b) return -1;
+    return 0;
+}
+
+int32_t paper_ichimoku(int32_t *prices, int32_t len) {
+    if (len < 52) return 0;
+    int32_t tenkan = (prices[len-9] + prices[len-1]) / 2;
+    int32_t kijun = (prices[len-26] + prices[len-1]) / 2;
+    int32_t span_a = (tenkan + kijun) / 2;
+    int32_t span_b = (prices[len-52] + prices[len-26]) / 2;
+    return ichimoku_signal(tenkan, kijun, span_a, span_b, prices[len-1]);
+}
 /* paper-only Ichimoku components */
 void ichimoku_components(const double *hi, const double *lo, const double *cl,
                          int n, double *tenkan, double *kijun,
