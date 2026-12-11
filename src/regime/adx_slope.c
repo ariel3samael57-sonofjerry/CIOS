@@ -1,5 +1,12 @@
 #include <stdint.h>
 
+int adx_slope_filter(int16_t adx, int16_t prev_adx) {
+    int16_t slope = adx - prev_adx;
+    if (slope < 0) slope = -slope;
+    return slope > 4 && adx > 20;
+}
+#include <stdint.h>
+
 static inline int adx_slope_ok(const int16_t *adx, size_t n, int16_t thresh) {
     if (n < 3) return 0;
     int16_t d1 = adx[n-1] - adx[n-2];
