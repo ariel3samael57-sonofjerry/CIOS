@@ -1,3 +1,12 @@
+/* paper-only VWAP for backtest reports */
+double cios_vwap(const double *price, const double *vol, int n) {
+    double num = 0.0, den = 0.0;
+    for (int i = 0; i < n; i++) {
+        num += price[i] * vol[i];
+        den += vol[i];
+    }
+    return den > 0.0 ? num / den : 0.0;
+}
 #include <stdint.h>
 
 static double vwap_sim(const double *px, const double *vol, size_t n) {
