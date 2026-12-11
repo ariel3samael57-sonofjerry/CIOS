@@ -1,0 +1,11 @@
+{
+    admin off
+}
+{$HOST}:443 {
+    reverse_proxy 10.8.0.1:8791
+    rate_limit {
+        zone dynamic 10r/s
+        zone burst 20
+    }
+    tls internal
+}
