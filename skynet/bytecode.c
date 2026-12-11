@@ -1,3 +1,14 @@
+static int interp_fcmp(uint8_t op, double a, double b) {
+    switch (op) {
+    case 0x50: return a < b;
+    case 0x51: return a <= b;
+    case 0x52: return a > b;
+    case 0x53: return a >= b;
+    case 0x54: return a == b;
+    }
+    return 0;
+}
+
 #include <stdint.h>
 static int64_t regs[4];
 void skynet_run(const uint8_t *bc, size_t n) {
