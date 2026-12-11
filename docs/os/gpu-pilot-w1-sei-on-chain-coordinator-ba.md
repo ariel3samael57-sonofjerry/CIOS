@@ -1,0 +1,5 @@
+# Gpu Pilot W1 Sei On Chain Coordinator Ba
+
+<!-- drafted by the CIOS dev queue (job #9732, model tier large); merged on green CI, reported -->
+## Design
+The GPU-PILOT W1 design coordinates the Sei on-chain backend with a provider CLI inside the CIOS kernel. It extends the graphics layer already present in gui.c of 1084 lines for desktop phase F support and virtio_gpu.c of 74 lines for 2D resource scanout. Framebuffer setup in fb.c of 314 lines and font data in fb_hal.c of 179 lines supply the display path. Console output from console.c of 67 lines and owner mode handling in display.c of 58 lines complete the visual surface. The coordinator logic routes through vfs.c of 408 lines and process structures in proc.c of 434 lines to expose CLI commands without altering core memory or scheduling paths. All additions remain in freestanding C11 and respect the existing call graph export in callgraph.c. No new files outside documented kernel sources are required. The design passes host gate checks only after test vectors confirm integration with current heap and slab allocators.
