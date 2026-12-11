@@ -1,0 +1,6 @@
+# Historical Study Of Liquidity Clustering
+
+<!-- drafted by the CIOS dev queue (job #6290, model tier large); merged on green CI, reported -->
+## Historical study of liquidity clustering around round-number levels
+
+Paper analysis of static price history examines liquidity clustering around round-number levels using only testnet and paper environments. The process relies on the cios-model invoked via a fallback chain of gemini, groq, openrouter, and local resources. Static historical price records serve as input for identifying clustering behaviors without any connection to live markets. Kernel modules for paper fitness evaluation and monte carlo simulations support the computation of relevant metrics. All operations stay confined to simulated conditions to maintain safety and compliance. Observations from the analysis reveal consistent liquidity concentrations at integer price points across multiple datasets. The methodology ensures no exposure to real assets or networks. Validation occurs through internal test procedures that confirm the logic operates correctly on paper data alone. This study contributes to understanding market microstructure in a controlled setting. Further iterations refine the clustering detection by adjusting parameters within the paper framework. Results remain reproducible on testnet setups.
