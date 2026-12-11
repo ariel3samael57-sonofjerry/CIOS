@@ -1,0 +1,6 @@
+# Paper Study Of Intraday Seasonality On 1
+
+<!-- drafted by the CIOS dev queue (job #8082, model tier large); merged on green CI, reported -->
+## Paper study of intraday seasonality on 10 major pairs
+
+This paper-only krakenbot research slice examines intraday seasonality across ten major pairs using CIOS version 0.99.0 kernel sources. Analysis draws on paper_backtest.c for mean-reversion via Bollinger percent B, paper_kraken.c for walk-forward stability, and paper_fitness.c for multi-objective evaluation of profit, max drawdown, and related weights. Supporting modules include paper_mae.c for equity curve error, paper_position_manager.c for partial profit scaling, paper_risk.c for Kelly variant risk, and paper_slippage.c for depth-based replay. Regime handling occurs through paper_regime.c and walkforward.c, with robustness confirmed by monte_carlo_robustness and strategy_robustness.c. All steps stay within testnet and paper constraints. The evolve.c fixed-point fitness and pareto.c front contribute to parameter refinement without live orders or wallets. Kernel integration via journal.c and observe.c logs outcomes for later review. Acceptance requires host gate passage and failing tests that pass only after the documented change.
