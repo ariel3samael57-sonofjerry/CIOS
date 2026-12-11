@@ -1,3 +1,5 @@
+#include <stdbool.h>
+
 #include <stddef.h>
 
 double mat_dot(const double *a, const double *b, size_t n) {
