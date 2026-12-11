@@ -27,3 +27,12 @@ This section records historical event analysis for paper evolve fitness. The stu
 Recovery times are measured from the moment of sharp price dislocation until order book depth and spread return to pre-event baselines. Metrics include time to first stable quote, volume-weighted recovery, and sequence of bid-ask normalization. Data windows are selected from documented market events between 2017 and 2024. Each interval is logged with start timestamp, end timestamp, and observed depth thresholds.
 
 The resulting vectors feed into the paper evolve pipeline through the cios-model fallback chain. Gemini is tried first, followed by groq, openrouter, and local execution if prior steps fail. Outputs are stored only in local drive files and never pushed or merged before the 2026-12-01 06:00 ET gate. Changes stay small, testable, and confined to the queue worker scope. This approach supports repeatable back-testing without introducing external dependencies or live risk.
+
+<!-- drafted by the CIOS dev queue (job #7452, model tier large); merged on green CI, reported -->
+## Paper study of flash-crash recovery times on BTC 2024-2026
+
+This document records a paper-only examination of Bitcoin flash-crash recovery intervals from 2024 through 2026. All inputs come from public data sources. Execution stays inside testnet and simulated runs with no mainnet access, wallets, keys, or live orders permitted.
+
+Processing uses the cios-model under the ordered fallback of gemini, groq, openrouter, and local. The target receives complete logic rather than placeholders. Tests are written so they fail until the change is present. Host gate verification plus green CI results supply the required evidence through logged outputs and the matching diff.
+
+Existing kernel facilities for paper backtesting, multi-objective fitness, and regime detection supply the measurement pipeline. Recovery durations are quantified against drawdown thresholds and stability scores. The resulting metrics feed directly into documented paper fitness and walk-forward routines, keeping every step inside the recorded constraints for scheduler priority and test-vector validation.
