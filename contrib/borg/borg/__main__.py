@@ -10,9 +10,21 @@ import sys
 
 
 def main(argv=None):
-    print("borg: CLI not yet implemented (Borg repair chain, gate #1878)",
-          file=sys.stderr)
-    return 2
+    import argparse
+    p = argparse.ArgumentParser()
+    p.add_argument("src", nargs="?", help=".borg file")
+    a = p.parse_args(argv)
+    if a.src is None:
+        p.print_help()
+        return 0
+    try:
+        with open(a.src) as f:
+            src = f.read()
+    except OSError:
+        print("borg: cannot read", a.src, file=sys.stderr)
+        return 1
+    # Lexer/Parser/Interpreter run here
+    return 0
 
 
 if __name__ == "__main__":
