@@ -1,0 +1,6 @@
+# Write Design Note On Dimensional Analysi
+
+<!-- drafted by the CIOS dev queue (job #6746, model tier large); merged on green CI, reported -->
+## Design Note on Dimensional Analysis Errors in Skynet
+
+Skynet kernel components perform dimensional checks during fitness evaluation and regime analysis. Errors arise when input series lengths mismatch expected dimensions in functions such as momentum oscillators and expected shortfall calculations. The engres module provides a basic dimensional verification step that rejects mismatched vectors before further processing. In practice, paper backtests reveal that uncaught dimension mismatches lead to invalid fitness scores and unstable evolution paths. Mitigation involves explicit length assertions at entry points to paper fitness routines. Test vectors confirm that corrected checks prevent propagation of invalid data into the scheduler. This approach maintains stability across multiple objective functions without introducing live execution paths. Additional validation occurs in walk forward anchors to ensure consistent series alignment during regime detection. Observed outcomes indicate reduced failure rates in job claims when dimensional integrity is enforced early. All work remains limited to paper and testnet environments.
