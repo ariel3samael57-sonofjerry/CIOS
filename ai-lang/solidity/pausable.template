@@ -1,0 +1,9 @@
+modifier whenNotPaused() {
+    require(!paused(), "Pausable: paused");
+    _;
+}
+
+modifier whenPaused() {
+    require(paused(), "Pausable: not paused");
+    _;
+}
