@@ -1,0 +1,10 @@
+// 2D conv kernel for image sim (SEAL)
+kernel conv2d(img: tensor, k: tensor) -> tensor {
+  let out = zeros(img.shape)
+  for y in 0..img.h-2 {
+    for x in 0..img.w-2 {
+      out[y,x] = dot(img[y..y+3,x..x+3], k)
+    }
+  }
+  return out
+}
