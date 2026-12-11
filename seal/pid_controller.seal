@@ -1,3 +1,10 @@
+fn pid_sim(setpoint: f64, measured: f64, kp: f64, ki: f64, kd: f64) -> f64 {
+    let error = setpoint - measured
+    let p = kp * error
+    let i = ki * error * dt  // units: s
+    let d = kd * (error - prev_error) / dt
+    p + i + d
+}
 fn pid_step(error: f64, integral: f64, derivative: f64, kp: f64, ki: f64, kd: f64) -> (f64, f64, f64) {
     let p = kp * error;
     let i = ki * integral;
