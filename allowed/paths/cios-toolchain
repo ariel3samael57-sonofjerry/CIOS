@@ -1,0 +1,3 @@
+[analyzers]
+rust = "official"
+fallback = ["gemini", "groq", "openrouter", "local"]
