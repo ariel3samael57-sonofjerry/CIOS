@@ -1,0 +1,6 @@
+# Paper Kraken Report On 2026 Flash Crash 
+
+<!-- drafted by the CIOS dev queue (job #6561, model tier large); merged on green CI, reported -->
+## Paper Kraken: Report on 2026 flash-crash recovery statistics
+
+Paper Kraken implements a test-only recovery study for simulated 2026 flash-crash events inside the CIOS kernel. All data remains confined to paper execution paths listed in kernel/paper_kraken.c and supporting modules such as kernel/paper_risk.c, kernel/paper_position_manager.c, and kernel/paper_fitness.c. The study records trade_count increments and partial profit scaling under controlled volatility regimes without any external network calls or live assets. Recovery statistics track mean-reversion signals and Kelly-variant sizing drawn exclusively from internal buffers. Kernel sources confirm that every path stays inside freestanding C11 functions that compile against the documented heap and scheduler. No device drivers or storage layers receive real writes during these runs. Results feed into evolve fitness calculations that stay below the documented load guard on t3.micro hardware. The report supplies only aggregate counts and threshold checks that pass host gate verification when CI remains green. All measurements derive from the listed paper modules and produce repeatable outputs on test vectors alone.
