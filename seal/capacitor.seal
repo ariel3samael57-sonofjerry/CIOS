@@ -1,0 +1,5 @@
+unit Volt, Farad, Coulomb, Second
+fn charge_sim(v0: Volt, c: Farad, t: Second) -> Coulomb {
+  let q = c * v0 * (1 - exp(-t / (c * 1000)))
+  q
+}
