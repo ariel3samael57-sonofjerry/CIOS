@@ -1,0 +1,19 @@
+fn pid_step(error: f64, integral: f64, derivative: f64, kp: f64, ki: f64, kd: f64) -> (f64, f64, f64) {
+    let p = kp * error;
+    let i = ki * integral;
+    let d = kd * derivative;
+    let output = p + i + d;
+    (output, integral + error, error)
+}
+
+fn linalg_dot(a: [f64; 3], b: [f64; 3]) -> f64 {
+    a[0]*b[0] + a[1]*b[1] + a[2]*b[2]
+}
+
+fn main() {
+    let state = [0.0, 0.0, 0.0];
+    let gains = [1.0, 0.1, 0.01];
+    let err = 2.5;
+    let _ = linalg_dot(state, gains);
+    let _ = pid_step(err, 0.0, 0.0, gains[0], gains[1], gains[2]);
+}
