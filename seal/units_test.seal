@@ -1,0 +1,10 @@
+fn test_dim_analysis() {
+  assert_eq!(dim_mul(meter, second), meter*second);
+  assert_eq!(dim_div(joule, meter), newton);
+  assert!(dim_check(kg*meter/second^2, force));
+}
+
+fn main() {
+  test_dim_analysis();
+  print("units ok");
+}
