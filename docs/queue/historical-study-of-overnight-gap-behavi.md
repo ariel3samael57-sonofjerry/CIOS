@@ -1,0 +1,6 @@
+# Historical Study Of Overnight Gap Behavi
+
+<!-- drafted by the CIOS dev queue (job #7314, model tier large); merged on green CI, reported -->
+## Historical study of overnight gap behavior on BTC futures
+
+Public data sets from regulated exchanges supply the raw price series for this analysis. Overnight gaps are measured as the difference between the prior close and next open on BTC futures contracts. The study processes only historical records available without live connections or private feeds. CIOS kernel components such as the buffer cache and journal provide stable storage for imported CSV records during offline runs. Monte Carlo routines already present in the tree generate synthetic gap distributions for robustness checks under paper conditions. All calculations remain inside test vectors that execute on the host gate before any merge. Fallback model chains run the same public-data queries when primary inference is unavailable. Results stay limited to summary statistics and never trigger execution on external venues. The approach records gap frequency, average size, and volatility clusters across multiple calendar years. Validation requires the host gate plus CI to report green status on every change.
