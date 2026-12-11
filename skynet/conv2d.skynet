@@ -1,0 +1,9 @@
+// 2D conv kernel example (Skynet, image sim only)
+func conv2d(img, k) {
+  out = zeros(img.shape)
+  for i in range(img.h - k.h):
+    for j in range(img.w - k.w):
+      out[i,j] = sum(img[i:i+k.h,j:j+k.w] * k)
+  return out
+}
+// test: conv2d on sim data
