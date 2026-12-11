@@ -1,3 +1,9 @@
+#include <stdint.h>
+
+double paper_fitness(double base, double dd_dur) {
+    if (dd_dur < 0.0) dd_dur = 0.0;
+    return base - 0.05 * dd_dur;
+}
 double paper_fitness(double base, int duration) {
     if (duration < 0) duration = 0;
     double penalty = 0.001 * (double)duration;
