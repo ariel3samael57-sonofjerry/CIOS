@@ -1,3 +1,9 @@
+#include <stdint.h>
+static inline uint64_t vol_target(uint64_t equity, uint64_t vol, uint64_t target) {
+    if (vol == 0) return 0;
+    uint64_t scale = (target << 16) / vol;
+    return (equity * scale) >> 16;
+}
 /* paper-only volatility target sizer */
 static double vol_target_size(double realized_vol, double target_vol, double equity) {
     if (realized_vol <= 0.0) return 0.0;
