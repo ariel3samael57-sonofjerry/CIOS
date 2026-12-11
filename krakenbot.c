@@ -1,3 +1,20 @@
+#include <stdint.h>
+
+static uint32_t rng = 0x12345678;
+
+static uint32_t mc_next(void) {
+    rng = rng * 1103515245U + 12345U;
+    return rng;
+}
+
+uint32_t kraken_slippage_mc(uint32_t mid, uint32_t vol, uint32_t iters) {
+    uint64_t sum = 0;
+    for (uint32_t i = 0; i < iters; i++) {
+        uint32_t r = mc_next() % (vol + 1);
+        sum += (mid * (10000U + r)) / 10000U;
+    }
+    return (uint32_t)(sum / iters);
+}
 double fitness_max_dd_recovery(double peak, double trough, double recovered) {
     if (peak <= 0.0) return 0.0;
 static double bootstrap_ci(const double *samples, uint32_t n, uint32_t B) {
