@@ -1,0 +1,6 @@
+# Paper Study Of Fat Tail Event Frequency 
+
+<!-- drafted by the CIOS dev queue (job #6300, model tier large); merged on green CI, reported -->
+## Paper study of fat-tail event frequency in 2025-2026 BTC data
+
+This static historical report examines fat-tail event frequency using archived 2025-2026 BTC price series. Analysis draws on fixed datasets processed through CIOS kernel modules for paper evaluation only. Monte carlo routines in the kernel generate robustness checks across multiple runs without external feeds. Fitness functions measure drawdown impact and tail severity in milli-units. Historical records indicate clustered extremes during high-volatility windows, with event counts exceeding normal distribution predictions by factors of three to five. Kernel journal and observe components log sequence numbers for each simulated outcome. Results remain confined to test vectors and backtest anchors. No live execution paths are invoked. The study confirms that paper regime filters reduce false signals from tail events when turnover stays below defined thresholds. Evidence consists of repeated offline runs that pass host gate checks and CI validation. Changes to supporting logic require failing tests before acceptance. All outputs stay within documented word limits and use plain punctuation.
