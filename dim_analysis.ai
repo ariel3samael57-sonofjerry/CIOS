@@ -1,0 +1,7 @@
+vec2 add(vec2 a, vec2 b) { return vec2(a.x+b.x, a.y+b.y); }
+vec2 mul(vec2 v, f32 s) { return vec2(v.x*s, v.y*s); }
+f32 dot(vec2 a, vec2 b) { return a.x*b.x + a.y*b.y; }
+void sandbox() {
+  vec2 p = vec2(0,0); vec2 v = vec2(1,0);
+  p = add(p, mul(v, 0.1));
+}
