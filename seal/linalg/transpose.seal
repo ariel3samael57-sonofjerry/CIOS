@@ -1,0 +1,7 @@
+func transpose(m: matrix) -> matrix {
+  let r = rows(m)
+  let c = cols(m)
+  let t = new_matrix(c, r)
+  for i in 0..r { for j in 0..c { t[j][i] = m[i][j] } }
+  return t
+}
