@@ -1,3 +1,8 @@
+double cios_obv(double close, double prev_close, double vol, double prev) {
+	if (close > prev_close) return prev + vol;
+	if (close < prev_close) return prev - vol;
+	return prev;
+}
 #include <stdint.h>
 
 typedef struct {
