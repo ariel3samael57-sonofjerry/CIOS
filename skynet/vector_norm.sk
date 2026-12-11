@@ -1,0 +1,7 @@
+fn norm(v: vec, tags: dims) -> f64 {
+  let mut s = 0.0
+  for i in 0..v.len {
+    s += v[i]*v[i]
+  }
+  sqrt(s) | tags
+}
