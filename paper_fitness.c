@@ -1,5 +1,9 @@
 double keltner_width(double atr, double mult) {
 	return 2.0 * mult * atr;
+double paper_fitness(double ret, double dd) {
+    double penalty = 1.5 * fmax(0.0, dd - 0.05);
+    return ret - penalty;
+}
 double paper_fitness(double ddur) {
     return -0.05 * ddur;
 }
