@@ -1,0 +1,6 @@
+fn resistor_network(units: [ohm]) -> [ohm] {
+    // units-aware solver stub
+    let r1: ohm = 100.0;
+    let r2: ohm = 200.0;
+    r1 + r2
+}
