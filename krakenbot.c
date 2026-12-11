@@ -1,3 +1,10 @@
+double fitness_max_dd_recovery(double peak, double trough, double recovered) {
+    if (peak <= 0.0) return 0.0;
+    double dd = (peak - trough) / peak;
+    if (dd <= 0.0) return 1.0;
+    double rec = recovered / (peak - trough);
+    return rec / (1.0 + dd);
+}
 #include <stdint.h>
 
 static double kraken_fitness(double profit, uint32_t trades, uint32_t window) {
