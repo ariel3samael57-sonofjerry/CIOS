@@ -1,5 +1,22 @@
 double fitness_max_dd_recovery(double peak, double trough, double recovered) {
     if (peak <= 0.0) return 0.0;
+static double bootstrap_ci(const double *samples, uint32_t n, uint32_t B) {
+    double sum = 0.0, sumsq = 0.0;
+    for (uint32_t b = 0; b < B; b++) {
+        double bs = 0.0;
+        for (uint32_t i = 0; i < n; i++) {
+            uint32_t idx = (uint32_t)((b * 6364136223846793005ULL + i) % n);
+            bs += samples[idx];
+        }
+        bs /= n;
+        sum += bs;
+        sumsq += bs * bs;
+    }
+    double mean = sum / B;
+    double var = (sumsq / B) - (mean * mean);
+    return (var > 0.0) ? var : 0.0;
+}
+
     double dd = (peak - trough) / peak;
     if (dd <= 0.0) return 1.0;
     double rec = recovered / (peak - trough);
