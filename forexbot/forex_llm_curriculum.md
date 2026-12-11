@@ -1,3 +1,4 @@
 ## Forex LLM Curriculum
 
 Signals from price action and indicators feed strategy engines. Strategies combine momentum, mean reversion, and breakout rules. Composites merge outputs from multiple predictors into a single confidence score. Predictions target next bar direction and volatility. Training pipeline ingests labeled forex pairs, applies feature scaling, then optimizes via gradient steps on cross entropy loss. Curriculum stages progress from single pair signals to multi asset composites. Each stage validates on held out periods before advancing. Risk filters and position sizing rules are embedded in the final training objective. All artifacts remain in testnet only.
+Curriculum v2 emits JSONL: signal examples, strategy Q/A decisions, #3883 composites, state-to-probability predictions with gates A-G verdicts; leakage-free splits; schema counts per category.
