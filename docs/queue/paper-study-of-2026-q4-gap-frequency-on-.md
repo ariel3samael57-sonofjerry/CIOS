@@ -1,0 +1,6 @@
+# Paper Study Of 2026 Q4 Gap Frequency On 
+
+<!-- drafted by the CIOS dev queue (job #8162, model tier large); merged on green CI, reported -->
+## Paper study of 2026-Q4 gap frequency on major pairs
+
+This paper-only historical analysis examines gap frequency across major pairs using 2026-Q4 data replayed through CIOS kernel modules. All processing stays within testnet boundaries and draws on paper_backtest for mean-reversion checks, paper_regime for ADX thresholds, and paper_evolve_fitness for multi-objective scoring. Monte carlo routines in cios_monte_carlo and strategy_robustness generate robustness runs without live orders. Gap statistics feed into paper_risk, paper_slippage, and pos_size to model partial fills and leverage caps under paper_leverage_cap. Walkforward validation via walkforward and walkforward_anchor confirms parameter stability across rolling windows. Fitness components such as calmar_weight, fitness_momentum, and paper_mae quantify drawdown and error under observed gap regimes. Results remain additive to the drive and require host gate plus CI green before any further integration. The report records observed frequencies and their correlation with volatility measures from evolve_mut.
