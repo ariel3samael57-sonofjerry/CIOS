@@ -1,3 +1,20 @@
+#include <stdint.h>
+
+typedef struct { double v; uint32_t unit; } unit_t;
+
+void matmul_unit(const unit_t *a, const unit_t *b, unit_t *c,
+                 size_t n, size_t m, size_t p) {
+    for (size_t i = 0; i < n; i++) {
+        for (size_t j = 0; j < p; j++) {
+            unit_t s = {0.0, 0};
+            for (size_t k = 0; k < m; k++) {
+                s.v += a[i*m+k].v * b[k*p+j].v;
+                s.unit = a[i*m+k].unit | b[k*p+j].unit;
+            }
+            c[i*p+j] = s;
+        }
+    }
+}
 #include <stdbool.h>
 
 void matmul(double *C, const double *A, const double *B, int n) {
