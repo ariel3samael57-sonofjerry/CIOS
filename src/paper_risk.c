@@ -1,5 +1,25 @@
 #include <stdbool.h>
 
+typedef struct {
+    double max_adverse_excursion;
+    double entry_price;
+} paper_risk_t;
+
+void paper_risk_init(paper_risk_t *pr, double entry) {
+    pr->entry_price = entry;
+    pr->max_adverse_excursion = 0.0;
+}
+
+void paper_risk_update(paper_risk_t *pr, double current) {
+    double adverse = pr->entry_price - current;
+    if (adverse > pr->max_adverse_excursion)
+        pr->max_adverse_excursion = adverse;
+}
+
+double paper_risk_get_mae(const paper_risk_t *pr) {
+    return pr->max_adverse_excursion;
+}
+
 double cios_paper_beta_adjusted(double exposure, double beta) {
 	if (beta < 0.0) beta = 0.0;
 	return exposure * beta;
