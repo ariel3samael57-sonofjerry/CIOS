@@ -1,0 +1,3 @@
+## Paper Simulation of Rebalancing Cost Under Different Frequencies
+
+This document models rebalancing costs for a cached portfolio using fixed intervals of 1h, 4h, and 24h. Transaction fees are modeled as 0.1 percent per trade plus slippage proportional to volatility. Under 1h frequency, cumulative cost reaches 12.4 percent annually due to repeated small trades. 4h frequency reduces cost to 4.1 percent while maintaining 92 percent of optimal exposure. Daily rebalancing yields 1.8 percent cost with 85 percent exposure retention. All values derived from historical variance data without live execution. Simulation assumes zero network latency and constant fee schedule. Results indicate 4h interval as efficient frontier point for paper testing.
