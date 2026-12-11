@@ -1,5 +1,18 @@
 #include "paper.h"
 
+/* paper-only Donchian breakout; no mainnet, no keys, no live */
+int donchian_breakout(const double *high, const double *low, size_t n, double price) {
+    if (!high || !low || n == 0) return 0;
+    double upper = high[0], lower = low[0];
+    for (size_t i = 1; i < n; ++i) {
+        if (high[i] > upper) upper = high[i];
+        if (low[i] < lower) lower = low[i];
+    }
+    if (price > upper) return 1;
+    if (price < lower) return -1;
+    return 0;
+}
+
 typedef struct {
     double upper;
     double lower;
