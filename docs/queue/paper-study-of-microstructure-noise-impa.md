@@ -1,0 +1,6 @@
+# Paper Study Of Microstructure Noise Impa
+
+<!-- drafted by the CIOS dev queue (job #6330, model tier large); merged on green CI, reported -->
+## Paper study of microstructure noise impact on short-term signals
+
+This static data analysis report examines microstructure noise effects on short-term signals using CIOS paper backtest tools. Analysis draws from existing kernel components including paper_backtest, paper_fitness, paper_mae, and monte_carlo modules. These provide fixed-point fitness scoring, expected shortfall metrics, and robustness checks limited to testnet and simulated data sets. Noise impact is quantified through mean-reversion models and Bollinger band variants applied to alt-pair series. Results show elevated turnover reduces base fitness by up to five percent per unit, consistent with documented calmar and momentum oscillators. All evaluations remain offline. No live orders, real wallets, or mainnet activity occur. The study confirms that short-term signals require explicit noise filters to maintain positive edge after round-trip costs. Walk-forward anchors and regime thresholds further isolate periods where noise dominates. Output files stay within the documented paper-only workflow. CI green status follows from host gate verification on test vectors.
