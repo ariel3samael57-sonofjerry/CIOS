@@ -1,3 +1,21 @@
+## SEAL PID controller simulator (paper only)
+
+fn pid_step(e: f64, i: f64, d: f64, kp: f64, ki: f64, kd: f64) -> f64 {
+    kp * e + ki * i + kd * d
+}
+
+fn main() {
+    let mut i = 0.0;
+    let mut prev_e = 0.0;
+    for step in 0..10 {
+        let e = 1.0 - (step as f64 * 0.1);
+        i += e;
+        let d = e - prev_e;
+        let u = pid_step(e, i, d, 1.0, 0.1, 0.5);
+        prev_e = e;
+        print(u);
+    }
+}
 module pid_sim
 use fixed
 fn step(e: fixed, i: fixed, d: fixed) -> fixed {
