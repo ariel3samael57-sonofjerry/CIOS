@@ -1,3 +1,13 @@
+double paper_fitness(double *rets, int n) {
+    if (n < 20) return 0.0;
+    double sum = 0.0; int k = n / 20;
+    for (int i = 0; i < k; i++) {
+        double m = rets[0];
+        for (int j = 1; j < n; j++) if (rets[j] < m) m = rets[j];
+        sum += m; rets[m < 0 ? 0 : 0] = 1e9;
+    }
+    return -sum / k;
+}
 double paper_fitness(double profit, double dd_dur, double w) {
     double pen = w * dd_dur;
     return profit - pen;
