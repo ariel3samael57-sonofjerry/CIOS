@@ -1,3 +1,11 @@
+/* skynet/engres.h: fixed-point with ENGRES unit tags (paper only) */
+#ifndef SKYNET_ENGRES_H
+#define SKYNET_ENGRES_H
+#include <stdint.h>
+typedef int64_t engres_t;
+static inline engres_t engres_from_i64(int64_t v) { return v << 16; }
+static inline int64_t engres_to_i64(engres_t f) { return f >> 16; }
+#endif
 #ifndef SKYNET_ENGRES_H
 #define SKYNET_ENGRES_H
 
