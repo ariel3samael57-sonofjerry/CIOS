@@ -1,0 +1,6 @@
+# History Study Of Basis Convergence On Kr
+
+<!-- drafted by the CIOS dev queue (job #7460, model tier large); merged on green CI, reported -->
+## History study of basis convergence on Kraken perpetuals
+
+Public data analysis drives this examination of basis convergence in perpetual contracts. The work draws solely from historical records and operates under paper or testnet constraints at every stage. No live execution paths, wallet access, or external credentials enter the process. CIOS kernel modules for fitness evaluation, regime detection, and Monte Carlo sampling supply the analytical backbone. Model selection follows the ordered fallback sequence of cios-model, gemini, groq, openrouter, and local execution to maintain continuity. Convergence metrics are computed from observable spreads and funding rates, then validated against walk-forward stability checks. All changes undergo host gate review and CI verification before acceptance. Test coverage confirms that logic executes only when the supporting routines are present, with failures isolated to missing implementations. The resulting study produces reproducible observations limited to public datasets and internal simulation layers.
