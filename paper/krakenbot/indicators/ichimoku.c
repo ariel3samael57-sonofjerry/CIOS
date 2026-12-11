@@ -1,3 +1,9 @@
+#include "indicators.h"
+
+static inline double ichimoku_tenkan(double h, double l) { return (h + l) / 2.0; }
+static inline double ichimoku_kijun(double h, double l) { return (h + l) / 2.0; }
+static inline double ichimoku_span_a(double t, double k) { return (t + k) / 2.0; }
+static inline double ichimoku_span_b(double h, double l) { return (h + l) / 2.0; }
 #include <stdint.h>
 
 static inline int32_t tenkan(uint32_t *h, uint32_t *l, size_t n) {
