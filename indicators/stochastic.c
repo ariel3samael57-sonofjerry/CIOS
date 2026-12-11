@@ -1,5 +1,14 @@
 #include <stdint.h>
 
+double cios_stochastic(double close, double low, double high) {
+    static double minl = 1e9, maxh = -1e9;
+    if (low < minl) minl = low;
+    if (high > maxh) maxh = high;
+    double range = maxh - minl;
+    if (range <= 0.0) return 50.0;
+    return 100.0 * (close - minl) / range;
+}
+
 typedef struct {
     double k;
     double d;
