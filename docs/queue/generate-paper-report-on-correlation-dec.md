@@ -4,3 +4,14 @@
 ## Generate paper report on correlation decay across rolling windows
 
 The report generation loads historical series exclusively from paper backtest modules and computes correlation values across successive rolling windows of configurable length. Decay rates are derived by comparing adjacent windows and aggregated into stability scores using multi-objective fitness logic. Invocation starts with the cios-model, then falls back through gemini, groq, openrouter, and local execution on timeout. All steps remain confined to testnet and paper datasets with no external network calls or live elements. Output consists of tabulated decay metrics, window statistics, and validation flags produced by existing walkforward and regime modules. Real computation replaces any prior placeholders so that unit tests now pass only after the update. Host gate verification plus full CI execution confirm acceptance. Test logs document prior failures on missing decay paths, and the resulting change integrates directly into the analysis flow.
+
+<!-- drafted by the CIOS dev queue (job #8090, model tier large); merged on green CI, reported -->
+## Generate paper report on correlation decay across major pairs
+
+This section describes production of a statistical history study examining correlation decay rates across major pairs. All work occurs in paper or testnet settings only. No mainnet activity, real wallets, keys, or live orders are involved at any point.
+
+Execution begins by calling cios-model. The fallback chain proceeds first to gemini, then to groq, then to openrouter, and finally to local mode. The resulting report captures decay metrics derived from historical series under controlled replay conditions.
+
+Acceptance requires that the target file contain complete working logic rather than stubs or comments. Tests must fail when the change is absent. Host gate checks and full CI runs must both pass with green status. Evidence consists of captured test output plus the exact diff that produced the passing state.
+
+The study remains additive and confined to existing kernel structures for data handling. Changes follow the rule that only verified, minimal updates reach the repository after all gates clear.
