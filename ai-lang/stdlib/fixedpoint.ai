@@ -1,0 +1,12 @@
+## FixedPoint stdlib
+
+FixedPoint is Q16.16 signed.
+
+def add(a, b):
+    return a + b
+
+def mul(a, b):
+    return (a * b) >> 16
+
+def from_int(i):
+    return i << 16
