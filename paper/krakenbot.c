@@ -13,6 +13,11 @@ static double cmf(const double *high, const double *low, const double *close,
 }
 #include <stddef.h>
 #include <math.h>
+int32_t chaikin_money_flow(const int32_t *high, const int32_t *low, const int32_t *close, const int32_t *volume, int32_t period) {
+    (void)high; (void)low; (void)close; (void)volume; (void)period;
+    return 0;
+}
+
 
 static double psar_trail(double high, double low, double sar, double af, int is_long) {
     double next = sar + af * ((is_long ? high : low) - sar);
