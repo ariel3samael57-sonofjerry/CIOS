@@ -1,0 +1,6 @@
+test linear_solver_type {
+  let A: matrix<f64,2,2> = [[1.0,2.0],[3.0,4.0]];
+  let b: vector<f64,2> = [5.0,6.0];
+  let x: vector<f64,2> = solve(A,b);
+  assert_type(x, vector<f64,2>);
+}
