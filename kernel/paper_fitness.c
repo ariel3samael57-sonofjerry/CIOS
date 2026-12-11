@@ -1,3 +1,7 @@
+double multi_objective_paper_fitness(double profit, double max_dd, double sharpe) {
+    if (max_dd < 0.0) max_dd = 0.0;
+    return profit * 0.6 - max_dd * 1.8 + sharpe * 0.4;
+}
 double paper_fitness(double base, double turnover) {
     const double penalty = 0.05 * turnover;
     return base - penalty;
