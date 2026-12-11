@@ -1,0 +1,6 @@
+fn calc() {
+  let u = units(1.0, "m");
+  let v = linalg::vec([u, u]);
+  let r = v.dot(v);
+  r
+}
