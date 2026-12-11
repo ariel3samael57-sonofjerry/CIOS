@@ -1,0 +1,5 @@
+// calculator exercising units (SEAL)
+unit length = 1
+func add(x, y) { return x + y }
+func sub(x, y) { return x - y }
+func main() { return add(2*length, sub(5*length, 3*length)) }
