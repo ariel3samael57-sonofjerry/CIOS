@@ -1,0 +1,6 @@
+module circuit_sim {
+  wire a, b;
+  reg out;
+  always @(*) out = a & b;
+  function sim() { return out; }
+}
