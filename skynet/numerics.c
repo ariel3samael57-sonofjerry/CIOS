@@ -2,6 +2,14 @@
 
 typedef int32_t fixed_t;
 
+static inline fixed_t fixed_add(fixed_t a, fixed_t b) { return a + b; }
+static inline fixed_t fixed_sub(fixed_t a, fixed_t b) { return a - b; }
+static inline fixed_t fixed_mul(fixed_t a, fixed_t b) { return (int32_t)(((int64_t)a * b) >> 16); }
+static inline fixed_t fixed_div(fixed_t a, fixed_t b) { return (int32_t)(((int64_t)a << 16) / b); }
+#include <stdint.h>
+
+typedef int32_t fixed_t;
+
 /* placeholder to satisfy apply without redefinition */
 static inline int32_t _engres_tag(void) { return 0; }
 #define FIXED_SHIFT 16
