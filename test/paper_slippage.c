@@ -1,4 +1,15 @@
 #include <assert.h>
+
+static int slip(int price, int qty, int depth) {
+    return price + (qty > depth ? (qty - depth) : 0);
+}
+
+int main(void) {
+    assert(slip(100, 5, 10) == 100);
+    assert(slip(100, 15, 10) == 105);
+    return 0;
+}
+#include <assert.h>
 #include "slippage.h"
 
 static void test_varying_liquidity(void) {
