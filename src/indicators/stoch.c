@@ -1,5 +1,20 @@
 #include <stdint.h>
 
+/* paper-only stochastic oscillator %K */
+int32_t stoch_osc(const int32_t *high, const int32_t *low,
+                  const int32_t *close, int32_t period, int32_t idx) {
+    if (period <= 0 || idx < period - 1) return 0;
+    int32_t hh = high[idx], ll = low[idx];
+    for (int32_t i = 1; i < period; i++) {
+        if (high[idx - i] > hh) hh = high[idx - i];
+        if (low[idx - i] < ll) ll = low[idx - i];
+    }
+    int32_t range = hh - ll;
+    if (range == 0) return 0;
+    return (int32_t)((100 * (close[idx] - ll)) / range);
+}
+#include <stdint.h>
+
 static inline int32_t stoch_cross(int32_t close, int32_t high, int32_t low, int32_t k_prev, int32_t d_prev) {
     int32_t range = high - low;
     if (range <= 0) return 0;
