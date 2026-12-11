@@ -1,0 +1,5 @@
+fn test_type_checker() {
+  assert(check_type("int", 42))
+  assert(!check_type("str", 42))
+}
+run(test_type_checker)
