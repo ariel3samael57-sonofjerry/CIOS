@@ -1,3 +1,10 @@
+/* skynet/vfs_inode.c */
+struct vfs_inode {
+	unsigned long i_ino;
+	unsigned long i_size;
+};
+
+static struct vfs_inode inode_stub;
 typedef struct vfs_inode {
     unsigned long i_ino;
 struct vfs_inode {
