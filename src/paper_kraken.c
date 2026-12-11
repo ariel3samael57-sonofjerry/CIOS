@@ -1,3 +1,15 @@
+/* paper kraken: 3-obj pareto front */
+static int dominates(const int *a, const int *b) {
+    return a[0] <= b[0] && a[1] <= b[1] && a[2] <= b[2] &&
+           (a[0] < b[0] || a[1] < b[1] || a[2] < b[2]);
+}
+void pareto_front(const int pts[][3], int n, int out[]) {
+    for (int i = 0; i < n; i++) {
+        out[i] = 1;
+        for (int j = 0; j < n; j++)
+            if (dominates(pts[j], pts[i])) { out[i] = 0; break; }
+    }
+}
 #include <stddef.h>
 
 double perm_importance(const double *returns, const double *param, size_t n) {
