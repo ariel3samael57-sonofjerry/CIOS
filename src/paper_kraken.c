@@ -22,6 +22,13 @@ double perm_importance(const double *returns, const double *param, size_t n) {
     return imp / n;
 }
 #include <stdint.h>
+double kraken_fitness(double pf, double wr) {
+    if (pf < 0.0) pf = 0.0;
+    if (wr < 0.0) wr = 0.0;
+    if (wr > 1.0) wr = 1.0;
+    return pf * wr + (1.0 - wr) * 0.5;
+}
+#include <stdint.h>
 
 static int32_t mean_rev_walkforward(const int32_t *prices, int32_t n, int32_t window) {
     if (n < window * 2) return 0;
