@@ -1,0 +1,10 @@
+## linalg matmul range example
+fn matmul(m: matrix, n: matrix) -> matrix {
+  let r = matrix(m.rows, n.cols)
+  for i in range(m.rows) {
+    for j in range(n.cols) {
+      r[i][j] = dot(m.row(i), n.col(j))
+    }
+  }
+  r
+}
