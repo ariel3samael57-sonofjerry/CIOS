@@ -1,3 +1,14 @@
+#include "evolve.h"
+
+int pareto_rank(struct candidate *c, struct candidate *pop, size_t n) {
+    int d = 0;
+    for (size_t i = 0; i < n; i++) {
+        if (pop[i].obj[0] <= c->obj[0] && pop[i].obj[1] <= c->obj[1] &&
+            (pop[i].obj[0] < c->obj[0] || pop[i].obj[1] < c->obj[1]))
+            d++;
+    }
+    return d;
+}
 #include <stdint.h>
 struct point { uint32_t x, y; };
 int pareto_dominates(const fitness_t *a, const fitness_t *b) {
