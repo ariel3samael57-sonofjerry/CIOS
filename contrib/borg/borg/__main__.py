@@ -1,18 +1,17 @@
-"""Entry point for ``python -m borg``.
+"""Entry point for ``python -m borg``: run a .borg source file.
 
-The previous contents were a CIOS lessons/design document written into
-this file by a doc job (#1890), which made the module unimportable.
-The real Borg CLI is repair-chain work (gate #1878 cleared 2026-12-06);
-until it lands, running the package prints usage and exits nonzero.
+Usage: python -m borg <file.borg>
+Exit codes: 0 success (including --help), 1 unreadable file or
+lex/parse/runtime error (message on stderr).
 """
 
+import argparse
 import sys
 
 
 def main(argv=None):
-    import argparse
-    p = argparse.ArgumentParser()
-    p.add_argument("src", nargs="?", help=".borg file")
+    p = argparse.ArgumentParser(prog="borg", description="Run a Borg source file.")
+    p.add_argument("src", nargs="?", help=".borg file to execute")
     a = p.parse_args(argv)
     if a.src is None:
         p.print_help()
@@ -20,10 +19,18 @@ def main(argv=None):
     try:
         with open(a.src) as f:
             src = f.read()
-    except OSError:
-        print("borg: cannot read", a.src, file=sys.stderr)
+    except OSError as e:
+        print("borg: cannot read %s: %s" % (a.src, e.strerror or e), file=sys.stderr)
         return 1
-    # Lexer/Parser/Interpreter run here
+    from borg.lexer import Lexer
+    from borg.parser import Parser
+    from borg.interpreter import Interpreter, BorgRuntimeError
+    try:
+        program = Parser(Lexer(src)).parse()
+        Interpreter().run(program)
+    except (SyntaxError, BorgRuntimeError) as e:
+        print("borg: %s" % e, file=sys.stderr)
+        return 1
     return 0
 
 
