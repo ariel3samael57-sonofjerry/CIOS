@@ -21,3 +21,12 @@ All numeric constants use ULL or U suffixes. No floating-point operations exist 
 Prior ODE and linalg work exposed repeated gaps in floating point stability, matrix conditioning checks, and step size validation. All engineering applications must enforce explicit error bounds, residual monitoring, and cross checks against reference implementations before any result is accepted. Paper or testnet execution is required at every stage. No mainnet activity, real wallets, keys, or live orders are permitted under any condition.
 
 Numerical routines shall use cios-model with the ordered fallback chain of gemini, groq, openrouter, and local only when remote options are unavailable. Each computation must log input ranges, observed condition numbers, and achieved tolerance. Gap reports from earlier sessions showed missing validation of singular values and absence of adaptive step control in ODE solvers. Future work must close these gaps by requiring documented test vectors and automated comparison against known analytic solutions. All changes remain additive and must preserve existing kernel interfaces.
+
+<!-- drafted by the CIOS dev queue (job #7698, model tier large); merged on green CI, reported -->
+## Numerics Rigor Requirements for Future CIOS Contract Math
+
+This section defines engineering standards for numeric logic in CIOS contract math modules. All work remains paper-only or testnet. No mainnet activity, real wallets, keys, or live orders are permitted at any stage. Model selection follows the ordered fallback chain of cios-model, then gemini, then groq, then openrouter, then local execution. 
+
+Numeric implementations must contain complete, executable logic inside the target file. Stubs, comment placeholders, or scaffolding changes are rejected. Every change requires tests that fail before the edit and pass after it. Host gate verification plus full CI passage supply the final acceptance evidence. Test output logs and the exact unified diff must accompany each submission. 
+
+Documents and patches stay within 120 to 300 words, begin with a level-two heading, and use only plain ASCII punctuation. No code fences appear. Changes follow additive drive rules and respect the t3.micro load guard. Mid-remote paths are preferred when prior replies produced junk output. A submission is complete only after host gate and test confirmation.
