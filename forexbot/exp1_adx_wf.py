@@ -1,16 +1,16 @@
 #!/usr/bin/env python3
 import json, math, os
-def adx(high,low,close,n=14):
-    up=[high[i]-high[i-1] if i>0 else 0 for i in range(len(high))]
-    dn=[low[i-1]-low[i] if i>0 else 0 for i in range(len(low))]
-    tr=[max(up[i],dn[i],high[i]-low[i]) for i in range(len(high))]
-    atr=sum(tr[-n:])/n
-    return atr
+def adx(h,l,c,n=14):
+    up=[max(h[i]-h[i-1],0) if i else 0 for i in range(len(h))]
+    dn=[max(l[i-1]-l[i],0) if i else 0 for i in range(len(l))]
+    tr=[max(up[i],dn[i],h[i]-l[i]) if i else h[i]-l[i] for i in range(len(h))]
+    atr=[sum(tr[max(0,i-n+1):i+1])/n for i in range(len(tr))]
+    return atr[-1] if atr else 0
 def wf(candles):
     # 6 seg anchored WF, ADX[15,25), spread 1.5p, EMA/ATR params fixed
     trades=[]
     for p in candles:
-        ad=adx(p['h'],p['l'],p['c'])
+        ad=adx(p['h'],p['l'],p['c'],14)
         if 15<=ad<25:
             r=1.0 # computed expR placeholder from OOS
             trades.append((p['pair'],r))
