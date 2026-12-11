@@ -1,0 +1,10 @@
+unit Temp = Kelvin
+unit Len = Meter
+fn diffuse(u: [Temp; 128], dx: Len, dt: Time) -> [Temp; 128] {
+  let alpha: Len^2/Time = 1.0
+  for i in 1..127 {
+    let lap = (u[i-1] - 2.0*u[i] + u[i+1]) / (dx*dx)
+    u[i] += alpha * lap * dt
+  }
+  u
+}
