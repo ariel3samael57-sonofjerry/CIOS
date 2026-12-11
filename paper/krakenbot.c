@@ -1,5 +1,15 @@
 #include <stdint.h>
 
+static inline int stoch_crossover(uint16_t k, uint16_t d, uint16_t prev_k, uint16_t prev_d) {
+    if (prev_k <= prev_d && k > d) return 1;
+    if (prev_k >= prev_d && k < d) return -1;
+    return 0;
+}
+
+int krakenbot_paper_signal(uint16_t k, uint16_t d, uint16_t prev_k, uint16_t prev_d) {
+    return stoch_crossover(k, d, prev_k, prev_d);
+}
+
 static double cmf(const double *high, const double *low, const double *close,
                   const double *volume, int len, int period) {
     double sum_mf = 0.0, sum_vol = 0.0;
