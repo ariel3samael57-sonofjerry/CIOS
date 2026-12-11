@@ -54,3 +54,12 @@ Engineering applications built for CIOS follow one standard gap report template 
 ## Write Gap Report Template for Engineering Apps
 
 This template standardizes closure of feature gaps in CIOS engineering applications. It requires identification of the exact gap, a minimal reproduction case on testnet or paper data, and a single targeted change that passes all host gates and tests before any merge. Reports must list the fallback model chain in order of use and confirm no mainnet activity, real wallets, keys, or live orders occur at any step. Each entry records the starting state, the precise delta applied, observed outcomes, and the final verified state after gate checks. Only additive updates to documentation or sources are permitted. Reports stay within strict length limits and use plain text only. Completion occurs solely when the host gate confirms success and no further adjustments remain. This process ensures every gap receives a focused, repeatable resolution path that aligns with kernel constraints and avoids repeated failures.
+
+<!-- drafted by the CIOS dev queue (job #8019, model tier large); merged on green CI, reported -->
+## Write gap report template for engineering apps in Skynet
+
+This template guides creation of gap reports that close feature shortfalls in Skynet engineering applications. Begin by identifying the target gap from the current strategy document. Specify use of cios-model with the ordered fallback chain of gemini, groq, openrouter, and local execution. Restrict all activity to paper or testnet environments.
+
+State acceptance criteria explicitly: the change must embed real logic inside the target file, supported by tests that fail in the absence of the update. Require host gate passage plus green CI results. Provide evidence through captured test output and the precise diff that produced the outcome.
+
+Structure each report with a clear problem statement, the selected model path, the minimal set of required edits, and verification steps. Limit scope to one gap per report. Record test failures before the edit and successes after. Confirm that the final state meets all gates without further modification. This format ensures consistent, verifiable progress across engineering tasks.
