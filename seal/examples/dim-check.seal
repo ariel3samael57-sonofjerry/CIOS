@@ -4,3 +4,9 @@ fn dim_check(mass, length, time) {
     assert(time.units == "s");
     return mass * length / (time * time);
 }
+
+fn check_circuit(v: V, i: A) -> Ohm {
+    let r = v / i
+    assert_unit(r, Ohm)
+    r
+}
