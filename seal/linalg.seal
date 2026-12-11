@@ -1,3 +1,9 @@
+func dot(v1: vec, v2: vec) -> scalar {
+    assert(len(v1) == len(v2))
+    sum: scalar = 0
+    for i in 0..len(v1) { sum += v1[i] * v2[i] }
+    sum
+}
 fn cross(u: vec3, v: vec3) -> vec3 unit(u)×unit(v) {
     vec3(
         u.y*v.z - u.z*v.y,
