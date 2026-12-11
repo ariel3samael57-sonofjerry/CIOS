@@ -19,3 +19,13 @@ double cci(const double *high, const double *low, const double *close,
     md /= period;
     return (tp(high[len-1], low[len-1], close[len-1]) - sma) / (0.015 * md);
 }
+
+double cci(const double *tp, const double *sma, const double *md, size_t n) {
+    if (!n) return 0.0;
+    double sum = 0.0;
+    for (size_t i = 0; i < n; ++i)
+        sum += fabs(tp[i] - sma[i]);
+    double mean_dev = sum / n;
+    if (mean_dev == 0.0) return 0.0;
+    return (tp[n-1] - sma[n-1]) / (0.015 * mean_dev);
+}
