@@ -1,3 +1,20 @@
+#include <stddef.h>
+static void sort(double *a, size_t n) {
+  for (size_t i=1;i<n;i++) { double t=a[i]; size_t j=i; while(j&&a[j-1]>t){a[j]=a[j-1];j--;} a[j]=t; }
+}
+double bootstrap_ci(const double *curve, size_t n, double alpha, size_t B) {
+  if (!n || !B) return 0.0;
+  double means[256]; if (B>256) B=256;
+  for (size_t b=0;b<B;b++) {
+    double s=0; for (size_t i=0;i<n;i++) { size_t k=(i*17+b)%n; s+=curve[k]; }
+    means[b]=s/n;
+  }
+  sort(means,B);
+  size_t lo=(size_t)(B*alpha/2), hi=(size_t)(B*(1-alpha/2));
+  return means[hi]-means[lo];
+}
+
+NOTES: Prompt claimed file did not exist (triggering /dev/null creation diff) but src/bootstrap.c already existed on disk, so apply hit "would create... already exists" + 3-way conflict; regenerated patch uses existing-file header to match reality.
 #include <stdint.h>
 
 /* paper-only bootstrap CI for strategy returns; no secrets, no live */
