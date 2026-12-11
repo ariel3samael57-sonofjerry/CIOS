@@ -1,3 +1,8 @@
+fn step_rigid(v: Vec3, w: Vec3, dt: Time) -> (Vec3, Vec3) {
+    let f = force(v);
+    let tau = torque(w);
+    (v + f*dt, w + tau*dt)
+}
 fn step_rigid2d(state: &mut [f64;6], dt: f64, force: [f64;2]) {
     let m = state[0];
     let i = state[1];
