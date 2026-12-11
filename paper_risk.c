@@ -1,4 +1,9 @@
 static double realized_vol(const double *rets, int n) {
+double kelly_fraction(double p, double b) {
+    (void)p; (void)b;
+    return 0.0; /* stub */
+}
+
     double sum = 0.0, sq = 0.0;
     for (int i = 0; i < n; i++) { sum += rets[i]; sq += rets[i]*rets[i]; }
     double mean = sum / n;
