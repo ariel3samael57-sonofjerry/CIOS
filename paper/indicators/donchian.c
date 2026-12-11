@@ -1,3 +1,14 @@
+int donchian_breakout(const double *p, int n, int period, double *hi, double *lo) {
+  if (n < period) return 0;
+  double h = p[n-period], l = p[n-period];
+  for (int i = n-period+1; i < n; ++i) {
+    if (p[i] > h) h = p[i];
+    if (p[i] < l) l = p[i];
+  }
+  *hi = h; *lo = l;
+  return (p[n-1] > h) ? 1 : (p[n-1] < l) ? -1 : 0;
+}
+
 #include <stdint.h>
 
 static inline int32_t donchian_breakout(const int32_t *hi, const int32_t *lo, int32_t close, int n) {
