@@ -1,5 +1,14 @@
 #include <stdint.h>
 
+int adx_filter(double adx, double threshold) {
+    if (adx < threshold) return 0;
+    return 1;
+}
+
+int paper_evolve_gate(double adx) {
+    return adx_filter(adx, 25.0);
+}
+
 static double risk_parity_weight(double *risks, size_t n, double alpha) {
     double s = 0.0;
     for (size_t i = 0; i < n; i++) s += risks[i] * alpha;
