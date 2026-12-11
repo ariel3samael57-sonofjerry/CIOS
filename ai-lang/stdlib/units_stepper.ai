@@ -1,0 +1,5 @@
+func step(units, state, dt) {
+  if units == "s" { return state + dt }
+  if units == "m" { return state + dt * 60 }
+  return state
+}
