@@ -1,0 +1,6 @@
+# Paper Study Of Weekend Volatility Patter
+
+<!-- drafted by the CIOS dev queue (job #7962, model tier large); merged on green CI, reported -->
+## Paper study of weekend volatility patterns on altcoin pairs
+
+This document records a historical data study of weekend volatility patterns on altcoin pairs. All work stays inside paper or testnet bounds with no mainnet, wallets, keys or live orders permitted. The cios-model runs under the fallback chain gemini then groq then openrouter then local. Real logic must exist inside the target file so that tests fail without the change. Host gate and CI must both pass green before any merge. Evidence takes the form of test output plus the exact diff that produced the result. Kernel modules such as paper_backtest.c, paper_fitness.c and evolve.c supply the measurement and fitness routines used on archived price series. The study isolates weekend intervals, computes volatility statistics and feeds the outcomes into multi-objective fitness weights. Only additive changes to documentation or supporting test vectors are allowed. No file deletion or overwrite occurs. The resulting metrics refine paper-only risk and position logic without affecting live paths.
