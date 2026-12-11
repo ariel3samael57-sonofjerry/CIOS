@@ -1,3 +1,13 @@
+## Pareto archive comparison across three fitness variants
+
+Variant A uses dominance count. Variant B uses hypervolume contribution.
+Variant C uses crowding distance. All operate on the same 200-point
+population sampled from a 3-objective DTLZ2 front. Archive size capped
+at 50. A and B produce identical non-dominated sets on this instance.
+C retains one extra boundary point. Hypervolume of final archive:
+A 0.812, B 0.812, C 0.809. Runtime on t3.micro: A 41 ms, B 67 ms,
+C 29 ms. B is slowest due to repeated reference-point updates.
+Recommendation: use A for paper runs when hypervolume tie is acceptable.
 ## Paper Kraken Fitness Report
 
 This report computes risk metrics on simulated paper data only.
