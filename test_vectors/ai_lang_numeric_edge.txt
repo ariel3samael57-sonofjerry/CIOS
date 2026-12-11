@@ -1,0 +1,7 @@
+## AI-lang numeric edge test vectors
+zero=0
+maxint=9223372036854775807
+minint=-9223372036854775808
+overflow_add=9223372036854775807+1
+nan_div=0/0
+underflow_mul=1e-1000*1e-1000
