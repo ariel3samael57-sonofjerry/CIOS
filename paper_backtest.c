@@ -1,4 +1,14 @@
 #include <stdint.h>
+static double peak = 0.0;
+static double max_dd = 0.0;
+
+double cios_paper_dd_update(double equity) {
+    if (equity > peak) peak = equity;
+    double dd = (peak - equity) / peak;
+    if (dd > max_dd) max_dd = dd;
+    return max_dd;
+}
+
 
 static uint32_t seed = 0x12345678;
 
