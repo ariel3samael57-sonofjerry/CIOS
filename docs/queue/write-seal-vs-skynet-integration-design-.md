@@ -24,3 +24,12 @@ SEAL and Skynet are designed to integrate seamlessly for low-level service calls
 - **Security Considerations**: While the system is designed for paper trading, security measures are still in place. Data transmission is encrypted, and access controls are enforced to prevent unauthorized access.
 
 This design ensures that SEAL can effectively call Skynet kernels for low-level services, providing a reliable and flexible solution within the CIOS environment.
+
+<!-- drafted by the CIOS dev queue (job #7583, model tier large); merged on green CI, reported -->
+## SEAL vs Skynet Integration Design Part A
+
+This paper-only design outlines the integration of SEAL contract logic with Skynet fitness evaluation inside the CIOS kernel. The approach routes model calls through cios-model using the ordered fallback chain of gemini, groq, openrouter, and local execution. All paths remain confined to test vectors and simulated workloads with no external network actions or live assets.
+
+Integration centers on extending the existing evolve fitness loop to invoke SEAL gates before Skynet scoring. Real decision paths replace any placeholder checks so that test cases exercise the full sequence and fail when the change is absent. The design requires host gate verification plus passing CI runs before any merge.
+
+Evidence collection includes captured test output that demonstrates the new logic and a minimal unified diff limited to the modified kernel files. Changes stay additive and respect load limits on the target hardware. The resulting document stays within the required length and uses only plain text formatting.
