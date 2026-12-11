@@ -1,5 +1,17 @@
 #include <stdint.h>
 
+static inline int32_t stoch_cross(const int32_t *high, const int32_t *low, const int32_t *close, int32_t n, int32_t k, int32_t d) {
+    int32_t hh = high[0], ll = low[0];
+    for (int32_t i = 1; i < n; i++) {
+        if (high[i] > hh) hh = high[i];
+        if (low[i] < ll) ll = low[i];
+    }
+    int32_t pk = (close[0] - ll) * 10000 / (hh - ll + 1);
+    int32_t pd = (pk + (d-1) * 5000) / d;
+    return (pk > pd && k < pd) ? 1 : (pk < pd && k > pd) ? -1 : 0;
+}
+#include <stdint.h>
+
 static int macd_hist_filter(double hist) {
     if (hist > 0.0) return 1;
     return 0;
