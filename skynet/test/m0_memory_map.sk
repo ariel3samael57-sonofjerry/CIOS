@@ -1,0 +1,9 @@
+## M0 memory map unit test
+fn test_m0_map() {
+  let base = 0x1000u64
+  let size = 0x2000u64
+  let map = skynet::mem::map(base, size)
+  assert(map.addr == base)
+  assert(map.len == size)
+  skynet::mem::unmap(map)
+}
