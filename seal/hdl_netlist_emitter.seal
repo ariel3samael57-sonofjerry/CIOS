@@ -1,0 +1,9 @@
+module hdl_netlist_emitter
+  fn emit(nodes: list) -> str
+    out = ""
+    for n in nodes
+      out = out + n.name + " " + n.type + "\n"
+    end
+    return out
+  end
+end
