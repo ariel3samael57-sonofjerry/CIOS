@@ -1,0 +1,13 @@
+name: host-ci
+on: [push, pull_request]
+jobs:
+  boot-config-test:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+    - name: run boot-config unit test
+      run: |
+        make -C tests boot-config-test
+        ./tests/boot-config-test
+    - name: gate
+      run: echo "CI green"
