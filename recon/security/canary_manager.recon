@@ -1,0 +1,11 @@
+## canary_manager
+create(token)
+rotate(old)
+retire(token)
+classify_touch(shape):
+  probe if GET
+  exploit if POST payload
+  cred if auth header
+service: systemd on Contabo decoy ports
+rollback: stop service
+tests: fixture requests -> classified JSON
