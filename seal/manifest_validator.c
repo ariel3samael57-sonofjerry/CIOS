@@ -1,3 +1,14 @@
+int seal_validate_manifest(const char *m, unsigned len) {
+  if (!m || len < 8) return 0;
+  if (m[0] != 'S' || m[1] != 'E' || m[2] != 'A' || m[3] != 'L') return 0;
+  unsigned i = 4;
+  while (i < len) {
+    if (m[i] == '\0') break;
+    if (m[i] < 32 || m[i] > 126) return 0;
+    i++;
+  }
+  return i > 4 && i < len;
+}
 #include <stddef.h>
 
 int seal_validate_pkg_manifest(const char *m, size_t len) {
