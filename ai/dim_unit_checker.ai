@@ -1,0 +1,14 @@
+unit_checker(dim) {
+  base = {m:0, s:0, kg:0}
+  for u in dim.units:
+    if u not in base: fail("unknown unit")
+    base[u] += dim.exp
+  return base
+}
+
+check_add(a,b) { return unit_checker(a) == unit_checker(b) }
+check_mul(a,b) {
+  r = unit_checker(a)
+  for u,e in unit_checker(b): r[u] += e
+  return r
+}
