@@ -1,3 +1,8 @@
+#include <stdbool.h>
+bool paper_krakenbot_entry(double adx, double threshold, bool paper_mode) {
+    if (!paper_mode) return false;
+    return adx > threshold;
+}
 double psar_trail(double high, double low, double close, double *sar, double *ep, double *af) {
 	if (close > *sar) {
 static double vwap(const double *p, const double *v, int n) {
