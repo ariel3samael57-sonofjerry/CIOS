@@ -1,0 +1,6 @@
+fn pid_step(e, kp, ki, kd, i, pe) {
+  i = i + e
+  d = e - pe
+  out = kp*e + ki*i + kd*d
+  return out, i, e
+}
