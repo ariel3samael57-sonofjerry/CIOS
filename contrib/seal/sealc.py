@@ -513,6 +513,7 @@ def main(argv=None):
     p_compile.add_argument("--keep-c", action="store_true")
     p_compile.add_argument("-l", "--link", action="append", default=[], help="extra linker libs, e.g. -lm")
     p_build = sub.add_parser("build", help="build linkable .o + C header for export fns")
+    # link: extra .c + -l now forwarded to compile_to_native
     p_build.add_argument("file")
     p_build.add_argument("extra", nargs="*", help="additional .seal files")
     p_build.add_argument("-o", "--output", required=True, help="output directory or base path")
