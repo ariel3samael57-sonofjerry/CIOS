@@ -1,3 +1,10 @@
+module CircuitSim {
+  type Wire = HDL<bit>;
+  type Gate = HDL<and | or | not>;
+  fn simulate(w: Wire, g: Gate) -> Wire {
+    match g { and => w & w, or => w | w, not => ~w }
+  }
+}
 fn simulate(a: u8, b: u8) -> u8 {
     let sum = a + b;
     let carry = (a & b) << 1;
