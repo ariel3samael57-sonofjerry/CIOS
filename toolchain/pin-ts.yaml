@@ -1,0 +1,7 @@
+job:
+  name: cios-toolchain
+  pin:
+    typescript:
+      release: official
+      version: 5.4.5
+  fallback: gemini->groq->openrouter->local
