@@ -1,0 +1,11 @@
+## siege_response: conduct-ban proposer (no apply)
+fn emit_proposal(campaign_verdict, canary_verdict, scan_verdict) {
+    if campaign_verdict == "malicious" || canary_verdict == "triggered" {
+        expiry = now() + 86400
+        evidence = bundle(campaign_verdict, canary_verdict, scan_verdict)
+        proposal = {type: "conduct-ban", expiry: expiry, evidence: evidence}
+        append("/root/cios/state/siege-proposals.jsonl", proposal)
+    }
+}
+test "no_nft_call" { assert(!contains("nft", source())) }
+test "synthetic" { p = emit_proposal("malicious", "ok", "clean"); assert(p.expiry && p.evidence) }
