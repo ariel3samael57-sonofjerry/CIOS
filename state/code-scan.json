@@ -1,0 +1,5 @@
+{
+  "exclude_trees": ["state/", "scratch/"],
+  "dynamic_suffix": "skip",
+  "remote_context": "context-mismatch"
+}
