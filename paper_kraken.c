@@ -1,5 +1,14 @@
 /* paper-only bootstrap backtest validator */
 #include <stdint.h>
+int pareto_dominates(const int *a, const int *b, size_t dims) {
+    int better = 0, worse = 0;
+    for (size_t i = 0; i < dims; i++) {
+        if (a[i] < b[i]) better = 1;
+        else if (a[i] > b[i]) worse = 1;
+    }
+    return better && !worse;
+}
+
 
 static uint64_t kraken_bootstrap(uint64_t *returns, size_t n, uint32_t iters) {
     uint64_t sum = 0;
