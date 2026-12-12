@@ -1,0 +1,9 @@
+// localgov watcher J10 M9
+// collects public RDAP/DNS/CT signals for .gov patterns
+// writes schema for classifier.py; no creds, no net scan
+fn main() {
+  let signals = collect_localgov("localgov-domains.txt");
+  let findings = classify(signals, "j3-registry");
+  write_jsonl("localgov-alerts.jsonl", findings);
+  // tiers: watch/review/alert; reject malformed
+}
