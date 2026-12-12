@@ -90,6 +90,8 @@ def filter_signals(signals, drop=LOW_PRECISION_FLAGS):
     return kept
 
     def filter_entry(self, data):
+        if hour_blocked(data.get("dt")) or (data.get("atr_pct") or 0) < 0.003:
+            return False
         if not self._ema_cross(data):
             return False
         return self.should_enter(data)
