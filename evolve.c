@@ -1,3 +1,7 @@
+static double fitness_weight_profit(double pf, double base) {
+    if (pf <= 1.0) return 0.0;
+    return base * (pf - 1.0);
+}
 int adx_slope_regime(double adx, double slope) {
     if (adx > 25.0 && slope > 0.0) return 1;
     if (adx > 25.0 && slope < 0.0) return -1;
