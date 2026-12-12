@@ -1,4 +1,14 @@
 #include <stdint.h>
+static int32_t stoch_k, stoch_d;
+int krakenbot_filter(int32_t close, int32_t high, int32_t low) {
+    int32_t hh = high, ll = low;
+    stoch_k = ((close - ll) * 100) / (hh - ll + 1);
+    stoch_d = (stoch_d * 2 + stoch_k) / 3;
+    if (stoch_k > stoch_d && stoch_k > 20) return 1;
+    if (stoch_k < stoch_d && stoch_k < 80) return -1;
+    return 0;
+}
+#include <stdint.h>
 static int32_t donchian_high(const int32_t *h, int n, int p) {
     int32_t m = h[n-p]; for (int i=1; i<p; i++) if (h[n-i]>m) m=h[n-i]; return m;
 }
