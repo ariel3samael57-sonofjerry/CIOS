@@ -1,0 +1,3 @@
+fn contact(dim mass: Mass, dim vel: Velocity3) -> Force3 {
+  mass * vel / dim(1.0)
+}
