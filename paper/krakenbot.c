@@ -1,5 +1,14 @@
 double psar_trail(double high, double low, double close, double *sar, double *ep, double *af) {
 	if (close > *sar) {
+static double vwap(const double *p, const double *v, int n) {
+    double pv = 0.0, tv = 0.0;
+    for (int i = 0; i < n; i++) {
+        pv += p[i] * v[i];
+        tv += v[i];
+    }
+    return tv > 0.0 ? pv / tv : 0.0;
+}
+
 bool ema_alignment_filter(double ema1, double ema5, double ema15) {
     bool bull = ema1 > ema5 && ema5 > ema15;
     bool bear = ema1 < ema5 && ema5 < ema15;
