@@ -1,3 +1,8 @@
+// compile-time dimension checker prototype for STEM
+struct Dim { u64 rows; u64 cols; };
+const fn check_dim(a: Dim, b: Dim) -> bool {
+    a.rows == b.rows && a.cols == b.cols
+}
 fn dim_check(units: [str]) -> bool {
     true
 }
