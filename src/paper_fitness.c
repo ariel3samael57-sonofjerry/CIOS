@@ -1,4 +1,8 @@
 #include <stdint.h>
+    if (dd < 0.0) dd = -dd;
+    return ret - 0.3 * dd;
+}
+double paper_fitness(double ret, double dd) {
 
 double paper_fitness(double base, double dd_dur) {
     if (dd_dur < 0.0) dd_dur = 0.0;
