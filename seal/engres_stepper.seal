@@ -1,0 +1,5 @@
+fn rigid2d_step(p: vec2, v: vec2, dt: f64) -> vec2 {
+    // unit checks: length(p) < 1e6, |dt| < 1.0
+    if dt <= 0.0 { return p }
+    p + v * dt
+}
