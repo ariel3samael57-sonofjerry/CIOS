@@ -1,0 +1,12 @@
+## Kalman filter stub
+
+fn kalman_predict(state, cov, F, Q):
+    return F @ state, F @ cov @ F.T + Q
+
+fn kalman_update(state, cov, z, H, R):
+    y = z - H @ state
+    S = H @ cov @ H.T + R
+    K = cov @ H.T @ inv(S)
+    return state + K @ y, (I - K @ H) @ cov
+
+## sensor fusion stub only; no mainnet, paper sim
