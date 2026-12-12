@@ -1,0 +1,74 @@
+#!/usr/bin/env bash
+#
+# Local EVM installer and one-shot smoke test.
+# Supports Anvil (Foundry) and Ganache CLI on supported architectures.
+# No daemon is left running after execution.
+#
+set -euo pipefail
+
+# Determine which EVM to install. Preference order: ANVIL, GANACHE.
+# The choice can be overridden by the LOCAL_EVM env var.
+LOCAL_EVM="${LOCAL_EVM:-}"
+if [[ -z "$LOCAL_EVM" ]]; then
+  if command -v anvil >/dev/null 2>&1; then
+    LOCAL_EVM="anvil"
+  elif command -v ganache-cli >/dev/null 2>&1; then
+    LOCAL_EVM="ganache-cli"
+  else
+    # Default to Anvil if architecture is supported.
+    LOCAL_EVM="anvil"
+  fi
+fi
+
+install_anvil() {
+  # Use the allow‑listed CIOS toolchain installer.
+  # This installs the pre‑built binary for the current architecture.
+  ~/cios/bin/cios-toolchain install foundry-anvil
+}
+
+install_ganache() {
+  # Install via npm using the allow‑listed toolchain (node is pre‑installed).
+  ~/cios/bin/cios-toolchain npm install -g ganache-cli
+}
+
+run_smoke() {
+  local evm_cmd=$1
+  # Start the EVM in the background, listen on a random free port.
+  local port
+  port=$(comm -23 <(seq 8545 8600) <(ss -ltn | awk '{print $4}' | cut -d: -f2) | shuf -n1)
+  "$evm_cmd" --port "$port" --silent &
+  local evm_pid=$!
+
+  # Wait briefly for the node to be ready.
+  sleep 2
+
+  # Perform a simple JSON‑RPC call to get the latest block number.
+  curl -s -X POST -H "Content-Type: application/json" \
+    --data '{"jsonrpc":"2.0","method":"eth_blockNumber","params":[],"id":1}' \
+    "http://127.0.0.1:$port" | grep -q '"result"'
+
+  # Clean up the background process.
+  kill "$evm_pid" 2>/dev/null || true
+  wait "$evm_pid" 2>/dev/null || true
+}
+
+case "$LOCAL_EVM" in
+  anvil)
+    if ! command -v anvil >/dev/null 2>&1; then
+      install_anvil
+    fi
+    run_smoke anvil
+    ;;
+  ganache-cli)
+    if ! command -v ganache-cli >/dev/null 2>&1; then
+      install_ganache
+    fi
+    run_smoke ganache-cli
+    ;;
+  *)
+    echo "Unsupported LOCAL_EVM value: $LOCAL_EVM" >&2
+    exit 1
+    ;;
+esac
+
+echo "Local EVM $LOCAL_EVM installed and smoke test passed."
