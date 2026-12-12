@@ -1,0 +1,3 @@
+http_get_stub(url) {
+    return 0
+}
