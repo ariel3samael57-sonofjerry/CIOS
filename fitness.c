@@ -1,3 +1,12 @@
+double fitness(double *r, int n, int max_cl) {
+  double f = 0; int cl = 0;
+  for (int i = 0; i < n; i++) {
+    f += r[i];
+    cl = r[i] < 0 ? cl + 1 : 0;
+    if (cl > max_cl) f -= 0.1 * (cl - max_cl);
+  }
+  return f;
+}
 double fitness(double pnl, double drawdown_duration) {
     double base = pnl;
     if (drawdown_duration > 0.0) {
