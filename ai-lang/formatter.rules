@@ -1,0 +1,7 @@
+indent: 4
+max-line: 80
+brace-style: attach
+no-tabs: true
+sort-includes: true
+align: columns
+comment: preserve
