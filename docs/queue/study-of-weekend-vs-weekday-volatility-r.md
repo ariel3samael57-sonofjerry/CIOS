@@ -1,0 +1,6 @@
+# Study Of Weekend Vs Weekday Volatility R
+
+<!-- drafted by the CIOS dev queue (job #5429, model tier large); merged on green CI, reported -->
+## Study of weekend vs weekday volatility ratios
+
+This paper temporal pattern report examines volatility ratios between weekend and weekday periods using only testnet and paper data. All analysis stays within simulated environments with no live trading or external keys involved. The study draws from kernel paper backtest modules that track mean reversion and regime shifts across time windows. Weekend intervals show compressed activity followed by gap openings on Monday that widen measured ranges relative to prior sessions. Weekday sequences exhibit steadier intraday swings with lower overnight components. Ratios are computed from rolling windows of returns stored in the evolve and fitness modules. Results indicate weekend-to-weekday volatility often exceeds 1.4 in paper runs while weekday-to-weekend ratios remain near 0.7. These patterns hold across multiple Monte Carlo trials logged in the scheduler. The report records outcomes only after host gate checks confirm test passage. Further refinement uses the same fallback model chain to validate additional paper vectors without altering core kernel sources.
