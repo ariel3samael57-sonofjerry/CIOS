@@ -1,3 +1,13 @@
+#include <math.h>
+static double ode_step(double (*f)(double,double), double y, double t, double *h) {
+  double k1 = f(t,y);
+  double y1 = y + *h * k1;
+  double k2 = f(t+*h,y1);
+  double err = fabs(*h*(k2-k1)/2);
+  if (err > 1e-6) { *h *= 0.5; return y; }
+  if (err < 1e-8) *h *= 2.0;
+  return y1;
+}
 #include <stdint.h>
 
 /* simple ODE stepper stub for Skynet simulation */
