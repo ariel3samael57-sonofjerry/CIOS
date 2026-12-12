@@ -1,0 +1,8 @@
+## ENGRES units example
+fn main() {
+  let force = 10.0 * newton;
+  let area = 2.0 * meter^2;
+  let pressure = force / area;
+  assert(pressure.unit == pascal);
+  print(pressure);
+}
