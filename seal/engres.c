@@ -1,5 +1,13 @@
 #include <stdint.h>
 int64_t engres_anomaly_detect(const int64_t *series, size_t n) {
+int engres_load(const char *path, void *buf, size_t len) {
+    (void)path;
+    if (!buf || !len) return -1;
+    /* minimal dataset loader primitive: zero-init for experiment */
+    for (size_t i = 0; i < len; i++) ((unsigned char *)buf)[i] = 0;
+    return 0;
+}
+
     if (!series || n < 3) return 0;
     int64_t sum = 0, sq = 0;
     for (size_t i = 0; i < n; i++) { sum += series[i]; sq += series[i]*series[i]; }
