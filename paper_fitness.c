@@ -1,3 +1,7 @@
+double paper_fitness_momentum(double prev, double curr) {
+    if (prev < 0.0) prev = 0.0;
+    return prev * 0.85 + curr * 0.15;
+}
 #include <stdint.h>
 
 static double paper_expectancy_ratio(uint64_t wins, uint64_t losses, double avg_win, double avg_loss) {
