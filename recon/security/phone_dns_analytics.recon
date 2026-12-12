@@ -1,0 +1,11 @@
+## phone_dns_analytics.recon
+window: 300
+baseline: /root/cios/security/detect/seen_domains.txt
+findings: /root/cios/security/detect/findings.json
+rules:
+  dga_score: entropy>4.2 and len>12
+  new_domain: not in baseline
+  beacon: period 300-3600s count>5
+  nx_burst: nx>20 in 60s
+rotate: daily keep=14 compress
+state: /root/cios/security/detect/
