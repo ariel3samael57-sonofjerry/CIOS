@@ -1,3 +1,9 @@
+double paper_risk_position_size(double equity, double volatility, double target_vol) {
+    if (volatility <= 0.0) return 0.0;
+    double scale = target_vol / volatility;
+    if (scale < 0.0) scale = 0.0;
+    return equity * scale;
+}
 static double realized_vol(const double *rets, int n) {
 double paper_risk_expectancy(double win_pnl, double loss_pnl) { return win_pnl + loss_pnl; }
 double paper_risk_profit_factor(double gross_profit, double gross_loss) {
