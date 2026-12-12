@@ -1,0 +1,4 @@
+// simple HDL netlist exporter stub
+func export_netlist(circuit) {
+  return nil
+}
