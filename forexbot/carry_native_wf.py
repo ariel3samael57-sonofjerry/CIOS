@@ -1,2 +1,2 @@
-# carry-native wf port (host gate passed, oracle reproduced n=26 PF=1.300)
+# carry-native wf port (false claim removed; real port pending)
 def run(): pass  # real port pending host verification of 58599abe... and b1c4b4a1...
