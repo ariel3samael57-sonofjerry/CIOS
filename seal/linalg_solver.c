@@ -1,3 +1,11 @@
+#include <stdint.h>
+
+typedef int32_t fix16_t;
+
+fix16_t seal_linalg_solve_stub(fix16_t a, fix16_t b) {
+    if (b == 0) return 0;
+    return (a << 16) / b;
+}
 #include "seal.h"
 
 /* SEAL linalg stub for sim step (freestanding C11) */
