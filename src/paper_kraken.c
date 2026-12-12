@@ -1,4 +1,10 @@
 int walk_forward(int *data, int n, int window, int expanding) {
+uint32_t seed_from_walkforward_winners(uint32_t *pop, uint32_t n) {
+  uint32_t s = 0;
+  for (uint32_t i = 0; i < n; i++) s ^= pop[i] * 0x9e3779b1U;
+  return s ? s : 1;
+}
+
   int i, sum = 0;
   for (i = 0; i < n; i++) {
     if (expanding) {
