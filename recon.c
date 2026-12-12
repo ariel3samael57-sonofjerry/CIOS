@@ -1,5 +1,11 @@
 #include <stdint.h>
 
+int recon_network_scan(void) {
+    /* lab stub only */
+    (void)0;
+    return 0;
+}
+
 typedef struct { uint64_t t; void (*fn)(void); } event_t;
 
 void recon_step(event_t *ev, uint32_t n) {
