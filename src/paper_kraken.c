@@ -1,3 +1,8 @@
+#include <stdint.h>
+
+void paper_kraken_heatmap(uint32_t* buf, size_t n) {
+    for (size_t i = 0; i < n; i++) buf[i] = (uint32_t)(i * 17) & 0xFF;
+}
 int walk_forward(int *data, int n, int window, int expanding) {
 uint32_t seed_from_walkforward_winners(uint32_t *pop, uint32_t n) {
   uint32_t s = 0;
