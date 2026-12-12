@@ -169,6 +169,12 @@ def should_trade(regime: str, confidence: float = 0.5,
     return confidence >= min_confidence
 
 
+def decide_entry(now: Optional[datetime] = None) -> Optional[str]:
+    if 12 <= hour_et(now) < 20:
+        return None
+    return "proceed"
+
+
 if __name__ == '__main__':
     # Simple test
     market = MarketData(
