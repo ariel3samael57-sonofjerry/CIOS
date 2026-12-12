@@ -1,0 +1,3 @@
+#!/bin/sh
+# detect stub for SEC-AUTOREVERT2
+exit 0
