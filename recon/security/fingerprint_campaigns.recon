@@ -1,0 +1,8 @@
+// fingerprint_campaigns.recon: J5 M4 stub
+// consumes J4 findings, emits JSON alerts on replay
+// groups by SSH/JA3/MSS; no firewall, no creds
+findings = load("classifier.recon")
+campaigns = cluster(findings, keys=["ssh","ja3","mss","timing"])
+for c in campaigns:
+    if c.count > 1 and c.sources > 1:
+        emit_json({"type":"campaign","ips":c.ips,"fp":c.fp,"first":c.first,"last":c.last,"events":c.count})
