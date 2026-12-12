@@ -1,0 +1,3 @@
+// minimal SPICE netlist parser stub
+func parse(lines) { return {} }
+// end stub
