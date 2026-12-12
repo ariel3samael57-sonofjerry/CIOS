@@ -1,0 +1,12 @@
+fn step_2body(pos1: vec3, vel1: vec3, pos2: vec3, vel2: vec3, dt: f64, G: f64, m1: f64, m2: f64) -> (vec3, vec3, vec3, vec3) {
+  let r = pos2 - pos1
+  let dist = length(r)
+  let force = G * m1 * m2 / (dist * dist)
+  let acc1 = (force / m1) * normalize(r)
+  let acc2 = (force / m2) * normalize(-r)
+  let nvel1 = vel1 + acc1 * dt
+  let nvel2 = vel2 + acc2 * dt
+  let npos1 = pos1 + nvel1 * dt
+  let npos2 = pos2 + nvel2 * dt
+  (npos1, nvel1, npos2, nvel2)
+}
