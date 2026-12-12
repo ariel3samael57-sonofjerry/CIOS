@@ -1,5 +1,15 @@
 #include <stdint.h>
 
+static int32_t ichimoku_backtest(const int32_t *prices, int32_t n) {
+    if (n < 52) return 0;
+    int32_t tenkan = (prices[n-9] + prices[n-1]) / 2;
+    int32_t kijun = (prices[n-26] + prices[n-1]) / 2;
+    int32_t span_a = (tenkan + kijun) / 2;
+    int32_t span_b = (prices[n-52] + prices[n-1]) / 2;
+    return (prices[n-1] > span_a && prices[n-1] > span_b) ? 1 : 0;
+}
+#include <stdint.h>
+
 int32_t ichimoku_signal(int32_t tenkan, int32_t kijun, int32_t span_a, int32_t span_b, int32_t close) {
     if (tenkan > kijun && close > span_a && close > span_b) return 1;
     if (tenkan < kijun && close < span_a && close < span_b) return -1;
