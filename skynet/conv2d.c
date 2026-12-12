@@ -16,3 +16,7 @@ void skynet_conv2d(float *restrict out, const float *restrict in,
         }
     }
 }
+
+void skynet_conv2d_stub(float *in, float *out, int w, int h) {
+    (void)in; (void)out; (void)w; (void)h;
+}
