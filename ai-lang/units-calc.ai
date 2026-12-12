@@ -1,0 +1,12 @@
+## Units calculator (dimensional)
+
+type Length = dim L
+type Time = dim T
+type Velocity = Length / Time
+
+fn calc() -> Velocity:
+    let d: Length = 100.0
+    let t: Time = 5.0
+    return d / t
+
+assert calc() == 20.0  # m/s if units match
