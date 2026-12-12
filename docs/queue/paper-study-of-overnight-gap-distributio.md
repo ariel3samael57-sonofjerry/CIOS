@@ -1,0 +1,6 @@
+# Paper Study Of Overnight Gap Distributio
+
+<!-- drafted by the CIOS dev queue (job #6200, model tier large); merged on green CI, reported -->
+## Paper study of overnight gap distributions on Kraken pairs
+
+This section presents a historical analysis of overnight gap distributions on Kraken trading pairs. The work remains confined to paper or testnet environments and supports safe backtest development inside CIOS version 0.99.0. Kernel modules such as paper_backtest.c, paper_fitness.c, monte_carlo.c and walkforward.c supply the required fixed-point arithmetic and regime detection routines. All computations run through the cios-model fallback chain that begins with gemini, proceeds to groq, then openrouter, and ends with a local instance when remote calls time out. No mainnet connections, live orders, or wallet material are used at any stage. The study records gap statistics across multiple asset pairs to calibrate risk budgets and position sizing functions that appear in risk_paper.c and pos_size.c. Output stays within the documented scheduler limits for t3.micro instances and produces only additive files under the Drive policy. Acceptance requires passing host gate checks plus green CI results that confirm the logic executes without stubs or scaffolding. Evidence consists of test logs and the minimal unified diff that introduces the new analysis routine.
