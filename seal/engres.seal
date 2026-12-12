@@ -1,3 +1,10 @@
+## ENGRES STEM research kit
+fn csv_load(path) {
+  rows = []
+  for line in read(path) { rows += parse_csv(line) }
+  return rows
+}
+fn main() { print(csv_load("data.csv")) }
 fn mul_units(a: Dim, b: Dim) -> Dim {
   check_dim(a, b)
   a.val * b.val
