@@ -1,3 +1,12 @@
+#include <stdint.h>
+
+/* paper-only Kelly variant; no mainnet, no secrets */
+double kelly_paper(double win_prob, double odds_b)
+{
+	if (win_prob <= 0.0 || odds_b <= 0.0) return 0.0;
+	double q = 1.0 - win_prob;
+	return (odds_b * win_prob - q) / odds_b;
+}
 double kelly_fraction(double p, double b) {
     if (b <= 0.0 || p <= 0.0 || p >= 1.0) return 0.0;
 /* paper-only Kelly fraction estimator */
