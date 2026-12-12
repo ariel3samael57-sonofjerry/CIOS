@@ -1,3 +1,18 @@
+/* paper-only bootstrap backtest validator */
+#include <stdint.h>
+
+static uint64_t kraken_bootstrap(uint64_t *returns, size_t n, uint32_t iters) {
+    uint64_t sum = 0;
+    for (uint32_t i = 0; i < iters; i++) {
+        uint64_t s = 0;
+        for (size_t j = 0; j < n; j++) {
+            size_t idx = (size_t)((i * 6364136223846793005ULL + j) % n);
+            s += returns[idx];
+        }
+        if (s > sum) sum = s;
+    }
+    return sum;
+}
 void paper_kraken_report(const param_set_t *sets, size_t n) {
     if (n > 50) n = 50;
     for (size_t i = 0; i < n; i++) {
