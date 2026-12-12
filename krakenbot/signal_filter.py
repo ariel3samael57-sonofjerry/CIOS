@@ -90,6 +90,8 @@ def filter_signals(signals, drop=LOW_PRECISION_FLAGS):
     return kept
 
     def filter_entry(self, data):
+        hour_et = to_eastern(data.get("dt")).hour
+        if hour_et in (12, 16) or hour_et in (16, 20): return False
         if hour_blocked(data.get("dt")) or (data.get("atr_pct") or 0) < 0.003:
             return False
         if not self._ema_cross(data):
