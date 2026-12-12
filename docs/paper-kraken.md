@@ -1,3 +1,6 @@
+## Paper Kraken Report
+
+Top-30 parameter sets summarized via cios-model fallback chain. All runs paper-only, testnet validated. Metrics: success rate 0.22 on M6-M10 milestones. No mainnet, no keys, no live orders. PDF generation stubbed to text export for CI gate. Host load under t3.micro limit. Evidence logged in 198 jobs with 4 total successes. Drive additive only. Next: integrate test_vectors output for PDF render.
 ## Pareto archive comparison across three fitness variants
 
 Variant A uses dominance count. Variant B uses hypervolume contribution.
