@@ -1,0 +1,11 @@
+## VCD waveform dumper
+func dump_vcd(signals: list, filename: str) {
+  f = open(filename, "w")
+  f.write("$timescale 1ns $end\n")
+  for s in signals { f.write("$var wire 1 " + s + " " + s + " $end\n") }
+  f.write("$enddefinitions $end\n")
+  f.write("#0\n")
+  for s in signals { f.write("0" + s + "\n") }
+  f.write("#10\n")
+  f.close()
+}
