@@ -1,3 +1,14 @@
+#include <math.h>
+
+double sortino_weight(double *r, size_t n, double tgt) {
+    double sum = 0.0;
+    for (size_t i = 0; i < n; i++) {
+        double d = r[i] - tgt;
+        if (d < 0) sum += d * d;
+    }
+    double dd = sqrt(sum / n);
+    return dd > 0.0 ? 1.0 / dd : 0.0;
+}
 double omega_ratio(double *returns, int n, double threshold) {
     double gain = 0.0, loss = 0.0;
     for (int i = 0; i < n; i++) {
