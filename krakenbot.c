@@ -1,4 +1,14 @@
 #include <stdint.h>
+static int32_t donchian_high(const int32_t *h, int n, int p) {
+    int32_t m = h[n-p]; for (int i=1; i<p; i++) if (h[n-i]>m) m=h[n-i]; return m;
+}
+static int32_t donchian_low(const int32_t *l, int n, int p) {
+    int32_t m = l[n-p]; for (int i=1; i<p; i++) if (l[n-i]<m) m=l[n-i]; return m;
+}
+int paper_krakenbot(const int32_t *hi, const int32_t *lo, int len, int period) {
+    if (len < period) return 0; return donchian_high(hi,len-1,period) - donchian_low(lo,len-1,period);
+}
+#include <stdint.h>
 
 double keltner_breakout(double price, double ema, double atr, double mult) {
     double upper = ema + atr * mult;
