@@ -1,0 +1,6 @@
+## linalg_sim
+fn matmul(a: mat, b: mat) -> mat { mul(a,b) }
+fn dot(v: vec, w: vec) -> f64 { reduce(add, mul(v,w)) }
+fn eigen(m: mat) -> (vec,mat) { power_iter(m) }
+fn sim_float(x: f64, y: f64) -> f64 { approx(x,y) }
+fn main() { test_linalg() }
