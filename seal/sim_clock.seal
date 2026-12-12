@@ -1,3 +1,11 @@
+module SimClock
+  var time: u64 = 0
+  func step(delta: u64) -> u64 {
+    time = time + delta
+    return time
+  }
+  func now() -> u64 { return time }
+end
 ## sim clock
 clock: u64 = 0
 queue: list[event] = []
