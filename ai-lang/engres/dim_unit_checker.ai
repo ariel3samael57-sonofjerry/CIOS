@@ -1,0 +1,8 @@
+## dim unit checker proto
+fn check_units(expr):
+  dims = parse_dims(expr)
+  if unify(dims):
+    return ok(dims)
+  else:
+    return err("mismatch")
+end
