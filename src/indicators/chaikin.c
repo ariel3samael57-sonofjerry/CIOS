@@ -1,5 +1,22 @@
 #include <stdint.h>
 
+double cios_chaikin_money_flow(const double *high, const double *low,
+                               const double *close, const double *volume,
+                               size_t len, size_t period) {
+    if (len < period || period == 0) return 0.0;
+    double sum_mfv = 0.0, sum_vol = 0.0;
+    for (size_t i = len - period; i < len; ++i) {
+        double denom = high[i] - low[i];
+        double mfm = (denom > 0.0)
+            ? (((close[i] - low[i]) - (high[i] - close[i])) / denom)
+            : 0.0;
+        double mfv = mfm * volume[i];
+        sum_mfv += mfv;
+        sum_vol += volume[i];
+    }
+    return (sum_vol > 0.0) ? (sum_mfv / sum_vol) : 0.0;
+}
+
 /* paper-only Chaikin money flow; no mainnet, no keys */
 double cios_chaikin_mf(const double *high, const double *low,
                        const double *close, const double *vol,
