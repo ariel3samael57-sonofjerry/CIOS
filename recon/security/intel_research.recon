@@ -1,0 +1,8 @@
+// intel_research.recon: persisted MIL/STATE banlist generator (J3 M1)
+// host collector populates cached registry/RDAP inputs
+// tier classify + citation emit; deterministic rerun from cache
+// RDAP: ARIN/RIPE/APNIC/LACNIC/AFRINIC + timeout/retry/fail-reason
+fn main() {
+    // TODO: load cache, classify tiers, emit banlist lines w/ citations
+    // tests: tier_classify, citation_format
+}
