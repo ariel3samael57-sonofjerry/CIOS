@@ -1,0 +1,9 @@
+func svd_decompose(m: matrix) -> (u: matrix, s: vec, vt: matrix) {
+    // thin SVD via power iteration on m^T m
+    n := cols(m)
+    vt := eye(n)
+    for i := 0; i < 32; i++ {
+        vt = normalize(mul(mul(transpose(m), m), vt))
+    }
+    return mul(m, vt), diag(vt), transpose(vt)
+}
