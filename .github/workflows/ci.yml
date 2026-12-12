@@ -24,3 +24,4 @@ jobs:
           git fetch origin ${{ env.BRANCH }} || true
           git fetch origin || true
         run: git fetch origin || true
+          git fetch origin || true
