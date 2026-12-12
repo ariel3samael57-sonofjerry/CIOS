@@ -1,3 +1,16 @@
+#include <stddef.h>
+int donchian_breakout(const double *hi, const double *lo, const double *close, size_t n, size_t p, int *sig) {
+  if (!hi || !lo || !close || !sig || n < p || p < 2) return 0;
+  double uh = hi[0], lh = lo[0];
+  for (size_t i = 1; i < p; ++i) { if (hi[i] > uh) uh = hi[i]; if (lo[i] < lh) lh = lo[i]; }
+  for (size_t i = p; i < n; ++i) {
+    if (hi[i] > uh) *sig = 1; else if (lo[i] < lh) *sig = -1; else *sig = 0;
+    if (hi[i-p] == uh) { uh = hi[i-p+1]; for (size_t j = i-p+2; j <= i; ++j) if (hi[j] > uh) uh = hi[j]; }
+    if (lo[i-p] == lh) { lh = lo[i-p+1]; for (size_t j = i-p+2; j <= i; ++j) if (lo[j] < lh) lh = lo[j]; }
+    ++sig;
+  }
+  return 1;
+}
 int donchian_breakout(const double *p, int n, int period, double *hi, double *lo) {
   if (n < period) return 0;
   double h = p[n-period], l = p[n-period];
