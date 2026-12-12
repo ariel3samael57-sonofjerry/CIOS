@@ -1,0 +1,8 @@
+// contrib/seal/security/siege_redteam.seal
+// Red‑team harness v1 (placeholder implementation)
+
+include "seal.h"
+include "net/netns.h"
+include "net/wireguard.h"
+include "net/dga.h"
+include "detect/sensor.h"
