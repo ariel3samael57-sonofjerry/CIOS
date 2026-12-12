@@ -1,3 +1,16 @@
+#include <stddef.h>
+
+double profit_factor_weighted(double *pf, size_t n) {
+    if (!pf || !n) return 0.0;
+    double w = 0.0, s = 0.0;
+    for (size_t i = 0; i < n; i++) {
+        if (pf[i] > 0.0) {
+            w += pf[i];
+            s += 1.0;
+        }
+    }
+    return s > 0.0 ? w / s : 0.0;
+}
 static double fitness_weight_profit(double pf, double base) {
     if (pf <= 1.0) return 0.0;
     return base * (pf - 1.0);
