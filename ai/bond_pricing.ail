@@ -1,0 +1,3 @@
+units_aware_bond(units, yld) {
+	return units * (1.0 + yld);
+}
