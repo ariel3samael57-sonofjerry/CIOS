@@ -18,3 +18,12 @@ This section examines historical funding rate patterns and their measured effect
 CIOS kernel components such as paper_fitness.c, paper_risk.c, and paper_backtest.c supply the fixed-point evaluation and risk budgeting routines used for the study. Funding rate series are ingested through console and journal interfaces, then processed by the evolve fitness engine to compute turnover-adjusted returns in milli-units. Monte Carlo robustness checks from cios_monte_carlo.c and strategy_robustness.c quantify variance across multiple simulated regimes.
 
 Results indicate that elevated positive funding rates correlate with reduced holding periods in mean-reversion setups, while negative rates extend position duration under the same paper constraints. All metrics remain within the documented paper-only guardrails. The study produces summary tables stored in RAMFS for later review by the shell and procfs subsystems. Further runs can be scheduled via the worker router without altering production kernel paths.
+
+<!-- drafted by the CIOS dev queue (job #8936, model tier large); merged on green CI, reported -->
+## History study of funding rate impact on paper positions
+
+This section examines 2026 paper data on funding rate effects within CIOS simulated positions. All analysis stays on testnet and paper environments with no mainnet activity or live orders. The study uses cios-model under the fallback chain of gemini, groq, openrouter, and local execution to process historical series from kernel/paper files.
+
+Funding rate shifts alter position sizing and drawdown profiles in the observed runs. Positive rates increase holding costs and reduce net returns on long paper positions, while negative rates provide credits that improve stability metrics. Multi-objective fitness functions in paper_fitness.c capture these interactions through volatility and correlation checks.
+
+Test vectors confirm that rate changes produce measurable differences in walk-forward outcomes. Without the rate adjustment logic, backtest results diverge from recorded 2026 sequences. Host gate verification and CI checks pass only after the targeted updates to regime detection and risk budgeting routines. Evidence consists of failing test output prior to the change and the minimal diff that restores agreement with the paper dataset.
