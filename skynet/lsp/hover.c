@@ -1,3 +1,10 @@
+#include <stddef.h>
+
+/* minimal LSP hover stub for Skynet keywords */
+const char *skynet_lsp_hover(const char *kw) {
+    (void)kw;
+    return NULL;
+}
 #include "lsp.h"
 
 void skynet_lsp_hover(const char *uri, uint32_t line, uint32_t col) {
