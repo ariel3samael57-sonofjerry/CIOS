@@ -20,3 +20,12 @@ This setup allows repeatable correlation measurements across volatility regimes 
 ## Historical correlation study between BTC and altcoin volatility clusters
 
 This section supplies paper research input for krakenbot filter design. Historical price series from public datasets show that BTC volatility clusters often precede or coincide with altcoin movements in the 30 to 120 minute window. Correlation coefficients computed on log returns range from 0.45 to 0.72 during high-volume periods and drop below 0.25 in quiet regimes. Cluster analysis using rolling standard deviation identifies three dominant regimes: low, medium, and spike. Filters built from these clusters reduce false signals in paper backtests by discarding entries when altcoin volatility deviates more than two standard deviations from the BTC reference. All work remains on testnet or paper accounts. No live orders or real capital are involved. The study supplies weights for multi-objective fitness functions already present in the kernel paper modules. Results are stored only in local logs for later review.
+
+<!-- drafted by the CIOS dev queue (job #9010, model tier large); merged on green CI, reported -->
+## Historical correlation study between BTC and altcoins for paper krakenbot
+
+This section documents a paper-only correlation analysis between BTC and selected altcoins. All inputs derive from historical replay files processed inside the CIOS kernel. No live market data, mainnet connections, or real wallets are used at any stage. The workflow begins with cios-model and applies the fallback chain gemini, then groq, then openrouter, then local when prior remotes return errors or timeouts.
+
+Kernel modules such as paper_risk.c, paper_backtest.c, and kraken_fitness.c supply the required statistical primitives. These files implement fixed-point fitness scoring, maximum drawdown tracking, and regime filters that operate exclusively on synthetic or archived price series. The study records pairwise correlation coefficients over rolling windows and stores results in RAMFS for later inspection by the scheduler.
+
+Test vectors confirm that correlation outputs change only when the underlying replay data or window parameters are altered. Host gate checks and CI runs remain green provided the paper-only guard in risk_paper.c stays active. Evidence consists of the passing test log and the minimal unified diff that added the correlation routine to the existing paper fitness path. All operations respect the t3.micro load limit and produce additive Drive entries only.
