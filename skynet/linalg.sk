@@ -1,3 +1,10 @@
+fn dot(v1: vec, v2: vec) -> f64 {
+    let mut s: f64 = 0.0
+    for i in 0..v1.len {
+        s += v1[i] * v2[i]
+    }
+    s
+}
 module linalg
 
 fn solve(A, b):
