@@ -1,0 +1,8 @@
+## Recon attempt classifier (M3)
+def classify(line):
+    if "GOVBAN" in line or "auth" in line: return {"class":"auth-attack","conf":0.9}
+    if "dnsmasq" in line or "scan" in line: return {"class":"scan","conf":0.8}
+    if "fingerprint" in line: return {"class":"fingerprint-probe","conf":0.85}
+    if "canary" in line: return {"class":"canary-touch","conf":0.95}
+    return {"class":"benign","conf":0.6}
+emit_json(findings)
