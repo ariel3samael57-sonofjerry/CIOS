@@ -1,0 +1,20 @@
+## Siege Canary Registry (J6)
+
+registry:
+  dns: ["canary1.example.test", "canary2.example.test"]
+  creds: ["decoy-token-1", "decoy-token-2"]
+  listeners: ["127.0.0.1:0"]
+
+classify_touch(dns_name, fingerprint):
+  if dns_name in registry.dns:
+    return {verdict: "canary", fingerprint: fingerprint, ts: now()}
+  return {verdict: "unknown"}
+
+test_roundtrip():
+  r = registry
+  assert classify_touch(r.dns[0], "fp1").verdict == "canary"
+  assert classify_touch("real.example", "fp2").verdict == "unknown"
+
+test_fingerprint():
+  v = classify_touch(registry.dns[1], "fpX")
+  assert v.fingerprint == "fpX"
