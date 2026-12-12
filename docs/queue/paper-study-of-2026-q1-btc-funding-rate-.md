@@ -1,0 +1,6 @@
+# Paper Study Of 2026 Q1 Btc Funding Rate 
+
+<!-- drafted by the CIOS dev queue (job #5437, model tier large); merged on green CI, reported -->
+## Paper study of 2026-Q1 BTC funding rate patterns
+
+This paper-only historical analysis examines Bitcoin funding rate patterns recorded during the first quarter of 2026. All data processing occurs inside the CIOS kernel simulation layer using archived testnet feeds. The study applies the cios-model fallback chain beginning with gemini followed by groq, openrouter, and local execution when required. Observed patterns show repeated clusters of elevated positive funding near month-end intervals and brief negative spikes during low-volume windows. Correlation checks against volatility measures reveal moderate alignment with regime shifts identified in prior kernel fitness modules. Each step remains confined to paper boundaries with no external order routing or live execution. Validation proceeds through repeated simulation passes until host gate checks report consistent outcomes. The resulting summary supports incremental refinement of risk budget and walk-forward components already present in the kernel source tree. Further runs will confirm stability before any broader integration.
