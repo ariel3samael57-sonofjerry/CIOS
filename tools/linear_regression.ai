@@ -1,0 +1,8 @@
+fn linreg(x: vec, y: vec) -> (f64, f64) {
+  let n = len(x)
+  let sx = sum(x); let sy = sum(y)
+  let sxx = sum(x*x); let sxy = sum(x*y)
+  let m = (n*sxy - sx*sy) / (n*sxx - sx*sx)
+  let b = (sy - m*sx) / n
+  return (m, b)
+}
