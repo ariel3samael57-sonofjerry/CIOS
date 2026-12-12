@@ -1,0 +1,3 @@
+Transfer(addr(0),addr(1),100)
+Log(Transfer,from,to,value)
+assert emitted(1)
