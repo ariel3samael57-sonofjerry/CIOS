@@ -1,0 +1,3 @@
+// HDL netlist to gate simulator stub (AI lang)
+func sim(net) { return 0 }
+// end stub
