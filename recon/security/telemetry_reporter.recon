@@ -1,0 +1,6 @@
+## Recon Security Telemetry Reporter M8
+Read /root/cios/security/ban-hits.jsonl and govban JSON.
+Emit daily/weekly MD+JSON: hits per tier/set, top sources, Tor/VPN diffs.
+Refresh state/security-baseline.json govban section from live nft sets.
+Normalize tiers to match cios_govban; counts match nft+lines.
+Host runner executes; tests validate math on fixtures.
