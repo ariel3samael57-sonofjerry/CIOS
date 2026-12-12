@@ -1,3 +1,16 @@
+/* paper-only RSI divergence scanner */
+static int rsi_divergence(const double *p, int n, double *out) {
+  if (n < 14) return 0;
+  double avg_gain = 0, avg_loss = 0;
+  for (int i = 1; i < 15; i++) {
+    double d = p[i] - p[i-1];
+    if (d > 0) avg_gain += d; else avg_loss -= d;
+  }
+  double rs = avg_gain / (avg_loss ? avg_loss : 1);
+  double rsi = 100 - 100 / (1 + rs);
+  *out = rsi > 70 || rsi < 30 ? 1 : 0;
+  return 1;
+}
 #include <stdint.h>
 
 static double rsi(const double *p, int n, int period) {
