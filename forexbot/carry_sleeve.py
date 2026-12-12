@@ -1,22 +1,18 @@
 #!/usr/bin/env python3
 import json, sys
 def main():
-    with open('/root/cios/forexbot/out/carry-results-2026-12-11.json') as f:
+    op = sys.argv[1] if len(sys.argv)>1 else 'forexbot/out/carry-results-2026-12-11.json'
+    hp = sys.argv[2] if len(sys.argv)>2 else 'forexbot/out/carry-2026-12-11.md'
+    with open(op) as f:
         oracle = json.load(f)
     o = oracle['carry_primary']['oos']
-    n = o['n']
-    pf = o['PF']
-    expr = o['expR']
-    wins = oracle['pos_windows']
-    fin = oracle.get('financing_total', 0.0)
-    net = expr - fin
+    n, pf, expr, wins, fin = o['n'], o['PF'], o['expR'], oracle['pos_windows'], oracle['financing_total']
     gate = (expr > 0 and pf >= 1.3 and wins >= 3)
-    verdict = 'no-build' if not gate else 'PASS-flag'
-    out = f"""## carry-sleeve-verdict-2026-12-11
-n={n} pf={pf:.4f} expr={expr:.4f} wins={wins} financing={fin:.4f} net={net:.4f}
-gate: {gate} verdict: {verdict}
-"""
-    with open('/root/cios/forexbot/out/carry-sleeve-verdict-2026-12-11.md', 'w') as f:
+    if not gate:
+        out = "## carry-sleeve-verdict-2026-12-11\nno-build: no sleeve code may trade paper\n"
+    else:
+        out = "## carry-sleeve-verdict-2026-12-11\nPASS-flag: sleeve go/no-go is Adams decision (never build trading code in this job)\n"
+    with open('forexbot/out/carry-sleeve-verdict-2026-12-11.md', 'w') as f:
         f.write(out)
     print(out)
 if __name__ == '__main__':
