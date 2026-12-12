@@ -1,5 +1,10 @@
 #include <stdint.h>
 
+static double trade_freq_penalty(uint32_t trades) {
+    if (trades > 5) return 0.05 * (trades - 5);
+    return 0.0;
+}
+
 int adx_filter(double adx, double threshold) {
     if (adx < threshold) return 0;
     return 1;
