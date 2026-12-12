@@ -1,0 +1,7 @@
+## vesting template (testnet only)
+fn vest(amount, cliff, duration) {
+  if (now < cliff) { revert }
+  released = amount * (now - cliff) / duration
+  if (released > amount) { released = amount }
+  return released
+}
