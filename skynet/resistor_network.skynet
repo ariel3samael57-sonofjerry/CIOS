@@ -1,0 +1,5 @@
+resistor_series(r1,r2): r1+r2
+resistor_parallel(r1,r2): (r1*r2)/(r1+r2)
+network(rlist,mode):
+  if mode=="series": foldl(resistor_series,0,rlist)
+  if mode=="parallel": foldl(resistor_parallel,inf,rlist)
