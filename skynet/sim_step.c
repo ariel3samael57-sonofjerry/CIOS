@@ -1,3 +1,7 @@
+void cios_sim_step(void) {
+	/* paper-only stub */
+	(void)0;
+}
 #include <stdint.h>
 
 static int32_t step_numerics(int32_t x, int32_t v) {
