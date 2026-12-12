@@ -1,3 +1,20 @@
+#include <stdint.h>
+
+static double hurst_rs(const double *x, uint32_t n) {
+    if (n < 2) return 0.5;
+    double mean = 0.0;
+    for (uint32_t i = 0; i < n; i++) mean += x[i];
+    mean /= n;
+    double adj = 0.0, maxd = 0.0, mind = 0.0, s = 0.0;
+    for (uint32_t i = 0; i < n; i++) {
+        adj += x[i] - mean;
+        if (adj > maxd) maxd = adj;
+        if (adj < mind) mind = adj;
+        s += (x[i] - mean) * (x[i] - mean);
+    }
+    s = (s / n > 0.0) ? s / n : 1e-12;
+    return (maxd - mind) / (s > 0.0 ? s : 1e-12);
+}
 #include <math.h>
 static double hurst_rs(const double *x, int n) {
   if (n < 8) return 0.5;
