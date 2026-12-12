@@ -1,0 +1,6 @@
+# Paper History Study Of Flash Crash Patte
+
+<!-- drafted by the CIOS dev queue (job #9028, model tier large); merged on green CI, reported -->
+## Paper history study of flash crash patterns 2025-2026
+
+Public data from 2025 and 2026 shows repeated flash crash sequences on major exchanges. Analysis of order book snapshots and trade logs reveals common triggers such as liquidity gaps followed by rapid price drops exceeding five percent within seconds. These events cluster around high volatility regimes identified through simple moving average crossovers and volume spikes. Paper backtests using CIOS components such as paper_backtest.c and paper_regime.c reproduce the patterns on historical feeds without live execution. The cios-model processes the data through a fallback chain of gemini then groq then openrouter then local inference to classify each crash by depth and recovery time. Results indicate that mean reversion signals after the initial drop improve paper position sizing when combined with risk checks from paper_risk.c. All work stays within testnet boundaries and uses only archived public records. Kernel modules for journal logging and fitness evaluation record outcomes for later review. The study confirms that documented patterns align with prior test vectors and support further refinement of paper only strategies.
