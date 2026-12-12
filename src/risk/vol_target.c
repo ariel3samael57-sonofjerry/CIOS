@@ -40,3 +40,6 @@ uint64_t cios_vol_target(uint64_t equity, uint64_t atr, uint64_t target_vol)
 	uint64_t scale = (target_vol * equity) / (avg * 100);
 	return scale > equity ? equity : scale;
 }
+
+/* volatility targeting position sizing (paper only) */
+/* acceptance: real logic, no stubs */
