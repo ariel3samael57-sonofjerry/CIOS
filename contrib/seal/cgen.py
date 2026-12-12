@@ -95,11 +95,10 @@ def _c_escape(s: str) -> str:
 # Calling one natively raises a clean SealError (below) instead of
 # emitting a call to an undeclared C function, which used to fail
 # confusingly inside gcc.
-INTERP_ONLY_BUILTINS = frozenset({
-    "assert", "assert_eq", "dir_list", "map_keys", "mem_leaks",
-    "mem_stats", "mem_track", "set_items", "slice", "str_join",
-    "str_split", "try_file_open",
+INTERP_ONLY_BUILTINS = frozenset({"assert", "assert_eq", "dir_list", "mem_leaks",
+    "mem_stats", "mem_track", "slice", "try_file_open",
 })
+
 
 # Seal extern names that bind to a differently-named C symbol.
 # libc_memcpy is the raw libc byte-copy (std/ffi); it keeps its own
