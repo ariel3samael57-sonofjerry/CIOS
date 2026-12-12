@@ -1,0 +1,8 @@
+## govban verification scenarios
+probe banned_source_protected: netns(banned) connect(protected) expect(fail)
+probe allowlisted_source: netns(allow) connect(protected) expect(success)
+probe phone_peer_dns: netns(phone) resolve(allowed) expect(ok) resolve(sinkhole) expect(sink)
+probe evidence: report(conn_result, dns_answer) per scenario
+runner: exec netns_probe; verdict(pass|fail) on live nft vs broken scratch
+accept: all pass live; broken fails matching; covers verdict logic
+bound: cios/netns only; no state change; no third-party
