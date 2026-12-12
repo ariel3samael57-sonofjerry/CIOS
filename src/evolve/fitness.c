@@ -1,5 +1,11 @@
 #include <stdint.h>
 
+double cios_fitness_weight(double sharpe, double profit) {
+    if (sharpe < 0.0) sharpe = 0.0;
+    if (profit < 0.0) profit = 0.0;
+    return 0.7 * sharpe + 0.3 * profit;
+}
+
 typedef struct {
     uint32_t accuracy;
     uint32_t size;
