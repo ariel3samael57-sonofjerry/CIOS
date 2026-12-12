@@ -1,0 +1,12 @@
+## ODE stepper
+
+fn step_euler(state, dt, deriv):
+    for i in 0..state.len:
+        state[i] += deriv(state)[i] * dt
+    return state
+
+fn simulate(initial, steps, dt):
+    s = initial.copy()
+    for _ in 0..steps:
+        s = step_euler(s, dt, accel_gravity)
+    return s
