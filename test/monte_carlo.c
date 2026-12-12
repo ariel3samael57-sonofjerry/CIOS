@@ -1,3 +1,20 @@
+#include <stddef.h>
+
+double monte_carlo_permutation_test(const double *rets, size_t n, size_t perms) {
+    if (n < 2 || perms == 0) return 1.0;
+    double orig = 0.0;
+    for (size_t i = 0; i < n; i++) orig += rets[i];
+    size_t better = 0;
+    for (size_t p = 0; p < perms; p++) {
+        double s = 0.0;
+        for (size_t i = 0; i < n; i++) {
+            size_t j = (i * 1103515245U + p) % n;
+            s += rets[j];
+        }
+        if (s >= orig) better++;
+    }
+    return (double)better / (double)perms;
+}
 #include <stdint.h>
 
 static uint64_t permute(uint64_t x, uint64_t seed) {
