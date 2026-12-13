@@ -1,5 +1,16 @@
 #include <stdint.h>
 double vwap_backtest(const double *px, const double *vol, size_t n) {
+double cios_vwap(const double *prices, const double *volumes, size_t n) {
+    if (!prices || !volumes || n == 0) return 0.0;
+    double pv = 0.0, vsum = 0.0;
+    for (size_t i = 0; i < n; i++) {
+        pv += prices[i] * volumes[i];
+        vsum += volumes[i];
+    }
+    if (vsum == 0.0) return 0.0;
+    return pv / vsum;
+}
+
     double num = 0.0, den = 0.0;
     for (size_t i = 0; i < n; ++i) {
         num += px[i] * vol[i];
