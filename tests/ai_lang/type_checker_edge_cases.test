@@ -1,0 +1,7 @@
+null_type: ()
+recursive: type t = t
+union_overlap: (int | int) -> int
+empty_struct: struct {}
+fn_arg_mismatch: fn(x:int) -> bool
+cycle_alias: type a = b; type b = a
+widening: u32 -> u64
