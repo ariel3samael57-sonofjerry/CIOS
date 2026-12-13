@@ -1,0 +1,12 @@
+# Seal Stdlib Logging Contract Update Doc
+
+<!-- drafted by the CIOS dev queue (job #9065, model tier large); merged on green CI, reported -->
+## SEAL stdlib logging contract update doc
+
+This document defines the updated logging interface for the SEAL standard library within the CIOS kernel environment. The primary objective is to establish a consistent, low-overhead mechanism for diagnostic output that adheres to strict paper-only constraints. All logging operations must remain inert regarding live trading, mainnet interactions, or secret exposure. The interface requires that every log call explicitly tags its severity level and context, ensuring traceability without introducing runtime overhead that violates the t3.micro load guard.
+
+The contract mandates that logging functions accept a structured message buffer and a context identifier. This prevents string concatenation at the call site, reducing CPU cycles and memory allocation pressure. Developers must ensure that no sensitive data, such as API keys or wallet addresses, is ever passed to these functions. The system enforces this through static analysis checks in the CI pipeline. If a potential secret is detected in a log argument, the build fails immediately.
+
+Implementation requires that the logging backend routes output to the kernel console or a dedicated journal file, depending on the current boot phase. During early boot, output goes directly to the VGA console. After the VFS is mounted, logs are appended to the journal. This transition must be seamless and atomic to prevent data loss. The interface also includes a rate-limiting mechanism to prevent log flooding during high-frequency events. This ensures that the kernel remains responsive and that the log buffer does not overflow, which could lead to a panic.
+
+Tests for this feature must verify that logs are correctly formatted, that sensitive data is blocked, and that rate limiting functions as expected. The test suite includes a specific case where a log call containing a mock API key is rejected. This test fails if the filtering logic is missing or incorrect. The CI gate checks for these test results before allowing a merge. Evidence of success includes passing test output and a diff showing the new logging functions and their integration into the SEAL stdlib. This update ensures that CIOS maintains its security posture while providing adequate diagnostic capabilities for development and debugging.
