@@ -1,0 +1,6 @@
+# Paper Correlation Study Of Eth Btc 4H Vs
+
+<!-- drafted by the CIOS dev queue (job #9657, model tier large); merged on green CI, reported -->
+## Paper correlation study of ETH/BTC 4h vs daily regimes
+
+This paper-only study examines correlation patterns between ETH/BTC returns on four-hour and daily regimes using replayed historical data. All work stays inside testnet boundaries with no mainnet access, real wallets, keys, or live orders permitted at any stage. The cios-model executes the core computations under a strict fallback chain of gemini then groq then openrouter then local. Supporting logic draws from existing kernel facilities for backtesting, walk-forward expansion, and regime filtering to generate the required metrics. Correlation outputs refine fitness scoring and risk checks without introducing stubs or comment placeholders. Each modification must include failing tests that pass only after the change, followed by host gate verification and green CI results. Evidence takes the form of captured test logs plus the exact unified diff that produced them. The document records outcomes in plain factual steps so later runs can reproduce the same paper analysis under identical constraints.
