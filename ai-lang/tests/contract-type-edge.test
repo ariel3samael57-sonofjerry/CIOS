@@ -1,0 +1,6 @@
+contract C { uint8 x; }
+fn test_edge() {
+  C c = C();
+  c.x = 300;  // edge: overflow
+  assert(type_error(c.x));
+}
