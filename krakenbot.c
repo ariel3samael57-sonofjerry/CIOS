@@ -1,3 +1,27 @@
+#include <stddef.h>
+
+static double sma(const double *p, int n, int w, int i) {
+    if (i < w - 1) return 0.0;
+    double s = 0.0;
+    for (int j = i - w + 1; j <= i; j++) s += p[j];
+    return s / w;
+}
+
+int krakenbot_backtest(const double *prices, int n, int short_w, int long_w) {
+    if (!prices || n <= long_w || short_w >= long_w) return 0;
+    int pos = 0, trades = 0;
+    double prev_short = 0.0, prev_long = 0.0;
+    for (int i = long_w - 1; i < n; i++) {
+        double s = sma(prices, n, short_w, i);
+        double l = sma(prices, n, long_w, i);
+        if (prev_short > 0.0 && prev_long > 0.0) {
+            if (prev_short <= prev_long && s > l) { if (!pos) { pos = 1; trades++; } }
+            else if (prev_short >= prev_long && s < l) { if (pos) { pos = 0; trades++; } }
+        }
+        prev_short = s; prev_long = l;
+    }
+    return trades;
+}
 #include <stdint.h>
 static double slippage_from_depth(double depth, double size) {
     if (size <= 0.0 || depth <= 0.0) return 0.0;
