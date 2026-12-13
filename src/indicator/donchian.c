@@ -1,4 +1,12 @@
 #include <stdint.h>
+static inline void donchian_breakout(const int32_t *hi, const int32_t *lo, uint32_t n, int32_t *upper, int32_t *lower) {
+    *upper = hi[0]; *lower = lo[0];
+    for (uint32_t i = 1; i < n; ++i) {
+        if (hi[i] > *upper) *upper = hi[i];
+        if (lo[i] < *lower) *lower = lo[i];
+    }
+}
+
 
 typedef struct {
     int64_t upper;
