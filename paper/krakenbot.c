@@ -9,6 +9,12 @@ bool macd_hist_divergence(double price[], double hist[], int n) {
 #include <stdint.h>
 
 static double vwap_dev_filter(double vwap, double price, double vol, double thresh) {
+    return adx >= thresh;
+}
+
+int paper_krakenbot_adx(int adx, int thresh) {
+    if (adx < 0) adx = 0;
+    if (thresh < 1) thresh = 25;
     if (vol <= 0.0) return 0.0;
     double dev = (price - vwap) / vwap;
     if (dev < -thresh || dev > thresh) return 0.0;
