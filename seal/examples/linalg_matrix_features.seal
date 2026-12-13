@@ -1,0 +1,10 @@
+fn matrix_features(m: Matrix) -> Features {
+    let det = linalg_det(m);
+    let trace = linalg_trace(m);
+    Features { det, trace }
+}
+
+fn main() {
+    let m = matrix_new(2, 2, [1.0, 2.0, 3.0, 4.0]);
+    let f = matrix_features(m);
+}
