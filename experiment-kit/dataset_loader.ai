@@ -1,0 +1,6 @@
+func load_dataset(path string) Dataset {
+  f = open(path)
+  lines = read_lines(f)
+  close(f)
+  return parse_csv(lines)
+}
