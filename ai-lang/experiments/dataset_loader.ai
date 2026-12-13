@@ -1,0 +1,6 @@
+dataset_loader(path):
+  rows = csv_read(path)
+  return parse_rows(rows)
+
+csv_read(path): primitive_missing("csv_read")
+parse_rows(r): primitive_missing("parse_row")
