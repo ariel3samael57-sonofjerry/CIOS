@@ -1,0 +1,5 @@
+unit ohm = 1.0
+unit volt = 1.0
+fn series(r1: ohm, r2: ohm) -> ohm { r1 + r2 }
+fn parallel(r1: ohm, r2: ohm) -> ohm { (r1 * r2) / (r1 + r2) }
+fn main() { let total = series(100*ohm, parallel(50*ohm, 50*ohm)); assert(total == 125*ohm) }
