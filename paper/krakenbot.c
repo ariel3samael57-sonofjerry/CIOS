@@ -1,3 +1,11 @@
+#include <stdbool.h>
+
+bool macd_hist_divergence(double price[], double hist[], int n) {
+    if (n < 3) return false;
+    bool price_up = price[n-1] > price[n-2];
+    bool hist_down = hist[n-1] < hist[n-2];
+    return price_up && hist_down;
+}
 #include <stdint.h>
 
 static double vwap_dev_filter(double vwap, double price, double vol, double thresh) {
