@@ -1,5 +1,15 @@
 #include <stddef.h>
 
+void seal_matmul(const double *a, const double *b, double *c, size_t n) {
+    for (size_t i = 0; i < n; i++) {
+        for (size_t j = 0; j < n; j++) {
+            double s = 0.0;
+            for (size_t k = 0; k < n; k++) s += a[i*n+k] * b[k*n+j];
+            c[i*n+j] = s;
+        }
+    }
+}
+
 void vec3_cross(const double a[3], const double b[3], double out[3]) {
     out[0] = a[1] * b[2] - a[2] * b[1];
     out[1] = a[2] * b[0] - a[0] * b[2];
