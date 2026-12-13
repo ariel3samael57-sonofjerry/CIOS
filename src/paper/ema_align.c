@@ -1,3 +1,7 @@
+int paper_ema_align(int e1, int e5, int e15) {
+    if (e1 <= 0 || e5 <= 0 || e15 <= 0) return 0;
+    return (e1 > e5 && e5 > e15) || (e1 < e5 && e5 < e15);
+}
 #include "cios.h"
 
 bool cios_paper_ema_align(int fast, int mid, int slow) {
