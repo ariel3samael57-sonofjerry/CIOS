@@ -119,6 +119,9 @@ class SignalFilter:
         if not self.rvol_gate_enabled:
             return True
 
+        hour_et = to_eastern(signal.get("dt")).hour
+        if hour_et in (12, 16) or hour_et in (16, 20): return False
+
         if atr_pct < 0.003 or range20 < 0.012:
             return False
         components = signal.get("components", [])
