@@ -1,3 +1,6 @@
+#include <stdint.h>
+static int32_t adx_slope_th = 25;
+int paper_risk_adx_ok(int32_t slope) { return slope <= adx_slope_th; }
 double paper_risk_position_size(double equity, double volatility, double target_vol) {
     if (volatility <= 0.0) return 0.0;
     double scale = target_vol / volatility;
