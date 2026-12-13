@@ -1,3 +1,24 @@
+#include <stddef.h>
+
+void mat_mul(const float *a, const float *b, float *c, size_t n) {
+    for (size_t i = 0; i < n; i++) {
+        for (size_t j = 0; j < n; j++) {
+            float s = 0.0f;
+            for (size_t k = 0; k < n; k++) {
+                s += a[i * n + k] * b[k * n + j];
+            }
+            c[i * n + j] = s;
+        }
+    }
+}
+
+int mat_mul_test(void) {
+    float a[4] = {1,2,3,4};
+    float b[4] = {5,6,7,8};
+    float c[4];
+    mat_mul(a, b, c, 2);
+    return (c[0]==19.0f && c[1]==22.0f && c[2]==43.0f && c[3]==50.0f) ? 0 : 1;
+}
 #include <stdint.h>
 
 typedef struct { double v; uint32_t unit; } unit_t;
