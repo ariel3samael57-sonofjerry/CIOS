@@ -1,5 +1,16 @@
 #include <stddef.h>
 
+int stochastic_crossover(int k, int d) {
+    static int prev_k = 0;
+    static int prev_d = 0;
+    int cross = 0;
+    if ((prev_k < prev_d && k > d) || (prev_k > prev_d && k < d))
+        cross = 1;
+    prev_k = k;
+    prev_d = d;
+    return cross;
+}
+
 double profit_factor_weighted(double *pf, size_t n) {
     if (!pf || !n) return 0.0;
     double w = 0.0, s = 0.0;
