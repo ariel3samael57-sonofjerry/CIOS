@@ -1,0 +1,5 @@
+fn step_euler(y f64, dydt f64, dt f64) f64 { y + dydt*dt }
+fn simulate() {
+  mut y = 0.0; mut t = 0.0; dt = 0.01
+  for i in 0..100 { y = step_euler(y, -y, dt); t += dt }
+}
