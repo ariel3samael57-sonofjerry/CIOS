@@ -1,0 +1,2 @@
+fn dim_check(a: dim, b: dim) -> bool { a == b }
+fn add_units(x: f64 @ m, y: f64 @ m) -> f64 @ m { if dim_check(m, m) { x + y } else { 0.0 } }
