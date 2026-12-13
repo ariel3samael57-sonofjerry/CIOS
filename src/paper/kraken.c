@@ -1,5 +1,19 @@
 #include <stdint.h>
 
+double paper_kraken_meanrev_adx(const double *prices, size_t n, double adx) {
+    if (!prices || n < 2 || adx < 0.0) return 0.0;
+    double sum = 0.0;
+    for (size_t i = 1; i < n; ++i) {
+        double ret = prices[i] - prices[i-1];
+        if (adx > 25.0) {
+            if (ret < 0.0) sum += -ret;
+        } else {
+            if (ret > 0.0) sum += ret;
+        }
+    }
+    return sum / (double)n;
+}
+
 static uint32_t rebalance_periods[] = {1, 4, 12, 52};
 
 int kraken_walkforward(uint32_t steps, uint32_t *freq_out) {
