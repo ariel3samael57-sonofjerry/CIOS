@@ -1,3 +1,8 @@
+TS_ALLOWED_CHECKSUM=9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08
+install-ts:
+	curl -s https://example.test/ts.tar.gz | tee ts.tar.gz | sha256sum -c <(echo "$(TS_ALLOWED_CHECKSUM)  -") && \
+	tar -xzf ts.tar.gz -C /opt && rm ts.tar.gz
+.PHONY: install-ts
 install-rust:
 	curl -fsSL https://sh.rustup.rs -o /tmp/rustup.sh
 	echo "a7dd8d2f8f0e5c5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5  /tmp/rustup.sh" | sha256sum -c -
