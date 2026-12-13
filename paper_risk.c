@@ -1,3 +1,10 @@
+#include <stdbool.h>
+
+bool paper_risk_max_drawdown(double equity, double peak, double max_dd) {
+    if (peak <= 0.0) return false;
+    double dd = (peak - equity) / peak;
+    return dd > max_dd;
+}
 /* paper risk: kelly approx */
 double paper_kelly_size(double p, double b) {
     if (b <= 0.0) return 0.0;
