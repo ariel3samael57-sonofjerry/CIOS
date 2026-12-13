@@ -1,3 +1,12 @@
+/* paper risk: kelly approx */
+double paper_kelly_size(double p, double b) {
+    if (b <= 0.0) return 0.0;
+    double q = 1.0 - p;
+    double f = p - (q / b);
+    if (f < 0.0) return 0.0;
+    if (f > 1.0) return 1.0;
+    return f;
+}
 #include <stdint.h>
 static int32_t adx_slope_th = 25;
 int paper_risk_adx_ok(int32_t slope) { return slope <= adx_slope_th; }
