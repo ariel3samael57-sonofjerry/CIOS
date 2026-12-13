@@ -25,6 +25,11 @@ double paper_fitness(double *equity, int n, double lambda) {
 
 #include <stdint.h>
 
+double paper_fitness(double base, double turnover) {
+    const double cost = turnover * 0.01;
+    return base - cost;
+}
+
 double paper_fitness(double profit, double drawdown, double trades) {
     if (trades < 1.0) return 0.0;
     double pf = profit / (drawdown > 0.0 ? drawdown : 1.0);
