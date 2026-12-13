@@ -1,0 +1,7 @@
+fn step_rigid2d(pos: [f32;2], vel: [f32;2], dt: f32, mass: f32) -> ([f32;2], [f32;2]) {
+    let force = [0.0, -9.81 * mass];
+    let acc = [force[0]/mass, force[1]/mass];
+    let new_vel = [vel[0] + acc[0]*dt, vel[1] + acc[1]*dt];
+    let new_pos = [pos[0] + new_vel[0]*dt, pos[1] + new_vel[1]*dt];
+    (new_pos, new_vel)
+}
