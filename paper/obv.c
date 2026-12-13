@@ -1,5 +1,12 @@
 #include <stdint.h>
 
+double paper_obv(double prev, double close, double prev_close, double vol) {
+    if (close > prev_close) return prev + vol;
+    if (close < prev_close) return prev - vol;
+    return prev;
+}
+#include <stdint.h>
+
 static int64_t obv_state = 0;
 
 int64_t obv_update(int64_t close, int64_t prev_close, uint64_t volume) {
