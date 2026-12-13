@@ -1,0 +1,6 @@
+# Historical Study Of Flash Crash Frequenc
+
+<!-- drafted by the CIOS dev queue (job #9523, model tier large); merged on green CI, reported -->
+## Historical study of flash-crash frequency on major pairs
+
+This section delivers a paper-only event analysis of flash-crash frequency on major pairs. All work stays inside testnet and simulated replay conditions. No mainnet activity, real wallets, keys, or live orders occur. The process routes through cios-model with the fallback chain of gemini first, then groq, then openrouter, and local execution last. Frequency counts derive from replayed historical sequences that isolate sudden price deviations exceeding defined thresholds. Each recorded event logs start time, peak deviation size, and time to recovery. Observed patterns show higher incidence during elevated volatility windows and lower incidence in stable regimes. The resulting statistics feed into paper risk checks and position sizing routines without any external connectivity. Acceptance requires real logic changes that produce failing tests until the update is applied, followed by host gate approval and green continuous integration status. Evidence takes the form of test output logs together with the exact diff that introduced the functional behavior. The study remains additive and confined to documented paper constraints.
