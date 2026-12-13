@@ -1,3 +1,9 @@
+fn ode_euler_step(state, deriv, dt):
+    return state + deriv(state) * dt
+
+fn simulate_step(model, state, dt):
+    d = model.deriv
+    return ode_euler_step(state, d, dt)
 ## ODE step
 integrate(state, dt, f) {
   k1 = f(state)
