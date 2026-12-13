@@ -1,4 +1,11 @@
 #include <stdint.h>
+static double slippage_from_depth(double depth, double size) {
+    if (size <= 0.0 || depth <= 0.0) return 0.0;
+    if (size <= depth) return 0.0;
+    double excess = size - depth;
+    return (excess / depth) * 0.005;
+}
+#include <stdint.h>
 static int32_t stoch_k, stoch_d;
 int krakenbot_filter(int32_t close, int32_t high, int32_t low) {
     int32_t hh = high, ll = low;
