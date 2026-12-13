@@ -1,0 +1,8 @@
+interface HwRegMap {
+  fn read(reg: u32) -> u64
+  fn write(reg: u32, val: u64)
+}
+
+template TestnetSC {
+  regmap: HwRegMap
+}
