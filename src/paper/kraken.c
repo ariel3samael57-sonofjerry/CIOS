@@ -1,3 +1,12 @@
+int kraken_permute_test(const double *rets, int n, int iters) {
+  double orig = 0.0; for (int i=0;i<n;i++) orig += rets[i];
+  int better = 0;
+  for (int k=0;k<iters;k++) {
+    double p = 0.0; for (int i=0;i<n;i++) p += rets[(i+k)%n];
+    if (p > orig) better++;
+  }
+  return better;
+}
 #include <stdint.h>
 
 double paper_kraken_meanrev_adx(const double *prices, size_t n, double adx) {
