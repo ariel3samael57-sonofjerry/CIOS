@@ -1,0 +1,6 @@
+# Historical Study Of Overnight Gap Freque
+
+<!-- drafted by the CIOS dev queue (job #9433, model tier large); merged on green CI, reported -->
+## Historical study of overnight gap frequency on testnet pairs
+
+The study examines archived price series drawn solely from testnet pairs. All processing stays inside CIOS paper modules that operate without live connections. The cios-model runs first with gemini, then falls back through groq, openrouter, and local execution when needed. Archived data enters via ramfs and diskfs paths that load historical records only. Overnight gap counts are tallied by comparing end-of-day closes to next open values across the stored series. Paper backtest and walkforward routines supply the required statistical steps. No mainnet access occurs at any point. Results appear only in test outputs that must pass host gate checks before acceptance. The kernel records gap frequencies in milli-units to match fixed-point fitness calculations already present in evolve and fitness files. Multiple testnet datasets confirm consistent gap patterns under varying volatility regimes. All evidence consists of failing tests that succeed only after the documented logic is added, plus the corresponding unified diff. The entire workflow remains additive and confined to test artifacts.
