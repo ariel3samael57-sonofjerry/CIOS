@@ -1,3 +1,15 @@
+#include <stddef.h>
+double donchian_breakout(const double *high, const double *low, size_t len, size_t period, double price) {
+  if (len < period || period == 0) return 0.0;
+  double upper = high[len-period], lower = low[len-period];
+  for (size_t i = len-period+1; i < len; ++i) {
+    if (high[i] > upper) upper = high[i];
+    if (low[i] < lower) lower = low[i];
+  }
+  if (price > upper) return 1.0;
+  if (price < lower) return -1.0;
+  return 0.0;
+}
 #include <stdbool.h>
 
 bool macd_hist_divergence(double price[], double hist[], int n) {
