@@ -1,4 +1,9 @@
 #include <stdint.h>
+double cios_vol_target(double vol, double tgt, double eq) {
+  if (vol <= 0.0) return 0.0;
+  return eq * (tgt / vol);
+}
+#include <stdint.h>
 static inline uint64_t vol_target(uint64_t equity, uint64_t vol, uint64_t target) {
     if (vol == 0) return 0;
     uint64_t scale = (target << 16) / vol;
