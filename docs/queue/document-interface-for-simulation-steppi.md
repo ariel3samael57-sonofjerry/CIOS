@@ -1,0 +1,6 @@
+# Document Interface For Simulation Steppi
+
+<!-- drafted by the CIOS dev queue (job #9542, model tier large); merged on green CI, reported -->
+## Document interface for simulation stepping in Skynet
+
+The simulation stepping interface in Skynet coordinates paper-only backtests and fitness evaluations across multiple kernel modules. It advances state through sequential calls that update fixed-point metrics drawn from evolve.c and paper_fitness.c. Stepping logic integrates walkforward analysis from walkforward.c, regime detection from paper_regime.c, and synthetic data generation from synth_mean_reversion.c and cios_monte_carlo.c. Each step computes drawdown, momentum, and expected shortfall values while remaining confined to testnet conditions. No persistent files are overwritten and all activity stays additive. The interface requires real execution paths that produce measurable outputs rather than placeholders. Acceptance depends on tests that fail before the stepping change is applied, followed by host gate verification and green continuous integration results. Evidence consists of captured test logs and the exact diff that introduced the logic. All usage respects the documented scheduler scores for test_vectors and related milestones.
