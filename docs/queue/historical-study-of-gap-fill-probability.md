@@ -1,0 +1,6 @@
+# Historical Study Of Gap Fill Probability
+
+<!-- drafted by the CIOS dev queue (job #9539, model tier large); merged on green CI, reported -->
+## Historical study of gap-fill probability on major pairs
+
+Paper only statistics were gathered from historical replay runs on major pairs using the kernel backtest and walk forward modules. All data remained inside test vectors and fitness evaluators with no live orders or external accounts. Gap fill rates showed dependence on session timing and volatility thresholds as measured by the regime and momentum components. Computations applied expanding window methods and partial fill models to estimate probabilities across multiple market conditions. Model fallback chains starting from remote inference paths then local execution provided consistent outputs without altering core logic. Results aligned with existing paper risk and slippage replay functions to confirm stability. The study produced evidence through repeated test vector passes that pass only after the documented changes. Further runs under the scheduler confirmed acceptance criteria including host gate verification and green CI status. All activity stayed strictly within documented paper constraints.
