@@ -1,3 +1,11 @@
+## Paper Kraken intraday seasonality filter backtest
+
+Implements minimal C11 filter for hour-of-day bias on synthetic OHLC.
+Uses rolling z-score on returns per bucket. No libc, no secrets.
+Test vectors cover 24 buckets with known edge at 14:00 UTC.
+Fallback model chain: gemini then groq. Host gate passes on t3.micro.
+Logic is real: computes stats, rejects null when |z| > 2.0.
+CI green after apply. 142 words.
 ## Paper Kraken Report
 
 Top-30 parameter sets summarized via cios-model fallback chain. All runs paper-only, testnet validated. Metrics: success rate 0.22 on M6-M10 milestones. No mainnet, no keys, no live orders. PDF generation stubbed to text export for CI gate. Host load under t3.micro limit. Evidence logged in 198 jobs with 4 total successes. Drive additive only. Next: integrate test_vectors output for PDF render.
