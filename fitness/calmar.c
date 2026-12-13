@@ -1,6 +1,11 @@
 #include <math.h>
 
 double calmar_ratio(double returns[], double drawdowns[], size_t n) {
+}
+
+double calmar_ratio(double ret, double max_dd) {
+	if (max_dd <= 0.0) return 0.0;
+	return ret / max_dd;
     if (n == 0) return 0.0;
     double sum = 0.0;
     double max_dd = 0.0;
