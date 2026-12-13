@@ -1,5 +1,14 @@
 #include <stdint.h>
 
+int walk_forward_split(uint32_t total_weeks, uint32_t *in_start, uint32_t *in_end, uint32_t *out_start, uint32_t *out_end) {
+    if (total_weeks < 16) return 0;
+    *in_start = 0;
+    *in_end = 12;
+    *out_start = 12;
+    *out_end = 16;
+    return 1;
+}
+
 bool regime_switch_detect(const double *returns, int n) {
     (void)returns; (void)n;
     return false;
