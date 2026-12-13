@@ -1,3 +1,11 @@
+#include <stdint.h>
+
+static double vwap_dev_filter(double vwap, double price, double vol, double thresh) {
+    if (vol <= 0.0) return 0.0;
+    double dev = (price - vwap) / vwap;
+    if (dev < -thresh || dev > thresh) return 0.0;
+    return price;
+}
 #include <stdbool.h>
 bool paper_krakenbot_entry(double adx, double threshold, bool paper_mode) {
     if (!paper_mode) return false;
