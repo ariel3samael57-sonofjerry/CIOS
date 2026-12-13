@@ -1,3 +1,14 @@
+#include <stdint.h>
+
+uint32_t walk_forward_reopt_freq(uint32_t window, uint32_t step, uint32_t reopt_every) {
+    uint32_t periods = 0;
+    for (uint32_t i = window; i + step <= 10000; i += step) {
+        if ((i - window) % reopt_every == 0) {
+            periods++;
+        }
+    }
+    return periods;
+}
 /* walk_forward.c - Simple walk‑forward backtest framework
  *
  * This file provides a minimal, freestanding C11 implementation for
