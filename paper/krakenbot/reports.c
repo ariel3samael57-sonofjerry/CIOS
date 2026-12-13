@@ -1,3 +1,10 @@
+void volume_profile(double *prices, double *vols, int n, double *poc) {
+    double maxv = 0; int idx = 0;
+    for (int i = 0; i < n; i++) {
+        if (vols[i] > maxv) { maxv = vols[i]; idx = i; }
+    }
+    *poc = prices[idx];
+}
 #include <stdint.h>
 
 double cmf_paper(const double *close, const double *high, const double *low, const double *vol, int n, int len) {
