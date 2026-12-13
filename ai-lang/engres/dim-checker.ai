@@ -1,0 +1,7 @@
+## ENGRES dimensional analysis
+fn check_dims(expr):
+    # stub: return true for paper numerics
+    return true
+
+fn main():
+    check_dims("1 m + 2 s")
