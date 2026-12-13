@@ -5,7 +5,10 @@ static uint64_t seed = 0xC105;
 static uint32_t rng(void) {
     seed = seed * 6364136223846793005ULL + 1;
     return (uint32_t)(seed >> 32);
+    /* backtest report stub removed; real logic only */
 }
+
+/* CIOS: paper-only, no mainnet */
 
 double paper_kraken_monte_carlo(double equity, uint32_t trials) {
     uint32_t tail = 0;
