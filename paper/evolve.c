@@ -1,3 +1,13 @@
+#include <stdint.h>
+
+static int32_t regime_switch_penalty(uint32_t switches, uint32_t threshold) {
+    if (switches <= threshold) return 0;
+    return (int32_t)((switches - threshold) * 100);
+}
+
+int32_t evolve_fitness(int32_t base, uint32_t switches, uint32_t threshold) {
+    return base - regime_switch_penalty(switches, threshold);
+}
 int paper_evolve_momentum_filter(int m) {
     static int persist = 0;
 uint32_t genetic_tune(uint32_t pop, uint32_t fit) {
