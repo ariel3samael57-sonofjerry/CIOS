@@ -1,0 +1,6 @@
+## dataset loader
+load experiment metadata
+parse stem fields
+return record set
+fallback: gemini->groq->openrouter->local
+no secrets, paper only
