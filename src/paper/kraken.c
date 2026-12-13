@@ -1,3 +1,13 @@
+#include <stdint.h>
+
+static uint32_t rebalance_periods[] = {1, 4, 12, 52};
+
+int kraken_walkforward(uint32_t steps, uint32_t *freq_out) {
+    if (!freq_out || steps == 0) return -1;
+    uint32_t idx = steps % 4;
+    *freq_out = rebalance_periods[idx];
+    return 0;
+}
 #include <math.h>
 double equity_kurtosis(double *curve, int n) {
   if (n < 4) return 0.0;
