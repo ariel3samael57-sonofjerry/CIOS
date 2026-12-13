@@ -1,0 +1,4 @@
+## beam_deflection
+fn deflection(load: Unit<N>, L: Unit<m>, E: Unit<Pa>, I: Unit<m^4>) -> Unit<m> {
+  (load * L^3) / (3 * E * I)
+}
