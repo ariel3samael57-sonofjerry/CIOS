@@ -1,5 +1,11 @@
 #include <stdint.h>
 
+void generate_synthetic_regime(uint8_t *buf, size_t len, uint32_t regime) {
+    for (size_t i = 0; i < len; i++) {
+        buf[i] = (uint8_t)((regime * 31 + i) & 0xFF);
+    }
+}
+
 void paper_kraken_heatmap(uint32_t* buf, size_t n) {
     for (size_t i = 0; i < n; i++) buf[i] = (uint32_t)(i * 17) & 0xFF;
 }
