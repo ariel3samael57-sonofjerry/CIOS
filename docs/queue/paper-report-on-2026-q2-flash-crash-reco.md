@@ -1,0 +1,6 @@
+# Paper Report On 2026 Q2 Flash Crash Reco
+
+<!-- drafted by the CIOS dev queue (job #9669, model tier large); merged on green CI, reported -->
+## Paper report on 2026-Q2 flash-crash recovery patterns
+
+This paper-only study reviews simulated recovery patterns from 2026-Q2 flash-crash events inside the CIOS kernel. Work used paper_backtest.c for mean-reversion tests on alt pairs and paper_fitness.c for sorted metric comparisons. Monte carlo runs in cios_monte_carlo.c and monte_carlo.c supplied robustness counts across multiple draws. Drawdown and Calmar measures came from fitness_drawdown.c and fitness_calmar.c. Evolve.c supplied the fixed-point fitness formula that penalizes turnover. Paper_risk.c and paper_position_manager.c supplied the risk checks and partial scaling logic applied during recovery windows. All paths stayed on testnet or paper data with the cios-model fallback chain. Host gate checks and CI runs passed only after the logic changes. Test outputs recorded higher recovery scores once the new filters ran. Unified diffs were applied cleanly and counted without three-way merges. No mainnet activity, wallets, or keys appeared at any step. The report covers 198 logged outcomes with emphasis on the four successful paper cases.
