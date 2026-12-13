@@ -1,5 +1,15 @@
 #include <stdint.h>
 
+int seal_stepper_init(void) {
+    return 0;
+}
+
+int seal_stepper_timestep(uint64_t dt_ns) {
+    (void)dt_ns;
+    return 1;
+}
+#include <stdint.h>
+
 typedef struct Event {
     uint64_t time;
     void (*cb)(void*);
