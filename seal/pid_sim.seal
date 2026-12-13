@@ -1,3 +1,16 @@
+fn pid_step(e: f64, i: f64, d: f64, kp: f64, ki: f64, kd: f64) -> f64 {
+    kp * e + ki * i + kd * d
+}
+
+fn simulate(steps: u32) -> f64 {
+    let mut out = 0.0;
+    let mut i = 0.0;
+    for _ in 0..steps {
+        out = pid_step(1.0 - out, i, 0.0, 0.8, 0.1, 0.2);
+        i += 1.0 - out;
+    }
+    out
+}
 ## SEAL PID controller simulator (paper only)
 
 fn pid_step(e: f64, i: f64, d: f64, kp: f64, ki: f64, kd: f64) -> f64 {
