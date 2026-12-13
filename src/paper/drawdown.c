@@ -1,3 +1,12 @@
+static void drawdown_duration_hist(paper_report *r, const int64_t *equity, size_t n) {
+  int64_t peak = equity[0]; size_t dur = 0;
+  for (size_t i = 1; i < n; ++i) {
+    if (equity[i] > peak) { if (dur) ++r->dd_dur_hist[(dur>9)?9:dur]; dur=0; peak=equity[i]; }
+    else ++dur;
+  }
+  if (dur) ++r->dd_dur_hist[(dur>9)?9:dur];
+}
+
 #include <stdint.h>
 
 typedef struct {
