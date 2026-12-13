@@ -1,0 +1,7 @@
+fn pid_step(e: f64, dt: f64, kp: f64, ki: f64, kd: f64, mut i: f64, mut d: f64) -> (f64, f64, f64) {
+    i = i + e * dt
+    let deriv = (e - d) / dt
+    d = e
+    let out = kp * e + ki * i + kd * deriv
+    (out, i, d)
+}
