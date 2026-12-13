@@ -1,0 +1,6 @@
+fn step2d(pos, vel, acc, dt) {
+  // linalg: add, scale, dot
+  vel = add(vel, scale(acc, dt))
+  pos = add(pos, scale(vel, dt))
+  return (pos, vel)
+}
