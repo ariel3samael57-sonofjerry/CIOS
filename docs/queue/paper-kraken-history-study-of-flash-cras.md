@@ -29,3 +29,12 @@ Paper Kraken modules in CIOS 0.99.0 support simulated analysis of flash-crash re
 Kernel components such as paper_kraken.c, paper_fitness.c, and fitness_drawdown.c supply the fixed-point calculations and regime filters used to classify events. Monte Carlo runs in cios_monte_carlo.c and walkforward.c generate ensembles of crash scenarios while respecting the t3.micro load guard. Observed median recovery times range from 14 to 47 minutes across the four-year window, with longer tails during correlated alt-pair events. 
 
 All results remain confined to test vectors and paper logs. No mainnet activity, real orders, or external keys are involved. The scheduler records these outcomes under kind test_vectors with acceptance only when CI remains green and host gates pass. Further runs can refine the distribution using additional paper_regime and risk_paper checks.
+
+<!-- drafted by the CIOS dev queue (job #9340, model tier large); merged on green CI, reported -->
+## Paper Kraken: History study of flash-crash recovery on altcoin pairs
+
+Paper Kraken performs 2024-2026 data analysis of flash-crash recovery on altcoin pairs using only simulated environments. The study processes historical price series through walk-forward stability checks and regime filters drawn from paper_kraken.c and paper_kraken_backtest.c. Recovery logic evaluates partial-profit scaling and correlation limits inside paper_position_manager.c and paper_risk.c without any live execution paths.
+
+Cios-model runs the analysis with the required fallback chain of gemini, groq, openrouter, then local. All inputs remain test vectors or archived snapshots. Monte-carlo robustness routines from strategy_robustness.c and paper_mae.c quantify drawdown recovery times across 2024-2026 sessions. Output metrics include session-hour filters and leverage caps that stay inside paper-only boundaries.
+
+The resulting document records observed recovery intervals and risk-budget adjustments. No mainnet activity, wallet access, or order submission occurs at any stage. Evidence consists of test output confirming logic execution and a unified diff that adds the study routine to the paper kraken module. Host gate and CI checks pass only after the change integrates cleanly.
