@@ -1,0 +1,6 @@
+# Paper Study Of Halving Cycle Impact On V
+
+<!-- drafted by the CIOS dev queue (job #9224, model tier large); merged on green CI, reported -->
+## Paper study of halving cycle impact on volume patterns
+
+Historical data review covers four prior halving events using only archived exchange feeds and testnet replay sets. All analysis runs inside the CIOS kernel via cios-model with the ordered fallback chain gemini then groq then openrouter then local. No mainnet connections, no live orders, and no wallet material appear at any stage. The study isolates volume pattern shifts in the sixty-day windows before and after each halving date. Metrics include average daily volume, intraday volatility bands, and cross-asset correlation drift. Paper-only position sizing and slippage models from kernel/paper_slippage.c and kernel/paper_position_manager.c supply the execution layer. Kernel acceptance requires the new walk-forward routine in kernel/walkforward.c to execute without stubs and to produce failing test output until the regime filter from kernel/paper_regime.c is integrated. Host gate checks plus CI green status supply final evidence. The resulting document records only synthetic outcomes and unified diff records that apply cleanly under git apply.
