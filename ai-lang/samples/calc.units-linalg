@@ -1,0 +1,6 @@
+## units-linalg sample
+fn calc() {
+  let m = meter(3) + meter(4)
+  let v = vec([1,2]) * mat([[3,0],[0,4]])
+  assert(v.units == none)
+}
