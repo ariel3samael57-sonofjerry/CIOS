@@ -1,3 +1,14 @@
+#include <math.h>
+double equity_kurtosis(double *curve, int n) {
+  if (n < 4) return 0.0;
+  double m = 0.0, v = 0.0, k = 0.0;
+  for (int i = 0; i < n; i++) m += curve[i];
+  m /= n;
+  for (int i = 0; i < n; i++) v += (curve[i] - m) * (curve[i] - m);
+  v /= n;
+  for (int i = 0; i < n; i++) k += pow((curve[i] - m) / sqrt(v), 4);
+  return k / n - 3.0;
+}
 #include <stdint.h>
 
 uint64_t kraken_sim_slippage(uint64_t depth, uint64_t size) {
