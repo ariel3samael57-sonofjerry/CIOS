@@ -1,0 +1,6 @@
+# Paper History Study Of Overnight Gap Eff
+
+<!-- drafted by the CIOS dev queue (job #9477, model tier large); merged on green CI, reported -->
+## Paper history study of overnight gap effects on BTC
+
+This section examines overnight gap behavior on BTC using archived testnet feeds only. All analysis stays within paper environments and never touches mainnet, live orders, or real keys. CIOS paper modules such as paper_backtest.c and paper_risk.c supply the statistical backbone. The study computes gap size, frequency, and subsequent intraday drift from historical sequences stored in testnet archives. Metrics include mean gap magnitude, standard deviation, and correlation with next-session volume. Fallback model routing through cios-model prefers gemini, then groq, then openrouter, and finally local execution when remote capacity is unavailable. Results feed directly into walk_forward_expanding and monte_carlo_robustness routines already present in the kernel tree. Output remains confined to console or journal logs; no external transmission occurs. The approach records gap statistics across multiple calendar windows to expose regime shifts without introducing live exposure. All code paths enforce the paper-only guard and reject any attempt to escalate to production endpoints.
