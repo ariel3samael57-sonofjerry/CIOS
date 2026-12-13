@@ -1,0 +1,6 @@
+# Generate History Study Of 2026 Q3 Paper 
+
+<!-- drafted by the CIOS dev queue (job #9082, model tier large); merged on green CI, reported -->
+## Generate history study of 2026-Q3 paper order flow
+
+The study reconstructs simulated order flow patterns from the third quarter of 2026 using only paper records and testnet equivalents. Kernel sources supply the required components through files such as paper_backtest.c, paper_fitness.c, paper_slippage.c, paper_partial_fill.c, and walkforward.c. Execution starts with cios-model under the fallback chain of gemini followed by groq, openrouter, and local execution to maintain continuity. All steps stay within historical replay boundaries and avoid any external connections. Real logic additions appear directly in the target modules so that tests fail on the prior state and pass once the update integrates. Host gate evaluation together with continuous integration runs confirm the result before final acceptance. Captured test output and the exact diff serve as the required evidence. The document records these outcomes in plain form and remains additive to the existing drive contents. This produces a focused record of regime and slippage behaviors drawn from the available simulation primitives.
