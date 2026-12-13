@@ -1,3 +1,9 @@
+/* skynet simple ODE stepper (euler, freestanding C11) */
+void skynet_ode_euler(double *y, const double *dy, double dt, int n) {
+    for (int i = 0; i < n; i++) {
+        y[i] += dt * dy[i];
+    }
+}
 #include <math.h>
 static double ode_step(double (*f)(double,double), double y, double t, double *h) {
   double k1 = f(t,y);
