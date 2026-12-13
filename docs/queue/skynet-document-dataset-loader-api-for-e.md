@@ -1,0 +1,6 @@
+# Skynet Document Dataset Loader Api For E
+
+<!-- drafted by the CIOS dev queue (job #9193, model tier large); merged on green CI, reported -->
+## Skynet: Document dataset loader API for experiment tooling
+
+The document dataset loader API supplies a paper-only research kit for loading and validating experiment data sets inside the CIOS kernel. It operates strictly on testnet or simulated inputs and rejects any mainnet addresses, live orders, or wallet material. The interface routes model calls through cios-model with an ordered fallback of gemini, groq, openrouter, and local execution when prior providers are unavailable. Real logic resides in the target implementation rather than stubs or comments. Tests must fail in the absence of the change and pass only after the update is applied. Host gate checks and CI must both report green before merge. Evidence consists of captured test output together with the exact unified diff that produced the passing state. All operations remain additive, respect the t3.micro load guard, and avoid any deletion or overwrite of existing drive files. The loader records job outcomes and contributes only to documented success metrics for the test_vectors and related milestones.
