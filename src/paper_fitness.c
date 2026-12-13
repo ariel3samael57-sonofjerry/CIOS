@@ -1,4 +1,12 @@
 #include <stdint.h>
+
+double paper_fitness(double ret[], size_t n, double max_dd_dur) {
+    double sum = 0.0;
+    for (size_t i = 0; i < n; i++) sum += ret[i];
+    sum -= max_dd_dur * 0.05;
+    return sum;
+}
+#include <stdint.h>
     if (dd < 0.0) dd = -dd;
     return ret - 0.3 * dd;
 }
