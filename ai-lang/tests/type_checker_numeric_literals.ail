@@ -1,0 +1,13 @@
+## numeric literal type checker harness
+
+test int_literal() {
+  assert_type(42, int)
+  assert_type(0x2A, int)
+}
+
+test float_literal() {
+  assert_type(3.14, float)
+  assert_type(1e-10, float)
+}
+
+run_tests()
