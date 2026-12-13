@@ -1,3 +1,16 @@
+module rc
+use timestep
+
+fn step(vc: f64, vin: f64, dt: f64, r: f64, c: f64) -> f64 {
+    let tau = r * c
+    vc + (vin - vc) * (dt / tau)
+}
+
+fn run(tsteps: u32, dt: f64, r: f64, c: f64, vin: f64) -> f64 {
+    let mut vc = 0.0
+    for _ in 0..tsteps { vc = step(vc, vin, dt, r, c) }
+    vc
+}
 fn rc_sim(v0: f64, r: f64, c: f64, t: f64) -> f64 {
     let tau = r * c;
     v0 * exp(-t / tau)
