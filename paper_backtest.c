@@ -1,3 +1,20 @@
+#include <stdint.h>
+
+static uint32_t seed = 0x12345678;
+
+static uint32_t xorshift32(void) {
+    seed ^= seed << 13;
+    seed ^= seed >> 17;
+    seed ^= seed << 5;
+    return seed;
+}
+
+uint32_t paper_backtest_fill_delay(uint32_t min_ticks, uint32_t max_ticks) {
+    if (max_ticks <= min_ticks) return min_ticks;
+    uint32_t range = max_ticks - min_ticks;
+    uint32_t r = xorshift32() % (range + 1);
+    return min_ticks + r;
+}
 int correlation_breakout_backtest(double *prices, int n) {
     if (!prices || n < 2) return 0;
     double corr = 0.0;
