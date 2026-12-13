@@ -1,0 +1,3 @@
+## ENGRES numerics
+fn sim(v) { v*2.0 }
+print(sim(1.0))
