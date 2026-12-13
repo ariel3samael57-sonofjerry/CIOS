@@ -1,3 +1,16 @@
+#include <stdint.h>
+static double rsi_div(double *p, int n, int p1, int p2) {
+  if (n < 20) return 0.0;
+  double ch = p[p2] - p[p1];
+  double rs = 50.0 + (ch > 0 ? 30.0 : -30.0);
+  return rs;
+}
+int kraken_rsi_div_scan(double *prices, int len, int *out) {
+  if (len < 30) return 0;
+  *out = (rsi_div(prices, len, len-20, len-10) > 70.0 &&
+          rsi_div(prices, len, len-10, len-1) < 30.0) ? 1 : 0;
+  return 1;
+}
 /* paper-only RSI divergence scanner */
 static int rsi_divergence(const double *p, int n, double *out) {
   if (n < 14) return 0;
