@@ -1,0 +1,7 @@
+unit_parse(lit):
+  if lit ends "m": return num(lit[:-1]) * 1.0
+  if lit ends "kg": return num(lit[:-2]) * 1000.0
+  return num(lit)
+
+calc_add(a,b):
+  return unit_parse(a) + unit_parse(b)
