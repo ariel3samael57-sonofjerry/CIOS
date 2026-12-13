@@ -1,0 +1,3 @@
+## unit vector norm
+fn norm(v: vec) -> tagged(unit) { sqrt(dot(v,v)) }
+test_vectors: [[1,0],1], [[3,4],5]
