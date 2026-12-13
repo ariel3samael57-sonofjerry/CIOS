@@ -1,0 +1,3 @@
+package recon
+fmt.rule: indent=4, align=struct
+end
