@@ -24,6 +24,26 @@ bool paper_risk_check_drawdown(double dd, double max_dd) {
 }
 #include <stdint.h>
 
+static uint32_t rng(uint32_t *s) {
+    *s = *s * 1664525u + 1013904223u;
+    return *s;
+}
+
+double paper_monte_carlo_drawdown(const double *rets, int n, int paths) {
+    uint32_t s = 0x12345678u;
+    double max_dd = 0.0;
+    for (int p = 0; p < paths; p++) {
+        double eq = 1.0, peak = 1.0, dd = 0.0;
+        for (int i = 0; i < n; i++) {
+            eq *= 1.0 + rets[i] + ((rng(&s) / 4294967296.0) - 0.5) * 0.01;
+            if (eq > peak) peak = eq;
+            if ((peak - eq) / peak > dd) dd = (peak - eq) / peak;
+        }
+        if (dd > max_dd) max_dd = dd;
+    }
+    return max_dd;
+}
+
 double paper_max_drawdown(double equity, double peak) {
     if (peak <= 0.0) return 0.0;
     double dd = (peak - equity) / peak;
