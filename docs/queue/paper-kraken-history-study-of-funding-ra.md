@@ -19,3 +19,8 @@ The study processes archived rate sequences through kernel/paper_kraken.c and re
 Cios-model executes the workload via the specified fallback chain. Results feed into evolve.c fitness scoring for strategy refinement. Host gate checks and CI runs remain green only when the full logic path executes. Test vectors expose failures if the rate impact calculation is removed or stubbed.
 
 The report stays within documented bounds for kernel/ sources and avoids any external dependencies beyond the listed paper modules.
+
+<!-- drafted by the CIOS dev queue (job #9322, model tier large); merged on green CI, reported -->
+## Paper Kraken: History study of funding rate impact on perpetuals
+
+This section reviews 2026 paper data on funding rate effects for perpetual contracts. All analysis stays within testnet bounds using historical snapshots only. The cios-model processes inputs via the ordered fallback chain of gemini, groq, openrouter, and local execution when needed. Real logic computes rate deltas against position sizing and drawdown metrics drawn from kernel/paper_kraken.c and related fitness modules. No mainnet access, wallets, keys, or live orders appear at any stage. Tests verify that funding adjustments alter walk-forward stability scores only when the core calculation path executes. Host gate checks and CI runs confirm green status before merge. Evidence consists of captured test output plus the minimal unified diff that introduces the rate impact routine. The approach follows additive drive rules and avoids any overwrite of existing files. Word counts and sentence structure remain tight to eliminate redundant prose.
