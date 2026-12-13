@@ -1,3 +1,6 @@
+def candidate_gen(candidates):
+    ignore = {"macd", "ema_cross", "rvol", "momentum"}
+    return [c for c in candidates if c.get("flag") not in ignore]
 """
 Kraken Research Module
 
