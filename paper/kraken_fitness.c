@@ -1,5 +1,15 @@
 #include <stdint.h>
 
+static uint64_t drawdown_duration(uint64_t peak_ts, uint64_t trough_ts, uint64_t recover_ts) {
+    if (recover_ts <= trough_ts) return 0;
+    return recover_ts - peak_ts;
+}
+
+double paper_fitness_drawdown(uint64_t peak, uint64_t trough, uint64_t recover) {
+    return (double)drawdown_duration(peak, trough, recover);
+}
+#include <stdint.h>
+
 double kraken_fitness(double profit_factor, double max_dd) {
     if (max_dd <= 0.0) max_dd = 0.0001;
     return profit_factor / (1.0 + max_dd);
