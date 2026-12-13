@@ -1,3 +1,11 @@
+double paper_risk_max_dd_duration(const double *equity, size_t n) {
+  double max_dur = 0, cur = 0, peak = equity[0];
+  for (size_t i = 1; i < n; ++i) {
+    if (equity[i] > peak) peak = equity[i], cur = 0;
+    else if ((cur += 1) > max_dur) max_dur = cur;
+  }
+  return max_dur;
+}
 #include <stdint.h>
 
 /* paper-only conditional VaR estimator */
