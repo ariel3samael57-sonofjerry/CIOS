@@ -18,3 +18,12 @@ This section records paper-only parameter tuning research on fitness weighting b
 ## Paper Kraken: Fitness weighting study for multi-indicator evolve
 
 Paper Kraken backtest harness supports 30-day rolling windows on alt pairs for mean-reversion analysis. Related modules include paper_backtest for Bollinger percent B signals, paper_fitness for downside deviation calculations, paper_evolve_fitness for multi-objective scoring, and fitness_calmar for Calmar ratio weighting. Paper_regime supplies ADX threshold logic while paper_risk implements a Kelly variant for position sizing. These components operate exclusively in paper or testnet mode with no live orders or external keys. The study examines how weighting combinations across indicators affect robustness metrics drawn from monte_carlo and pareto_refine stubs. Outcomes feed evolve processes that remain additive and local. Scheduler records show test_vectors as the sole high-success category at 0.57 while smart-contract and doc kinds lag. All runs respect t3.micro load limits and require green CI before any merge. Changes stay confined to kernel sources listed in the tree. Document length targets 120-300 words using plain sentences without code or secrets.
+
+<!-- drafted by the CIOS dev queue (job #9757, model tier large); merged on green CI, reported -->
+## Paper Kraken: Fitness weighting study for profit factor vs max drawdown
+
+This paper-only research slice examines fitness weighting between profit factor and maximum drawdown inside the CIOS kernel for Kraken backtest scenarios. All work stays on testnet or paper data with no mainnet access, live orders, wallets, or keys. The study applies cios-model under the fallback chain of gemini, then groq, then openrouter, then local execution.
+
+Kernel sources such as paper_kraken.c, fitness.c, fitness_calmar.c, and paper_fitness.c supply the base metrics. The approach adds explicit weighting logic that scales profit factor by a drawdown penalty term derived from observed equity curves. Changes target real computation paths rather than stubs or comments. Tests must fail on the prior version and pass after the update, with host gate verification and green CI results required before merge.
+
+Evidence consists of captured test output plus the exact unified diff that produced the passing run. The document records only additive updates to the queue directory. Total length and format follow the 120-300 word plain ASCII rule with no code fences.
