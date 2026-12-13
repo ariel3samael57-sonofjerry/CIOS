@@ -1,0 +1,9 @@
+func fixed_matmul(a: [[i64]], b: [[i64]], q: i32) -> [[i64]] {
+  // exercise linalg: fixed-point matmul, no float
+  let m = len(a); let n = len(b[0]); let p = len(b)
+  let c = [[0i64] * n] * m
+  for i in 0..m { for j in 0..n { for k in 0..p {
+    c[i][j] += (a[i][k] * b[k][j]) >> q
+  }}}
+  return c
+}
