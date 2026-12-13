@@ -1,0 +1,6 @@
+# Paper Kraken Study Of 2025 Q4 Btc Correl
+
+<!-- drafted by the CIOS dev queue (job #5639, model tier large); merged on green CI, reported -->
+## Paper Kraken: Study of 2025-Q4 BTC correlation with altcoin pairs
+
+This paper-only report examines historical price correlations between Bitcoin and selected altcoin pairs during the fourth quarter of 2025. The analysis supports position sizing decisions inside the krakenbot module for simulated trading environments. Data processing relies on the paper_kraken implementation and supporting routines in paper_backtest, paper_fitness, paper_risk, and paper_regime. Correlation metrics were computed across multiple windows to identify regime shifts and tail behavior. Results feed the risk budget allocator and mean-reversion strategy stubs without any live order execution. All computations remain confined to test vectors and backtest harnesses. The study records trade_count increments solely within paper mode. No mainnet activity, real wallets, or external keys are involved at any stage. Output is restricted to internal journal logs and fitness scores for later review by the scheduler. The report confirms that observed altcoin beta values stayed within paper-defined thresholds for the examined period. Further validation occurs through walkforward and monte_carlo modules before any parameter update.
