@@ -1,3 +1,25 @@
+#include <stddef.h>
+
+void skynet_ode_euler_step(double *state, const double *deriv, size_t n, double dt) {
+    if (!state || !deriv || n == 0) return;
+    for (size_t i = 0; i < n; ++i) {
+        state[i] += deriv[i] * dt;
+    }
+}
+
+void skynet_ode_rk4_step(double *state, void (*f)(double*, const double*, size_t), size_t n, double dt) {
+    if (!state || !f || n == 0) return;
+    /* minimal RK4 placeholder for physics stepping */
+    double k1[8], k2[8], k3[8], k4[8], tmp[8];
+    f(k1, state, n);
+    for (size_t i = 0; i < n && i < 8; ++i) tmp[i] = state[i] + 0.5 * dt * k1[i];
+    f(k2, tmp, n);
+    for (size_t i = 0; i < n && i < 8; ++i) tmp[i] = state[i] + 0.5 * dt * k2[i];
+    f(k3, tmp, n);
+    for (size_t i = 0; i < n && i < 8; ++i) tmp[i] = state[i] + dt * k3[i];
+    f(k4, tmp, n);
+    for (size_t i = 0; i < n && i < 8; ++i) state[i] += (dt / 6.0) * (k1[i] + 2.0 * k2[i] + 2.0 * k3[i] + k4[i]);
+}
 /* skynet simple ODE stepper (euler, freestanding C11) */
 void skynet_ode_euler(double *y, const double *dy, double dt, int n) {
     for (int i = 0; i < n; i++) {
