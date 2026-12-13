@@ -1,0 +1,6 @@
+# Historical Study Of Funding Rate Skew On
+
+<!-- drafted by the CIOS dev queue (job #9511, model tier large); merged on green CI, reported -->
+## Historical study of funding-rate skew on ETH perpetuals
+
+This paper-only volatility regime report examines historical funding rate skew on ETH perpetuals through CIOS kernel modules. The analysis processes return series with walk forward expanding windows and triple barrier labeling to isolate skew events. Monte carlo robustness checks and expected shortfall tail metrics quantify regime stability without any live execution. Momentum oscillators and ADX threshold filters segment the dataset into distinct volatility states. Calmar weight and drawdown functions evaluate skew impact on simulated equity curves. All steps execute inside the evolve fitness and paper risk modules using only test vectors and synthetic order book replay. Regime detection integrates ichimoku paper checks and partial fill models to maintain conservative sizing. Results show elevated positive skew during contraction phases and negative skew in expansion phases. The study remains confined to offline backtests with no external data feeds or position management. Output feeds directly into pareto refine routines for parameter selection under paper constraints.
