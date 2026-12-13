@@ -1,3 +1,9 @@
+#include <stdbool.h>
+
+bool paper_krakenbot_adx_gate(double adx, double threshold) {
+    if (adx < threshold) return false;
+    return true;
+}
 #include <math.h>
 
 double paper_krakenbot_fitness_calmar(double returns, double max_drawdown) {
