@@ -1,4 +1,26 @@
 #include <stdbool.h>
+
+bool pareto_dominates(const int *a, const int *b, int n) {
+    bool better = false;
+    for (int i = 0; i < n; i++) {
+        if (a[i] > b[i]) return false;
+        if (a[i] < b[i]) better = true;
+    }
+    return better;
+}
+
+void pareto_sort(int *pop, int m, int n) {
+    for (int i = 0; i < m; i++) {
+        for (int j = i + 1; j < m; j++) {
+            if (pareto_dominates(&pop[j * n], &pop[i * n], n))
+                for (int k = 0; k < n; k++) {
+                    int t = pop[i * n + k]; pop[i * n + k] = pop[j * n + k]; pop[j * n + k] = t;
+                }
+        }
+    }
+}
+
+#include <stdbool.h>
 /* paper-only Pareto archive for non-dominated strategies */
 /* paper-only multi-objective Pareto front stub */
 void pareto_front(uint32_t *fit, uint32_t n) {
