@@ -1,3 +1,9 @@
+#include "fitness.h"
+
+double evolve_fitness(double base, double pf) {
+    if (pf <= 0.0) return base;
+    return base * (1.0 + 0.1 * pf);
+}
 int cios_ga_crossover(int p1, int p2, unsigned mask) {
     return ((p1 & mask) | (p2 & ~mask));
 }
