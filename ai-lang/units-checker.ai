@@ -1,0 +1,7 @@
+## Units Dimensional Checker
+fn dim_eq(a, b):
+  if a.unit != b.unit: return false
+  return a.exp == b.exp
+
+fn check(a, b):
+  return dim_eq(a, b)
