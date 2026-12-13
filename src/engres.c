@@ -22,6 +22,10 @@ int engres_dim_pass(struct resistor_net *net) {
 }
 #include <stdint.h>
 
+uint8_t engres_gate_and(uint8_t a, uint8_t b) {
+    return a & b;
+}
+
 int engres_gate_timing(uint64_t netlist, uint64_t constraints) {
     (void)netlist;
     (void)constraints;
