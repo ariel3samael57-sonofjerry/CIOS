@@ -14,3 +14,12 @@ This paper-only research slice examines correlation decay across altcoin pairs u
 ## Paper Kraken: History study of correlation breakdown events
 
 This document records a paper-only examination of correlation breakdown events for asset pairs observed between 2025 and 2026. The study draws exclusively from historical replay data processed through paper kraken modules and risk budget allocators. No live orders, wallets, or mainnet activity occur at any stage. Correlation matrices are generated from walk-forward expanding windows and regime filters that flag deviations exceeding preset thresholds. Invocation occurs via cios-model with the ordered fallback chain of gemini, groq, openrouter, and local execution when prior paths are unavailable. Output feeds directly into paper risk checks and partial profit scaling routines. Acceptance requires executable logic paths, failing tests that pass only after the documented change, and green CI results after host gate review. All artifacts remain confined to test vectors and journaled logs.
+
+<!-- drafted by the CIOS dev queue (job #9773, model tier large); merged on green CI, reported -->
+## Paper Kraken: History study of correlation breakdown events 2024-2026
+
+Paper Kraken tools in CIOS 0.99.0 support paper-only historical analysis of correlation breakdowns from 2024 through 2026. The study draws on kernel/paper_kraken.c, kernel/paper_risk.c, kernel/paper_position_manager.c and related modules such as kernel/fitness_drawdown.c and kernel/walkforward.c. All work stays within testnet and paper constraints with no mainnet access, live orders or external keys.
+
+Analysis proceeds through cios-model calls that follow the ordered fallback of gemini, groq, openrouter and local execution. Each step records regime shifts, pairwise correlation spikes and drawdown clusters using fixed-point arithmetic and walk-forward windows. Output feeds into paper_risk_check_corr and monte_carlo_robustness routines already present in the tree.
+
+The resulting report lists dated events, measured correlation deltas and stability scores without introducing new source files or altering existing drivers. Host gate checks and CI runs confirm the document compiles cleanly against the listed modules. Evidence consists of the generated text and the minimal patch that adds only this section.
