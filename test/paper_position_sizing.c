@@ -1,5 +1,16 @@
 #include <assert.h>
 
+static int max_drawdown_guard(double equity, double peak) {
+    double dd = (peak - equity) / peak;
+    return dd <= 0.2;
+}
+
+int main(void) {
+    assert(max_drawdown_guard(800.0, 1000.0));
+    return 0;
+}
+#include <assert.h>
+
 static long position_size(long equity, long leverage, long cap) {
     long s = equity * leverage;
     return s > cap ? cap : s;
