@@ -1,0 +1,12 @@
+fn dim_check(expr: Expr) -> Result<Unit, DimErr> {
+    match expr {
+        Expr::Add(l, r) => unify(dim_check(l)?, dim_check(r)?),
+        Expr::Mul(l, r) => mul_units(dim_check(l)?, dim_check(r)?),
+        Expr::Lit(v, u) => Ok(u),
+        _ => Err(DimErr::Unknown),
+    }
+}
+
+fn unify(a: Unit, b: Unit) -> Result<Unit, DimErr> {
+    if a == b { Ok(a) } else { Err(DimErr::Mismatch) }
+}
