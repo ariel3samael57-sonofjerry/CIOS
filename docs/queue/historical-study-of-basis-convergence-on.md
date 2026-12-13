@@ -1,0 +1,6 @@
+# Historical Study Of Basis Convergence On
+
+<!-- drafted by the CIOS dev queue (job #9529, model tier large); merged on green CI, reported -->
+## Historical study of basis convergence on BTC futures
+
+Paper-only funding analysis examines the rate at which futures prices align with spot values over time. CIOS kernel components such as paper_backtest, walkforward, and monte_carlo modules supply the simulation framework. These tools run fixed-point fitness calculations and regime filters on historical return series without any live execution paths. The study applies expanding window validation to isolate convergence events across multiple sessions. Fallback model selection proceeds through cios-model using gemini first, then groq, openrouter, and local execution last. All runs remain confined to test vectors and synthetic data sets. Results feed into evolve fitness scoring that weights turnover penalties and drawdown metrics. Kernel journal and observe rings record each step for later review. Host gate checks and CI verification confirm that logic changes produce measurable test failures when removed. This approach yields repeatable evidence of basis tightening patterns under controlled volatility inputs.
