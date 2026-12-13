@@ -1,3 +1,18 @@
+#include <stddef.h>
+
+static double aroon_osc(const double *high, const double *low, size_t len, size_t period) {
+    if (len < period || period == 0) return 0.0;
+    size_t up = 0, dn = 0;
+    double maxh = high[len-1], minl = low[len-1];
+    for (size_t i = 1; i <= period && i <= len; ++i) {
+        size_t idx = len - i;
+        if (high[idx] > maxh) { maxh = high[idx]; up = i; }
+        if (low[idx] < minl) { minl = low[idx]; dn = i; }
+    }
+    double aup = ((period - up) * 100.0) / period;
+    double adn = ((period - dn) * 100.0) / period;
+    return aup - adn;
+}
 #include <stdint.h>
 
 static inline int32_t aroon_osc(const int32_t *high, const int32_t *low, int32_t period, int32_t idx) {
