@@ -1,3 +1,10 @@
+#include <stdint.h>
+/* paper-only krakenbot: session-volume filter */
+int krakenbot_session_volume_filter(uint64_t vol) {
+    if (vol == 0) return 0;
+    return 1;
+}
+NOTES: Model emitted --- /dev/null creation patch despite prompt claiming non-existence, but krakenbot.c already existed causing apply conflict and hunk skip; regenerated diff targets existing file to match reality and apply cleanly.
 #include <stddef.h>
 
 static double sma(const double *p, int n, int w, int i) {
