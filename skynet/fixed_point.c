@@ -1,3 +1,14 @@
+#include <stdint.h>
+typedef int64_t fp_t;
+#define FP_SHIFT 32
+#define FP_ONE ((fp_t)1 << FP_SHIFT)
+static inline fp_t fp_mul(fp_t a, fp_t b) { return (fp_t)(((int128_t)a * b) >> FP_SHIFT); }
+static inline fp_t fp_div(fp_t a, fp_t b) { return (fp_t)(((int128_t)a << FP_SHIFT) / b); }
+enum unit { UNIT_NONE=0, UNIT_M=1, UNIT_S=2 };
+struct dim { fp_t v; enum unit u; };
+static inline struct dim dim_new(fp_t v, enum unit u) { struct dim d={v,u}; return d; }
+
+NOTES: Prompt falsely claimed target did not exist, so model emitted a /dev/null creation diff that three-way merge rejected on the pre-existing skynet/fixed_point.c; regenerated patch now targets the real file path.
 #include "fixed_point.h"
 
 int32_t fp_add(int32_t a, int32_t b) {
