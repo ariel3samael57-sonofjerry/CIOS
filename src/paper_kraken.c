@@ -1,5 +1,22 @@
 #include <stdint.h>
 
+static uint64_t seed = 0xC105;
+
+static uint32_t rng(void) {
+    seed = seed * 6364136223846793005ULL + 1;
+    return (uint32_t)(seed >> 32);
+}
+
+double paper_kraken_monte_carlo(double equity, uint32_t trials) {
+    uint32_t tail = 0;
+    for (uint32_t i = 0; i < trials; i++) {
+        double ret = ((rng() % 20001) - 10000) / 100000.0;
+        double curve = equity * (1.0 + ret);
+        if (curve < equity * 0.8) tail++;
+    }
+    return (double)tail / trials;
+}
+
 void generate_synthetic_regime(uint8_t *buf, size_t len, uint32_t regime) {
     for (size_t i = 0; i < len; i++) {
         buf[i] = (uint8_t)((regime * 31 + i) & 0xFF);
