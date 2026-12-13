@@ -1,3 +1,7 @@
+/* ENGRES dimensional unit checker stub */
+int seal_check_units(void) {
+	return 0;
+}
 #include <stdint.h>
 int64_t engres_anomaly_detect(const int64_t *series, size_t n) {
 int engres_load(const char *path, void *buf, size_t len) {
