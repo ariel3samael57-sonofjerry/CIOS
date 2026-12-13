@@ -1,3 +1,8 @@
+module ENGRES
+unit Length = meter
+unit Time = second
+fn velocity(d: Length, t: Time) -> Length/Time = d / t
+test dim_check = velocity(10*meter, 2*second) : Length/Time
 ## ENGRES
 fn interval_add(a_lo a_hi b_lo b_hi) { [a_lo+b_lo, a_hi+b_hi] }
 fn interval_mul(a_lo a_hi b_lo b_hi) { [min(a_lo*b_lo,a_lo*b_hi,a_hi*b_lo,a_hi*b_hi), max(a_lo*b_lo,a_lo*b_hi,a_hi*b_lo,a_hi*b_hi)] }
