@@ -1,3 +1,8 @@
+typedef long long i64;
+typedef struct { i64 v; i64 scale; } fp_t;
+fp_t fp_add(fp_t a, fp_t b) { return (fp_t){a.v + b.v, a.scale}; }
+fp_t fp_mul(fp_t a, fp_t b) { return (fp_t){(a.v * b.v) / a.scale, a.scale}; }
+int fp_inrange(fp_t x, fp_t lo, fp_t hi) { return x.v >= lo.v && x.v <= hi.v; }
 /* ENGRES dimensional unit checker stub */
 int seal_check_units(void) {
 	return 0;
