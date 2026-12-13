@@ -1,0 +1,10 @@
+## timestep runner
+
+fn run_step(s, dt):
+    s.pos = s.pos + s.vel * dt
+    s.vel = s.vel + s.acc * dt
+    return s
+
+fn main():
+    s = {pos:0, vel:1, acc:0}
+    for t in 0..10: s = run_step(s, 0.1)
