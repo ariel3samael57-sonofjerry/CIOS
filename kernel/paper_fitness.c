@@ -1,3 +1,18 @@
+static int cmp_dbl(const void *a, const void *b) {
+  double da = *(const double*)a, db = *(const double*)b;
+  return (da > db) - (da < db);
+}
+double momentum_percentile_rank(double *mom, size_t n, double val) {
+  if (!n) return 0.0;
+  /* insertion sort to avoid qsort dependency */
+  for (size_t i=1; i<n; i++) {
+    double t = mom[i]; size_t j=i;
+    while (j && mom[j-1]>t) { mom[j]=mom[j-1]; j--; }
+    mom[j]=t;
+  }
+  size_t k=0; while (k<n && mom[k]<val) k++;
+  return (double)k / n;
+}
 double multi_objective_paper_fitness(double profit, double max_dd, double sharpe) {
     if (max_dd < 0.0) max_dd = 0.0;
     return profit * 0.6 - max_dd * 1.8 + sharpe * 0.4;
