@@ -1,0 +1,5 @@
+fn check_numeric_lit(s: str) -> type {
+  if s.contains('.') { return Float }
+  if s.all_digits() { return Int }
+  return Unknown
+}
