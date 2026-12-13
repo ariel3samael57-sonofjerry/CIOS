@@ -1,0 +1,3 @@
+state_var_decl: require
+state_var_init: forbid
+state_var_scope: contract_only
