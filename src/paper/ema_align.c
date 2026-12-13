@@ -1,3 +1,13 @@
+#include <stdbool.h>
+
+bool multi_tf_ema_aligned(double ema1_short, double ema1_long,
+                        double ema2_short, double ema2_long,
+                        double ema3_short, double ema3_long) {
+    bool tf1 = ema1_short > ema1_long;
+    bool tf2 = ema2_short > ema2_long;
+    bool tf3 = ema3_short > ema3_long;
+    return tf1 && tf2 && tf3;
+}
 #include "cios.h"
 
 bool cios_paper_ema_align(int fast, int mid, int slow) {
