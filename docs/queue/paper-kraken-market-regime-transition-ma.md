@@ -1,0 +1,6 @@
+# Paper Kraken Market Regime Transition Ma
+
+<!-- drafted by the CIOS dev queue (job #9405, model tier large); merged on green CI, reported -->
+## Paper Kraken: Market regime transition matrix from historical labels
+
+This paper-only study constructs a transition matrix for market regimes derived from historical labels. The work processes labeled sequences from walk-forward stability routines and regime threshold checks. Labels mark periods as trending, mean-reverting, or volatile based on prior paper backtest outputs. The matrix counts observed shifts between these states across multiple windows and records normalized probabilities for each transition. All inputs remain synthetic or replayed historical series. No live data feeds or order execution occur. The resulting matrix highlights persistence in low-volatility regimes and quicker exits from high-volatility ones. These probabilities feed into paper position sizing and risk checks without any mainnet activity. Validation uses repeated Monte Carlo draws on the same label set to confirm matrix stability. The study stays confined to testnet and paper environments. Output consists of tabulated transition values and summary statistics only.
