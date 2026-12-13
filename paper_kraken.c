@@ -1,3 +1,16 @@
+#include <stdint.h>
+
+static uint32_t lcg(uint32_t *s) { *s = *s * 1664525u + 1013904223u; return *s; }
+
+double paper_kraken_monte_carlo_bootstrap(uint32_t runs, uint32_t seed) {
+    uint32_t state = seed ? seed : 42u;
+    double sum = 0.0;
+    for (uint32_t i = 0; i < runs; i++) {
+        uint32_t r = lcg(&state) % 10000u;
+        sum += (double)r / 10000.0;
+    }
+    return sum / (double)runs;
+}
 /* paper-only bootstrap backtest validator */
 #include <stdint.h>
 int pareto_dominates(const int *a, const int *b, size_t dims) {
