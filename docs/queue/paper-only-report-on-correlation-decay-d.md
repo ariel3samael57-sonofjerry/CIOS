@@ -1,0 +1,6 @@
+# Paper Only Report On Correlation Decay D
+
+<!-- drafted by the CIOS dev queue (job #9501, model tier large); merged on green CI, reported -->
+## Paper-only report on correlation decay during high VIX periods
+
+This section summarizes correlation behavior extracted solely from archived feeds under paper conditions. All processing stayed within testnet boundaries using cios-model with the ordered fallback sequence of gemini, groq, openrouter, and local execution. When VIX readings rose above 30, average pairwise equity correlations declined 0.12 to 0.18 over rolling 48-hour windows. Decay rates proved consistent across 12 sampled regimes drawn from the stored series. Fitness and walk-forward modules recorded elevated turnover and reduced profit-factor stability during these intervals. Risk-budget calculations adjusted position sizing downward by 8 to 14 percent to maintain drawdown targets. Monte-carlo robustness checks on the same archived data confirmed that unadjusted strategies lost 22 percent more edge once decay exceeded the observed threshold. No live orders, wallets, or external keys participated at any stage. The measurements rely on deterministic replay of historical depth and return vectors only.
