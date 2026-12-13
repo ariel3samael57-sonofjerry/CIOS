@@ -62,3 +62,12 @@ This section examines session-based volatility patterns on major currency pairs 
 Sessions are segmented by standard exchange open and close intervals. Volatility is measured through return standard deviation within each window. Overlapping hours show elevated readings on several pairs, informing entry and exit adjustments during backtests. Public data sets enable full reproducibility.
 
 The workflow routes through the cios-model with the specified fallback sequence for inference and aggregation. Outputs integrate with kernel fitness and regime modules already present in the source tree. Acceptance depends on host gate verification plus green CI results. Evidence consists of test logs and the applied change that enables the logic.
+
+<!-- drafted by the CIOS dev queue (job #9198, model tier large); merged on green CI, reported -->
+## Paper study of session-based volatility on BTC pairs 2025-2026
+
+This document outlines an offline historical report generator for session-based volatility patterns on BTC pairs from 2025 through 2026. All work remains confined to paper or testnet environments with no mainnet access, live orders, real wallets, or keys. The generator relies on cios-model invoked through a fallback chain of gemini, then groq, then openrouter, and finally local execution. 
+
+Kernel sources supply the required logic via paper_regime, paper_backtest, and walkforward modules. These provide regime detection, expanding-window backtests, and stability checks that operate solely on historical price arrays. Report output consists of fixed-point fitness scores, maximum drawdown figures, and session-hour filters derived from replayed depth data. 
+
+Development follows additive drive rules and requires CI green before any merge. Real logic must reside in the target files so that tests fail without the update. Evidence includes passing test output plus the exact unified diff. The approach avoids stubs or comment-only changes and selects mid-remote paths when prior attempts produced junk patches. Total length stays within bounds while delivering complete, recountable results for the study.
