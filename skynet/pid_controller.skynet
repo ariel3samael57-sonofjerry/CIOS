@@ -1,0 +1,7 @@
+fn pid_step(e: f64, i: f64, d: f64) -> f64 {
+    let kp = 1.0 * unit(s);
+    let ki = 0.1 * unit(s);
+    let kd = 0.01 * unit(s);
+    let u = kp * e + ki * i + kd * d;
+    linalg::dot(u, [1.0, 0.0, 0.0])
+}
