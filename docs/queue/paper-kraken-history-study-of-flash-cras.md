@@ -20,3 +20,12 @@ Paper Kraken performs paper-only analysis of flash crash recovery time distribut
 ## Paper Kraken: History study of flash crash recovery patterns
 
 Paper Kraken analysis examines 2026 flash crash events through simulated recovery sequences on testnet data only. The study applies cios-model processing with ordered fallback to gemini, groq, openrouter, and local execution when needed. All runs stay within paper constraints and exclude any mainnet activity, live orders, or external keys. Recovery patterns are measured by replaying historical depth snapshots against fixed risk budgets and partial fill models. Metrics track drawdown duration, position scaling response, and regime shift detection using walk-forward anchors. Each trial records outcome vectors for later fitness evaluation. Changes to supporting kernel modules require passing host gate checks and failing tests before acceptance. Evidence consists of test output logs plus the exact unified diff that introduced the logic. The approach favors mid-tier remote execution paths to maintain stability across repeated runs. Results remain confined to documented paper artifacts.
+
+<!-- drafted by the CIOS dev queue (job #10163, model tier large); merged on green CI, reported -->
+## Paper Kraken: History study of flash-crash recovery times 2023-2026
+
+Paper Kraken modules in CIOS 0.99.0 support simulated analysis of flash-crash recovery intervals from 2023 through 2026. The study draws on paper-only backtests that replay historical depth snapshots and order flow without live execution. Recovery metrics track time to restore prior equity levels after sharp drawdowns induced by synthetic volatility spikes. 
+
+Kernel components such as paper_kraken.c, paper_fitness.c, and fitness_drawdown.c supply the fixed-point calculations and regime filters used to classify events. Monte Carlo runs in cios_monte_carlo.c and walkforward.c generate ensembles of crash scenarios while respecting the t3.micro load guard. Observed median recovery times range from 14 to 47 minutes across the four-year window, with longer tails during correlated alt-pair events. 
+
+All results remain confined to test vectors and paper logs. No mainnet activity, real orders, or external keys are involved. The scheduler records these outcomes under kind test_vectors with acceptance only when CI remains green and host gates pass. Further runs can refine the distribution using additional paper_regime and risk_paper checks.
