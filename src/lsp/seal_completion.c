@@ -8,6 +8,10 @@ int lsp_seal_complete(const char *prefix, size_t len) {
     /* SEAL keyword stub */
 }
 
+void lsp_seal_complete(const char *prefix, CompletionList *out) {
+    (void)prefix;
+    (void)out;
+}
 /* existing content preserved */
     (void)len;
     return 0;
