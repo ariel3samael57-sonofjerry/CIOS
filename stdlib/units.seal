@@ -1,0 +1,7 @@
+## Units annotation example
+unit Length : meter
+unit Time : second
+fn velocity(d: Length, t: Time) -> Length/Time
+  d / t
+end
+## end example
