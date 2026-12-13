@@ -1,3 +1,10 @@
+fn calc(a:i32, op:str, b:i32) -> i32 {
+  if op == "+" { return a + b }
+  if op == "-" { return a - b }
+  if op == "*" { return a * b }
+  if op == "/" { return a / b }
+  0
+}
 dim Length = meter
 fn add(a: Length, b: Length) -> Length { a + b }
 calc(2*meter, 3*meter)
