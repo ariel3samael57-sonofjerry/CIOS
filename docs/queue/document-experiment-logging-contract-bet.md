@@ -1,0 +1,6 @@
+# Document Experiment Logging Contract Bet
+
+<!-- drafted by the CIOS dev queue (job #9448, model tier large); merged on green CI, reported -->
+## Experiment Logging Contract Between SEAL and Journal (ENGRES)
+
+The CIOS kernel defines a logging contract that connects SEAL elements to the journal via ENGRES for experiment tracking in engineering tooling. Journal.c supplies cios_journal_log to record messages from kernel operations. Engres.c implements dimensional checks that validate experiment inputs before journal entry. This contract operates only on paper or testnet data with no mainnet activity, real wallets, or keys permitted. Sources in evolve.c, paper_fitness.c, and related files show fitness calculations and backtests feeding into the same log path. Acceptance depends on functional logic inside targets, tests that fail without the update, and green CI after host gate review. Evidence consists of test output plus the exact diff that produced the change. The contract stays additive, avoids secret files, and limits output to minimal complete forms. Models follow the fallback chain of gemini then groq then openrouter then local when generating supporting research documents. All changes must produce recountable unified diffs that apply cleanly.
