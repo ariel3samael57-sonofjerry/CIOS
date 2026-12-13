@@ -1,0 +1,5 @@
+fn matmul_units(a: matrix, b: matrix, ua: unit, ub: unit) -> (matrix, unit) {
+    let c = matmul(a, b);
+    let uc = mul_units(ua, ub);
+    return (c, uc);
+}
