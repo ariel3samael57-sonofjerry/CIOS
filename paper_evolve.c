@@ -1,3 +1,15 @@
+double paper_fitness(double *rets, size_t n, double dd_pen) {
+    double peak = 0.0, eq = 0.0, mdd = 0.0;
+    for (size_t i = 0; i < n; ++i) {
+        eq += rets[i];
+        if (eq > peak) peak = eq;
+        double dd = peak - eq;
+        if (dd > mdd) mdd = dd;
+    }
+    double base = 0.0;
+    for (size_t i = 0; i < n; ++i) base += rets[i];
+    return base - mdd * dd_pen;
+}
 #include <stdint.h>
 
 static double profit_factor(double gp, double gl) {
