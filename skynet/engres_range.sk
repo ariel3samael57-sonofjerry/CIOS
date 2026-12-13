@@ -1,0 +1,6 @@
+## ENGRES range-checked numeric
+type EngresNum = struct { v: i64, lo: i64, hi: i64 }
+fn engres_new(v: i64, lo: i64, hi: i64) -> EngresNum {
+    if v < lo || v > hi { panic("range") }
+    EngresNum { v, lo, hi }
+}
