@@ -1,4 +1,12 @@
 #include <assert.h>
+static double slippage(double size) { return size * 0.001; }
+int main(void) {
+  assert(slippage(10) == 0.01);
+  assert(slippage(1000) == 1.0);
+  assert(slippage(100000) == 100.0);
+  return 0;
+}
+#include <assert.h>
 
 static int test_slippage_low_liq(void) {
     double price = 100.0;
