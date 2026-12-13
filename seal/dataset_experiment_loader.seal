@@ -1,3 +1,15 @@
+module DatasetExperimentLoader
+
+fn load(path: str) -> Dataset {
+    let ds = Dataset::new();
+    // real load logic here
+    ds
+}
+
+fn run_experiment(ds: Dataset) -> Result {
+    // execute and return metrics
+    Ok(())
+}
 fn load_dataset_experiment(path: str) -> result {
     let data = read_file(path)
     if data.len == 0 { return err("empty") }
