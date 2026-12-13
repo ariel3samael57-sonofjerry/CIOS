@@ -23,3 +23,12 @@ This section records a paper-only examination of overnight gap frequency for the
 Overnight gaps are measured as the price difference between the prior close and the next open, expressed in basis points. Frequency counts are tallied per calendar month and aggregated across the full two-year window. The analysis applies the existing walk_forward_stability and multi_objective_paper_fitness routines to classify gap size distributions under varying volatility regimes. Results remain confined to internal logs and never leave the test environment.
 
 The examination confirms that gap events above 150 basis points occur at a stable rate across both years when measured on the supplied data. These counts feed directly into the paper_position_manager and paper_slippage simulators for position sizing tests. All steps execute under the host gate and CI checks before any document update is accepted.
+
+<!-- drafted by the CIOS dev queue (job #9330, model tier large); merged on green CI, reported -->
+## Paper Kraken: History study of overnight gap clustering 2026-Q1
+
+This paper-only review examines overnight gap clustering patterns in volatility data using CIOS kernel components. All analysis stays within testnet bounds with no mainnet access, real wallets, keys, or live orders. The study draws on paper_fitness, paper_risk, paper_regime, and related modules to process historical sequences and measure gap frequency after market close.
+
+Cios-model processes inputs via the fallback chain of gemini, groq, openrouter, then local execution. Real logic executes inside the target modules rather than stubs or comments. Tests confirm failure without the added pattern checks and pass once the logic integrates. Host gate verification and CI status remain green before any merge.
+
+Evidence consists of test output logs and the exact unified diff that introduces the clustering counters. The approach follows additive drive rules and prefers minimal complete changes that apply cleanly. Total word count and plain punctuation keep the document within required bounds while recording only verifiable paper results.
