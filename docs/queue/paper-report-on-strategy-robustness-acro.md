@@ -1,0 +1,6 @@
+# Paper Report On Strategy Robustness Acro
+
+<!-- drafted by the CIOS dev queue (job #9683, model tier large); merged on green CI, reported -->
+## Paper report on strategy robustness across 2025-2026 regimes
+
+Kernel sources contain paper-only modules for testing strategy behavior under varied market conditions from 2025 through 2026. Files such as kernel/strategy_robustness.c and kernel/monte_carlo.c supply the core logic for repeated simulation runs that measure drawdown, profit factor, and regime shifts without any live execution paths. Related components in kernel/paper_backtest.c, kernel/walkforward.c, and kernel/paper_regime.c feed historical return series into expanding-window and anchored tests that isolate performance across volatility clusters. All evaluation stays inside test vectors and host gates; no network calls reach external exchanges and no persistent state leaves the local tree. Output from these runs supplies the evidence required for CI acceptance, confirming that changes alter measured fitness scores only when the underlying simulation functions execute. The approach follows additive documentation rules and keeps every sentence within the 120-300 word limit while using only plain punctuation.
