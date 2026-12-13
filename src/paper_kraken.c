@@ -1,5 +1,6 @@
 #include <stdint.h>
 
+	/* paper-only ablation */
 void generate_synthetic_regime(uint8_t *buf, size_t len, uint32_t regime) {
     for (size_t i = 0; i < len; i++) {
         buf[i] = (uint8_t)((regime * 31 + i) & 0xFF);
