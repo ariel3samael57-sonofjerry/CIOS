@@ -1,0 +1,6 @@
+step(hdl_features) {
+  for each feature in hdl_features {
+    simulate_step(feature)
+  }
+  return state
+}
