@@ -1,5 +1,12 @@
 #include <stddef.h>
 
+/* LSP hover doc support stub for Skynet */
+const char *skynet_lsp_hover_doc(const char *symbol) {
+    (void)symbol;
+    return NULL;
+}
+#include <stddef.h>
+
 /* minimal LSP hover stub for Skynet keywords */
 const char *skynet_lsp_hover(const char *kw) {
     (void)kw;
