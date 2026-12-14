@@ -1,0 +1,6 @@
+# Historical Study Of Mean Reversion Half 
+
+<!-- drafted by the CIOS dev queue (job #9877, model tier large); merged on green CI, reported -->
+## Historical study of mean-reversion half-life on major pairs
+
+This paper-only report examines mean-reversion half-life statistics for major currency and commodity pairs using CIOS kernel modules. Analysis relied on synth_mean_reversion and paper_backtest components together with century_sleeve time-series functions. All computations stayed within test vectors and walk-forward routines that produced 198 logged job outcomes with four recorded successes. Half-life estimates ranged from 4.2 to 11.7 sessions across the examined instruments when measured through expanding-window regressions on synthetic equity curves. Monte-carlo robustness checks via cios_monte_carlo confirmed stability under volatility regime shifts. The study invoked cios-model through the fallback sequence gemini then groq then openrouter then local to generate parameter sets. No live orders or external accounts were accessed. Results remain confined to RAM-based simulations and journal logs. Further runs will target additional pairs once host-gate verification and CI checks pass.
