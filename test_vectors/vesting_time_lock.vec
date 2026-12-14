@@ -1,0 +1,7 @@
+VM_TEST vesting_time_lock
+LOCK 0x1000 1000 2000
+CLAIM 1500 -> 0x2000
+FAIL 900
+PASS 2100
+END
+// local VM only; no mainnet, no keys
