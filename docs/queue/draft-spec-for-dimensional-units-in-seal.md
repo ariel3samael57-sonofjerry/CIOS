@@ -8,3 +8,10 @@ This section defines support for dimensional units inside the SEAL linear algebr
 The design keeps the module freestanding and compatible with the existing kernel heap, scheduler, and virtual memory interfaces. All unit metadata remains in a compact tagged representation that fits within current fixed-point fitness and evolve routines. Operations on paper or testnet data sets only are permitted; no live network or wallet interactions occur.
 
 Validation requires that tests exercising unit-aware multiplication and inversion fail without the change and pass after integration. The implementation must produce green CI output on the host gate before any merge. Documentation updates stay additive and reference only the listed kernel sources.
+
+<!-- drafted by the CIOS dev queue (job #11250, model tier large); merged on green CI, reported -->
+## Draft spec for dimensional units in SEAL numeric literals
+
+This research document names a required language feature for the SEAL subsystem in CIOS version 0.99.0. The feature adds explicit dimensional units to numeric literals inside SEAL expressions. Units attach directly to values at parse time and remain attached through evaluation. Supported base units include length, mass, time, and derived units such as velocity. Each literal carries its unit tag in the internal representation so that operations enforce dimensional consistency without runtime conversion tables.
+
+The parser recognizes unit suffixes after integer or fixed-point numbers. When two operands share compatible units the result inherits the appropriate combined unit. Incompatible units trigger a compile-time diagnostic. The feature operates only on paper or testnet workloads and never touches live network resources. Implementation requires changes inside the SEAL expression evaluator and the numeric literal scanner. Existing test vectors for fitness calculations and regime detection will fail until the unit tracking logic is present. Acceptance depends on host gate verification plus green CI runs that include the new unit-aware test cases. The change supplies real evaluation paths rather than placeholder comments.
