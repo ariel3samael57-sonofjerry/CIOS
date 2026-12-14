@@ -1,0 +1,6 @@
+module HdlGateSim {
+  fn simulate(gates: [Gate]) -> [Signal] {
+    // gate-level skeleton
+    []
+  }
+}
