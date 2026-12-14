@@ -1,0 +1,8 @@
+## Linear algebra matrix ops
+fn matmul(a: matrix, b: matrix) -> matrix {
+  result = zero_matrix(rows(a), cols(b))
+  for i in 0..rows(a) { for j in 0..cols(b) { for k in 0..cols(a) {
+    result[i][j] += a[i][k] * b[k][j]
+  }}}
+  result
+}
