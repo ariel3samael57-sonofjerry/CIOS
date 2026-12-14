@@ -1,3 +1,14 @@
+#include <stdint.h>
+
+static double fib_levels[7] = {0.0, 0.236, 0.382, 0.5, 0.618, 0.786, 1.0};
+
+void fib_retrace(double high, double low, double *out_levels, int n) {
+    if (n != 7) return;
+    double diff = high - low;
+    for (int i = 0; i < 7; i++) {
+        out_levels[i] = high - diff * fib_levels[i];
+    }
+}
 #include <stddef.h>
 double donchian_breakout(const double *high, const double *low, size_t len, size_t period, double price) {
 bool krakenbot_candidate_filter(float profit_factor, float threshold) {
