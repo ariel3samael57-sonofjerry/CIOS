@@ -1,4 +1,12 @@
 #include <math.h>
+#include "fitness.h"
+double calmar_ratio(double ret, double mdd) {
+  if (mdd <= 0.0) return 0.0;
+  return ret / mdd;
+}
+void add_calmar_weight(struct weights *w) {
+  w->calmar = 0.25;
+}
 
 double paper_fitness_calmar(double ret, double max_dd) {
     if (max_dd <= 0.0) return 0.0;
