@@ -1,4 +1,16 @@
 #include <stdint.h>
+#include <stdint.h>
+static int macd_hist_filter(const double *closes, size_t n) {
+    if (n < 26) return 0;
+    double ema12 = closes[n-1], ema26 = closes[n-1], macd, sig;
+    for (size_t i = n-26; i < n; ++i) {
+        ema12 = ema12*11/13 + closes[i]/13;
+        ema26 = ema26*25/27 + closes[i]/27;
+    }
+    macd = ema12 - ema26;
+    sig = macd * 8/10; /* approx 9-period */
+    return (macd - sig) > 0.0 ? 1 : 0;
+}
 
 static inline int32_t stoch_cross(const int32_t *high, const int32_t *low, const int32_t *close, int32_t n, int32_t k, int32_t d) {
     int32_t hh = high[0], ll = low[0];
