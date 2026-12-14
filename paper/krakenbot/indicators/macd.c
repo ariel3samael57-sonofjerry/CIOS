@@ -1,4 +1,10 @@
 #include <math.h>
+    if (macd_line > signal_line) return 1.0;
+    if (macd_line < signal_line) return -1.0;
+    return 0.0;
+}
+
+double macd_crossover(double macd_line, double signal_line) {
 
 static double ema(const double *p, int n, int pidx, double alpha) {
     double v = p[pidx];
