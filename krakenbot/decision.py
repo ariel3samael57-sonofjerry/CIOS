@@ -66,7 +66,7 @@ def classify_regime(market: MarketData) -> str:
     if _is_low_liquidity(market):
         return 'low_liquidity'
 
-    vr_min = 0.003
+    vr_min = 0.23
     atr_pct = market.atr_14 / market.price if market.price > 0 else 0
     price_range = market.high_24h - market.low_24h
     range20 = price_range / market.price if market.price > 0 else 0
