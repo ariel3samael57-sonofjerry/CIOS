@@ -1,5 +1,13 @@
 #include <stdint.h>
 
+void skynet_interp(uint8_t *bc) {
+    for (;;) {
+        uint8_t op = *bc++;
+        if (op == 0) break;
+        if (op == 1) { /* nop */ }
+    }
+}
+
 void skynet_interp(const uint8_t *bc, uint32_t *regs) {
     for (;;) {
         uint8_t op = *bc++;
