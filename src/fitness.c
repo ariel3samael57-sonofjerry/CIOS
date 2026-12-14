@@ -1,5 +1,11 @@
 #include <stdint.h>
 
+double evaluate_fitness(double pnl, double max_dd) {
+    const double MAX_DD = 0.2;
+    if (max_dd > MAX_DD) return 0.0;
+    return pnl;
+}
+
 double cios_fitness(double base, double tx_cost) {
     if (tx_cost < 0.0) tx_cost = 0.0;
     return base - (0.05 * tx_cost);
