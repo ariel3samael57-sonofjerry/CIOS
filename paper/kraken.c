@@ -1,3 +1,13 @@
+double cmf(const double *h, const double *l, const double *c, const double *v, int n, int len) {
+    if (n < 1 || len < n) return 0.0;
+    double num = 0.0, den = 0.0;
+    for (int i = len - n; i < len; ++i) {
+        double mfv = ((c[i] - l[i]) - (h[i] - c[i])) / (h[i] - l[i]) * v[i];
+        num += mfv;
+        den += v[i];
+    }
+    return den > 0.0 ? num / den : 0.0;
+}
 double cios_paper_imbalance(double bid_vol, double ask_vol) {
     double total = bid_vol + ask_vol;
     if (total == 0.0) return 0.0;
