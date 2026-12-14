@@ -1,0 +1,6 @@
+## Simulation stepping example
+step sim using SEAL time-step primitives:
+  init state
+  for t in 0..N:
+    advance(sim, dt)
+    record(sim)
