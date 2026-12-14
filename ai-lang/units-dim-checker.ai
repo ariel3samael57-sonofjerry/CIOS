@@ -1,0 +1,5 @@
+fn dim_check(a: Unit, b: Unit) -> bool {
+  if a.base != b.base { return false }
+  if a.exp != b.exp { return false }
+  true
+}
