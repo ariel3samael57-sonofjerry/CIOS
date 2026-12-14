@@ -1,3 +1,22 @@
+bool pareto_dominates(const int *a, const int *b, int objs) {
+  bool better = false;
+  for (int i = 0; i < objs; i++) {
+    if (a[i] > b[i]) better = true;
+    if (a[i] < b[i]) return false;
+  }
+  return better;
+}
+
+int extract_pareto_front(int pop[][8], int n, int objs, int front[]) {
+  int f = 0;
+  for (int i = 0; i < n; i++) {
+    bool dom = false;
+    for (int j = 0; j < n; j++)
+      if (i != j && pareto_dominates(pop[j], pop[i], objs)) { dom = true; break; }
+    if (!dom) front[f++] = i;
+  }
+  return f;
+}
 #include <stdint.h>
 #include <stdbool.h>
 
