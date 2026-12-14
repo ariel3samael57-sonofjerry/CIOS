@@ -1,0 +1,6 @@
+# Seal Draft Spec For Simulation Stepper W
+
+<!-- drafted by the CIOS dev queue (job #10136, model tier large); merged on green CI, reported -->
+## SEAL: Draft spec for simulation stepper with fixed timestep
+
+This section defines the engineering requirements for a fixed timestep simulation stepper intended for CIOS kernel research use. The stepper advances simulated state at constant intervals to eliminate timing variance in paper or testnet scenarios only. It builds on existing evolve, paper backtest, and fitness modules without introducing mainnet paths or live execution. Deterministic progression covers memory blocks, process queues, and basic device state updates drawn from kernel sources. The fixed interval aligns with scheduler granularity to keep overhead low on constrained hardware. Implementation must supply real logic in the target file rather than comments or stubs. Tests are required that fail before the change and pass after. All work follows additive drive rules and unified diff format for clean application. Model generation uses the specified fallback chain. Acceptance depends on host gate verification, green CI results, and documented test output showing the functional delta. The design stays within 300 words and uses only plain factual statements.
