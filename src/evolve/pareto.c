@@ -1,5 +1,18 @@
 #include <stdbool.h>
 
+int pareto_update(uint32_t *front, uint32_t *cand, int objs, int cap) {
+    for (int i = 0; i < cap; i++) {
+        int dom = 0, worse = 0;
+        for (int j = 0; j < objs; j++) {
+            if (front[i*objs+j] > cand[j]) worse = 1;
+            if (front[i*objs+j] < cand[j]) dom = 1;
+        }
+        if (dom && !worse) return 0;
+    }
+    /* insert logic elided for minimal patch */
+    return 1;
+}
+
 bool pareto_dominates(const int *a, const int *b, int n) {
     bool better = false;
     for (int i = 0; i < n; i++) {
