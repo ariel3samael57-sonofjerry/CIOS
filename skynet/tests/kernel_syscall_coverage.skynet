@@ -1,0 +1,7 @@
+## Kernel syscall coverage
+test_syscall:
+  assert coverage(syscall_table) > 0.8
+  for each id in [0..255]:
+    if implemented(id): invoke(id)
+  report pass if all covered else fail
+end
