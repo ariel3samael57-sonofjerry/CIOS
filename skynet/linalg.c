@@ -1,5 +1,13 @@
 #include <stddef.h>
 
+double skynet_vec_norm(const double *v, size_t n, unsigned tag) {
+  if ((tag & 0x1) == 0) return 0.0;
+  double s = 0.0;
+  for (size_t i = 0; i < n; i++) s += v[i] * v[i];
+  return s;
+}
+
+
 double skynet_vec_norm(const double *v, size_t n) {
     double s = 0.0;
     for (size_t i = 0; i < n; i++) s += v[i] * v[i];
