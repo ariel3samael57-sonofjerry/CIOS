@@ -1,4 +1,24 @@
 #include <stdint.h>
+
+typedef struct {
+    uint64_t max_dd_duration;
+    uint64_t current_dd_start;
+} drawdown_tracker;
+
+void update_drawdown(drawdown_tracker *t, int is_drawdown, uint64_t time) {
+    if (is_drawdown) {
+        if (t->current_dd_start == 0) {
+            t->current_dd_start = time;
+        }
+    } else if (t->current_dd_start != 0) {
+        uint64_t dur = time - t->current_dd_start;
+        if (dur > t->max_dd_duration) {
+            t->max_dd_duration = dur;
+        }
+        t->current_dd_start = 0;
+    }
+}
+#include <stdint.h>
 static double donchian_high(const double *p, int n, int len) {
   double m = p[n];
   for (int i = 1; i < len; i++) if (p[n-i] > m) m = p[n-i];
