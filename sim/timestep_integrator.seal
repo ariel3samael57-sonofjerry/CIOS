@@ -1,0 +1,6 @@
+fn integrate_step(state, dt) {
+    // SEAL physics timestep stub
+    state.pos += state.vel * dt
+    state.vel += state.acc * dt
+    return state
+}
