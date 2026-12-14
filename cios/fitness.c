@@ -1,3 +1,12 @@
+#include <stddef.h>
+
+double fitness(const double *r, size_t n, double dd) {
+    double sum = 0.0, sq = 0.0;
+    for (size_t i = 0; i < n; i++) { sum += r[i]; sq += r[i]*r[i]; }
+    double mu = sum / n;
+    double var = sq / n - mu*mu;
+    return (var > 0.0 ? mu / var : 0.0) - 0.5 * dd;
+}
 #include <math.h>
 static int cmp(const void *a, const void *b) {
   double da = *(const double*)a, db = *(const double*)b;
