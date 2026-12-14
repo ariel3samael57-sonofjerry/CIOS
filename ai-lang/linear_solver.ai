@@ -1,0 +1,7 @@
+linear_solve(A, b, n) {
+  for i = 0..n-1 {
+    pivot = A[i][i]
+    for j = i+1..n-1 { b[j] -= A[j][i]/pivot * b[i] }
+  }
+  return b
+}
