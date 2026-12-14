@@ -1,3 +1,8 @@
+void simulation_step(unsigned *state) {
+    for (unsigned i = 0; i < 4; i++) {
+        *state = (*state * 1103515245U + 12345U) & 0x7fffffffU;
+    }
+}
 #include <stdint.h>
 
 /* paper/testnet stepping example for control research */
