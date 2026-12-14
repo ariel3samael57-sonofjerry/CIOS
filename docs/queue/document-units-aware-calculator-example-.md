@@ -1,0 +1,6 @@
+# Document Units Aware Calculator Example 
+
+<!-- drafted by the CIOS dev queue (job #9790, model tier large); merged on green CI, reported -->
+## Units-aware calculator example in Skynet engineering research slice naming units feature
+
+The units-aware calculator example illustrates the naming units feature inside the Skynet engineering research slice. Development stays limited to paper and testnet conditions at all times. Mainnet access, real wallets, keys, secrets and live operations receive no consideration whatsoever. The cios-model executes with fallback ordering from gemini to groq, onward to openrouter and ending with local resources when required. Acceptance depends on genuine logic present in the target without reliance on stubs, comment placeholders or incomplete scaffolding changes. Tests must demonstrate clear failure prior to the modification taking effect. Both host gate verification and CI processes require successful green results for progression. Evidence includes captured test output and the corresponding diff that records the exact change applied. This structure supports reliable documentation of the feature for ongoing research slices and maintains consistency across similar efforts.
