@@ -1,5 +1,18 @@
 #include <stdint.h>
 
+int donchian_breakout(const int32_t *high, const int32_t *low, int len, int period, int32_t *upper, int32_t *lower) {
+    if (len < period) return 0;
+    int32_t maxh = high[0], minl = low[0];
+    for (int i = 1; i < period; i++) {
+        if (high[i] > maxh) maxh = high[i];
+        if (low[i] < minl) minl = low[i];
+    }
+    *upper = maxh;
+    *lower = minl;
+    return 1;
+}
+#include <stdint.h>
+
 typedef struct {
     int64_t upper;
     int64_t lower;
