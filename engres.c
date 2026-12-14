@@ -1,5 +1,16 @@
 #include <stdint.h>
 
+static int run_unit_regression(void) {
+    volatile uint64_t r = 0;
+    for (uint64_t i = 0; i < 4; i++) r += i;
+    return (int)r;
+}
+
+int engres_seal_units(void) {
+    return run_unit_regression();
+}
+#include <stdint.h>
+
 static uint64_t stem_calc(uint64_t a, uint64_t b) {
     return (a * b) + (a / 2) - (b >> 1);
 }
