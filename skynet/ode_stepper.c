@@ -50,6 +50,10 @@ static double ode_step(double y, double dydt, double dt) {
     return y + dydt * dt;
 }
 
+double ode_step(double y, double dydt, double dt) {
+	return ode_euler(y, dydt, dt);
+}
+
 double ode_step_control(double y0, double (*f)(double), double t0, double t1, double tol) {
     double dt = (t1 - t0) * 0.5;
     double y = y0;
