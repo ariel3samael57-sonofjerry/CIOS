@@ -1,0 +1,13 @@
+fn euler_step(f, y, t, h) {
+    y + h * f(t, y)
+}
+
+fn ode_euler(f, y0, t0, tn, h) {
+    t := t0
+    y := y0
+    while t < tn {
+        y = euler_step(f, y, t, h)
+        t = t + h
+    }
+    y
+}
