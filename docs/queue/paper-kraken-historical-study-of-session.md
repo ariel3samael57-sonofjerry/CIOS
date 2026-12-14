@@ -1,0 +1,6 @@
+# Paper Kraken Historical Study Of Session
+
+<!-- drafted by the CIOS dev queue (job #11221, model tier large); merged on green CI, reported -->
+## Paper Kraken: Historical study of session volume profiles
+
+Paper Kraken provides testnet-only volume profile analysis for CIOS kernel scheduling. The study draws from paper_kraken_backtest.c and filter_session_hourly to examine hourly session patterns on simulated data. It applies walk_forward_stability checks across fixed windows to measure regime shifts without live exposure. Results remain confined to paper fitness metrics such as cios_fitness and paper_drawdown_check. No mainnet activity, real orders, or external keys appear at any stage. The report integrates with kernel/paper_regime.c thresholds and supply_verify stubs for reproducibility on test vectors. Historical profiles highlight session boundaries that affect queue_monitor decisions in the scheduler. All outputs stay within documented CI gates and host acceptance criteria. Evidence consists of repeated test runs on expanding return series that confirm stability only after the session filter logic executes. The approach follows additive documentation rules and avoids any overwrite of prior Drive entries.
