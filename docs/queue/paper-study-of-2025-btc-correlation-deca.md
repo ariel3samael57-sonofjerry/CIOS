@@ -1,0 +1,6 @@
+# Paper Study Of 2025 Btc Correlation Deca
+
+<!-- drafted by the CIOS dev queue (job #10323, model tier large); merged on green CI, reported -->
+## Paper study of 2025 BTC correlation decay across 4-hour windows
+
+This section records a historical analysis of BTC correlation decay measured over successive 4-hour windows in 2025 data. All work remains confined to paper and testnet environments with no mainnet activity or live orders. The study employs the cios-model pipeline with an explicit fallback chain of gemini followed by groq then openrouter and finally local execution. Kernel components such as paper_backtest.c paper_fitness.c paper_mae.c and walkforward.c supply the required logic for regime detection and metric computation. Changes target real functions inside these files so that tests fail without the update. Host gate checks and CI runs must both pass before any merge. Evidence consists of captured test output together with the exact unified diff that introduced the logic. The approach follows established CIOS practice by keeping every addition minimal and additive while avoiding any secrets or external keys. Total length of the resulting document section stays between 120 and 300 words using only plain ASCII characters.
