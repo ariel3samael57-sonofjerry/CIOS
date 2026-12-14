@@ -1,0 +1,6 @@
+units: meter, second
+linalg: vec2 add, dot
+fn calc(a,b):
+  u = a * meter
+  v = b * second
+  return dot(u,v)
