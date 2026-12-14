@@ -1,5 +1,13 @@
 #include <stdint.h>
 
+double kraken_fitness(double obj, double lat) {
+    return obj - 0.01 * lat;
+}
+
+void evolve_multi(double *pop, int n) {
+    for (int i = 0; i < n; i++) pop[i] = kraken_fitness(pop[i], 5.0);
+}
+
 /* Paper-only Monte-Carlo permutation test (freestanding C11) */
 int32_t kraken_permutation_test(const int32_t *edge, int32_t n,
                                 int32_t perms, uint64_t seed) {
