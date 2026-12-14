@@ -1,3 +1,16 @@
+#include "seal/units.h"
+
+double det2(units_t m[2][2]) {
+    return m[0][0]*m[1][1] - m[0][1]*m[1][0];
+}
+
+int inv2(units_t m[2][2], units_t r[2][2]) {
+    double d = det2(m);
+    if (d == 0) return 0;
+    r[0][0] = m[1][1]/d; r[0][1] = -m[0][1]/d;
+    r[1][0] = -m[1][0]/d; r[1][1] = m[0][0]/d;
+    return 1;
+}
 void seal_mat2_inverse(const float m[4], float r[4]) {
     float det = m[0]*m[3] - m[1]*m[2];
     if (det == 0.0f) { r[0]=r[1]=r[2]=r[3]=0.0f; return; }
