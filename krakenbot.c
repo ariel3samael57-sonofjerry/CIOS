@@ -1,5 +1,12 @@
 #include <stdint.h>
 /* paper-only krakenbot: session-volume filter */
+bool filter_session(int hour_utc) {
+    if (hour_utc >= 0 && hour_utc < 8) return true; /* Asian */
+    if (hour_utc >= 7 && hour_utc < 16) return true; /* European */
+    if (hour_utc >= 13 && hour_utc < 22) return true; /* US */
+    return false;
+}
+
 int krakenbot_session_volume_filter(uint64_t vol) {
     if (vol == 0) return 0;
     return 1;
