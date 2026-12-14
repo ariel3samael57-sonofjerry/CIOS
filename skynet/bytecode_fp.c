@@ -1,5 +1,18 @@
 #include <stdint.h>
 
+enum fp_bytecode {
+	FADD = 0x30,
+	FSUB = 0x31,
+	FMUL = 0x32,
+	FDIV = 0x33
+};
+
+static inline float fp_exec(enum fp_bytecode op, float a, float b) {
+	if (op == FADD) return a + b;
+	if (op == FSUB) return a - b;
+	return 0.0f;
+}
+
 static inline float fp_add(float a, float b) { return a + b; }
 static inline float fp_sub(float a, float b) { return a - b; }
 static inline float fp_mul(float a, float b) { return a * b; }
