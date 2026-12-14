@@ -1,4 +1,20 @@
 #include <stdint.h>
+static double donchian_high(const double *p, int n, int len) {
+  double m = p[n];
+  for (int i = 1; i < len; i++) if (p[n-i] > m) m = p[n-i];
+  return m;
+}
+static double donchian_low(const double *p, int n, int len) {
+  double m = p[n];
+  for (int i = 1; i < len; i++) if (p[n-i] < m) m = p[n-i];
+  return m;
+}
+int kraken_breakout(const double *price, int idx, int period) {
+  if (idx < period) return 0;
+  return (price[idx] > donchian_high(price, idx-1, period)) ? 1 :
+         (price[idx] < donchian_low(price, idx-1, period)) ? -1 : 0;
+}
+#include <stdint.h>
 /* paper-only krakenbot: session-volume filter */
 bool filter_session(int hour_utc) {
     if (hour_utc >= 0 && hour_utc < 8) return true; /* Asian */
