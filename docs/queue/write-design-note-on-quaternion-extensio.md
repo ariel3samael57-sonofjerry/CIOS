@@ -1,0 +1,6 @@
+# Write Design Note On Quaternion Extensio
+
+<!-- drafted by the CIOS dev queue (job #11400, model tier large); merged on green CI, reported -->
+## Quaternion Extension Design for Skynet Linalg
+
+This document describes the planned extension of quaternion support inside the Skynet linear algebra routines. The addition closes a gap in orientation handling during paper-only fitness calculations and regime analysis. Quaternions supply stable four-component rotation math that avoids singularities present in current matrix paths. Core operations will cover multiplication, conjugation, normalization, and conversion to and from 3x3 matrices. All work stays inside test vectors and backtest harnesses with no external network calls or live execution. Placement occurs in the learn and evolve modules where vector primitives already exist. New unit tests will cover each function and will be written to fail until the implementation lands. Execution of those tests on the host gate supplies the required evidence of correctness. The resulting unified diff will be the sole artifact submitted for review. Model generation follows the ordered fallback sequence of gemini, groq, openrouter, and local. Total scope remains limited to the documented paper constraints.
