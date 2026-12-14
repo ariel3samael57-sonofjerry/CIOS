@@ -1,0 +1,3 @@
+discharge(V0,R,C,t): V0*exp(-t/(R*C))
+simulate_step(v,r,c,dt): discharge(v,r,c,dt)
+main(): simulate_step(5.0,1000.0,0.000001,0.001)
