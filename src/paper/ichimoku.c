@@ -1,5 +1,13 @@
 #include <stdint.h>
 
+/* paper-only Ichimoku cloud regime filter */
+int32_t ichimoku_regime(int32_t close, int32_t senkou_a, int32_t senkou_b) {
+    if (close > senkou_a && close > senkou_b) return 1;
+    if (close < senkou_a && close < senkou_b) return -1;
+    return 0;
+}
+#include <stdint.h>
+
 static int32_t ichimoku_backtest(const int32_t *prices, int32_t n) {
     if (n < 52) return 0;
     int32_t tenkan = (prices[n-9] + prices[n-1]) / 2;
