@@ -1,0 +1,5 @@
+# Draft Interface For Seal Logging To Jour
+
+<!-- drafted by the CIOS dev queue (job #10126, model tier large); merged on green CI, reported -->
+## Draft interface for SEAL logging to journal hook
+This integration document outlines a minimal hook that lets SEAL components emit structured logs through the existing journal path in kernel/journal.c. The interface adds a single non-weak entry point that routes SEAL events to cios_journal_log while preserving the weak syscall_journal_log declaration in kernel/syscall_journal.c. All work remains paper or testnet only; no mainnet, wallets, keys, or live orders are referenced. The change is produced via cios-model with the fallback chain gemini then groq then openrouter then local. Acceptance requires real logic inside the target file, not stubs or comments, plus tests that fail before the edit and pass after. Host gate and CI must both report green, with evidence consisting of the failing test output, the passing test output, and the exact unified diff. The resulting document stays between 120 and 300 words, uses only plain ASCII punctuation, and contains no code fences.
