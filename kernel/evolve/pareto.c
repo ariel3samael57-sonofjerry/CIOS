@@ -1,4 +1,24 @@
 #include <stdbool.h>
+#include <stdbool.h>
+
+bool dominates(int *a, int *b, int m) {
+    bool better = false;
+    for (int i = 0; i < m; i++) {
+        if (a[i] > b[i]) return false;
+        if (a[i] < b[i]) better = true;
+    }
+    return better;
+}
+
+int pareto_rank(int *pop, int n, int m, int *rank) {
+    for (int i = 0; i < n; i++) rank[i] = 0;
+    for (int i = 0; i < n; i++)
+        for (int j = 0; j < n; j++)
+            if (i != j && dominates(&pop[i*m], &pop[j*m], m))
+                rank[j]++;
+    return 0;
+}
+
 #include <stddef.h>
 
 struct fitness { double objs[4]; };
