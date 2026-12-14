@@ -1,0 +1,5 @@
+## contract events linter
+rule basic_event {
+  on emit(e) check name(e) != ""
+  on emit(e) check indexed(e) <= 3
+}
