@@ -1,3 +1,16 @@
+#include <stddef.h>
+
+void ichimoku_cloud(const double *high, const double *low, size_t len,
+                    double *tenkan, double *kijun) {
+    if (len < 9 || !high || !low || !tenkan || !kijun) return;
+    double h9 = high[len-1], l9 = low[len-1];
+    for (size_t i = len-9; i < len; ++i) {
+        if (high[i] > h9) h9 = high[i];
+        if (low[i] < l9) l9 = low[i];
+    }
+    *tenkan = (h9 + l9) / 2.0;
+    *kijun = *tenkan;
+}
 #include <stdint.h>
 int ichimoku_cloud_filter(int tenkan, int kijun) {
     if (tenkan > kijun) return 1;
