@@ -1,3 +1,13 @@
+double paper_fitness_mae_penalty(double equity_curve[], size_t n, double threshold) {
+    double mae = 0.0;
+    double peak = equity_curve[0];
+    for (size_t i = 1; i < n; ++i) {
+        if (equity_curve[i] > peak) peak = equity_curve[i];
+        double dd = peak - equity_curve[i];
+        if (dd > mae) mae = dd;
+    }
+    return (mae > threshold) ? (mae - threshold) : 0.0;
+}
 static int cmp_dbl(const void *a, const void *b) {
   double da = *(const double*)a, db = *(const double*)b;
   return (da > db) - (da < db);
