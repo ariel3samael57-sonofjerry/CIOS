@@ -1,0 +1,4 @@
+numeric_hint(n) {
+  type(n) = num
+  return n
+}
