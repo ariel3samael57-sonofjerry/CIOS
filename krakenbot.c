@@ -1,4 +1,23 @@
 #include <stdint.h>
+
+static double ema(double price, double prev, double alpha) {
+    return alpha * price + (1.0 - alpha) * prev;
+}
+
+int backtest_dual_ema(const double *prices, int n, double alpha_fast, double alpha_slow) {
+    if (n < 2) return 0;
+    double ef = prices[0];
+    double es = prices[0];
+    int pos = 0;
+    for (int i = 1; i < n; i++) {
+        ef = ema(prices[i], ef, alpha_fast);
+        es = ema(prices[i], es, alpha_slow);
+        if (ef > es && pos <= 0) pos = 1;
+        else if (ef < es && pos >= 0) pos = -1;
+    }
+    return pos;
+}
+#include <stdint.h>
     if (mdd <= 0.0) return 0.0;
     double calmar = ret / mdd;
     return ret + calmar_w * calmar;
