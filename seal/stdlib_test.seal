@@ -1,0 +1,9 @@
+package seal
+
+import "testing"
+
+func TestStdlib(t *testing.T) {
+	if len(StdlibExports()) == 0 {
+		t.Fatal("empty stdlib")
+	}
+}
