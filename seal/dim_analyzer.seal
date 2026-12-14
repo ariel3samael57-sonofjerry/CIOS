@@ -1,0 +1,7 @@
+// dimensional analysis checker skeleton (part A)
+module DimCheck
+
+func check_dims(expr: Expr) -> Result {
+    // TODO: units table + inference
+    Ok(())
+}
