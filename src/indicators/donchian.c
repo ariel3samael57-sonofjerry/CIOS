@@ -1,5 +1,20 @@
 #include <stddef.h>
 
+void donchian_breakout(const double *high, const double *low, const double *close,
+                       int n, int len, int *signal) {
+    for (int i = n; i < len; i++) {
+        double upper = high[i];
+        double lower = low[i];
+        for (int j = 1; j < n; j++) {
+            if (high[i - j] > upper) upper = high[i - j];
+            if (low[i - j] < lower) lower = low[i - j];
+        }
+        if (close[i] > upper) signal[i] = 1;
+        else if (close[i] < lower) signal[i] = -1;
+        else signal[i] = 0;
+    }
+}
+
 void donchian(const double *hi, const double *lo, int p, double *up, double *dn, int n) {
   for (int i = p - 1; i < n; i++) {
     double mx = hi[i], mn = lo[i];
