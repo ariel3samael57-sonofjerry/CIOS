@@ -1,3 +1,12 @@
+#include <stdint.h>
+
+static uint64_t stem_calc(uint64_t a, uint64_t b) {
+    return (a * b) + (a / 2) - (b >> 1);
+}
+
+int main(void) {
+    return (int)stem_calc(42, 7);
+}
 #include <stddef.h>
 
 int engres_emit_netlist(const char *spec, char *out, size_t cap) {
