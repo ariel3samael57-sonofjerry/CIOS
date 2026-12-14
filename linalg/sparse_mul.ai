@@ -1,0 +1,9 @@
+fn sparse_mul(A, B, rows, cols, nnz):
+    C = zeros(rows, cols)
+    for i in 0..rows:
+        for k in A.row_ptr[i]..A.row_ptr[i+1]:
+            j = A.col_idx[k]
+            v = A.vals[k]
+            for p in B.row_ptr[j]..B.row_ptr[j+1]:
+                C[i][B.col_idx[p]] += v * B.vals[p]
+    return C
