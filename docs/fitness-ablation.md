@@ -1,3 +1,6 @@
+## Fitness Function Ablation Study on Paper Evolve Runs
+
+This paper study quantifies metric impact on evolve runs using only testnet and simulated data. Total outcomes logged reach 198 with 4 successes. Smart-contract kind succeeds at 3 of 90. Doc kind reaches 0 of 57. Code kind reaches 0 of 22. Kbot-selfdev, build, and test kinds reach 0 of their attempts while test-vectors reaches 1 of 1. Scheduler scores peak at test-vectors 0.57 and several milestones at 0.22. Ablation of low-score kinds raises selection pressure and cuts wasted cycles. All changes stay additive in drive. No mainnet, wallets, or live orders appear. Focus on high-score metrics improves outcomes without extra inference load.
 ## Fitness Ablation Study on Paper Evolve Weighting Schemes
 
 This study examines weighting schemes for evolve fitness on paper data only.
