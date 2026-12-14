@@ -1,3 +1,10 @@
+#include <stddef.h>
+
+static double corr_penalty(double c, double l) { return l * c * c; }
+
+void paper_evolve(double *p, size_t n, double l) {
+    for (size_t i = 0; i < n; i++) p[i] -= corr_penalty(p[i], l);
+}
 #include <stdint.h>
 
 static int32_t regime_switch_penalty(uint32_t switches, uint32_t threshold) {
