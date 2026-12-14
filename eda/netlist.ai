@@ -1,0 +1,15 @@
+## EDA Netlist Sample
+
+module top(input clk, output [3:0] q);
+  wire [3:0] d;
+  dff ff0(.d(d[0]), .q(q[0]), .clk(clk));
+  dff ff1(.d(d[1]), .q(q[1]), .clk(clk));
+  assign d = q + 1;
+endmodule
+
+primitive dff(input d, clk, output reg q);
+  table
+    0 0 : 0;
+    1 0 : 1;
+  endtable
+endprimitive
