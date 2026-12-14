@@ -1,5 +1,20 @@
 #include <stddef.h>
 
+typedef struct { double val; int units; } dim_t;
+
+int matmul_units(dim_t *C, const dim_t *A, const dim_t *B,
+                 size_t n, size_t m, size_t p) {
+    for (size_t i = 0; i < n; i++)
+        for (size_t j = 0; j < p; j++) {
+            dim_t s = {0.0, A[i*m].units + B[j].units};
+            for (size_t k = 0; k < m; k++)
+                s.val += A[i*m+k].val * B[k*p+j].val;
+            if (s.units != C[i*p+j].units) return 0;
+            C[i*p+j].val = s.val;
+        }
+    return 1;
+}
+
 double skynet_vec_norm(const double *v, size_t n, unsigned tag) {
   if ((tag & 0x1) == 0) return 0.0;
   double s = 0.0;
