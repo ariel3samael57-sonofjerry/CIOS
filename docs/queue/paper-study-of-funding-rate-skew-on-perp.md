@@ -1,0 +1,6 @@
+# Paper Study Of Funding Rate Skew On Perp
+
+<!-- drafted by the CIOS dev queue (job #9991, model tier large); merged on green CI, reported -->
+## Paper study of funding-rate skew on perpetual pairs 2026
+
+The paper study examines funding rate skew impacts across perpetual pairs using only historical records. Execution stays limited to paper and testnet setups with no mainnet access permitted. Model invocation follows the cios-model sequence starting at gemini then progressing through groq and openrouter before reaching local fallback. Paper backtest components such as walk forward expansion and fitness calculations provide the analytical backbone. Real implementation logic must reside in the target modules rather than comments or placeholders. Tests are required to demonstrate failure in the absence of the proposed changes. Acceptance criteria include successful host gate verification and green continuous integration status. Supporting evidence consists of captured test results alongside the applied diff that records the exact alterations. All activities adhere to additive drive rules and avoid any secret material. Scheduler priorities favor test vectors for validation of skew detection routines. This ensures measurable progress toward milestones without introducing redundant elements.
