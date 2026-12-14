@@ -1,0 +1,5 @@
+fn test_determinant() {
+    let m = matrix([[1,2],[3,4]]);
+    let d = det(m);
+    assert(d == -2);
+}
