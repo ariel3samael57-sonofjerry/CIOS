@@ -1,0 +1,6 @@
+## SE(3) rigid-body kinematics
+fn se3_identity() -> Mat4 { Mat4::eye() }
+fn se3_translation(t: Vec3) -> Mat4 { Mat4::trans(t) }
+fn se3_rotation(r: Quat) -> Mat4 { Mat4::from_quat(r) }
+fn se3_compose(a: Mat4, b: Mat4) -> Mat4 { a * b }
+fn se3_inverse(m: Mat4) -> Mat4 { m.inv() }
