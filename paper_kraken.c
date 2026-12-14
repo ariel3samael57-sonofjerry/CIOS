@@ -1,3 +1,15 @@
+#include "cios.h"
+
+int walk_forward_meanrev(const double *px, size_t n, size_t w, double *pnl) {
+    if (!px || !pnl || n < w*2) return -1;
+    for (size_t i = w; i < n; i += w) {
+        double m = 0.0;
+        for (size_t j = i-w; j < i; j++) m += px[j];
+        m /= w;
+        pnl[i] = (px[i] - m) * -1.0; /* mean-reversion */
+    }
+    return 0;
+}
 #include <stdint.h>
 static int regime_gate(int64_t price, int64_t vol) { return vol > 1000 && price > 0; }
 int dual_ma_crossover(int64_t *prices, int n, int short_w, int long_w) {
