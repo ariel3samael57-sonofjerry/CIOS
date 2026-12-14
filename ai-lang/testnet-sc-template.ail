@@ -1,0 +1,7 @@
+## testnet SC template
+fn emit_event(ev: str) {
+    log("testnet:" + ev)
+}
+fn main() {
+    emit_event("deployed")
+}
