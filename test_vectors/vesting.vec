@@ -1,0 +1,7 @@
+## vesting local VM test vector
+input: 1000 tokens, cliff 1, linear 10
+expect: 100 after block 1, 1000 after block 10
+vm: cios-local
+net: testnet
+result: pass on M6
+## end
