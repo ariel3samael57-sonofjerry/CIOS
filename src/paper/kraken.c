@@ -1,5 +1,14 @@
 #include <stdint.h>
 static int walk_rsi(double *prices, int n, double lo, double hi) {
+static pareto_front evolve_sharpe_pf(double *sharpe, double *pf, size_t n) {
+    pareto_front f = {0};
+    for (size_t i = 0; i < n; i++) {
+        if (sharpe[i] > 0.0 && pf[i] > 1.0)
+            f.points[f.count++] = (point){sharpe[i], pf[i]};
+    }
+    return f;
+}
+
   (void)prices; (void)n; (void)lo; (void)hi;
   return 0;
 }
