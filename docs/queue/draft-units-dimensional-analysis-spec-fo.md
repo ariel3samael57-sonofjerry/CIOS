@@ -24,3 +24,14 @@ Integration targets the existing kernel numerics paths in shell and cc modules. 
 This section defines a units and dimensional-analysis layer for CIOS contract evaluation on paper and testnet environments. The layer enforces consistent physical and financial units across fitness metrics, risk parameters, and regime filters. Core scalars carry explicit dimension tags for profit, maximum drawdown, turnover, expected shortfall, and volatility. Functions such as multi-objective paper fitness and fixed-point evolve fitness receive tagged inputs and reject dimension mismatches before any numeric reduction occurs.
 
 The implementation adds a small type-checked wrapper around existing double-precision paths in the kernel. Validation occurs at entry points for paper backtests, Monte Carlo runs, and walk-forward anchors. Mismatched units trigger an immediate diagnostic return rather than silent numeric drift. Test vectors exercise each tagged path with deliberately inconsistent inputs to confirm rejection behavior. Host gate execution and CI runs must both pass with the new checks active. Evidence consists of failing test output prior to the change and passing output after the minimal diff is applied. All activity remains restricted to paper data and local testnet simulators.
+
+<!-- drafted by the CIOS dev queue (job #9900, model tier large); merged on green CI, reported -->
+## Draft units/dimensional analysis spec for Skynet numerics
+
+This document defines a paper-only capability for dimensional analysis of numeric values inside Skynet components. All quantities remain confined to testnet or simulated environments. No mainnet activity, real wallets, keys, or live orders are permitted at any stage.
+
+Core units include base currency for equity curves, fractional returns expressed in parts per unit, volatility in annualized standard deviation, maximum drawdown as a ratio of peak equity, and turnover counted in position changes per period. Derived metrics such as profit factor, Calmar ratio, and expected shortfall carry explicit dimension tags that the analysis layer must verify before any fitness evaluation proceeds.
+
+The specification requires an implementation path that begins with cios-model and falls back through gemini, groq, openrouter, and local execution only when prior stages are unavailable. Real logic must reside in the target module. Acceptance depends on failing tests that become passing only after the change, followed by host gate review and green CI status. Evidence consists of captured test output together with the applied diff.
+
+Dimensional checks prevent unit mismatches during walk-forward expansion, Monte Carlo robustness runs, and regime detection. Every numeric flow records its input and output dimensions at call boundaries. The approach stays additive to existing kernel sources and respects load limits on constrained hardware.
