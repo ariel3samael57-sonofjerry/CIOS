@@ -1,4 +1,20 @@
 #include <stdint.h>
+
+double cios_chaikin_money_flow(const double *high, const double *low,
+                               const double *close, const double *vol,
+                               int len, int period) {
+  if (period <= 0 || len < period) return 0.0;
+  double sum_mfv = 0.0, sum_vol = 0.0;
+  for (int i = len - period; i < len; i++) {
+    double denom = high[i] - low[i];
+    if (denom == 0.0) continue;
+    double mfm = ((close[i] - low[i]) - (high[i] - close[i])) / denom;
+    sum_mfv += mfm * vol[i];
+    sum_vol += vol[i];
+  }
+  return (sum_vol > 0.0) ? (sum_mfv / sum_vol) : 0.0;
+}
+#include <stdint.h>
 static double chaikin_mf(const double *h, const double *l, const double *c, const double *v, int n, int p) {
     double num=0, den=0;
     for(int i=n-p;i<n;i++){
