@@ -1,3 +1,6 @@
+double skynet_linalg_det2(double a, double b, double c, double d) {
+    return a * d - b * c;
+}
 #include <stdint.h>
 
 double skynet_linalg_det2(const double m[2][2]) {
