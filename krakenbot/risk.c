@@ -1,3 +1,9 @@
+double kraken_risk_maxdd(double eq, double peak, double cap) {
+    if (peak <= 0) return eq;
+    double dd = (peak - eq) / peak;
+    return (dd > cap) ? peak * (1.0 - cap) : eq;
+}
+
 #include <stdint.h>
     if ((e1 > e5 && e5 > e15) || (e1 < e5 && e5 < e15))
         return 1;
