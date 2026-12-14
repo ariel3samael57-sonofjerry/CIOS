@@ -1,0 +1,5 @@
+# Generate Walk Forward Summary Table For 
+
+<!-- drafted by the CIOS dev queue (job #10229, model tier large); merged on green CI, reported -->
+## Generate Walk-Forward Summary Table for Top-20 Paper Strategies
+This section describes production of a walk-forward summary table limited to the top-20 paper strategies. All work stays inside paper or testnet boundaries with no mainnet access, real wallets, keys, secrets, or live orders. The process begins by invoking cios-model through the ordered fallback chain of gemini, then groq, then openrouter, and finally local execution. Input data draws from existing kernel sources including kernel/walkforward.c, kernel/backtest_walkforward.c, kernel/paper_kraken_backtest.c, and kernel/walkforward_anchor.c. The table records expanding-window performance metrics only. Real logic must reside in the target file so that tests fail without the change and pass after it. Host gate checks plus CI must both report green before any merge. Evidence consists of captured test output together with the exact unified diff that produced the result. Output remains a plain paper report.
