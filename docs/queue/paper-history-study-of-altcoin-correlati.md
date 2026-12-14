@@ -1,0 +1,6 @@
+# Paper History Study Of Altcoin Correlati
+
+<!-- drafted by the CIOS dev queue (job #10101, model tier large); merged on green CI, reported -->
+## Paper history study of altcoin correlation decay 2025-2026
+
+This paper-only dataset analysis examines correlation decay patterns among altcoin pairs from 2025 through 2026. All work remains confined to simulated historical records and testnet environments. No mainnet activity, real wallets, keys, or live orders occur at any stage. The study runs under the cios-model with an explicit fallback chain of gemini, then groq, then openrouter, and finally local execution. Kernel components such as paper_backtest.c, paper_fitness.c, and walkforward.c supply the supporting simulation logic. Real logic resides in the target modules rather than stubs or comments. Tests must fail without the documented changes, and both host gate checks and CI must report green status before any merge. Evidence consists of captured test output together with the precise unified diff that produced the result. The analysis stays additive, respects load limits, and records outcomes only after verification. Total length and scope remain minimal while meeting all acceptance criteria.
