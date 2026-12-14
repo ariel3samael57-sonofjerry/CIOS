@@ -1,0 +1,11 @@
+## ENGRES pendulum
+units { length:m, time:s, angle:rad }
+timestep 0.01
+length 1.0
+g 9.81
+state { theta:0.1, omega:0.0 }
+step:
+  alpha = -g / length * sin(theta)
+  omega += alpha * timestep
+  theta += omega * timestep
+  emit theta, omega
