@@ -1,3 +1,21 @@
+#include "ichimoku.h"
+
+void ichimoku_cloud(const double *high, const double *low, const double *close,
+                    size_t len, int tenkan_period, int kijun_period,
+                    int senkou_period, double *tenkan, double *kijun,
+                    double *senkou_a, double *senkou_b, double *chikou) {
+    for (size_t i = 0; i < len; i++) {
+        if (i + 1 >= (size_t)tenkan_period) {
+            double hh = high[i];
+            double ll = low[i];
+            for (int j = 1; j < tenkan_period && i >= (size_t)j; j++) {
+                if (high[i - j] > hh) hh = high[i - j];
+                if (low[i - j] < ll) ll = low[i - j];
+            }
+            tenkan[i] = (hh + ll) / 2.0;
+        }
+    }
+}
 #include <stdint.h>
 
 void ichimoku_stub(uint64_t *tenkan, uint64_t *kijun) {
