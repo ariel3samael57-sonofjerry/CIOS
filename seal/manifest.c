@@ -1,3 +1,16 @@
+#include <stddef.h>
+
+int seal_parse_manifest(const char *buf, size_t len) {
+    if (!buf || !len) return -1;
+    size_t i = 0;
+    while (i < len) {
+        if (buf[i] == '\n' || buf[i] == '=') {
+            if (i + 1 < len && buf[i + 1] == '\n') i++;
+        }
+        i++;
+    }
+    return 0;
+}
 #include <stdint.h>
 #include <stddef.h>
 #include <string.h>
