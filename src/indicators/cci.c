@@ -3,6 +3,27 @@
 static inline double tp(double h, double l, double c) { return (h + l + c) / 3.0; }
 
 double cci(const double *high, const double *low, const double *close,
+           int n, int idx) {
+    if (idx < n - 1) return 0.0;
+    double sum = 0.0, sumd = 0.0;
+    for (int i = idx - n + 1; i <= idx; i++) {
+        double t = tp(high[i], low[i], close[i]);
+        sum += t;
+    }
+    double sma = sum / n;
+    for (int i = idx - n + 1; i <= idx; i++) {
+        double t = tp(high[i], low[i], close[i]);
+        sumd += (t > sma ? t - sma : sma - t);
+    }
+    double md = sumd / n;
+    double cur = tp(high[idx], low[idx], close[idx]);
+    return (cur - sma) / (0.015 * md);
+}
+#include <stdint.h>
+
+static inline double tp(double h, double l, double c) { return (h + l + c) / 3.0; }
+
+double cci(const double *high, const double *low, const double *close,
            double *sma_buf, double *md_buf, size_t n, size_t period) {
     if (n < period) return 0.0;
     double sum = 0.0;
