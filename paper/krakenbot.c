@@ -1,4 +1,14 @@
 #include <stdint.h>
+#include <stdint.h>
+
+double pivot_point(double h, double l, double c) {
+    return (h + l + c) / 3.0;
+}
+
+int signal(double *levels, double h, double l, double c) {
+    levels[0] = pivot_point(h, l, c);
+    return 0;
+}
 
 static double fib_levels[7] = {0.0, 0.236, 0.382, 0.5, 0.618, 0.786, 1.0};
 
