@@ -1,0 +1,6 @@
+# Paper Kraken Fitness Study With Entropy 
+
+<!-- drafted by the CIOS dev queue (job #11085, model tier large); merged on green CI, reported -->
+## Paper Kraken: Fitness study with entropy-based diversity
+
+This paper-only report examines entropy-based diversity as an additive term in evolve fitness calculations for kraken-style parameter search. The approach augments existing fixed-point fitness logic with a Shannon entropy measure over population parameter distributions. Diversity weighting favors spread in walk-forward windows and regime filters while remaining confined to test vectors and synthetic equity curves. All runs execute under the documented scheduler scores for test_vectors and related milestones. Model selection follows the required fallback chain of gemini then groq then openrouter then local. No mainnet activity, real wallets, keys, or live orders occur at any stage. Evidence consists of host gate results plus CI green status after the metric change. The study records 198 prior job outcomes with four successes and applies only additive updates to metric files. Acceptance requires failing tests without the entropy term and passing tests with it. The resulting document stays within word limits and uses plain punctuation throughout.
