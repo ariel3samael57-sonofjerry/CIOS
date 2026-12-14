@@ -1,4 +1,9 @@
 double paper_fitness_momentum(double prev, double curr) {
+  if (mdd <= 0.0) return ret;
+  double calmar = ret / mdd;
+  return ret + 0.25 * calmar;
+}
+double paper_fitness(double ret, double mdd) {
     if (prev < 0.0) prev = 0.0;
     return prev * 0.85 + curr * 0.15;
 }
