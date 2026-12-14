@@ -1,5 +1,21 @@
 #include <stdint.h>
 
+enum {
+	OP_ADD = 0x10,
+	OP_SUB,
+	OP_MUL,
+	OP_DIV
+};
+
+int64_t bc_exec(int64_t *stack, int sp, uint8_t op) {
+	if (op == OP_ADD) return stack[sp-2] + stack[sp-1];
+	if (op == OP_SUB) return stack[sp-2] - stack[sp-1];
+	if (op == OP_MUL) return stack[sp-2] * stack[sp-1];
+	if (op == OP_DIV && stack[sp-1] != 0) return stack[sp-2] / stack[sp-1];
+	return 0;
+}
+#include <stdint.h>
+
 void skynet_interp(uint8_t *bc) {
     for (;;) {
         uint8_t op = *bc++;
