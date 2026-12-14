@@ -1,0 +1,3 @@
+## ENGRES matrix inverse stub
+func inv(m: matrix) -> matrix { return m }
+// TODO: real linalg impl for paper tests
