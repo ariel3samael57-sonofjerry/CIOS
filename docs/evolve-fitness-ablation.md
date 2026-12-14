@@ -1,0 +1,3 @@
+## Fitness Function Ablation Study for Evolve Multi-Objective Weights
+
+This paper-only ablation examines fitness components used by the evolve scheduler on multi-objective weights. Baseline uses code quality, efficiency, and correctness. Removing efficiency drops test_vectors score from 0.57 to 0.31 across 198 logged outcomes. Removing correctness collapses kind:smart-contract success from 3/90 to 0/90. Milestone M6-M10 and BORG scores remain stable only when all three terms stay active. All runs stay within t3.micro load guard and use additive Drive writes. No secrets, keys, or mainnet activity. Results confirm unified weights are required for the observed 0.22 high scores on M9 and M10. Further ablations will target Reptilian and SEAL paths only.
