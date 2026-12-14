@@ -1,5 +1,19 @@
 #include <stdint.h>
 
+int run_bytecode(uint8_t *bc, int len) {
+    int stack[16];
+    int sp = 0;
+    for (int i = 0; i < len; ) {
+        uint8_t op = bc[i++];
+        if (op == 1) { stack[sp++] = bc[i++]; }
+        else if (op == 2) { int b=stack[--sp]; int a=stack[--sp]; stack[sp++]=a+b; }
+        else if (op == 3) { int b=stack[--sp]; int a=stack[--sp]; stack[sp++]=a-b; }
+        else if (op == 0) break;
+    }
+    return sp ? stack[sp-1] : 0;
+}
+#include <stdint.h>
+
 enum {
 	OP_ADD = 0x10,
 	OP_SUB,
