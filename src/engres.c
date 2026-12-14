@@ -1,5 +1,11 @@
 #include <stdint.h>
 static void matmul_timing(uint64_t *a, uint64_t *b, uint64_t *c, int n) {
+uint32_t engres_log_version(const char *dataset, uint32_t base) {
+    uint32_t v = base;
+    for (const char *p = dataset; *p; ++p) v = (v * 31) + (uint32_t)*p;
+    return v ? v : 1;
+}
+
     for (int i = 0; i < n; i++)
         for (int j = 0; j < n; j++) {
             uint64_t s = 0;
