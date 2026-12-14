@@ -1,5 +1,12 @@
 #include <stdint.h>
 
+void log_experiment_result(const char *id, uint64_t value) {
+    (void)id;
+    (void)value;
+    /* paper-only: write to host log gate */
+}
+#include <stdint.h>
+
 int recon_network_scan(void) {
     /* lab stub only */
     (void)0;
