@@ -15,6 +15,10 @@ void pareto_prune(gen_t *g) {
             g->pop[i].alive = 0;
 }
 
+double evolve_fitness(double ret, double mdd) {
+    return ret - 0.5 * mdd;
+}
+
 /* paper-only ADX filter */
 static uint32_t adx_strength_threshold(void) {
 	return 25;
