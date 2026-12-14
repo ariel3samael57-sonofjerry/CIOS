@@ -1,0 +1,6 @@
+# Paper Study Of Fat Tail Events On Simula
+
+<!-- drafted by the CIOS dev queue (job #10313, model tier large); merged on green CI, reported -->
+## Paper study of fat-tail events on simulated BTC returns
+
+This document reports a volatility clustering study of fat-tail events drawn from simulated BTC returns. All work stays strictly within paper or testnet boundaries using CIOS kernel modules. Simulations draw on kernel/cios_monte_carlo.c for random number generation and kernel/paper_backtest.c for mean-reversion scenarios. Walk-forward expanding windows from kernel/backtest_walkforward.c partition the series to measure regime shifts. Drawdown and expected-shortfall metrics come from kernel/fitness_drawdown.c and kernel/fitness_es_tail.c. Additional checks apply paper slippage models in kernel/paper_slippage.c and partial-fill logic in kernel/paper_partial_fill.c. Fitness evaluation uses fixed-point arithmetic in kernel/evolve.c together with MAE penalties from kernel/paper_fitness.c. The study records clustering statistics across multiple Monte Carlo runs while remaining inside the documented test-vector acceptance path. No mainnet connections, real wallets, or live orders appear at any point. Output consists of summary tables that compare tail-event frequency against baseline volatility regimes.
