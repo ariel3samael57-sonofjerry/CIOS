@@ -1,0 +1,5 @@
+# Draft Spec For Units Aware Fft In Seal S
+
+<!-- drafted by the CIOS dev queue (job #10286, model tier large); merged on green CI, reported -->
+## Draft spec for units-aware FFT in SEAL stdlib
+This document outlines a dimensional analysis extension for the FFT routine inside the SEAL stdlib. The change targets signal applications that must track physical units across transforms. All work remains restricted to paper or testnet environments. No mainnet activity, real wallets, keys, or live orders are permitted. Development uses the cios-model with the ordered fallback of gemini, groq, openrouter, and local execution only when prior options are unavailable. Acceptance requires concrete logic inside the target file rather than stubs or comments. Tests must fail in the absence of the change. A host gate check plus green CI must precede any merge. Evidence consists of captured test output together with the exact diff that produced the passing state. The spec favors the smallest complete addition that satisfies these gates. Prior junk-patch patterns are avoided by confirming each step against the recorded success criteria before proceeding.
