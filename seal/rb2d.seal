@@ -1,0 +1,5 @@
+unit Vec2 { x: f64; y: f64 }
+unit Body { pos: Vec2; vel: Vec2; mass: f64 }
+fn integrate(b: Body, dt: f64) -> Body {
+  Body { pos: Vec2 { x: b.pos.x + b.vel.x * dt, y: b.pos.y + b.vel.y * dt }, vel: b.vel, mass: b.mass }
+}
