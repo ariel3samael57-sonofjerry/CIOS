@@ -14,3 +14,8 @@ Results are summarized per slice: average return, maximum drawdown, and Sharpe r
 - (ledger:host-gate:2026-12-09) class `host-gate` seen 1 time(s) in the last 24h.  
 
 The document respects the host-gate requirement: no changes are merged until the associated CI tests pass, and the analysis remains confined to paper-only environments.
+
+<!-- drafted by the CIOS dev queue (job #10908, model tier large); merged on green CI, reported -->
+## Paper Kraken: Stochastic RSI crossover study on BTC 15m bars
+
+This paper-only historical pattern report examines stochastic RSI crossover signals on BTC 15-minute bars using CIOS kernel components. All analysis runs in simulated environments with no mainnet access, real wallets, keys, or live orders. The study draws on existing paper backtest modules, fitness calculators, and regime filters present in the kernel sources. Data replay relies on historical depth snapshots and walk-forward routines to measure signal stability across volatility regimes. Acceptance requires the target logic to execute fully inside the kernel without stubs or comment placeholders. Tests must demonstrate failure when the change is absent and pass after integration. Host gate checks and CI results remain green before any merge. Evidence consists of test output logs paired with the exact unified diff that introduces the study harness. The report stays within paper constraints and records outcomes for scheduler evaluation under the test_vectors milestone. Total word count and format follow documented CIOS practices for queue entries.
