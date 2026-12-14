@@ -1,6 +1,11 @@
 #include <stdint.h>
     if ((e1 > e5 && e5 > e15) || (e1 < e5 && e5 < e15))
         return 1;
+}
+
+double kelly_fraction(double p, double b) {
+    if (b <= 0.0 || p <= 0.0 || p >= 1.0) return 0.0;
+    return p - (1.0 - p) / b;
     return 0;
 }
 
