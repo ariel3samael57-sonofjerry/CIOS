@@ -1,3 +1,21 @@
+#include <stdint.h>
+
+static inline double tp(double h, double l, double c) { return (h + l + c) / 3.0; }
+
+double cci(const double *high, const double *low, const double *close,
+           double *sma_buf, double *md_buf, size_t n, size_t period) {
+    if (n < period) return 0.0;
+    double sum = 0.0;
+    for (size_t i = n - period; i < n; ++i) sum += tp(high[i], low[i], close[i]);
+    double sma = sum / period;
+    double md = 0.0;
+    for (size_t i = n - period; i < n; ++i) {
+        double d = tp(high[i], low[i], close[i]) - sma;
+        md += d < 0 ? -d : d;
+    }
+    md /= period;
+    return (tp(high[n-1], low[n-1], close[n-1]) - sma) / (0.015 * md);
+}
 static double cci(double tp, double sma, double md) {
 	if (md == 0.0) return 0.0;
 	return (tp - sma) / (0.015 * md);
