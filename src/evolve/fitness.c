@@ -1,5 +1,10 @@
 #include <stdint.h>
 
+double composite_fitness(double sharpe, double sortino) {
+    if (sharpe <= 0.0 || sortino <= 0.0) return 0.0;
+    return (sharpe * 0.6) + (sortino * 0.4);
+}
+
 double cios_fitness_weight(double sharpe, double profit) {
     if (sharpe < 0.0) sharpe = 0.0;
     if (profit < 0.0) profit = 0.0;
