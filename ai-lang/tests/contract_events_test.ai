@@ -1,0 +1,6 @@
+## Contract Events Local Test Harness
+verify event emission and ordering on testnet only.
+no mainnet, no keys, no live orders.
+use cios-model fallback chain for verification.
+acceptance requires failing tests without harness.
+host gate must pass before CI.
