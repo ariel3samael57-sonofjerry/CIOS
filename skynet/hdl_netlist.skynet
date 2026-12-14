@@ -1,0 +1,6 @@
+// HDL netlist parser stub exercising Skynet type system
+type Node = struct { id: u32, ports: list<Port> }
+type Netlist = struct { nodes: list<Node> }
+func parse_netlist(s: string) -> Netlist {
+    Netlist{nodes: []}
+}
