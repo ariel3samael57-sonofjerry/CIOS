@@ -1,4 +1,22 @@
 #include <stdint.h>
+
+static inline uint32_t donchian_width(uint32_t *high, uint32_t *low, size_t n) {
+    if (!n) return 0;
+    uint32_t hi = high[0], lo = low[0];
+    for (size_t i = 1; i < n; i++) {
+        if (high[i] > hi) hi = high[i];
+        if (low[i] < lo) lo = low[i];
+    }
+    return hi - lo;
+}
+
+int donchian_breakout(uint32_t price, uint32_t *high, uint32_t *low, size_t n) {
+    uint32_t w = donchian_width(high, low, n);
+    uint32_t hi = high[0];
+    for (size_t i = 1; i < n; i++) if (high[i] > hi) hi = high[i];
+    return (price > hi) && (w > 0);
+}
+#include <stdint.h>
 /* paper-only Donchian breakout (no mainnet) */
 int donchian_breakout(const int32_t *hi, const int32_t *lo, int n, int32_t p) {
     if (n < 2) return 0;
