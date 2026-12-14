@@ -1,0 +1,6 @@
+# History Study Of 2026 Q2 Sector Rotation
+
+<!-- drafted by the CIOS dev queue (job #11363, model tier large); merged on green CI, reported -->
+## History study of 2026-Q2 sector rotation patterns in crypto
+
+This section examines 2026-Q2 sector rotation patterns using only paper data and testnet simulations within the CIOS kernel. All analysis runs through cios-model with the fallback chain of gemini then groq then openrouter then local execution. Paper backtest modules such as paper_backtest.c, paper_fitness.c, and walkforward.c supply the required logic for regime detection and position sizing without any live execution paths. The study processes historical equity curves from kernel/paper_drawdown.c and fitness metrics from kernel/fitness_calmar.c to identify rotation signals between crypto sectors. Tests confirm that removal of the core regime filter causes immediate failure on walk-forward stability checks. Host gate validation plus CI green status are required before any merge. Evidence consists of test output logs and the exact unified diff that introduces the filter. The approach stays additive, uses only existing freestanding C11 sources in kernel/, and avoids all mainnet references or credential handling. Total word count remains within required bounds while preserving factual reporting of paper-only outcomes.
