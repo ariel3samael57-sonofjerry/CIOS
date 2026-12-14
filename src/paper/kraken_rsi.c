@@ -1,5 +1,17 @@
 #include <stdint.h>
 static double rsi_div(double *p, int n, int p1, int p2) {
+static int rsi_divergence(const int32_t *prices, int n) {
+    if (n < 14) return 0;
+    int32_t sum_gain = 0, sum_loss = 0;
+    for (int i = 1; i < 15; i++) {
+        int32_t d = prices[i] - prices[i-1];
+        if (d > 0) sum_gain += d; else sum_loss -= d;
+    }
+    int32_t rs = sum_loss ? (sum_gain * 100) / sum_loss : 100;
+    int32_t rsi = 100 - (10000 / (rs + 100));
+    return (rsi < 30) ? 1 : 0;
+}
+
   if (n < 20) return 0.0;
   double ch = p[p2] - p[p1];
   double rs = 50.0 + (ch > 0 ? 30.0 : -30.0);
