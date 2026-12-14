@@ -1,0 +1,3 @@
+## Paper krakenbot: multi-objective Pareto front export for evolve
+
+Extend evolve pipeline with Pareto front export for multi-objective optimization on paper or testnet only. Use cios-model fallback chain gemini then groq then openrouter then local. Export non-dominated solutions for fitness metrics without live trading or keys. Acceptance requires real logic in target, failing tests without change, host gate plus CI green. Evidence is test output and applying diff. Drive additive only. Merge only on green CI. No mainnet, no secrets, no start-live. Scheduler favors test_vectors. Patch must be recountable unified diff applying via git apply. Keep change to one file. Document uses plain ASCII, starts with heading, stays within word limits.
