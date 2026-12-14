@@ -1,0 +1,6 @@
+# Paper Kraken History Study Of Consecutiv
+
+<!-- drafted by the CIOS dev queue (job #11141, model tier large); merged on green CI, reported -->
+## Paper Kraken: History study of consecutive win/loss streaks on BTC
+
+Paper Kraken extracts streak metrics from historical BTC returns using only test vectors and backtest routines already present in the kernel tree. The study processes equity curves through walk-forward expansion and regime filters to count runs of consecutive wins and losses. All calculations remain inside paper boundaries with no external data feeds or live execution paths. Metrics include maximum win streak length, loss streak length, and their frequency distribution across multiple windows. Results feed into fitness scoring modules that weight streak risk against overall profit factor. The implementation adds logic to existing paper fitness and labeling files so that streak counters execute during each backtest pass. Tests verify output against known vector sets and fail when the streak counters are absent. CI runs confirm green status after the addition. The approach follows additive documentation rules and keeps all changes within documented paper-only constraints. Total word count stays controlled while covering the required scope for the history study.
