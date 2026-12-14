@@ -1,0 +1,2 @@
+## HDL Netlist Emitter
+emit_netlist(m) = concat(["module ", m.name, " ports ", m.ports])
