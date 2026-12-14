@@ -1,0 +1,6 @@
+# Paper Kraken Backtest Summary For Overni
+
+<!-- drafted by the CIOS dev queue (job #11097, model tier large); merged on green CI, reported -->
+## Paper Kraken: Backtest summary for overnight holding bias
+
+This paper-only risk study examines overnight holding bias within the CIOS kernel using modules from kernel/paper_kraken.c and kernel/paper_kraken_backtest.c. The analysis applies walk_forward_stability and filter_session_hourly to equity curves derived from historical session data. Overnight positions showed elevated drawdown exposure compared to intraday windows, with mean reversion signals weakening after session close. Fitness metrics incorporated paper_mae_penalty and max_drawdown checks to quantify bias impact. All runs remained confined to test vectors and simulated returns. No live orders, wallets, or mainnet activity occurred at any stage. Model inference followed the specified fallback sequence through remote endpoints before any local path. Evidence consists of failing test cases that pass only after logic updates to the filter routine, plus host gate verification confirming CI status. The study confirms that overnight bias requires explicit session-hour gating to maintain acceptable risk budgets in paper regimes.
