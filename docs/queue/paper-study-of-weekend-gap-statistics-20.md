@@ -1,0 +1,6 @@
+# Paper Study Of Weekend Gap Statistics 20
+
+<!-- drafted by the CIOS dev queue (job #9981, model tier large); merged on green CI, reported -->
+## Paper study of weekend gap statistics 2024-2026
+
+This paper-only historical report covers weekend gap statistics observed between 2024 and 2026. All analysis stays within CIOS kernel modules for simulation and backtesting. Components such as paper_backtest.c, paper_fitness.c, and walkforward.c supply the core logic for processing historical returns and equity curves. Monte carlo routines from monte_carlo.c generate robustness checks while fitness_drawdown.c and paper_mae.c quantify drawdown and error metrics. Regime detection draws on paper_regime.c and walk_regime.c to segment periods by volatility. Gap calculations remain confined to test vectors and expanding window methods without any live market access. Results feed into evolve.c for fixed-point fitness scoring and parameter refinement. Validation occurs through supply_verify.c and doc_target_validate.c to ensure data consistency. The study produces summary statistics on gap frequency, size distribution, and correlation with subsequent sessions. All outputs support host gate checks and CI verification on paper data alone.
