@@ -1,0 +1,5 @@
+// paper-only engineering calculator (SEAL)
+// uses: numeric literals, unit tags (m, kg, s), add/sub/mul/div
+fn calc_paper(a: num<m>, b: num<kg>) -> num {
+    (a * b) / 2s
+}
