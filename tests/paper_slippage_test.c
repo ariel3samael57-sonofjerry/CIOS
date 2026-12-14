@@ -1,4 +1,12 @@
 #include <assert.h>
+static double slip_const(double p, double v) { return p * 0.001; }
+static double slip_linear(double p, double v) { return p * v * 0.0001; }
+int main(void) {
+    assert(slip_const(100.0, 10.0) == 0.1);
+    assert(slip_linear(100.0, 10.0) == 0.1);
+    return 0;
+}
+#include <assert.h>
 static double slippage(double size) { return size * 0.001; }
 int main(void) {
   assert(slippage(10) == 0.01);
