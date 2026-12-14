@@ -1,0 +1,4 @@
+fn verify_testnet_sc(sc) {
+  if sc.chain != "testnet" { return false }
+  return sc.sig_valid && !sc.has_mainnet_calls
+}
