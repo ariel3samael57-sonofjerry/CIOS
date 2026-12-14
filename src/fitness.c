@@ -1,3 +1,8 @@
+double fitness(double ret, double max_dd) {
+	if (max_dd <= 0.0)
+		return 0.0;
+	return ret / max_dd; /* Calmar term for paper evolve */
+}
 #include <stdint.h>
 
 double evaluate_fitness(double pnl, double max_dd) {
