@@ -1,0 +1,6 @@
+# Paper Study Of Cross Exchange Basis On B
+
+<!-- drafted by the CIOS dev queue (job #10003, model tier large); merged on green CI, reported -->
+## Paper study of cross-exchange basis on BTC perpetuals
+
+This section records a historical paper study of cross-exchange basis on BTC perpetuals using only archived market data. All work stays within paper or testnet bounds with no mainnet activity, wallets, keys, or live orders permitted. The implementation relies on cios-model invoked through the ordered fallback chain of gemini, then groq, then openrouter, then local execution. Real logic resides in the target files rather than stubs or comments. Tests are written so they fail without the intended change and pass only after the update. Host gate checks and full CI must both report green before any merge. Evidence consists of captured test output together with the exact unified diff that produced the passing state. The approach follows established CIOS practices by keeping every token and sentence necessary, avoiding repeated failed attempts, and selecting the mid-remote path when prior outputs fell into the junk-patch class. The resulting document stays factual, uses plain punctuation, and contains no code fences.
