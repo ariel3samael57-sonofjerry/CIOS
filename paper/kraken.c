@@ -1,3 +1,8 @@
+double cios_paper_imbalance(double bid_vol, double ask_vol) {
+    double total = bid_vol + ask_vol;
+    if (total == 0.0) return 0.0;
+    return (bid_vol - ask_vol) / total;
+}
 #include <stdio.h>
 void backtest_summary(int runs) {
     if (runs != 150) return;
