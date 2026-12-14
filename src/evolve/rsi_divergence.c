@@ -1,3 +1,19 @@
+#include <stdint.h>
+
+/* paper-only RSI divergence detector for evolve feature set */
+int32_t rsi_divergence(const int32_t *prices, const int32_t *rsi,
+                       size_t len, size_t lookback) {
+    if (len < lookback + 2) return 0;
+    int32_t price_low = prices[len-1];
+    int32_t rsi_high = rsi[len-1];
+    for (size_t i = 1; i <= lookback; ++i) {
+        if (prices[len-1-i] < price_low && rsi[len-1-i] > rsi_high)
+            return 1; /* bearish divergence */
+        if (prices[len-1-i] > price_low && rsi[len-1-i] < rsi_high)
+            return -1; /* bullish divergence */
+    }
+    return 0;
+}
 #include "cios.h"
 
 /* paper-only RSI divergence detector; no mainnet, no keys */
