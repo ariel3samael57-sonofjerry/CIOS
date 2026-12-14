@@ -1,3 +1,9 @@
+#include <stdint.h>
+
+void ichimoku_stub(uint64_t *tenkan, uint64_t *kijun) {
+    *tenkan = 0;
+    *kijun = 0;
+}
 static inline double max(double a, double b) { return a > b ? a : b; }
 static inline double min(double a, double b) { return a < b ? a : b; }
 
