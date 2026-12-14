@@ -1,5 +1,14 @@
 #include <stdbool.h>
 
+/* paper-only Kelly variant: f* = (p*(b+1)-1)/b ; clamp [0,1] */
+double kelly_size(double p_win, double odds_b) {
+    if (p_win <= 0.0 || odds_b <= 0.0) return 0.0;
+    double f = (p_win * (odds_b + 1.0) - 1.0) / odds_b;
+    if (f < 0.0) return 0.0;
+    if (f > 1.0) return 1.0;
+    return f;
+}
+
 /* paper-only Kelly position sizing simulator */
 double kelly_paper(double p, double b) {
 	bool paper = true;
