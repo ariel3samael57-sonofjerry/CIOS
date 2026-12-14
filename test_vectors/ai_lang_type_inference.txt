@@ -1,0 +1,5 @@
+int -> int
+fn(x: int) -> int
+string -> string
+bool -> bool
+list[int] -> list[int]
