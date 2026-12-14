@@ -1,5 +1,14 @@
 #include <stddef.h>
 
+double stoch_osc(double close, double high14, double low14) {
+  if (high14 == low14) return 50.0;
+  double k = 100.0 * (close - low14) / (high14 - low14);
+  if (k < 0.0) k = 0.0;
+  if (k > 100.0) k = 100.0;
+  return k;
+}
+
+
 int stoch_crossover(double closes[], double lows[], double highs[], size_t n, int period, int* cross_up) {
     if (n < (size_t)period || period < 2) return 0;
     double hh = highs[0], ll = lows[0];
