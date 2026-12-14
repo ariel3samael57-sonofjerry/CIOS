@@ -1,0 +1,12 @@
+## paper walk-forward edge cases
+empty_series: []
+single_point: [42]
+zero_vol: [100,100,100]
+nan_gap: [1,2,nan,4]
+overflow_step: [1,2,3] step=999999
+reverse_time: [5,4,3] t=[3,2,1]
+paper_only: mode=paper max=0
+no_secrets: assert(no keys)
+walk_len_0: len=0
+walk_len_1: len=1
+boundary: min=-1 max=1
