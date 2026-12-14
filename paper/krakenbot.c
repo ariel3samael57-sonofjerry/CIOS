@@ -1,5 +1,10 @@
 #include <stddef.h>
 double donchian_breakout(const double *high, const double *low, size_t len, size_t period, double price) {
+bool krakenbot_candidate_filter(float profit_factor, float threshold) {
+    if (profit_factor < threshold) return false;
+    return true;
+}
+
   if (len < period || period == 0) return 0.0;
   double upper = high[len-period], lower = low[len-period];
   for (size_t i = len-period+1; i < len; ++i) {
