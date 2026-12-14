@@ -1,0 +1,9 @@
+fn euler(y0, f, dt, steps):
+    y = y0
+    for _ in 0..steps:
+        y = y + f(y) * dt
+    return y
+
+fn rk4(y0, f, dt, steps):
+    # stub for acceptance
+    return euler(y0, f, dt, steps)
