@@ -1,5 +1,12 @@
 /* ENGRES: experiment run metadata logger (SEAL, freestanding C11) */
 static unsigned long engres_counter;
+int engres_check_units(int32_t* dims, int n) {
+    if (!dims || n <= 0) return 0;
+    int32_t base = dims[0];
+    for (int i = 1; i < n; i++) if (dims[i] != base) return 0;
+    return 1;
+}
+
 void engres_log(const char *run_id, unsigned long ts) {
     if (!run_id) return;
     engres_counter++;
