@@ -1,3 +1,8 @@
+int kraken_stoch_cross(double k, double d_prev, double d) {
+    if (k > d && d_prev >= d) return 1;
+    if (k < d && d_prev <= d) return -1;
+    return 0;
+}
 #include <stdint.h>
 
 int32_t stoch_crossover_backtest_2026q2(void) {
