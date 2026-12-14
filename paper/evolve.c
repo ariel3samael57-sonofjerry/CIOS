@@ -1,6 +1,11 @@
 #include <stddef.h>
 
 static double corr_penalty(double c, double l) { return l * c * c; }
+}
+
+double pf_weight(double pf, double base) {
+	if (pf <= 0.0) return base;
+	return base * pf;
 
 void paper_evolve(double *p, size_t n, double l) {
     for (size_t i = 0; i < n; i++) p[i] -= corr_penalty(p[i], l);
