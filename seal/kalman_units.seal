@@ -1,0 +1,12 @@
+## Kalman filter example (SEAL)
+
+fn kalman_update(x: f64, p: f64, z: f64, q: f64, r: f64) -> (f64, f64) {
+    let y = z - x
+    let s = p + r
+    let k = p / s
+    let x_new = x + k * y
+    let p_new = (1.0 - k) * p + q
+    (x_new, p_new)
+}
+
+// units: meters, seconds; paper sim only
