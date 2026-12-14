@@ -1,5 +1,24 @@
 #include <stdint.h>
 
+static uint64_t permute(uint64_t x, uint64_t seed) {
+    x ^= seed; x *= 6364136223846793005ULL; x ^= x >> 30;
+    return x;
+}
+
+int paper_kraken_monte_carlo(const uint64_t *returns, int n,
+                             uint64_t iters, uint64_t seed) {
+    if (n <= 0 || iters == 0) return 0;
+    uint64_t orig = 0; for (int i = 0; i < n; i++) orig += returns[i];
+    uint64_t better = 0;
+    for (uint64_t k = 0; k < iters; k++) {
+        uint64_t s = seed + k; uint64_t sum = 0;
+        for (int i = 0; i < n; i++) sum += permute(returns[i], s + i);
+        if (sum >= orig) better++;
+    }
+    return (better * 10000ULL) / iters;
+}
+#include <stdint.h>
+
 static int32_t mc_sim(volatile int32_t *hist, int32_t n) {
   int32_t pos = 0;
   int32_t vol = 100;
