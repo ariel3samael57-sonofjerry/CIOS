@@ -1,4 +1,18 @@
 #include <stdint.h>
+#include <stddef.h>
+
+void paper_kraken_synth(uint64_t *buf, size_t len, uint64_t seed, uint32_t rarity) {
+    uint64_t s = seed;
+    for (size_t i = 0; i < len; i++) {
+        s = s * 6364136223846793005ULL + 1;
+        buf[i] = (s >> 32) & 0xFFFF;
+        if ((s % rarity) == 0) {
+            buf[i] |= 0x8000000000000000ULL;
+            buf[i] += (s >> 16) & 0xFFFF;
+        }
+    }
+}
+#include <stdint.h>
 
 static uint32_t lcg(uint32_t *s) { *s = *s * 1664525u + 1013904223u; return *s; }
 
