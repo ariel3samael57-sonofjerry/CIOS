@@ -1,3 +1,19 @@
+#include <stdint.h>
+
+double max_drawdown(const double *equity, int n) {
+	double peak = equity[0];
+	double dd = 0.0;
+	for (int i = 1; i < n; i++) {
+		if (equity[i] > peak) peak = equity[i];
+		double cur = (peak - equity[i]) / peak;
+		if (cur > dd) dd = cur;
+	}
+	return dd;
+}
+
+double recovery_factor(double profit, double dd) {
+	return (dd > 0.0) ? (profit / dd) : 0.0;
+}
 #include <math.h>
 
 double liquidity_adjusted_sharpe(double ret, double rf, double vol, double liq_factor) {
