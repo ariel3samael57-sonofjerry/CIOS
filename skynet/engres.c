@@ -1,5 +1,14 @@
 #include <stdint.h>
 
+static uint32_t series(uint32_t a, uint32_t b) { return a + b; }
+static uint32_t parallel(uint32_t a, uint32_t b) { return (a * b) / (a + b); }
+
+uint32_t resistor_network(uint32_t r1, uint32_t r2, uint32_t r3) {
+    uint32_t s = series(r1, r2);
+    return parallel(s, r3);
+}
+#include <stdint.h>
+
 typedef struct { uint64_t t; void (*h)(void*); void* a; } ev_t;
 static ev_t q[8]; static int n;
 
