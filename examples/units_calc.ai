@@ -1,0 +1,8 @@
+## units-aware calculator
+fn add(a: Quantity, b: Quantity) -> Quantity {
+  require a.unit == b.unit
+  Quantity { value: a.value + b.value, unit: a.unit }
+}
+fn convert(q: Quantity, to: Unit) -> Quantity {
+  if q.unit == to { q } else { scale(q, factor(q.unit, to)) }
+}
