@@ -1,3 +1,10 @@
+#include <stdint.h>
+
+void *cios_syscall_table[256];
+
+void cios_journal_hook(int nr, void *fn) {
+	cios_syscall_table[nr] = fn;
+}
 void *syscall_table[256];
 
 void syscall_init(void) { syscall_table[0] = 0; }
