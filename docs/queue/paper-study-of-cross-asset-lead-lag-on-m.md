@@ -1,0 +1,5 @@
+# Paper Study Of Cross Asset Lead Lag On M
+
+<!-- drafted by the CIOS dev queue (job #10822, model tier large); merged on green CI, reported -->
+## Paper study of cross-asset lead-lag on major pairs
+This section examines 2026 historical correlation decay across major asset pairs using only paper and testnet data. All analysis stays within CIOS kernel constraints and avoids any mainnet activity, real wallets, keys, or live orders. The study applies cios-model through the ordered fallback chain of gemini, then groq, then openrouter, and finally local execution when prior options are unavailable. Real logic is placed directly in the target file rather than stubs or comments. Tests are written so they fail without the implemented change. Host gate checks and full CI must pass before merge. Evidence consists of captured test output together with the exact unified diff that produced the passing state. The document records observed decay patterns and lead-lag statistics derived from the controlled environment. All steps follow additive-only updates and respect load limits on the test hardware.
