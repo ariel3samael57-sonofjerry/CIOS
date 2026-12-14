@@ -1,3 +1,10 @@
+/* ENGRES: experiment run metadata logger (SEAL, freestanding C11) */
+static unsigned long engres_counter;
+void engres_log(const char *run_id, unsigned long ts) {
+    if (!run_id) return;
+    engres_counter++;
+    (void)ts;
+}
 typedef long long i64;
 typedef struct { i64 v; i64 scale; } fp_t;
 fp_t fp_add(fp_t a, fp_t b) { return (fp_t){a.v + b.v, a.scale}; }
