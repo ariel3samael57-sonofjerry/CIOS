@@ -1,0 +1,8 @@
+## numeric literal type check part B
+let x: i32 = 42
+let y: u64 = 0xFF
+let z: f64 = 3.14
+assert type(x) == i32
+assert type(y) == u64
+assert type(z) == f64
+print("numeric literal tests passed")
