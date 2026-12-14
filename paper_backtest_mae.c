@@ -1,3 +1,17 @@
+#include <stdint.h>
+
+/* paper-only MAE for backtest reports */
+int64_t max_adverse_excursion(const int64_t *equity, size_t n) {
+    if (!equity || n == 0) return 0;
+    int64_t peak = equity[0];
+    int64_t mae = 0;
+    for (size_t i = 1; i < n; ++i) {
+        if (equity[i] > peak) peak = equity[i];
+        int64_t dd = peak - equity[i];
+        if (dd > mae) mae = dd;
+    }
+    return mae;
+}
 typedef struct {
     double max_adverse;
 } mae_tracker;
