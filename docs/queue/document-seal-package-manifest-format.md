@@ -1,0 +1,6 @@
+# Document Seal Package Manifest Format
+
+<!-- drafted by the CIOS dev queue (job #10823, model tier large); merged on green CI, reported -->
+## Document SEAL package manifest format
+
+SEAL package manifests describe kernel components for a future package manager in CIOS version 0.99.0. They cover freestanding C11 sources located in the kernel directory. Each entry records file identity, line count, and functional summary such as buffer cache, filesystem support, network drivers, or scheduler logic. Manifests remain limited to paper and testnet contexts. They exclude any mainnet activity, real wallets, keys, secrets, or live order execution. Generation uses cios-model with ordered fallback through gemini, groq, openrouter, and local execution. Valid manifests contain only additive changes to drive storage. They enforce load guard compliance and require complete logic rather than stubs. Acceptance depends on tests that fail before the change, followed by host gate approval and green CI results. Evidence includes captured test output together with the exact diff that produced the update. Manifests list observed job outcomes and scheduler scores to guide selection of reliable components.
