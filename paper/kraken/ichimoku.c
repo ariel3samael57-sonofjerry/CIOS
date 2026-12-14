@@ -1,3 +1,11 @@
+// paper-only Ichimoku filter for backtests
+static int paper_mode = 1;
+
+int ichimoku_cloud_filter(double price, double senkou_a, double senkou_b) {
+    if (!paper_mode) return 0;
+    double cloud_top = senkou_a > senkou_b ? senkou_a : senkou_b;
+    return price > cloud_top ? 1 : 0;
+}
 #include <stdint.h>
 
 int ichimoku_above_cloud(uint64_t tenkan, uint64_t kijun, uint64_t span_a, uint64_t span_b, uint64_t price) {
