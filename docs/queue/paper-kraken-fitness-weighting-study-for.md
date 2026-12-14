@@ -36,3 +36,12 @@ This section records a paper-only multi-objective analysis of fitness weighting 
 Kernel sources supply the required logic through existing paper fitness, kraken backtest, and weighting modules. Changes target real computation paths rather than stubs or comments. Tests are constructed to fail without the weighting update, then pass after the minimal edit. Host gate verification and CI checks must both report green before any merge.
 
 Evidence consists of captured test output plus the exact unified diff that produced the result. The approach follows additive documentation rules and avoids any overwrite of prior Drive content. Word count and format constraints ensure the section remains concise and directly usable for later reference.
+
+<!-- drafted by the CIOS dev queue (job #11209, model tier large); merged on green CI, reported -->
+## Paper Kraken: Fitness weighting study for profit factor vs drawdown
+
+This section records a paper-only research effort on evolve parameters inside the CIOS kernel. The work compares fitness weighting formulas that trade profit factor against maximum drawdown. All activity stays inside paper and testnet bounds. No mainnet, wallets, keys, or live orders are used.
+
+The study runs through the cios-model with the ordered fallback chain of gemini, groq, openrouter, and local. Changes target real logic in the weighting and kraken fitness paths so that tests fail without the update. Acceptance needs a passing host gate plus green CI. Evidence takes the form of test output together with the exact diff that produced the result.
+
+Existing kernel sources supply the base metrics and weighting functions. The effort adds only the minimal logic required to expose the profit-factor versus drawdown trade-off under controlled walk-forward conditions. No files are overwritten and no secrets enter the tree. The resulting document stays within the documented word limits and uses plain punctuation throughout.
