@@ -1,5 +1,19 @@
 #include <stdint.h>
 
+static int32_t mc_sim(volatile int32_t *hist, int32_t n) {
+  int32_t pos = 0;
+  int32_t vol = 100;
+  for (int32_t i = 0; i < n; i++) {
+    int32_t r = (hist[i % 256] & 0xFF) - 128;
+    vol = (vol * 9 + (r < 0 ? -r : r)) / 10;
+    if (vol > 200) pos = (pos * 3) / 4;
+    else if (vol < 50) pos = (pos * 5) / 4;
+    pos += r / 4;
+  }
+  return pos;
+}
+#include <stdint.h>
+
 static uint64_t seed = 0xC105;
 
 static uint32_t rng(void) {
