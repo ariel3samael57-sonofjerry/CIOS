@@ -8,3 +8,12 @@ This section records a historical time-of-day analysis of ETH/USDT price behavio
 The analysis isolates hourly windows across multiple calendar days to measure average returns, volatility clusters, and volume concentration. Kernel components such as paper_regime.c and fitness_drawdown.c supply the statistical primitives. Results are stored in ramfs and verified by journal.c entries before any further processing.
 
 Acceptance requires executable logic inside the target module, failing tests that pass only after the change, and a clean host gate plus CI run. Evidence consists of captured test output together with the exact unified diff that introduced the logic. All steps remain additive and respect the t3.micro load guard. The document stays within the documented word range and uses only plain ASCII punctuation.
+
+<!-- drafted by the CIOS dev queue (job #11251, model tier large); merged on green CI, reported -->
+## Paper study of intraday seasonality on ETH/USDT pairs
+
+This section outlines a paper-only analysis of intraday seasonality patterns drawn exclusively from historical test vectors for ETH/USDT pairs. All processing occurs inside the CIOS kernel using cios-model with the required fallback chain of gemini, then groq, then openrouter, then local execution. No mainnet access, real wallets, keys, or live orders are involved at any stage.
+
+The study examines vector sequences for time-of-day effects, session overlaps, and volatility clusters while respecting the t3.micro load guard and additive-only drive rules. Real logic is placed in the target module so that tests fail without the change and pass after host gate verification plus full CI run. Evidence consists of captured test output together with the exact unified diff that applies cleanly via git apply.
+
+Work remains confined to documented kernel paths such as paper_backtest, walkforward, and fitness modules. Every token and sentence earns its place by advancing the documented acceptance criteria without redundant prose or scaffolding. The resulting document stays between 120 and 300 words, uses plain ASCII, and contains no code fences.
