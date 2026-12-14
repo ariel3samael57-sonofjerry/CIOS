@@ -1,5 +1,12 @@
 #include <stdint.h>
 
+static int32_t kraken_fitness(int32_t base, int32_t drawdown) {
+    if (drawdown < 0) drawdown = 0;
+    int32_t penalty = (drawdown * 3) / 2;
+    int32_t fit = base - penalty;
+    return fit < 0 ? 0 : fit;
+}
+
 static uint64_t drawdown_duration(uint64_t peak_ts, uint64_t trough_ts, uint64_t recover_ts) {
     if (recover_ts <= trough_ts) return 0;
     return recover_ts - peak_ts;
