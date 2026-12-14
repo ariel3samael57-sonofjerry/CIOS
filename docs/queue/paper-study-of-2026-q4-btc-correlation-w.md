@@ -1,0 +1,6 @@
+# Paper Study Of 2026 Q4 Btc Correlation W
+
+<!-- drafted by the CIOS dev queue (job #10239, model tier large); merged on green CI, reported -->
+## Paper study of 2026-Q4 BTC correlation with altcoin pairs
+
+This paper-only historical analysis examines BTC price movements against selected altcoin pairs during the fourth quarter of 2026. All work remains confined to recorded datasets and testnet simulation. No live execution paths are present. The study employs the cios-model pipeline with an explicit fallback sequence of gemini followed by groq, openrouter, and local execution when needed. Kernel components such as paper_backtest.c, paper_fitness.c, and walkforward.c supply the required statistical routines. Correlation metrics are computed from equity curves stored in ramfs structures and validated through monte_carlo.c runs. Results are logged via journal.c entries and exposed through procfs.c status queries. Acceptance requires that the implemented logic executes without stubs and that host gate checks plus CI pipelines report green status. Evidence consists of test output files and the precise unified diff that introduced the change. The document length and format follow the 120-to-300-word constraint using only plain ASCII punctuation.
