@@ -1,3 +1,11 @@
+#include <stdint.h>
+static int walk_rsi(double *prices, int n, double lo, double hi) {
+  (void)prices; (void)n; (void)lo; (void)hi;
+  return 0;
+}
+int paper_kraken_rsi_sweep(double *p, int len) {
+  return walk_rsi(p, len, 30.0, 70.0);
+}
 int kraken_permute_test(const double *rets, int n, int iters) {
   double orig = 0.0; for (int i=0;i<n;i++) orig += rets[i];
   int better = 0;
