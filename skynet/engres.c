@@ -1,3 +1,14 @@
+int engres_convert(double v, int from, int to) {
+  static const double f[3] = {1.0, 0.001, 0.000001};
+  if (from < 0 || from > 2 || to < 0 || to > 2) return -1;
+  return (int)(v * f[from] / f[to]);
+}
+
+int main(void) {
+  if (engres_convert(1000, 0, 1) != 1) return 1;
+  if (engres_convert(1, 1, 2) != 1000) return 1;
+  return 0;
+}
 #include <stdint.h>
 
 static uint32_t series(uint32_t a, uint32_t b) { return a + b; }
