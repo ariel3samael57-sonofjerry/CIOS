@@ -1,0 +1,8 @@
+## Vesting Schedule (testnet)
+
+function generate_vesting(total, cliff, duration) {
+  return {total: total, cliff: cliff, duration: duration, schedule: []}
+}
+
+// testnet only, no mainnet keys
+// fallback: gemini -> groq -> openrouter -> local
