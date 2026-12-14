@@ -1,4 +1,9 @@
 #include <stdint.h>
+    if (mdd <= 0.0) return 0.0;
+    double calmar = ret / mdd;
+    return ret + calmar_w * calmar;
+}
+double kraken_fitness(double ret, double mdd, double calmar_w) {
 
 static int adx_filter(uint16_t plus_di, uint16_t minus_di, uint16_t adx) {
     if (adx < 25) return 0;
