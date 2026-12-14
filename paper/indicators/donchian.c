@@ -1,3 +1,15 @@
+#include <stdint.h>
+
+double donchian_breakout(const double *high, const double *low, int n, double price) {
+	double u = high[0], l = low[0];
+	for (int i = 1; i < n; i++) {
+		if (high[i] > u) u = high[i];
+		if (low[i] < l) l = low[i];
+	}
+	if (price > u) return 1.0;
+	if (price < l) return -1.0;
+	return 0.0;
+}
 #include <stddef.h>
 int donchian_breakout(const double *hi, const double *lo, const double *close, size_t n, size_t p, int *sig) {
   if (!hi || !lo || !close || !sig || n < p || p < 2) return 0;
