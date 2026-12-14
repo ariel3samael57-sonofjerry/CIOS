@@ -1,3 +1,12 @@
+void seal_mat2_inverse(const float m[4], float r[4]) {
+    float det = m[0]*m[3] - m[1]*m[2];
+    if (det == 0.0f) { r[0]=r[1]=r[2]=r[3]=0.0f; return; }
+    float id = 1.0f / det;
+    r[0] =  m[3] * id;
+    r[1] = -m[1] * id;
+    r[2] = -m[2] * id;
+    r[3] =  m[0] * id;
+}
 #include <stddef.h>
 
 void vec3_cross(const double a[3], const double b[3], double out[3]) {
