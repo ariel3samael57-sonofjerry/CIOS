@@ -1,0 +1,3 @@
+stub timestep_scheduler {
+  schedule() -> void
+}
