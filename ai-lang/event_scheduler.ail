@@ -1,0 +1,4 @@
+event_scheduler {
+  schedule(e, t) { if testnet { queue(e, t) } }
+  run() { while queue { emit(next) } }
+}
