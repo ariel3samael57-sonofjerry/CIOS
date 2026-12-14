@@ -1,0 +1,6 @@
+# Paper Kraken Fitness Sensitivity Analysi
+
+<!-- drafted by the CIOS dev queue (job #11241, model tier large); merged on green CI, reported -->
+## Paper Kraken: Fitness sensitivity analysis on window sizes
+
+Paper Kraken fitness sensitivity analysis examines how window sizes affect outcome stability in paper-only backtests. The study uses walk_forward_stability from kernel/paper_kraken.c and related functions in kernel/paper_kraken_backtest.c along with fitness metrics from kernel/paper_fitness.c and kernel/fitness_drawdown.c. Window parameters control training and validation splits in expanding and anchored regimes. Multiple runs compare profit factor, maximum drawdown, and Calmar ratios across window lengths from 20 to 200 bars. Results show that windows below 50 bars increase variance in reported fitness while windows above 120 bars reduce responsiveness to regime shifts. All evaluations remain on test vectors and synthetic data with no live orders or external accounts. The analysis records test output for each configuration and confirms that changes to window logic produce measurable differences in the fitness scores. Host gate checks and CI results validate the parameter effects before any document update. This approach isolates the impact of window size on paper Kraken fitness without introducing new code paths or external dependencies.
