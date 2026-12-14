@@ -1,0 +1,6 @@
+fn test_journal_hook() {
+  let j = journal_open()
+  hook_journal(j, "basic")
+  assert(journal_count(j) == 1)
+  journal_close(j)
+}
