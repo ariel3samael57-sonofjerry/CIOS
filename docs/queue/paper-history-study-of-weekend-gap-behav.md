@@ -1,0 +1,5 @@
+# Paper History Study Of Weekend Gap Behav
+
+<!-- drafted by the CIOS dev queue (job #10856, model tier large); merged on green CI, reported -->
+## Paper history study of weekend gap behavior 2024-2026
+Static dataset analysis covers equity curves and price series from 2024 through 2026. All work remains on paper or testnet with no live orders or external accounts. The cios-model processes inputs first via gemini, then falls back through groq, openrouter, and local execution when needed. Weekend gaps are measured by comparing Friday close to Monday open across multiple instruments. Metrics include gap size distribution, subsequent fill rates, and correlation with prior week volatility. Results feed into existing fitness and regime modules without altering production paths. Test vectors confirm that gap statistics alter walk-forward outcomes only when the new analyzer is active. Host gate checks and CI runs pass after the addition. The study produces a single report file that records counts, averages, and tail events for later review. All steps use read-only access to archived data sets.
