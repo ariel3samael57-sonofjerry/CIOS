@@ -1,5 +1,15 @@
 #include <stdint.h>
 
+int walk_forward_run(uint32_t start, uint32_t end, uint32_t window_months) {
+    uint32_t reopt = window_months * 30;
+    for (uint32_t t = start; t < end; t += reopt) {
+        uint32_t opt_end = t + reopt;
+        if (opt_end > end) opt_end = end;
+        /* optimize on [t, opt_end) */
+        /* validate on next window */
+    }
+    return 0;
+}
 int walk_forward_split(uint32_t total_weeks, uint32_t *in_start, uint32_t *in_end, uint32_t *out_start, uint32_t *out_end) {
     if (total_weeks < 16) return 0;
     *in_start = 0;
