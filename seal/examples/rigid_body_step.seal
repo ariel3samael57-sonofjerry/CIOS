@@ -1,0 +1,11 @@
+## 3D rigid-body step using linalg
+use linalg::{Vec3, Mat3, integrate}
+
+fn step(body, dt) {
+    let v = body.vel + body.force * dt
+    let w = body.omega + body.torque * dt
+    body.pos = integrate(body.pos, v, dt)
+    body.rot = Mat3::from_axis(w) * body.rot
+    body.vel = v
+    body.omega = w
+}
