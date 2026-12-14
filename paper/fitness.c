@@ -1,5 +1,12 @@
 #include <math.h>
 double equity_smoothness_penalty(double *curve, int n) {
+double paper_fitness(double ret, double mdd, int use_calmar) {
+    if (use_calmar) {
+        return mdd > 0.0 ? ret / mdd : 0.0;
+    }
+    return ret;
+}
+
     if (n < 2) return 0.0;
     double sum = 0.0;
     for (int i = 1; i < n; i++) {
