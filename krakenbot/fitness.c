@@ -1,4 +1,15 @@
 #include <math.h>
+  if (n < k) return 0.0;
+  double mn = rsi[n-k], mx = rsi[n-k];
+  for (int i = n-k+1; i < n; i++) {
+    if (rsi[i] < mn) mn = rsi[i];
+    if (rsi[i] > mx) mx = rsi[i];
+  }
+  double rng = mx - mn;
+  return rng > 0 ? (rsi[n-1] - mn) / rng : 0.0;
+}
+
+double stoch_rsi(const double *rsi, int n, int k) {
 #include <stdint.h>
 #include "fitness.h"
 
