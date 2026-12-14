@@ -1,0 +1,8 @@
+## ENGRES sim runner (SEAL template)
+fn run(exp) {
+  setup(exp)
+  for step in exp.steps {
+    step()
+  }
+  report(exp)
+}
