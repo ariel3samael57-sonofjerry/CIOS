@@ -1,5 +1,17 @@
 #include <stdint.h>
 
+static int adx_filter(uint16_t plus_di, uint16_t minus_di, uint16_t adx) {
+    if (adx < 25) return 0;
+    if (plus_di > minus_di) return 1;
+    if (minus_di > plus_di) return -1;
+    return 0;
+}
+
+int krakenbot_trend(uint16_t plus_di, uint16_t minus_di, uint16_t adx) {
+    return adx_filter(plus_di, minus_di, adx);
+}
+#include <stdint.h>
+
 typedef struct {
     uint64_t max_dd_duration;
     uint64_t current_dd_start;
