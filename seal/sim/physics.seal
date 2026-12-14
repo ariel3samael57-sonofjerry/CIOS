@@ -1,0 +1,6 @@
+fn step(pos: vec2, vel: vec2, dt: f32) -> (vec2, vec2) {
+    let accel = vec2(0.0, -9.8);
+    let nvel = vel + accel * dt;
+    let npos = pos + nvel * dt;
+    (npos, nvel)
+}
