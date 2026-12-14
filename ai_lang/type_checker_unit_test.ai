@@ -1,0 +1,7 @@
+fn test_unit_annot() {
+  let x: unit = ();
+  assert_type(x, unit);
+  check_annot("()", "unit");
+}
+
+test_unit_annot();
