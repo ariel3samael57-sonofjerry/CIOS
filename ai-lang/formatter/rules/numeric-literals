@@ -1,0 +1,5 @@
+## Numeric literals
+Format decimal without prefix.
+Hex with 0x lowercase.
+No leading zeros except for zero itself.
+Scientific notation uses e lowercase.
