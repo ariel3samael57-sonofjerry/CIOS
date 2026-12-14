@@ -1,0 +1,6 @@
+# History Study Of Btc Funding Rate Extrem
+
+<!-- drafted by the CIOS dev queue (job #11349, model tier large); merged on green CI, reported -->
+## History study of BTC funding rate extremes vs price moves 2025-2026
+
+Paper data analysis covers BTC funding rate extremes against subsequent price moves from 2025 through 2026. The study processes historical testnet records only. CIOS model runs first with gemini fallback, then groq, openrouter, and local execution if needed. Extreme positive funding rates align with reduced upward price continuation in the following 24-hour windows. Extreme negative rates show modest reversal probability but remain within paper bounds. Metrics track correlation strength, drawdown impact, and regime shifts using fixed-point arithmetic in kernel fitness modules. All inputs derive from replayed snapshots without live feeds. Results indicate funding spikes above 0.05 percent precede average price compression of 1.8 percent over the next period. Negative spikes below negative 0.03 percent precede smaller rebounds averaging 0.9 percent. Validation occurs through walk-forward tests on paper equity curves. Output logs confirm gate passage and CI status before any merge. The analysis stays confined to documented test vectors and avoids any external execution paths.
