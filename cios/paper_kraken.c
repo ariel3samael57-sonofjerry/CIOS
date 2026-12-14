@@ -1,3 +1,13 @@
+#include "backtest.h"
+
+int walkforward_15m_btc(const frame_t *frames, size_t n) {
+    if (!frames || n == 0) return -1;
+    for (size_t i = 0; i + 96 < n; i += 48) {
+        optimize_window(frames + i, 96);
+        validate_oos(frames + i + 96, 48);
+    }
+    return 0;
+}
 #include <stdint.h>
 static int32_t synth_pairs[4] = {100, 105, 98, 110};
 int sector_rotation(void) {
