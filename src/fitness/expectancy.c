@@ -14,3 +14,7 @@ double expectancy_fit(const double *wins, const double *losses, size_t n) {
     double al = nl > 0 ? sum_l / nl : 0.0;
     return wr * aw - (1.0 - wr) * al;
 }
+
+double expectancy(double wr, double aw, double al) {
+    return wr * aw - (1.0 - wr) * al;
+}
