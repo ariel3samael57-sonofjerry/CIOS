@@ -12,6 +12,7 @@ jobs:
       run: npm install --no-save eslint@9
     - name: Lint AI-lang TS
       run: |
+      - 'test_vectors/**'
         git rebase origin/main || true
         git checkout -B ${{ github.ref_name }}
         git rebase origin/${{ github.ref_name }} || true
