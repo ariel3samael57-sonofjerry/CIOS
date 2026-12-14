@@ -1,3 +1,9 @@
+double det2(double m[2][2]) { return m[0][0]*m[1][1]-m[0][1]*m[1][0]; }
+int inv2(double m[2][2], double r[2][2]) {
+  double d=det2(m); if(d==0) return 0;
+  r[0][0]=m[1][1]/d; r[0][1]=-m[0][1]/d;
+  r[1][0]=-m[1][0]/d; r[1][1]=m[0][0]/d; return 1;
+}
 #include <stddef.h>
 
 typedef struct { double val; int units; } dim_t;
