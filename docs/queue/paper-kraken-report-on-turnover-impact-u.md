@@ -1,0 +1,6 @@
+# Paper Kraken Report On Turnover Impact U
+
+<!-- drafted by the CIOS dev queue (job #10157, model tier large); merged on green CI, reported -->
+## Paper Kraken: Report on turnover impact under varying commission tiers
+
+Paper Kraken analysis examines turnover effects on fitness scores across commission tiers using only testnet and paper data. The evolve module applies a fixed-point adjustment of base fitness multiplied by one minus zero point zero five times turnover measured in milli-units. Paper fitness files incorporate mean absolute error penalties and maximum drawdown calculations that scale with position changes. Higher commission tiers increase the penalty weight on frequent trades, reducing net scores in walk-forward expansions and regime filters. Lower tiers allow moderate turnover without equivalent erosion of returns. All evaluations remain confined to synthetic equity curves and historical replay models. No live execution paths or external accounts participate. The cios-model processes inputs through the specified fallback sequence to generate consistent tier comparisons. Test vectors confirm that turnover adjustments alter acceptance thresholds only when commission parameters change. Results stay reproducible under the scheduler constraints for paper kraken jobs.
