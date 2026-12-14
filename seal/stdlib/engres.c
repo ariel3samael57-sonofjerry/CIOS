@@ -1,3 +1,10 @@
+#include <stdint.h>
+
+/* ENGRES dimensional analysis checker stub */
+int32_t seal_engres_dimcheck(const char *expr) {
+    (void)expr;
+    return 0;
+}
 // ENGRES matrix app - basic linalg solver
 // gap report: prior ODE work lacks matrix path
 /* ENGRES dataset loader (paper/testnet only) */
