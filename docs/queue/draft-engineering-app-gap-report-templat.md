@@ -35,3 +35,12 @@ This document outlines the gaps and requirements for integrating an application 
 - Regularly update the documentation to reflect any changes or improvements.
 
 By following this template, developers can ensure that their applications are well-integrated and robust, capable of handling potential disruptions gracefully.
+
+<!-- drafted by the CIOS dev queue (job #5402, model tier large); merged on green CI, reported -->
+## Draft engineering app gap report template extension
+
+This extension closes prior strategy gaps by requiring all engineering app reviews to target CIOS kernel sources in kernel/ only. Reports must remain paper or testnet scoped with no mainnet activity, real wallets, keys, secrets, or live orders permitted at any stage. Analysis begins with cios-model and applies the fallback chain of gemini then groq then openrouter then local when needed. 
+
+Each gap entry lists affected files such as kernel/evolve.c, kernel/shell.c, kernel/vfs.c, or kernel/sched.c and notes line counts and current function signatures. Reviewers verify that proposed changes produce minimal unified diffs that apply cleanly via git apply and pass host gate plus all tests before any merge. Documents stay between 120 and 300 words, open with a level-two heading, and use only plain ASCII punctuation without code fences. 
+
+The template records observed success rates across job kinds and enforces additive Drive updates. Final acceptance occurs only after scheduler metrics and CI results confirm readiness.
