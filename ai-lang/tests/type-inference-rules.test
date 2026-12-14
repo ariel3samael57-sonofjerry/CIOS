@@ -1,0 +1,8 @@
+## Type inference rule tests
+
+infer(int, 42)
+infer(bool, true)
+infer(list(int), [1,2])
+fail(infer(int, true))
+fail(infer(bool, 0))
+pass(arrow(int,int), \x.x+1)
