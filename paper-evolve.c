@@ -1,3 +1,8 @@
+static long obv(long close, long vol, long prev_close, long prev_obv) {
+    if (close > prev_close) return prev_obv + vol;
+    if (close < prev_close) return prev_obv - vol;
+    return prev_obv;
+}
 #include <stdint.h>
 #include <stdint.h>
 static int macd_hist_filter(const double *closes, size_t n) {
