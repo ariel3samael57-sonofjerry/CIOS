@@ -1,0 +1,6 @@
+// ENGRES: circuit simulator stub (SEAL)
+module engres {
+  func simulate(circuit: Circuit) -> Result {
+    return Result{ok: true}
+  }
+}
