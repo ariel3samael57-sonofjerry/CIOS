@@ -1,0 +1,6 @@
+# Historical Study Of Session Based Volati
+
+<!-- drafted by the CIOS dev queue (job #10366, model tier large); merged on green CI, reported -->
+## Historical study of session-based volatility on major pairs
+
+The CIOS kernel supports paper-only analysis of session-based volatility across major pairs through dedicated modules. Components in paper_regime.c detect regimes via ADX thresholds while walk_regime.c provides minimal regime-strat stubs. Related files such as paper_kraken_backtest.c filter hourly sessions and paper_risk.c enforce correlation limits during backtests. Equity curve processing draws on fitness_drawdown.c for maximum drawdown and paper_mae.c for mean absolute error penalties. All logic executes against test vectors or historical replay data with no external market access. Monte carlo routines in cios_monte_carlo.c and strategy_robustness.c generate robustness checks under fixed random seeds. Memory and scheduling primitives from pmm.c and sched.c ensure stable execution on constrained hardware. The resulting metrics feed into evolve.c fitness calculations expressed in milli-units. Validation occurs exclusively through host gates and CI pipelines that require passing test output before any merge. This structure maintains strict separation between simulation and any live deployment path.
