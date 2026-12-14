@@ -1,3 +1,12 @@
+void seal_matmul(const int *a, const int *b, int *c, int n) {
+    for (int i = 0; i < n; i++) {
+        for (int j = 0; j < n; j++) {
+            int s = 0;
+            for (int k = 0; k < n; k++) s += a[i*n+k] * b[k*n+j];
+            c[i*n+j] = s;
+        }
+    }
+}
 void seal_mat2_inverse(const float m[4], float r[4]) {
     float det = m[0]*m[3] - m[1]*m[2];
     if (det == 0.0f) { r[0]=r[1]=r[2]=r[3]=0.0f; return; }
