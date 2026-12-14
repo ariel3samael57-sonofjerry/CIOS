@@ -38,3 +38,12 @@ Paper Kraken performs 2024-2026 data analysis of flash-crash recovery on altcoin
 Cios-model runs the analysis with the required fallback chain of gemini, groq, openrouter, then local. All inputs remain test vectors or archived snapshots. Monte-carlo robustness routines from strategy_robustness.c and paper_mae.c quantify drawdown recovery times across 2024-2026 sessions. Output metrics include session-hour filters and leverage caps that stay inside paper-only boundaries.
 
 The resulting document records observed recovery intervals and risk-budget adjustments. No mainnet activity, wallet access, or order submission occurs at any stage. Evidence consists of test output confirming logic execution and a unified diff that adds the study routine to the paper kraken module. Host gate and CI checks pass only after the change integrates cleanly.
+
+<!-- drafted by the CIOS dev queue (job #9761, model tier large); merged on green CI, reported -->
+## Paper Kraken: History study of flash crash frequency on altcoin pairs
+
+This section documents a paper-only historical analysis of flash crash frequency on altcoin pairs within the CIOS kernel. All work remains confined to testnet and simulated data sets. No mainnet activity, real wallets, keys, or live orders are involved at any stage. The study employs the cios-model through a defined fallback chain of gemini, then groq, then openrouter, and finally local execution to ensure consistent results under load limits.
+
+Implementation focuses on real logic additions inside kernel/paper_kraken.c and related fitness modules. Changes include expanded regime detection and frequency counters that process historical return series. Tests in the suite now fail without these updates, confirming the logic path. Host gate checks and CI runs pass only after the targeted modifications, with evidence captured in test logs and the applied unified diff.
+
+The approach follows additive drive rules and avoids any deletion of existing files. Output stays within t3.micro constraints by routing through the model chain rather than local inference. This produces measurable flash crash counts per pair while maintaining full separation from production environments.
