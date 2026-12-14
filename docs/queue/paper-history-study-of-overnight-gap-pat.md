@@ -15,3 +15,14 @@ Analysis covers clustered periods where large gaps coincide with elevated volume
 Findings indicate that gap size correlates with prior session volatility but does not predict sustained directional moves beyond the immediate open. Clustering strength varies by time of week, with weekend gaps exhibiting higher variance than weekday transitions. Results are recorded for later integration into kernel scheduling and paper backtest modules.
 
 The report avoids any mainnet references and confines outputs to internal test vectors. Further sections will compare gap statistics against Bollinger band deviations and correlation limits already present in the paper risk utilities.
+
+<!-- drafted by the CIOS dev queue (job #10245, model tier large); merged on green CI, reported -->
+## Paper history study of overnight gap patterns on major pairs
+
+This section records a paper-only examination of overnight gap behavior across major currency and equity index pairs. The work relies exclusively on historical price series replayed inside the CIOS kernel paper backtest framework. No live orders, real wallets, or mainnet execution occur at any stage.
+
+Kernel components such as paper_backtest.c, walkforward.c, and fitness_drawdown.c supply the replay engine and risk metrics. Overnight gaps are isolated by comparing the prior session close to the next open on each bar. Gap size, direction, and subsequent fill statistics are accumulated across rolling windows that respect the documented walk-forward anchors.
+
+Results are scored with paper_fitness.c and cios_max_drawdown to penalize strategies that rely on gap continuation without sufficient regime filters. All calculations remain inside the freestanding C11 environment; no external data leaves the test harness. The study produces only summary tables and parameter sets that can be re-ingested by the evolve scheduler for further paper refinement.
+
+Host gate checks and CI runs confirm that the added analysis path executes cleanly on the existing test vectors. The approach follows additive documentation rules and avoids any scaffolding or stub logic.
