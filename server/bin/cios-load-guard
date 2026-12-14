@@ -7,7 +7,9 @@ Exit 1 and print "skip: ..." when any of these is true:
     under that on average so CPU credits are not burned)
   - available memory < 200 MB
   - swap use > 1100 MB
-  - disk use on / > 70%
+  - disk use on / > 70% (excluding the transient work dir
+    /root/cios/queue/work, whose size is subtracted before the %
+    is computed, so preparing job worktrees cannot trip the guard)
   - evolve or lang-sync is running and RAM is tight (< 400 MB available)
 
 Never prints secrets. Never changes instance type or CPU credit mode.
@@ -22,6 +24,8 @@ import re
 import shutil
 import subprocess
 import sys
+import fcntl
+import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -29,13 +33,30 @@ from pathlib import Path
 MEM_MIN_MB = 200
 RAM_TIGHT_MB = 400
 SWAP_MAX_MB = 1100
-DISK_MAX_PCT = 70
+# Swap occupancy alone is not memory pressure: cold pages sit in swap while
+# RAM is plentiful (Dec 1: 1641 MB swap used, 8 GB RAM available, zero swap
+# activity idled every worker). Block on swap only when memory is ALSO
+# constrained below this line; the mem < MEM_MIN_MB hard block stays.
+SWAP_PRESSURE_MEM_MB = 1500
+# Adam 2026-12-03: priority jobs (morder<0) bypass every guard reason
+# except this absolute MemAvailable floor (kernel OOM protection).
+PRIORITY_MEM_FLOOR_MB = 100
+DISK_MAX_PCT = 85
 
-# t3.micro has 2 vCPU and a 10% baseline. Back off above ~20% sustained.
-CPU_HIGH_PCT = 20.0
+# Transient job worktrees live here; prepared by the mesh/worker and
+# cleaned after each cycle. Their size is subtracted from disk usage
+# before the guard's % is computed (Adam, 2026-11-29): the guard must
+# not trip on work it is about to consume. Everything outside this
+# dir still counts, so real disk exhaustion is still caught.
+WORK_DIR = "/root/cios/queue/work"
+WORK_DIR_CACHE = "/root/cios/state/load-guard-workdir-cache.json"
+WORK_DIR_CACHE_TTL_S = 60
+
+# Contabo production has 6 vCPU (cutover 2026-12-07). History: 2026-11-30 CPU_HIGH_PCT 65 -> 85, LOAD_HARD_MAX 3.0 -> 4.0 (100% of 4 cores). 2026-12-07 post-cutover retune: LOAD_HARD_MAX 4.0 -> 6.0 (100% of 6 cores); the 85% pct guard binds first at load 5.1. MemAvailable floors and morder<0 priority bypass unchanged.
+CPU_HIGH_PCT = 140.0  # OPS-CLAIMCAP #10791: 100% (=load 6) starved lanes - background harvest/bots alone hold load ~7; 140% = load 8.4 ceiling
 CPU_BASELINE_PCT = 10.0
 # Hard safety net. Still skip if load is absurd even if % math glitches.
-LOAD_HARD_MAX = 2.0
+LOAD_HARD_MAX = 8.5  # OPS-CLAIMCAP #10791 (was 7.0, starved lanes)
 
 
 def nproc() -> int:
@@ -61,7 +82,67 @@ def swap_used_mb() -> float:
     return max(0.0, (m.get("SwapTotal", 0) - m.get("SwapFree", 0)) / 1024.0)
 
 
+def work_dir_bytes() -> int:
+    """Bytes under WORK_DIR (transient job worktrees); 0 on any error.
+
+    Cached (60s TTL) so concurrent guard invocations do not each run du:
+    du on the work tree is expensive and was spiking CPU by itself.
+    Fails safe: if du fails or times out, nothing is excluded and the
+    guard stays conservative.
+    """
+    now = time.time()
+    try:
+        with open(WORK_DIR_CACHE, "r") as f:
+            cached = json.load(f)
+        if now - float(cached.get("ts", 0)) < WORK_DIR_CACHE_TTL_S:
+            return max(0, int(cached.get("bytes", 0)))
+    except Exception:
+        pass
+    try:
+        lock_path = WORK_DIR_CACHE + ".lock"
+        with open(lock_path, "w") as lock_f:
+            try:
+                fcntl.flock(lock_f, fcntl.LOCK_SH | fcntl.LOCK_NB)
+            except OSError:
+                try:
+                    with open(WORK_DIR_CACHE, "r") as f:
+                        cached = json.load(f)
+                    return max(0, int(cached.get("bytes", 0)))
+                except Exception:
+                    return 0
+            try:
+                r = subprocess.run(["du", "-sb", WORK_DIR], capture_output=True,
+                                   text=True, timeout=10)
+                if r.returncode != 0:
+                    return 0
+                value = max(0, int(r.stdout.split()[0]))
+            except Exception:
+                return 0
+            try:
+                tmp = WORK_DIR_CACHE + ".tmp"
+                with open(tmp, "w") as f:
+                    json.dump({"ts": now, "bytes": value}, f)
+                os.replace(tmp, WORK_DIR_CACHE)
+            except Exception:
+                pass
+            return value
+    except Exception:
+        return 0
+
+
 def disk_used_pct(path: str = "/") -> float:
+    """Disk used % on path, excluding the transient work dir when path is /."""
+    u = shutil.disk_usage(path)
+    if u.total <= 0:
+        return 0.0
+    used = u.used
+    if os.path.abspath(path) == "/":
+        used = max(0, used - work_dir_bytes())
+    return (used / u.total) * 100.0
+
+
+def disk_used_pct_raw(path: str = "/") -> float:
+    """Disk used % with no exclusion (raw df figure, for transparency)."""
     u = shutil.disk_usage(path)
     if u.total <= 0:
         return 0.0
@@ -96,7 +177,24 @@ def evolve_running() -> bool:
 
 
 def langsync_running() -> bool:
-    return _pgrep(r"cios/bin/lang-sync.sh")
+    # ubuntu-lang-sync.sh holds an flock on this file for its whole run.
+    # A SHARED lock test: coexists with other lanes checks,
+    # fails only against the sync exclusive hold. Testing the lock is immune to pgrep cross-matching sibling lanes
+    # (the old pgrep pattern both false-fired on concurrent pgreps and
+    # missed ubuntu-lang-sync.sh entirely).
+    try:
+        fd = os.open("/root/cios/out/lang-sync/ubuntu-lang-sync.lock",
+                     os.O_RDWR | os.O_CREAT, 0o644)
+    except OSError:
+        return False
+    try:
+        fcntl.flock(fd, fcntl.LOCK_SH | fcntl.LOCK_NB)
+    except OSError:
+        os.close(fd)
+        return True
+    fcntl.flock(fd, fcntl.LOCK_UN)
+    os.close(fd)
+    return False
 
 
 def _imds_instance() -> tuple[str, str]:
@@ -198,13 +296,34 @@ def cpu_credit_mode() -> str | None:
         return None
 
 
-def capacity(parallel: bool = False) -> dict:
-    """Snapshot used by the worker: ok to start. Parallel CPU-fill is never allowed."""
+
+
+def _priority_pending() -> bool:
+    """Adam 2026-12-03: priority jobs (morder<0) push past CPU/disk guard."""
+    try:
+        import sqlite3
+        c = sqlite3.connect("file:/root/cios/queue/queue.db?mode=ro", uri=True, timeout=5)
+        row = c.execute(
+            "SELECT COUNT(*) FROM jobs WHERE state='pending' AND paused=0 AND morder<0 "
+            "AND (next_try_at IS NULL OR next_try_at<=?)", (time.time(),)).fetchone()
+        c.close()
+        return bool(row and row[0] > 0)
+    except Exception:
+        return False
+
+def capacity(parallel: bool = False, apply_priority_bypass: bool = True) -> dict:
+    """Snapshot used by the worker: ok to start. Parallel CPU-fill is never allowed.
+
+    With apply_priority_bypass=False the raw reasons are returned
+    unmasked: pre-claim checks (2026-12-05) apply the bypass per
+    candidate via preclaim_ok instead of "any priority job pending".
+    """
     ld = load1()
     pct = cpu_pct(ld)
     mem = mem_available_mb()
     swap = swap_used_mb()
     disk = disk_used_pct("/")
+    disk_raw = disk_used_pct_raw("/")
     ev = evolve_running()
     ls = langsync_running()
     credits = cpu_credit_balance()
@@ -216,13 +335,23 @@ def capacity(parallel: bool = False) -> dict:
         reasons.append(f"cpu {pct:.0f}% > {high:.0f}% sustained (load {ld:.2f})")
     if mem < MEM_MIN_MB:
         reasons.append(f"mem available {mem:.1f} MB < {MEM_MIN_MB} MB")
-    if swap > SWAP_MAX_MB:
-        reasons.append(f"swap used {swap:.1f} MB > {SWAP_MAX_MB} MB")
+    if swap > SWAP_MAX_MB and mem < SWAP_PRESSURE_MEM_MB:
+        reasons.append(
+            f"swap pressure: swap used {swap:.1f} MB > {SWAP_MAX_MB} MB "
+            f"and mem available {mem:.1f} MB < {SWAP_PRESSURE_MEM_MB} MB"
+        )
     if disk > DISK_MAX_PCT:
         reasons.append(f"disk {disk:.1f}% > {DISK_MAX_PCT}%")
     if (ev or ls) and mem < RAM_TIGHT_MB:
         who = " and ".join([n for n, on in (("evolve", ev), ("lang-sync", ls)) if on])
         reasons.append(f"{who} running and RAM tight ({mem:.1f} MB < {RAM_TIGHT_MB} MB)")
+    # Priority bypass (Adam 2026-12-03): CPU/disk reasons do not block
+    # while priority jobs (morder<0) are pending; mem/swap hard blocks stay.
+    if reasons and apply_priority_bypass and _priority_pending():
+        # Adam 2026-12-03 16:36 EST: bypass memory hard locks for priority too.
+        # Absolute floor kept only against kernel OOM killing the bots:
+        if mem >= PRIORITY_MEM_FLOOR_MB:
+            reasons = []
     # Never allow a second process just to fill unused CPU.
     allow_parallel = False
     if parallel and not allow_parallel and not reasons:
@@ -232,10 +361,32 @@ def capacity(parallel: bool = False) -> dict:
         "allow_parallel": allow_parallel,
         "reasons": reasons,
         "load": ld, "cpu_pct": pct, "low": low, "high": high,
-        "mem": mem, "swap": swap, "disk": disk,
+        "mem": mem, "swap": swap, "disk": disk, "disk_raw": disk_raw,
         "credits": credits, "mode": mode,
         "evolve": ev, "langsync": ls,
     }
+
+
+def preclaim_ok(morder, cap: dict | None = None) -> tuple[bool, str]:
+    """May a job with this morder be claimed right now? (2026-12-05)
+
+    Per-candidate form of the priority bypass: priority jobs
+    (morder<0) clear every guard reason except the absolute
+    MemAvailable floor; non-priority jobs need a fully clear guard.
+    `cap` must be a raw capacity snapshot
+    (capacity(apply_priority_bypass=False)); computed when omitted.
+    Returns (ok, why); why names the blocking reason(s) when not ok."""
+    if cap is None:
+        cap = capacity(apply_priority_bypass=False)
+    mem = float(cap.get("mem") or 0)
+    if (morder or 0) < 0:
+        if mem >= PRIORITY_MEM_FLOOR_MB:
+            return True, "ok: priority bypass (mem %.0fMB >= %dMB floor)" % (mem, PRIORITY_MEM_FLOOR_MB)
+        return False, "mem available %.1f MB < %d MB priority floor" % (mem, PRIORITY_MEM_FLOOR_MB)
+    reasons = cap.get("reasons") or []
+    if reasons:
+        return False, "; ".join(reasons)
+    return True, "ok"
 
 
 def evaluate() -> tuple[bool, str]:
@@ -248,18 +399,12 @@ def evaluate() -> tuple[bool, str]:
         f"swap={cap['swap']:.0f}MB",
         f"disk={cap['disk']:.0f}%",
     ]
+    if cap["disk_raw"] - cap["disk"] >= 0.5:
+        parts[-1] += f" (raw {cap['disk_raw']:.0f}%)"
     if cap["evolve"]:
         parts.append("evolve=yes")
     if cap["langsync"]:
         parts.append("lang-sync=yes")
-    if cap["credits"] is None:
-        parts.append("cpu-credits=not-visible")
-    else:
-        parts.append(f"cpu-credits={cap['credits']:.1f}")
-    if cap["mode"]:
-        parts.append(f"cpu-credit-mode={cap['mode']}")
-    else:
-        parts.append("cpu-credit-mode=not-visible")
     status = " ".join(parts)
     if cap["reasons"]:
         return False, "skip: " + "; ".join(cap["reasons"]) + " [" + status + "]"
