@@ -1,0 +1,8 @@
+fn matmul(A: [[f64]], B: [[f64]]) -> [[f64]] {
+  let m = A.len()
+  let n = B[0].len()
+  let p = B.len()
+  let C = [[0.0; n]; m]
+  for i in 0..m { for j in 0..n { for k in 0..p { C[i][j] += A[i][k] * B[k][j] } } }
+  C
+}
