@@ -1,5 +1,17 @@
 #include <stdint.h>
 
+typedef int32_t fixed_t;
+#define FIXED_SHIFT 16
+
+static inline fixed_t fixed_add(fixed_t a, fixed_t b) {
+    return a + b;
+}
+
+static inline fixed_t fixed_mul(fixed_t a, fixed_t b) {
+    return (fixed_t)(((int64_t)a * b) >> FIXED_SHIFT);
+}
+#include <stdint.h>
+
 int skynet_vec_add_range(const int *a, const int *b, int *c, size_t n, int lo, int hi) {
     for (size_t i = 0; i < n; ++i) {
         long sum = (long)a[i] + b[i];
