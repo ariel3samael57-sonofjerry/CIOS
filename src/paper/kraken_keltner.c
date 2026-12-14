@@ -1,5 +1,20 @@
 #include <stdint.h>
 
+void keltner_channel(double *close, double *high, double *low, int n, double *mid, double *upper, double *lower) {
+    double ema = close[0];
+    double atr = high[0] - low[0];
+    for (int i = 1; i < n; i++) {
+        ema = ema * 0.9 + close[i] * 0.1;
+        double tr = high[i] - low[i];
+        if (tr < close[i-1] - low[i]) tr = close[i-1] - low[i];
+        if (tr < high[i] - close[i-1]) tr = high[i] - close[i-1];
+        atr = atr * 0.9 + tr * 0.1;
+        mid[i] = ema;
+        upper[i] = ema + 2.0 * atr;
+        lower[i] = ema - 2.0 * atr;
+    }
+}
+
 static inline int32_t keltner_breakout(const int32_t *close, const int32_t *high, const int32_t *low, int32_t period, int32_t mult, int32_t n) {
     if (n < period) return 0;
     int64_t sum = 0, atr_sum = 0;
