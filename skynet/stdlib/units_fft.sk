@@ -1,0 +1,9 @@
+## Units-aware FFT
+fn fft_units(x, unit) {
+  let n = len(x)
+  if n <= 1 { return x }
+  let even = fft_units(x[0::2], unit)
+  let odd = fft_units(x[1::2], unit)
+  let t = [odd[k] * exp(-2i*pi*k/n) * unit for k in 0..n/2]
+  even + t, even - t
+}
