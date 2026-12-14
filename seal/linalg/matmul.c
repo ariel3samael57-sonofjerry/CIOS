@@ -1,0 +1,14 @@
+#include <stdint.h>
+
+void seal_matmul_f64(const double *a, const double *b, double *c,
+                     uint32_t m, uint32_t n, uint32_t p) {
+    for (uint32_t i = 0; i < m; i++) {
+        for (uint32_t j = 0; j < p; j++) {
+            double s = 0.0;
+            for (uint32_t k = 0; k < n; k++) {
+                s += a[i * n + k] * b[k * p + j];
+            }
+            c[i * p + j] = s;
+        }
+    }
+}
