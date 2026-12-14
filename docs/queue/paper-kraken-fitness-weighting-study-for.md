@@ -27,3 +27,12 @@ This paper-only research slice examines fitness weighting between profit factor 
 Kernel sources such as paper_kraken.c, fitness.c, fitness_calmar.c, and paper_fitness.c supply the base metrics. The approach adds explicit weighting logic that scales profit factor by a drawdown penalty term derived from observed equity curves. Changes target real computation paths rather than stubs or comments. Tests must fail on the prior version and pass after the update, with host gate verification and green CI results required before merge.
 
 Evidence consists of captured test output plus the exact unified diff that produced the passing run. The document records only additive updates to the queue directory. Total length and format follow the 120-300 word plain ASCII rule with no code fences.
+
+<!-- drafted by the CIOS dev queue (job #10932, model tier large); merged on green CI, reported -->
+## Paper Kraken: Fitness weighting study for profit factor vs Sharpe
+
+This section records a paper-only multi-objective analysis of fitness weighting between profit factor and Sharpe ratio inside the CIOS kernel. All work stays on testnet or simulated data with no mainnet activity, real wallets, keys, or live orders. The study employs cios-model through the ordered fallback chain of gemini, groq, openrouter, and local execution to generate and refine weighting coefficients.
+
+Kernel sources supply the required logic through existing paper fitness, kraken backtest, and weighting modules. Changes target real computation paths rather than stubs or comments. Tests are constructed to fail without the weighting update, then pass after the minimal edit. Host gate verification and CI checks must both report green before any merge.
+
+Evidence consists of captured test output plus the exact unified diff that produced the result. The approach follows additive documentation rules and avoids any overwrite of prior Drive content. Word count and format constraints ensure the section remains concise and directly usable for later reference.
