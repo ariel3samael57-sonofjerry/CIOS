@@ -1,0 +1,5 @@
+## numeric edge vectors
+vec1: [0, -0, 1e-308, 1e308, NaN, Inf]
+vec2: [0x0, 0b0, 9223372036854775807, -9223372036854775808]
+assert type(vec1) == numeric[]
+assert type(vec2) == int64[]
