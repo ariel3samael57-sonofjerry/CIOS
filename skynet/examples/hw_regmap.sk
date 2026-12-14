@@ -1,0 +1,8 @@
+## hw regmap parser
+fn parse_regmap(map: str) -> map {
+  regs = {}
+  for line in split(map, "\n") {
+    if starts(line, "REG ") { regs[trim(line[4:])] = 1 }
+  }
+  return regs
+}
