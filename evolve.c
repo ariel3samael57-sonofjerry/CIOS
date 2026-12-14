@@ -1,3 +1,10 @@
+#include <stdint.h>
+
+double paper_evolve_drag(double fitness, double tx_fee_bps) {
+    if (fitness <= 0.0) return fitness;
+    double drag = fitness * (tx_fee_bps / 10000.0);
+    return fitness - drag;
+}
 #include <stddef.h>
 
 int stochastic_crossover(int k, int d) {
