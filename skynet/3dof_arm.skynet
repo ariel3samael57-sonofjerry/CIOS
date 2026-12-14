@@ -1,0 +1,5 @@
+func fk(l1,l2,l3,t1,t2,t3):
+  x = l1*cos(t1)+l2*cos(t1+t2)+l3*cos(t1+t2+t3)
+  y = l1*sin(t1)+l2*sin(t1+t2)+l3*sin(t1+t2+t3)
+  z = 0
+  return (x,y,z)
