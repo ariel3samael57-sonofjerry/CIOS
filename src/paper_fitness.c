@@ -1,5 +1,12 @@
 #include <stdint.h>
 
+double multi_timeframe_momentum_score(const double *closes, size_t n, int tf1, int tf2) {
+    if (n < (size_t)(tf2 + 2)) return 0.0;
+    double m1 = (closes[n-1] - closes[n-tf1]) / closes[n-tf1];
+    double m2 = (closes[n-1] - closes[n-tf2]) / closes[n-tf2];
+    return (m1 + m2) * 0.5;
+}
+
 double paper_fitness(double ret[], size_t n, double max_dd_dur) {
     double sum = 0.0;
     for (size_t i = 0; i < n; i++) sum += ret[i];
