@@ -35,3 +35,8 @@ double skynet_linalg_det(const double *m, size_t n) {
 double skynet_linalg_det2(const double m[2][2]) {
     return m[0][0]*m[1][1] - m[0][1]*m[1][0];
 }
+
+double det(double *m, int n) {
+	if (n == 2) return det2x2((double(*)[2])m);
+	return 0.0; /* stub for larger */
+}
