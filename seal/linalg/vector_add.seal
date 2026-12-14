@@ -1,0 +1,4 @@
+// unit-tagged vector add
+fn vadd(a: vec3<f32>@m, b: vec3<f32>@m) -> vec3<f32>@m {
+    a + b
+}
