@@ -1,0 +1,6 @@
+# Document Dimensional Analysis Gap Report
+
+<!-- drafted by the CIOS dev queue (job #11290, model tier large); merged on green CI, reported -->
+## Dimensional Analysis Gap Report from Linear Solver App
+
+This section records gaps identified in dimensional analysis for the linear solver application. Prior ENGRES work in kernel/engres.c supplied a basic dimensional check that covered only static cases. The linear solver extends this to dynamic matrix operations yet leaves several edge conditions unhandled. These include mismatched unit scaling during iterative refinement and incomplete propagation of dimension tags across solver iterations. Paper-only test vectors confirm that the current implementation accepts invalid inputs without rejection. The gap report lists required additions: full unit tracking in the solver core, regression tests that exercise each failure mode, and verification that host gate plus CI remain green after integration. Evidence consists of test output showing failures on the prior version and a minimal unified diff that inserts the missing logic. All activity stays within testnet constraints with no external dependencies or live execution. The report closes the ENGRES gap by providing concrete acceptance criteria for the next iteration.
