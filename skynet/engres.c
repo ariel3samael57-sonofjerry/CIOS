@@ -1,5 +1,20 @@
 #include <stdint.h>
 
+typedef struct { uint64_t t; void (*h)(void*); void* a; } ev_t;
+static ev_t q[8]; static int n;
+
+void engres_push(uint64_t t, void (*h)(void*), void* a) {
+    if (n < 8) { q[n].t = t; q[n].h = h; q[n].a = a; n++; }
+}
+
+uint64_t engres_step(uint64_t now) {
+    int i = 0; while (i < n) {
+        if (q[i].t <= now) { q[i].h(q[i].a); q[i] = q[--n]; }
+        else i++;
+    }
+    return now;
+}
+
 typedef struct {
     int64_t value;
     uint8_t dim[4];
