@@ -1,4 +1,14 @@
 #include <stdint.h>
+static int regime_gate(int64_t price, int64_t vol) { return vol > 1000 && price > 0; }
+int dual_ma_crossover(int64_t *prices, int n, int short_w, int long_w) {
+  if (n < long_w || !regime_gate(prices[n-1], 1200)) return 0;
+  int64_t s = 0, l = 0;
+  for (int i = n-short_w; i < n; i++) s += prices[i];
+  for (int i = n-long_w; i < n; i++) l += prices[i];
+  int64_t ma_s = s / short_w, ma_l = l / long_w;
+  return (ma_s > ma_l) ? 1 : (ma_s < ma_l) ? -1 : 0;
+}
+#include <stdint.h>
 #include <stddef.h>
 
 void paper_kraken_synth(uint64_t *buf, size_t len, uint64_t seed, uint32_t rarity) {
