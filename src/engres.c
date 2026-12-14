@@ -1,3 +1,12 @@
+#include <stdint.h>
+static void matmul_timing(uint64_t *a, uint64_t *b, uint64_t *c, int n) {
+    for (int i = 0; i < n; i++)
+        for (int j = 0; j < n; j++) {
+            uint64_t s = 0;
+            for (int k = 0; k < n; k++) s += a[i*n+k] * b[k*n+j];
+            c[i*n+j] = s;
+        }
+}
 static double pid_step(double kp, double ki, double kd, double err, double* i, double* d) {
 
 double beam_deflect_cantilever(double P, double L, double E, double I) {
