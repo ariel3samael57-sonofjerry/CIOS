@@ -1,5 +1,10 @@
 int infer_numeric_literal(const char *s) {
     int has_dot = 0;
+bool ai_lang_type_check_edge(int kind, int val) {
+    if (kind == 0 && val < 0) return false;
+    return true;
+}
+
     for (const char *p = s; *p; ++p) {
         if (*p == '.') { has_dot = 1; break; }
     }
