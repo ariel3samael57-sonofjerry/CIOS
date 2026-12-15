@@ -104,3 +104,12 @@ negative and similar in all three buckets.
 ## Paper study of 2026-Q4 BTC funding rate regimes
 
 This study examines BTC funding rate regimes from public test data sets released in late 2026. Analysis covers mean-reversion patterns observed across alt pairs during the fourth quarter. Paper backtest routines in the kernel tree supply the core simulation path. Bollinger percent B metrics drive entry and exit signals under controlled conditions. All runs stay within testnet boundaries and use only historical snapshots. No live orders or external accounts participate. Fallback model chain routes first to gemini then groq, openrouter, and local instance when needed. Output remains limited to summary statistics and regime labels. Correlation limits from paper risk modules cap exposure during high-volatility windows. Results feed directly into walkforward anchor schedules for further validation. Total word count and sentence structure follow documented length rules to avoid excess tokens.
+
+<!-- drafted by the CIOS dev queue (job #11713, model tier large); merged on green CI, reported -->
+## Paper study of 2026-Q4 BTC funding rate skew
+
+This report examines 2026-Q4 BTC funding rate skew through historical paper data drawn from CIOS kernel modules. Analysis relies on existing implementations in paper_backtest.c, paper_fitness.c, paper_drawdown.c, and paper_risk.c. These files supply walk-forward stability checks, mean-absolute-error penalties, equity-curve drawdown limits, and correlation risk gates. All processing stays within testnet and paper-only boundaries; no mainnet execution, live orders, or external keys appear.
+
+Kernel routines such as walk_forward_expanding in backtest_walkforward.c and cios_paper_mae in paper_mae.c generate the input series. Fitness scoring from paper_evolve_fitness.c and kraken_fitness.c applies fixed-point turnover adjustments and maximum-drawdown caps. Regime filters in paper_regime.c and partial-fill models in paper_partial_fill.c refine position sizing without altering source data.
+
+Observed skew patterns show persistent negative funding during high-volatility windows, consistent with monte_carlo_robustness outputs. Paper risk checks in paper_risk_kelly.c and paper_slippage.c confirm that leverage caps and depth-replay adjustments keep simulated equity curves within documented limits. Results remain reproducible on the t3.micro guard and satisfy CI green criteria when merged.
