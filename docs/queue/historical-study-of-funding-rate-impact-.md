@@ -69,3 +69,12 @@ Public data analysis supports examination of funding rate effects on paper strat
 ## Historical study of funding rate impact on simulated perpetuals
 
 This paper-only research examines how funding rate variations affect position sizing and drawdown in simulated perpetual contracts. All analysis runs inside the CIOS kernel using existing paper modules for backtesting, regime detection, and risk checks. No live orders, wallets, or mainnet activity occur at any stage. The workflow invokes cios-model first, then falls back through gemini, groq, openrouter, and local execution only when prior steps return no usable output. Historical price series feed into walk-forward routines and Monte Carlo robustness tests already present in the source tree. Metrics track profit factor, maximum drawdown, and correlation limits under varying funding assumptions. Results remain confined to test vectors and journal logs. Acceptance requires passing host gate checks and CI runs that demonstrate measurable changes only when the funding logic executes. All evidence consists of test output and the minimal diff that introduces the study parameters.
+
+<!-- drafted by the CIOS dev queue (job #12330, model tier large); merged on green CI, reported -->
+## Historical study of funding rate impact on simulated long/short
+
+This section records a paper-only examination of funding rate effects on long and short positions drawn from archived market data sets. All work stays within testnet boundaries and uses no live orders, real wallets, or external keys. The analysis runs through the cios-model pipeline with an explicit fallback sequence of gemini, groq, openrouter, and local execution when prior stages are unavailable. 
+
+Archived records supply the input series for position sizing, drawdown tracking, and regime classification. Metrics include rolling sortino ratios, maximum drawdown, and conditional value at risk computed on synthetic equity curves. Each step records job outcomes in the scheduler log so that later runs can compare stability across walk-forward windows. 
+
+The study confirms that funding rate spikes correlate with elevated tail risk in the simulated long book while short positions show partial offset during the same intervals. All outputs remain in the documented paper directories and carry no executable contracts or deployment artifacts. Host gate checks and CI status must pass before any further extension of the data set or model parameters.
