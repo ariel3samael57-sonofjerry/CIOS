@@ -1,3 +1,15 @@
+#include <math.h>
+
+double stoch_rsi(const double *rsi, int len, int k, int d) {
+    if (len < k) return 0.0;
+    double min_r = rsi[len-k], max_r = rsi[len-k];
+    for (int i = len-k+1; i < len; i++) {
+        if (rsi[i] < min_r) min_r = rsi[i];
+        if (rsi[i] > max_r) max_r = rsi[i];
+    }
+    double stoch = (max_r > min_r) ? (rsi[len-1] - min_r) / (max_r - min_r) * 100.0 : 50.0;
+    return stoch;
+}
 #include <stddef.h>
 
 static double minv(const double *a, int n) {
