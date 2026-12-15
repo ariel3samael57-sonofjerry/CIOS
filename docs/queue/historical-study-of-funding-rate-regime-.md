@@ -1,0 +1,6 @@
+# Historical Study Of Funding Rate Regime 
+
+<!-- drafted by the CIOS dev queue (job #13123, model tier large); merged on green CI, reported -->
+## Historical study of funding rate regime shifts 2024-2026
+
+This paper-only report reviews public historical series on funding rate changes from 2024 through 2026. All processing stays inside test and replay environments with no external orders or accounts. Kernel components supply the required regime logic through adx slope threshold walkers and walk forward expanders. These routines classify market states by slope direction and minimum training length before each step. Expanding window sessions replay returns to measure stability across detected shifts. Fitness scoring applies rolling beta checks and drawdown limits drawn from existing paper modules. Public data feeds are ingested via csv stubs and journaled for audit. No mainnet paths or live keys appear at any stage. Validation requires host gate checks plus CI passage on the test vectors before any merge. The approach records 198 prior job outcomes with emphasis on the single successful test vectors case. Output remains limited to factual counts of regime crossings and associated fitness values.
