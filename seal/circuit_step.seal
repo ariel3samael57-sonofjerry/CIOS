@@ -1,0 +1,7 @@
+fn step(c: Circuit, dt: f64) -> Circuit {
+  let mut next = c.clone()
+  for n in 0..c.nodes.len() {
+    next.volt[n] = c.volt[n] + dt * c.current[n]
+  }
+  next
+}
