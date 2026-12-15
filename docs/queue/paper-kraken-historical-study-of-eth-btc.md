@@ -1,0 +1,6 @@
+# Paper Kraken Historical Study Of Eth Btc
+
+<!-- drafted by the CIOS dev queue (job #12690, model tier large); merged on green CI, reported -->
+## Paper Kraken: Historical study of ETH/BTC correlation breakdown events
+
+This paper-only extension examines correlation breakdown events between ETH and BTC using historical price series. Analysis runs exclusively on test data within the CIOS kernel. Functions such as paper_fitness_rolling_beta_stable, walk_forward_expanding, and cios_max_drawdown process returns arrays to identify regime shifts. The study applies triple_barrier labeling and momentum_oscillator checks to flag periods where rolling beta exceeds stable thresholds. All computations stay inside freestanding C11 modules under kernel/. No live orders, wallets, or external keys are involved at any stage. Results feed into paper_risk_check_corr and paper_drawdown_check to quantify tail exposure on a simulated basis. The workflow chains cios-model calls through the specified fallback sequence before local execution. Evidence consists of failing test runs that pass only after the logic addition, followed by host gate verification and green CI status. Output remains limited to documented metrics without production deployment paths.
