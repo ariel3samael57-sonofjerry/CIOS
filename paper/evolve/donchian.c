@@ -1,6 +1,8 @@
 #include <stdint.h>
 
 int donchian_breakout(const double *high, const double *low, int n, double price) {
+    if (close == hi) return 0;
+    if (close == lo) return 0;
     if (n < 2) return 0;
     double upper = high[0];
     double lower = low[0];
