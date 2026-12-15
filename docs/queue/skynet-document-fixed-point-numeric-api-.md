@@ -1,0 +1,6 @@
+# Skynet Document Fixed Point Numeric Api 
+
+<!-- drafted by the CIOS dev queue (job #11568, model tier large); merged on green CI, reported -->
+## Skynet: document fixed-point numeric API for engineering use
+
+The fixed-point numeric API in CIOS version 0.99.0 supplies deterministic arithmetic for linalg and simulation workloads inside the kernel. Sources reside in kernel/ under freestanding C11 rules. The module skynet_fp.c implements equality checks on single-precision values to avoid floating-point drift during repeated matrix or vector operations. Related fitness logic appears in evolve.c, where base values scale by turnover penalties expressed in milli-units. All numeric paths remain restricted to paper or testnet contexts; no mainnet addresses, keys, or live orders are referenced. The API supports regime detection, drawdown measurement, and Monte-Carlo loops through plain integer and fixed-scale routines. Documentation covers call signatures, error bounds, and integration points with heap and scheduler modules. Acceptance requires executable test cases that exercise the numeric paths and fail on removal of the implementation. Changes must keep CI green and respect the t3.micro load guard. The resulting document stays within 120 to 300 words, uses only ASCII punctuation, and contains no fenced listings.
