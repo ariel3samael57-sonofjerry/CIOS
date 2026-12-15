@@ -1,5 +1,18 @@
 #include <stdint.h>
 
+int donchian_breakout(int period, const int32_t *high, const int32_t *low, const int32_t *close, int n) {
+  if (n < period) return 0;
+  int32_t hh = high[0];
+  int32_t ll = low[0];
+  for (int i = 1; i < period; i++) {
+    if (high[i] > hh) hh = high[i];
+    if (low[i] < ll) ll = low[i];
+  }
+  if (close[n-1] > hh) return 1;
+  if (close[n-1] < ll) return -1;
+  return 0;
+}
+
 static inline uint32_t donchian_width(uint32_t *high, uint32_t *low, size_t n) {
     if (!n) return 0;
     uint32_t hi = high[0], lo = low[0];
