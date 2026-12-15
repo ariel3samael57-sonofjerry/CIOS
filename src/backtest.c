@@ -1,3 +1,9 @@
+#include "cios.h"
+
+int walk_forward_backtest(void) {
+    /* paper dual time frame rules only */
+    return 0;
+}
 /* paper-only walk-forward dual-regime EMA */
 static int backtest_ema(double *px, int n, int fast, int slow) {
     double efast=px[0], eslow=px[0]; int pos=0, trades=0;
