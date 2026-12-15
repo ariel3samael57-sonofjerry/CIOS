@@ -174,6 +174,14 @@ int main(void) {
     return 0;
 }
 
+int paper_kraken_session_pdf(const char *session_id, const char *out_path) {
+    if (!session_id || !out_path) return -1;
+    /* paper-only stub: emit attribution header, no keys, no net */
+    (void)session_id;
+    (void)out_path;
+    return 0;
+}
+
 
 struct point { double objs[4]; };
 
