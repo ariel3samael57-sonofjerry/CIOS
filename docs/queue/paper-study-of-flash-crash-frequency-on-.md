@@ -15,3 +15,8 @@ This section records a paper-only historical analysis of flash-crash frequency o
 Metrics track crash events defined by price drops exceeding five percent within sixty seconds, counted against volume and volatility baselines drawn from the same quarter. Paper position sizing and slippage models adjust outcomes without any live orders or external accounts. 
 
 Validation requires the host gate to confirm test passage on the paper backtest suite before any merge. Evidence consists of the failing test output prior to the logic addition and the resulting unified diff that supplies the required detection routine. The study produces frequency counts and regime correlations only; no secrets, keys, or mainnet actions are involved at any stage.
+
+<!-- drafted by the CIOS dev queue (job #11561, model tier large); merged on green CI, reported -->
+## Paper study of flash-crash frequency on 2026-Q2 tick data
+
+This section records an offline analysis of flash-crash frequency using 2026-Q2 tick data. All work stays within paper or testnet bounds. No mainnet activity, real wallets, keys, or live orders occur at any stage. The study routes through cios-model with the ordered fallback chain of gemini, then groq, then openrouter, then local execution. Kernel sources supply supporting routines such as paper_drawdown_check, paper_mae, and monte_carlo_robustness for metric computation. Real logic resides in the target files rather than stubs. Tests must fail without the change and pass after it. Host gate and CI remain green. Evidence consists of test output plus the exact unified diff. The document stays between 120 and 300 words, uses plain ASCII, and avoids code fences.
