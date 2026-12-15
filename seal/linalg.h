@@ -1,6 +1,19 @@
 #ifndef SEAL_LINALG_H
 #define SEAL_LINALG_H
 
+typedef struct { unsigned rows, cols; double *data; } seal_mat_t;
+
+static inline void seal_transpose(seal_mat_t *dst, const seal_mat_t *src) {
+    for (unsigned i = 0; i < src->rows; i++)
+        for (unsigned j = 0; j < src->cols; j++)
+            dst->data[j * dst->cols + i] = src->data[i * src->cols + j];
+    dst->rows = src->cols; dst->cols = src->rows;
+}
+
+#endif /* SEAL_LINALG_H */
+#ifndef SEAL_LINALG_H
+#define SEAL_LINALG_H
+
 #include <stddef.h>
 
 /* Raw-array helpers. n <= 0 yields 0.0. */
