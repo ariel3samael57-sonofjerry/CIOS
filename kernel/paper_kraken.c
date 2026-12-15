@@ -1,5 +1,23 @@
 #include <stdint.h>
 
+typedef struct { uint64_t asset; int64_t qty; } pos_t;
+
+int64_t paper_backtest(const pos_t *p, uint32_t n, const int64_t *px) {
+    int64_t v = 0;
+    for (uint32_t i = 0; i < n; i++) {
+        v += p[i].qty * px[i];
+    }
+    return v;
+}
+
+int kraken_validate(uint32_t assets) {
+    if (assets == 0) return 0;
+    pos_t p[1] = {{1, 100}};
+    int64_t px[1] = {42};
+    return paper_backtest(p, 1, px) == 4200;
+}
+#include <stdint.h>
+
 int walk_forward_stability(uint32_t *params, size_t n, size_t window) {
     if (!params || n < 2 * window) return 0;
     size_t stable = 0;
