@@ -29,3 +29,12 @@ This section documents a paper-only correlation analysis between BTC and selecte
 Kernel modules such as paper_risk.c, paper_backtest.c, and kraken_fitness.c supply the required statistical primitives. These files implement fixed-point fitness scoring, maximum drawdown tracking, and regime filters that operate exclusively on synthetic or archived price series. The study records pairwise correlation coefficients over rolling windows and stores results in RAMFS for later inspection by the scheduler.
 
 Test vectors confirm that correlation outputs change only when the underlying replay data or window parameters are altered. Host gate checks and CI runs remain green provided the paper-only guard in risk_paper.c stays active. Evidence consists of the passing test log and the minimal unified diff that added the correlation routine to the existing paper fitness path. All operations respect the t3.micro load limit and produce additive Drive entries only.
+
+<!-- drafted by the CIOS dev queue (job #13029, model tier large); merged on green CI, reported -->
+## Historical correlation study between BTC and ETH for paper risk module
+
+This section documents a paper-only analysis of historical price correlations between BTC and ETH. The study supports the CIOS paper risk module by quantifying co-movement patterns from offline datasets. All processing occurs in testnet or simulated environments with no connection to live markets, wallets, or external keys.
+
+Analysis begins with cios-model using the fallback chain of gemini, then groq, then openrouter, and finally local execution if prior steps are unavailable. Input consists of timestamped return series for both assets. The module computes rolling Pearson coefficients over multiple windows to identify regime shifts. Results feed directly into paper risk checks such as position sizing limits and drawdown thresholds.
+
+The workflow records each model invocation outcome and stores summary statistics in the kernel journal. No production data paths are exercised. Validation requires that the correlation logic executes without stubs and that associated tests fail when the implementation is removed. Host gate checks and CI status must both report green before the document is accepted. Evidence includes captured test logs and the exact unified diff that introduced the functional change.
