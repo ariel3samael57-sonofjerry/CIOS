@@ -1,0 +1,5 @@
+unit Volt = kg*m^2/(s^3*A)
+unit Ohm = kg*m^2/(s^3*A^2)
+unit Ampere = A
+fn resistance(v: Volt, i: Ampere) -> Ohm { v / i }
+fn power(v: Volt, i: Ampere) -> Watt { v * i }
