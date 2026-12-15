@@ -1,3 +1,8 @@
+float cios_vdot(const float *a, const float *b, int n) {
+    float s = 0.0f;
+    for (int i = 0; i < n; i++) s += a[i] * b[i];
+    return s;
+}
 #include <math.h>
 
 vec3 vec3_cross(vec3 a, vec3 b) {
