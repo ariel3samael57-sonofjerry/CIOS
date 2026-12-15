@@ -1,4 +1,14 @@
 #include <math.h>
+double mean_reversion_backtest(const double *prices, size_t n, double threshold) {
+    double pos = 0.0, pnl = 0.0;
+    for (size_t i = 1; i < n; i++) {
+        double dev = prices[i] - prices[i-1];
+        if (dev < -threshold && pos <= 0.0) pos = 1.0;
+        else if (dev > threshold && pos >= 0.0) pos = -1.0;
+        pnl += pos * dev;
+    }
+    return pnl;
+}
 
 bool is_high_vol_session(int hour_utc) {
     if (hour_utc < 0 || hour_utc > 23) return false;
