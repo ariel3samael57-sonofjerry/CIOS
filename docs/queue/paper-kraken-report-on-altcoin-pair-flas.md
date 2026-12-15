@@ -1,0 +1,6 @@
+# Paper Kraken Report On Altcoin Pair Flas
+
+<!-- drafted by the CIOS dev queue (job #12763, model tier large); merged on green CI, reported -->
+## Paper Kraken: Report on altcoin pair flash-crash recovery patterns
+
+This paper-only historical volatility study examines recovery patterns after simulated flash crashes in altcoin pairs. It draws on kernel modules for backtesting, drawdown measurement, and regime detection. Walk-forward expanding tests combined with rolling beta stability checks track how equity curves respond to sudden drops. Fitness functions apply turnover penalties and maximum drawdown limits to score candidate recoveries. Correlation risk gates and partial profit scaling rules bound position sizes during high-volatility windows. Monte carlo runs and expected shortfall tail metrics provide robustness evidence across repeated sessions. All work stays inside test vectors and paper environments. No live orders, wallets, or mainnet connections occur. Test outputs confirm that logic changes produce measurable improvements only when the updated code is present. Host gate checks and CI results remain green before any merge. The resulting report summarizes observed recovery times and stability scores under controlled conditions.
