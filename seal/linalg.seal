@@ -1,3 +1,9 @@
+fn linalg_solve_circuit(A: matrix, b: vec) -> vec {
+  // gaussian elimination for simulation
+  let n = A.rows;
+  for i in 0..n { pivot(A, b, i); eliminate(A, b, i); }
+  back_substitute(A, b)
+}
 func dot(v1: vec, v2: vec) -> scalar {
     assert(len(v1) == len(v2))
     sum: scalar = 0
