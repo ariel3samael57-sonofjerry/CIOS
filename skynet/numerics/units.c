@@ -18,6 +18,18 @@ int units_div(int dim_a, int dim_b) {
 }
 
 typedef struct {
+    int64_t value;
+    int8_t dims[7];
+} dim_t;
+
+int dim_eq(dim_t a, dim_t b) {
+    for (int i = 0; i < 7; i++)
+        if (a.dims[i] != b.dims[i])
+            return 0;
+    return 1;
+}
+
+typedef struct {
     int mass;
     int length;
     int time;
