@@ -1,5 +1,10 @@
 double paper_fitness_momentum(double prev, double curr) {
   if (mdd <= 0.0) return ret;
+double paper_multi_obj_fitness(double profit, double drawdown, double pf) {
+    if (pf <= 0.0) pf = 1.0;
+    return (profit * pf) - (drawdown * 0.5);
+}
+
   double calmar = ret / mdd;
   return ret + 0.25 * calmar;
 }
