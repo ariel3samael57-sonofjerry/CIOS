@@ -1,3 +1,10 @@
+static int obv_candidate(int vol, int close, int prev_close, int* pool) {
+    static long obv = 0;
+    if (close > prev_close) obv += vol;
+    else if (close < prev_close) obv -= vol;
+    if (obv > 0) { pool[0] = 1; return 1; }
+    return 0;
+}
 #include <stdint.h>
 
 int32_t obv_trend_confirm(const int32_t *prices, const int32_t *volumes, size_t n) {
