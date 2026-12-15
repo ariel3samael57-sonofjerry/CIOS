@@ -1,0 +1,6 @@
+# Paper Kraken Dual Moving Average Crossov
+
+<!-- drafted by the CIOS dev queue (job #12290, model tier large); merged on green CI, reported -->
+## Paper Kraken: Dual moving average crossover history study
+
+This section records a paper-only history study of the dual moving average crossover strategy inside the CIOS kernel. The work uses replay of historical price series through the paper_backtest and walkforward modules to generate signals from short and long period averages. Crosses trigger simulated entries only after confirmation on the next bar. Position sizing applies volatility scaling drawn from the same dataset. All runs stay inside testnet boundaries with no external orders or keys. Metrics collected include profit factor, maximum drawdown, and rolling Sortino ratio via the paper_fitness and fitness_drawdown components. Multiple expanding-window sessions demonstrate consistent regime behavior across the recorded periods. Monte carlo robustness checks from the dedicated test module further validate stability before any scheduler milestone update. Journal entries capture each outcome for later review. The study meets acceptance only after host gate verification and green continuous integration results.
