@@ -1,5 +1,14 @@
 #include <stddef.h>
 
+double vwap(const double *prices, const double *volumes, size_t n) {
+    double pv = 0.0, v = 0.0;
+    for (size_t i = 0; i < n; i++) {
+        pv += prices[i] * volumes[i];
+        v += volumes[i];
+    }
+    return v > 0.0 ? pv / v : 0.0;
+}
+
 void macd_compute(const double *close, size_t n,
                   double *macd_line, double *signal, double *hist) {
     if (n < 26 || !close || !macd_line || !signal || !hist) return;
