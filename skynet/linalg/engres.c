@@ -1,3 +1,21 @@
+#include <stddef.h>
+
+static double dot(const double *a, const double *b, size_t n) {
+    double s = 0.0;
+    for (size_t i = 0; i < n; i++) s += a[i] * b[i];
+    return s;
+}
+
+void engres_eigen_2x2(const double m[4], double vals[2]) {
+    double a = m[0], b = m[1], c = m[2], d = m[3];
+    double t = a + d;
+    double det = a * d - b * c;
+    double disc = t * t - 4.0 * det;
+    if (disc < 0.0) disc = 0.0;
+    double s = (disc > 0.0) ? __builtin_sqrt(disc) : 0.0;
+    vals[0] = (t + s) * 0.5;
+    vals[1] = (t - s) * 0.5;
+}
 double engres_solve(double g[4][4], double v[4]) {
   for (int i=0; i<3; i++) {
     double piv = g[i][i];
