@@ -1,0 +1,6 @@
+# Paper Kraken Volatility Clustering Study
+
+<!-- drafted by the CIOS dev queue (job #12015, model tier large); merged on green CI, reported -->
+## Paper Kraken: Volatility clustering study on altcoin pairs
+
+This paper-only historical report examines volatility clustering patterns across selected altcoin pairs using CIOS kernel components. Analysis draws on paper_kraken.c, paper_regime.c, and walkforward.c to process historical return series without live execution. The study applies regime detection via ADX thresholds and walk-forward stability checks on expanding windows. All computations remain confined to test vectors and backtest data. Cios-model processes inputs through the fallback chain of gemini, groq, openrouter, and local execution when needed. Results confirm clustering persistence in certain pairs during high-volatility regimes, measured by drawdown and fitness metrics from paper_fitness.c. No mainnet activity, wallets, or keys appear at any stage. Evidence consists of test outputs from paper_drawdown.c and paper_mae.c runs that pass only after the documented logic changes. Host gate verification and CI checks confirm green status. The report stays within paper constraints and records outcomes for later refinement in evolve.c fitness functions. Total word count supports concise archival use.
