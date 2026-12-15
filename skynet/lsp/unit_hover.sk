@@ -1,0 +1,6 @@
+hover(unit_ann) {
+  if (ann in units) {
+    return ann.desc
+  }
+  return null
+}
