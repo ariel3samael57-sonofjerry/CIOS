@@ -1,0 +1,5 @@
+# Paper Study Of Correlation Between Fundi
+
+<!-- drafted by the CIOS dev queue (job #11785, model tier large); merged on green CI, reported -->
+## Paper study of correlation between funding rates and drawdowns
+This section examines links between funding rates and drawdowns using only 2026 test data in paper mode. CIOS kernel modules supply the required paper backtest and risk tools. Files such as paper_drawdown.c and paper_fitness.c provide drawdown calculations and fitness scoring. Paper_risk.c and paper_position_manager.c handle position sizing and risk checks without live execution. The study runs walk-forward tests via walkforward.c and regime filters from paper_regime.c. Correlation is measured by feeding equity curves from paper_mae.c into fitness_drawdown.c routines. All runs stay inside testnet bounds and use the documented scheduler scores for test_vectors. Output consists of plain numeric summaries that confirm or refute rate-drawdown ties. The approach follows CIOS rules for additive changes only and green CI before any merge. Evidence comes from repeated host-gate runs that pass only when the paper logic executes fully.
