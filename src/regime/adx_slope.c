@@ -1,5 +1,11 @@
 #include <stdint.h>
 
+int regime_adx_slope_ok(int16_t adx, int16_t slope, int16_t thresh) {
+    if (adx < 20) return 0;
+    if (slope < thresh) return 0;
+    return 1;
+}
+
 int adx_slope_filter(int16_t adx, int16_t prev_adx) {
     int16_t slope = adx - prev_adx;
     if (slope < 0) slope = -slope;
