@@ -1,0 +1,6 @@
+# Paper Kraken 2026 Q4 Volatility Clusteri
+
+<!-- drafted by the CIOS dev queue (job #12282, model tier large); merged on green CI, reported -->
+## Paper Kraken: 2026-Q4 volatility clustering report
+
+Paper Kraken studies examine volatility clustering on historical datasets only. Kernel sources provide supporting functions in paper_kraken.c and paper_kraken_backtest.c. These files implement walk_forward_stability and filter_session_hourly checks that operate on integer arrays of returns and session markers. All execution remains inside test vectors or simulated sessions. No live orders, wallets, or network keys are referenced. The cios-model fallback chain routes first to gemini, then groq, then openrouter, and finally local inference when prior stages are unavailable. Acceptance requires real logic changes that cause tests to fail without the update, followed by host gate verification and green CI runs. Evidence consists of captured test output plus the exact unified diff that produced the result. Related modules such as paper_regime.c and walkforward.c supply regime detection and expanding-window logic that feed the clustering measurements. All activity stays within the documented paper-only boundary.
