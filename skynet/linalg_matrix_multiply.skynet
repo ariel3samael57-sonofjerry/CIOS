@@ -1,0 +1,6 @@
+fn matmul(a: [[f64]], b: [[f64]]) -> [[f64]] {
+    let m = a.len();
+    let n = b[0].len();
+    let p = b.len();
+    [[(0..n).map(|j| (0..p).map(|k| a[i][k]*b[k][j]).sum()).collect() for i in 0..m]]
+}
