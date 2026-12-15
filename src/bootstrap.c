@@ -1,5 +1,19 @@
 #include <stddef.h>
 static void sort(double *a, size_t n) {
+static uint64_t rng(uint64_t *s) { *s = *s * 6364136223846793005ULL + 1; return *s; }
+
+double bootstrap_ci(const double *x, int n, int B, uint64_t seed) {
+  if (n <= 0) return 0.0;
+  double sum = 0.0;
+  for (int b = 0; b < B; b++) {
+    uint64_t s = seed + b;
+    double bs = 0.0;
+    for (int i = 0; i < n; i++) bs += x[rng(&s) % n];
+    sum += bs / n;
+  }
+  return sum / B;
+}
+
   for (size_t i=1;i<n;i++) { double t=a[i]; size_t j=i; while(j&&a[j-1]>t){a[j]=a[j-1];j--;} a[j]=t; }
 }
 double bootstrap_ci(const double *curve, size_t n, double alpha, size_t B) {
