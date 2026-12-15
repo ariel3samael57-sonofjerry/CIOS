@@ -1,3 +1,11 @@
+#include <stdint.h>
+
+/* paper-only Kelly stub; no mainnet, no secrets */
+double paper_kelly_size(double p, double b) {
+    if (p <= 0.0 || b <= 0.0) return 0.0;
+    double f = p - (1.0 - p) / b;
+    return f > 0.0 ? f : 0.0;
+}
 double paper_risk_max_dd_duration(const double *equity, size_t n) {
   double max_dur = 0, cur = 0, peak = equity[0];
   for (size_t i = 1; i < n; ++i) {
