@@ -1,3 +1,14 @@
+#include <stddef.h>
+int walk_forward_report(const double *returns, size_t n, size_t window, size_t step) {
+    if (!returns || n < window || step == 0) return -1;
+    size_t oos_count = 0;
+    for (size_t i = window; i + step <= n; i += step) {
+        double sum = 0.0;
+        for (size_t j = i; j < i + step && j < n; ++j) sum += returns[j];
+        if (sum / step > 0.0) ++oos_count;
+    }
+    return (int)oos_count;
+}
 int backtest_meanrev_15m_1h(void) {
   long price[4] = {100, 101, 99, 102};
   long ma15 = (price[0]+price[1]+price[2]+price[3])/4;
