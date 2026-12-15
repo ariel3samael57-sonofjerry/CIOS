@@ -6,3 +6,12 @@
 Paper data from the CIOS kernel modules supported analysis of correlation breakdowns observed in 2026-Q2 market regimes. The study relied exclusively on testnet and paper-only inputs processed through monte_carlo.c, paper_backtest.c, paper_fitness.c, paper_mae.c, and walkforward.c. These components generated fixed-point fitness scores and multi-objective metrics that isolated periods when asset correlations diverged sharply from historical baselines. 
 
 Kernel routines in cios_monte_carlo.c and fitness_es_tail.c supplied expected shortfall estimates while paper_regime.c and paper_risk.c enforced volatility thresholds without live execution paths. Results showed that mean-reversion signals weakened when pairwise correlations fell below 0.35 for more than five consecutive sessions. The paper_position_manager.c and risk_paper.c stubs recorded partial scaling outcomes that matched observed drawdown spikes. All measurements stayed within the documented 198 job outcomes and respected the t3.micro load guard. The analysis produced stable walk-forward anchors that later informed scheduler high scores for test_vectors and M6 milestones.
+
+<!-- drafted by the CIOS dev queue (job #13049, model tier large); merged on green CI, reported -->
+## Historical study of correlation breakdown events on paper data
+
+CIOS version 0.99.0 supplies paper-only modules for examining correlation breakdowns in simulated market series. Kernel sources contain paper_risk.c for position correlation checks against fixed limits and fitness_drawdown.c for maximum drawdown computation on equity curves. These components operate strictly on historical or generated test data without external network access or live execution paths.
+
+Analysis proceeds by feeding return sequences into walkforward routines listed in backtest_walkforward.c and batch_walkforward.c. The resulting metrics feed fitness functions such as paper_fitness.c and fitness_calmar.c to quantify regime shifts where pairwise correlations exceed thresholds. All processing remains inside the freestanding C11 kernel environment on test vectors only.
+
+Repeated runs on the same input sets allow measurement of breakdown frequency and recovery intervals. Output logs stay within journal.c entries for later review. No production assets or external keys participate at any stage. The approach isolates statistical behavior under controlled paper conditions before any further kernel integration steps.
