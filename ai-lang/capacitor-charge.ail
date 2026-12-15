@@ -1,0 +1,7 @@
+## capacitor charge
+fn charge(v0, r, c, t) {
+  v0 * (1 - exp(-t / (r * c)))
+}
+fn main() {
+  print(charge(5.0, 1000.0, 0.000001, 0.001))
+}
