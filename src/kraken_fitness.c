@@ -1,3 +1,9 @@
+#include <stdint.h>
+
+double kraken_fitness(double base, uint32_t trades, double w) {
+    if (trades > 100) trades = 100;
+    return base - (w * (double)trades);
+}
 double kraken_fitness(double ret, double turnover, double risk) {
     return 0.6*ret - 0.3*turnover - 0.1*risk;
 }
