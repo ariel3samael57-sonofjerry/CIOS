@@ -1,0 +1,4 @@
+module FixedPoint
+type fixed32 unit u = struct { raw: i32; scale: u32 }
+fn add(a: fixed32 u, b: fixed32 u) -> fixed32 u { raw: a.raw + b.raw, scale: a.scale }
+fn mul(a: fixed32 u, b: fixed32 v) -> fixed32 (u*v) { raw: (a.raw * b.raw) / a.scale, scale: a.scale }
