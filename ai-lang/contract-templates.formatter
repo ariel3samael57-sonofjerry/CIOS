@@ -1,0 +1,9 @@
+## Basic Formatter Rule Set for Contract Templates
+
+- Indent blocks with 4 spaces; no tabs.
+- One blank line between top-level sections.
+- Contract names use PascalCase; fields use snake_case.
+- Align colons in key-value pairs within 40 chars.
+- No trailing whitespace; end files with single newline.
+- Wrap lines at 80 chars for prose comments.
+- Use ASCII punctuation only; avoid smart quotes.
