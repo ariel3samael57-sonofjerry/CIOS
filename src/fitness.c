@@ -1,3 +1,16 @@
+#include <math.h>
+
+static double fitness_sortino(double ret, double dd) {
+    return ret / (dd > 0 ? dd : 1e-9);
+}
+
+static double fitness_sharpe(double ret, double vol) {
+    return ret / (vol > 0 ? vol : 1e-9);
+}
+
+double fitness_ablate(int use_sortino, double ret, double risk) {
+    return use_sortino ? fitness_sortino(ret, risk) : fitness_sharpe(ret, risk);
+}
 double fitness(double ret, double max_dd) {
 	if (max_dd <= 0.0)
 		return 0.0;
