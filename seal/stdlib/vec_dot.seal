@@ -1,3 +1,10 @@
+fn dot(v1: vec, v2: vec) -> int {
+  let s: int = 0
+  for i in 0..len(v1) {
+    s = s + v1[i] * v2[i]
+  }
+  return s
+}
 fn dot(a: Vec<Unit>, b: Vec<Unit>) -> Unit {
     let mut s: Unit = 0;
     for i in 0..a.len() { s = s + a[i]*b[i]; }
