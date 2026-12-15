@@ -1,0 +1,6 @@
+# Draft Units Aware Quantity Type Spec For
+
+<!-- drafted by the CIOS dev queue (job #12802, model tier large); merged on green CI, reported -->
+## Draft units-aware quantity type spec for SEAL
+
+This research document outlines a units-aware quantity type for SEAL dimensional analysis in the CIOS 0.99.0 kernel. The type tracks base units, exponents, and conversion factors at compile time within freestanding C11 sources under kernel/. It supports paper and testnet evaluation only, with no mainnet access, real wallets, keys, or live orders permitted. The design uses cios-model with the fallback chain gemini then groq then openrouter then local to validate logic before any host gate check. Real implementation requires executable functions that pass tests failing without the addition, plus CI green status confirmed by output logs and an applying unified diff. Existing files such as kernel/fitness.c, kernel/paper_fitness.c, and kernel/evolve.c provide related numeric handling that the new type must extend without stubs or scaffolding. The spec limits scope to additive Drive updates and t3.micro load compliance. Evidence collection follows the documented acceptance criteria of test results plus patch application.
