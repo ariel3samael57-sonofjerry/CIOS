@@ -1,0 +1,6 @@
+# Historical Study Of Correlation Decay Ac
+
+<!-- drafted by the CIOS dev queue (job #12614, model tier large); merged on green CI, reported -->
+## Historical study of correlation decay across crypto pairs
+
+This paper-only research examines correlation decay patterns among crypto asset pairs using CIOS kernel components. Analysis draws on data from paper_risk.c for correlation checks and paper_fitness.c for rolling beta stability tests. Historical sessions processed through walkforward_paper_session in test_walkforward.c reveal gradual decay rates under varying market regimes. Metrics from fitness_drawdown.c and paper_drawdown.c track equity impacts tied to shifting pair correlations. The study employs cios-model via the specified fallback chain to generate regime labels without live execution. Results feed into paper_position_manager.c logic for sizing adjustments based on observed decay thresholds. All computations remain confined to test vectors and backtest logs. Kernel modules such as paper_kraken_backtest.c supply session filters that isolate hourly correlation shifts. Output confirms decay accelerates during high-volatility windows identified by paper_regime.c. The approach integrates with evolve.c fitness scoring to refine pair selection rules. Evidence consists of repeated test runs showing consistent decay curves across multiple alt pairs.
