@@ -8,3 +8,14 @@ This engineering research document names and outlines a simulation stepping API 
 ## Draft simulation stepping API spec for Skynet
 
 The simulation stepping API enables controlled state advancement for Skynet kernel components during HDL and EDA engineering research. All activity stays limited to paper or testnet use. No mainnet connections, real wallets, keys, or live orders are permitted. The API builds on existing modules such as evolve.c, fitness.c, monte_carlo.c, and paper_backtest.c to deliver incremental simulation steps. Each step accepts a defined size parameter and performs validation against current regime and drawdown metrics before proceeding. Output feeds directly into robustness checks and fitness calculations without altering persistent storage. Model selection follows the ordered fallback chain of cios-model, gemini, groq, openrouter, and local execution. Acceptance criteria demand real logic changes in the target, tests that fail before the update, and full host gate plus CI passage. Evidence takes the form of captured test output paired with the exact diff that produced the result. Documentation remains additive and uses only plain ASCII punctuation.
+
+<!-- drafted by the CIOS dev queue (job #11858, model tier large); merged on green CI, reported -->
+## Draft simulation-stepping API spec for Skynet
+
+This paper-only research document defines a simulation-stepping API for Skynet kernel components. The interface supports controlled advancement of simulation state in test vectors and evolve runs. It operates exclusively on synthetic data with no external network calls or live assets.
+
+Core functions advance a simulation context by single steps or bounded batches. Each step updates internal metrics such as fitness, drawdown, and regime indicators. Callers supply a context handle, step count, and callback for metric collection. The API returns completion status and updated state without side effects outside the call.
+
+Fallback model selection uses cios-model first, then gemini, groq, openrouter, and local only when prior options are unavailable. All paths remain within testnet or paper constraints. Acceptance requires the logic to reside in the target file, failing tests that pass only after the addition, and green CI results with host gate verification.
+
+The design favors minimal state and additive changes. It integrates with existing walk-forward and monte-carlo modules by exposing step boundaries for inspection. Evidence consists of test output logs and the precise diff that introduces the functions. No scaffolding or comment placeholders satisfy the criteria.
