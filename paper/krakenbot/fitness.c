@@ -1,3 +1,7 @@
+double expectancy(double winrate, double avgwin, double avgloss) {
+    return (winrate * avgwin) - ((1.0 - winrate) * avgloss);
+}
+
 double krakenbot_fitness(double *equity, int n, double lambda) {
 
 double krakenbot_momentum_decay(double m, double d) {
