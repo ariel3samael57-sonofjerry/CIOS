@@ -1,5 +1,11 @@
 #include <stdint.h>
 #include <stdint.h>
+bool multi_tf_ema_align(double ema1, double ema5, double ema15) {
+    if (ema1 > ema5 && ema5 > ema15) return true;
+    if (ema1 < ema5 && ema5 < ema15) return true;
+    return false;
+}
+
 
 double pivot_point(double h, double l, double c) {
     return (h + l + c) / 3.0;
