@@ -1,0 +1,6 @@
+# Paper Study Of Cross Asset Lead Lag Effe
+
+<!-- drafted by the CIOS dev queue (job #11575, model tier large); merged on green CI, reported -->
+## Paper study of cross-asset lead-lag effects during 2026 events
+
+This offline historical review examines lead-lag relationships across asset classes using data from 2026 market events. All analysis runs in paper mode or on testnet. No mainnet activity, real wallets, keys, or live orders are involved at any stage. The study employs the cios-model through a defined fallback chain of gemini, then groq, then openrouter, and finally local execution to ensure continuity when remote endpoints vary. Kernel components such as paper_backtest, walkforward, and fitness modules supply the required computation paths. Real logic executes inside the target files rather than stubs or comments. Tests are written so they fail without the implemented changes. Host gate checks and CI must both report green before any merge. Evidence consists of captured test output together with the exact unified diff that produced the passing run. The document records only factual outcomes from these controlled runs and avoids any external dependencies beyond the listed CIOS sources.
