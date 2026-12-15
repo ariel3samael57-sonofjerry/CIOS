@@ -1,4 +1,11 @@
 #include <stdint.h>
+double cios_vol_target(double tgt_vol, double cur_vol, double equity) {
+  if (cur_vol <= 0.0) return 0.0;
+  double scale = tgt_vol / cur_vol;
+  if (scale > 2.0) scale = 2.0;
+  return equity * scale;
+}
+#include <stdint.h>
 double cios_vol_target(double vol, double tgt, double eq) {
 static inline uint64_t vol_target_size(uint64_t equity, uint64_t target_vol, uint64_t realized_vol) {
     if (realized_vol == 0) return 0;
