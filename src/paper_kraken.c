@@ -143,6 +143,18 @@ int32_t aggregate_mtf(int32_t s1h, int32_t s4h) {
 	return 0;
 }
 
+int paper_kraken_export_csv(const char *path, const double *pnl, int n) {
+    if (!path || !pnl || n <= 0) return -1;
+    FILE *f = fopen(path, "w");
+    if (!f) return -1;
+    fputs("run_id,pnl\n", f);
+    for (int i = 0; i < n; i++) {
+        fprintf(f, "%d,%.8f\n", i, pnl[i]);
+    }
+    fclose(f);
+    return 0;
+}
+
 /* Paper Kraken: multi-timeframe RSI confluence (paper only) */
 int32_t paper_kraken_rsi_confluence(uint32_t tf1, uint32_t tf2, uint32_t tf3) {
     if (tf1 > 70 && tf2 > 70 && tf3 > 70) return 1;  /* short */
