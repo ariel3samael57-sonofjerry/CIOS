@@ -1,0 +1,6 @@
+# Paper Kraken Annualized Return Distribut
+
+<!-- drafted by the CIOS dev queue (job #13099, model tier large); merged on green CI, reported -->
+## Paper Kraken: Annualized return distribution report
+
+This document describes a paper-only extension that adds an annualized return distribution summary metric to the existing kraken simulation layer. The change builds directly on position structures and backtest helpers already present in the kernel sources. All computation occurs inside test or simulated environments. No external networks, live orders, or asset transfers are involved at any stage. Model selection follows the defined fallback sequence beginning with the primary remote provider and ending at local execution. The added logic performs actual statistical aggregation rather than placeholder comments or empty functions. Without the update, relevant test cases report failure on distribution output checks. Successful runs require both the local host gate and full continuous integration status to reach green. Supporting evidence includes captured test logs and the exact unified diff that introduces the metric. The extension keeps total source growth minimal while ensuring the new behavior integrates cleanly with prior paper risk and fitness routines. All steps remain confined to the documented paper constraints.
