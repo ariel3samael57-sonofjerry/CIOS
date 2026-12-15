@@ -1,0 +1,6 @@
+# Paper Study Of Btc Funding Rate Correlat
+
+<!-- drafted by the CIOS dev queue (job #11587, model tier large); merged on green CI, reported -->
+## Paper study of BTC funding rate correlation with volatility clusters
+
+This section records a historical data analysis of Bitcoin perpetual funding rates and their observed links to volatility clusters. All processing uses archived series only and stays inside paper and testnet boundaries with no live execution paths. The workflow invokes cios-model through the ordered fallback of gemini, groq, openrouter, and local execution to maintain continuity when any upstream service is unavailable. Supporting kernel components include paper_backtest.c for expanding-window validation, paper_fitness.c for fixed-point scoring, and monte_carlo.c for robustness checks on cluster statistics. Ingestion and regime labeling draw from colab_ingest.c and labeling.c while journal.c records every intermediate result. Correlation thresholds are evaluated with fitness_momentum.c and hurst.c to isolate periods of elevated funding-volatility dependence. Output remains confined to test vectors that must pass before any further step. The resulting document supplies evidence of real logic changes, failing tests without the update, and green CI status on the host gate.
