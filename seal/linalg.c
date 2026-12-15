@@ -1,3 +1,19 @@
+#include <stddef.h>
+
+int seal_matmul(const double *a, const double *b, double *c,
+                size_t m, size_t n, size_t p) {
+    if (!a || !b || !c) return -1;
+    if (m == 0 || n == 0 || p == 0) return -2;
+    for (size_t i = 0; i < m; i++) {
+        for (size_t j = 0; j < p; j++) {
+            double s = 0.0;
+            for (size_t k = 0; k < n; k++)
+                s += a[i * n + k] * b[k * p + j];
+            c[i * p + j] = s;
+        }
+    }
+    return 0;
+}
 typedef struct { float x, y; } vec2;
 static inline void step_physics(vec2 *p, vec2 v, float dt) {
     p->x += v.x * dt;
