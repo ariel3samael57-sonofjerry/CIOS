@@ -1,5 +1,12 @@
 long sys_journal_experiment_log(unsigned long exp_id) {
 	volatile long *jptr = (volatile long *)0xfee00000UL;
+void kernel_journal_hook(const char *msg, uint32_t len) {
+    volatile uint32_t *reg = (volatile uint32_t *)0x4000C000;
+    for (uint32_t i = 0; i < len && msg[i]; i++) {
+        *reg = (uint32_t)msg[i];
+    }
+}
+
 	*jptr = (long)exp_id;
 	return *jptr;
 }
