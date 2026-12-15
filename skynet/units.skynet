@@ -1,0 +1,7 @@
+## units
+fn dim_eq(a, b) {
+  a.base == b.base && a.exp == b.exp
+}
+fn check_units(x, y) {
+  dim_eq(x.dim, y.dim)
+}
