@@ -21,3 +21,8 @@ the 300-bar cutoff points the other way). The small negative autocorrelation is 
 bid-ask bounce in 15m closes, not tradable mean reversion. An AR(1) slope on a near random walk is biased below 1 in
 short windows, so short half-lives here partly reflect estimation bias. Seventeen days is too short to conclude anything
 about longer mean-reversion horizons.
+
+<!-- drafted by the CIOS dev queue (job #12414, model tier large); merged on green CI, reported -->
+## Paper study of mean-reversion half-life on major pairs
+
+This section records a statistical examination of mean-reversion half-life across major currency and equity pairs drawn from historical datasets. All activity stays inside paper and testnet boundaries with no mainnet access, live orders, wallets, or keys. The workflow routes queries through the cios-model chain beginning with gemini, then groq, openrouter, and local fallback when needed. Half-life estimates derive from ordinary least-squares fits on log-price spreads and Ornstein-Uhlenbeck parameters applied to replayed series only. Acceptance demands executable logic inside the target module, failing tests that pass only after the change, plus green host gate and CI results. Supporting evidence includes captured test output and the exact diff that introduced the logic. The study records regime stability metrics and drawdown statistics without any production deployment steps.
