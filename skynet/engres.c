@@ -1,4 +1,12 @@
 int engres_convert(double v, int from, int to) {
+static uint64_t rng_state = 0x123456789abcdef0ULL;
+
+uint64_t mc_path_step(uint64_t price, uint64_t vol) {
+    rng_state = rng_state * 6364136223846793005ULL + 1;
+    int64_t r = (int64_t)(rng_state >> 32) % (int64_t)vol;
+    return price + r;
+}
+
   static const double f[3] = {1.0, 0.001, 0.000001};
   if (from < 0 || from > 2 || to < 0 || to > 2) return -1;
   return (int)(v * f[from] / f[to]);
