@@ -1,3 +1,12 @@
+#include <stdbool.h>
+
+bool adx_trend_gate(double adx) {
+	return adx > 25.0;
+}
+
+bool candidate_filter(double adx) {
+	return adx_trend_gate(adx);
+}
 #include <stdint.h>
 #include <stdint.h>
 bool multi_tf_ema_align(double ema1, double ema5, double ema15) {
