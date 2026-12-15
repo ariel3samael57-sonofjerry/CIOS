@@ -1,0 +1,6 @@
+# Engres Draft Dimensional Analysis Checke
+
+<!-- drafted by the CIOS dev queue (job #11992, model tier large); merged on green CI, reported -->
+## ENGRES: Draft dimensional analysis checker spec for AI lang
+
+This paper-only design adds units safety to the AI lang feature set inside CIOS version 0.99.0. The checker performs dimensional analysis on expressions that involve physical or financial quantities. All work remains restricted to testnet and paper contexts. No mainnet activity, real wallets, keys, or live orders are permitted at any stage. The implementation calls cios-model through a strict fallback chain that begins with gemini, continues to groq, then openrouter, and ends with local execution when prior options are unavailable. The target module must contain executable logic rather than stubs or comments. Acceptance criteria require tests that fail without the new code, followed by successful host gate review and green CI results. Evidence consists of captured test output and the exact unified diff that produced the passing state. The change builds directly on the five-line ENGRES dimensional check already present in kernel sources. Development follows additive file rules and avoids any overwrite of existing drive content.
