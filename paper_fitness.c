@@ -9,6 +9,12 @@ double paper_fitness(double ret, double mdd) {
 }
 #include <stdint.h>
 
+double paper_multiobj_fitness(const double *objectives, const double *weights, size_t n) {
+    double s = 0.0;
+    for (size_t i = 0; i < n; i++) s += objectives[i] * weights[i];
+    return s;
+}
+
 static double paper_expectancy_ratio(uint64_t wins, uint64_t losses, double avg_win, double avg_loss) {
     if (losses == 0) return (wins > 0) ? 1.0 : 0.0;
     double wr = (double)wins / (wins + losses);
