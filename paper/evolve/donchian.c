@@ -1,5 +1,18 @@
 #include <stdint.h>
 
+int donchian_breakout(const double *high, const double *low, int n, double price) {
+    if (n < 2) return 0;
+    double upper = high[0];
+    double lower = low[0];
+    for (int i = 1; i < n; i++) {
+        if (high[i] > upper) upper = high[i];
+        if (low[i] < lower) lower = low[i];
+    }
+    if (price > upper) return 1;
+    if (price < lower) return -1;
+    return 0;
+}
+
 int donchian_breakout(const int32_t *high, const int32_t *low, int len, int period, int32_t *upper, int32_t *lower) {
     if (len < period) return 0;
     int32_t maxh = high[0], minl = low[0];
