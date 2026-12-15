@@ -1,3 +1,24 @@
+#include <stddef.h>
+
+int stoch_crossover(const double *high, const double *low, const double *close,
+                    size_t n, int k_period, int d_period) {
+    if (n < (size_t)(k_period + d_period)) return 0;
+    double k = 0.0, prev_k = 0.0, d = 0.0, prev_d = 0.0;
+    for (size_t i = k_period - 1; i < n; ++i) {
+        double hh = high[i], ll = low[i];
+        for (size_t j = 1; j < (size_t)k_period; ++j) {
+            if (high[i - j] > hh) hh = high[i - j];
+            if (low[i - j] < ll) ll = low[i - j];
+        }
+        prev_k = k;
+        k = ((close[i] - ll) / (hh - ll)) * 100.0;
+        prev_d = d;
+        d = (prev_d * (d_period - 1) + k) / d_period;
+        if (prev_k < prev_d && k > d) return 1;
+        if (prev_k > prev_d && k < d) return -1;
+    }
+    return 0;
+}
 #include <math.h>
 
 int stoch_crossover(double closes[], double highs[], double lows[], int n, int period) {
