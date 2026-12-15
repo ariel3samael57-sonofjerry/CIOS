@@ -1,3 +1,15 @@
+double krakenbot_fitness(double *equity, int n, double lambda) {
+  if (n < 2) return 0.0;
+  double peak = equity[0];
+  double max_dd = 0.0;
+  for (int i = 1; i < n; i++) {
+    if (equity[i] > peak) peak = equity[i];
+    double dd = (peak - equity[i]) / peak;
+    if (dd > max_dd) max_dd = dd;
+  }
+  return -lambda * max_dd;
+}
+
 #include <math.h>
 
 double sortino_weight(double *r, size_t n, double tgt) {
