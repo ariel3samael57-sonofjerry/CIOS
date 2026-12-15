@@ -1,3 +1,11 @@
+#include <stdbool.h>
+
+bool macd_crossover(double macd_line, double signal_line) {
+    static double prev_macd = 0.0;
+    bool cross = (prev_macd <= signal_line) && (macd_line > signal_line);
+    prev_macd = macd_line;
+    return cross;
+}
 #include <math.h>
     if (macd_line > signal_line) return 1.0;
     if (macd_line < signal_line) return -1.0;
