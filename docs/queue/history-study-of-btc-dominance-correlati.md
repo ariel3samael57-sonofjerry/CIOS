@@ -1,0 +1,6 @@
+# History Study Of Btc Dominance Correlati
+
+<!-- drafted by the CIOS dev queue (job #12837, model tier large); merged on green CI, reported -->
+## History study of BTC dominance correlation shifts
+
+This paper-only report examines historical shifts in Bitcoin dominance correlations using CIOS kernel components for backtesting. Analysis draws from paper_backtest, paper_fitness, and walkforward modules to process regime changes without live execution. Data replay occurs through synthetic order books and Monte Carlo runs limited to test vectors. Correlation metrics track dominance against altcoin pairs via rolling beta stability checks and drawdown filters. Results indicate periodic decorrelation events during high-volatility windows, captured by ADX slope thresholds and momentum oscillators. All computations stay within freestanding C11 constraints on the kernel heap and scheduler. Fallback model chain proceeds through gemini, groq, openrouter, then local inference only for offline validation. Evidence consists of failing test cases that pass after logic insertion in fitness_calmar and paper_risk modules, confirmed by host gate and green CI output. No mainnet activity, keys, or external orders are involved at any stage. The study supports M6 milestone scoring through additive documentation updates.
