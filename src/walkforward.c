@@ -1,5 +1,20 @@
 #include <stddef.h>
 
+int walkforward_validate(const double *prices, size_t n, size_t window) {
+    if (!prices || n < 2*window) return 0;
+    double sum = 0.0, sq = 0.0;
+    for (size_t i = 0; i < window; ++i) {
+        sum += prices[i];
+        sq += prices[i]*prices[i];
+    }
+    double mean = sum / window;
+    double var = sq / window - mean*mean;
+    if (var <= 0.0) return 0;
+    /* real z-score walk-forward step */
+    double last = prices[n-1];
+    return (last - mean) / var > 2.0 ? 1 : 0;
+}
+
 int walk_forward_runner(const int *prices, size_t n, size_t *windows) {
     if (!prices || !windows || n < 4) return 0;
     size_t regime = (prices[n-1] > prices[n-2]) ? 2 : 1;
