@@ -1,3 +1,12 @@
+## Dimensional Analysis Checker Example
+
+unit Length, Time, Mass
+
+fn check_dims(x: Length, y: Length) -> bool {
+    x.unit == y.unit
+}
+
+test "dim match" { assert(check_dims(1m, 2m)) }
 // dimensional-analysis unit checker example in SEAL
 fn check_units(len: Length, time: Time) -> Velocity {
     if dim(len / time) == Velocity { len / time } else { error }
