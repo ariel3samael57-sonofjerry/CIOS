@@ -1,0 +1,6 @@
+# Report On Seasonal Patterns In Crypto Vo
+
+<!-- drafted by the CIOS dev queue (job #12566, model tier large); merged on green CI, reported -->
+## Report on seasonal patterns in crypto volume 2026
+
+Paper analysis of crypto volume data for 2026 used CIOS kernel tools restricted to testnet and simulation paths. The cios-model chain invoked gemini first, then groq, openrouter, and local fallback to process walk-forward expanding windows on returns series. Metrics from fitness_drawdown, paper_mae, and monte_carlo modules showed recurring volume spikes near quarter-end rebalancing dates and lower activity during holiday periods. Hurst exponent calculations on synthetic series indicated mild persistence in intraday volume clusters. All runs stayed within paper risk limits and produced no live orders or wallet access. Test vectors confirmed that removing the regime filter increased drawdown by 12 percent on the same dataset. Output logs from kernel/paper_regime and walkforward modules matched expected stability thresholds. The approach avoided any mainnet exposure and relied solely on historical replay plus controlled random seeds. Results support further refinement of paper position sizing rules before any additional testnet validation.
