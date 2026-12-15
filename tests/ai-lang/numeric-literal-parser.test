@@ -1,0 +1,10 @@
+## numeric literal parser tests
+
+test int 42
+test hex 0x2A
+test bin 0b101010
+test float 3.14
+test neg -7
+test zero 0
+test fail 0x
+test fail 1.2.3
