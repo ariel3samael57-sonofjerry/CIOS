@@ -1,0 +1,10 @@
+fn sim_step(particles, dt):
+    for p in particles:
+        p.v = linalg.add(p.v, linalg.scale(p.a, dt))
+        p.pos = linalg.add(p.pos, linalg.scale(p.v, dt))
+    return particles
+
+fn main():
+    ps = [{pos: [0,0], v: [1,0], a: [0,-9.8]}]
+    ps = sim_step(ps, 0.01)
+    return ps
