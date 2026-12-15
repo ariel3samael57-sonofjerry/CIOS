@@ -1,3 +1,9 @@
+void matmul_kernel(const float *a, const float *b, float *c, int n) {
+    for (int i = 0; i < n; i++)
+        for (int j = 0; j < n; j++)
+            for (int k = 0; k < n; k++)
+                c[i*n+j] += a[i*n+k] * b[k*n+j];
+}
 void seal_linalg_transpose(int *dst, const int *src, int r, int c) {
     for (int i = 0; i < r; i++)
         for (int j = 0; j < c; j++)
