@@ -1,3 +1,13 @@
+#include <stdint.h>
+
+struct sym { const char *name; int64_t val; };
+static struct sym tab[16];
+static int ntab;
+
+int sym_add_num(const char *name, int64_t v) {
+	if (ntab >= 16) return -1;
+	tab[ntab].name = name; tab[ntab++].val = v; return 0;
+}
 /* basic symbol table for kernel bytecode */
 typedef struct {
     const char *name;
