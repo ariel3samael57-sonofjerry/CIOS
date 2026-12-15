@@ -1,4 +1,10 @@
 #include <stdint.h>
+static int momentum_percentile_rank(const double *mom, int n, double val) {
+    int c = 0;
+    for (int i = 0; i < n; i++) if (mom[i] <= val) c++;
+    return (100 * c) / n;
+}
+#include <stdint.h>
 
 int kraken_walkforward_stability(uint64_t start, uint64_t end) {
     if (end <= start) return 0;
