@@ -1,0 +1,8 @@
+## discrete simulation stepper
+step(state, dt):
+  for e in entities(state):
+    e.pos = e.pos + e.vel * dt
+    e.vel = e.vel + e.acc * dt
+  return state
+tick(world):
+  return step(world, 1)
