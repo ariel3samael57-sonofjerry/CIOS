@@ -1,3 +1,20 @@
+#include <math.h>
+
+float skynet_vec_norm(const float *v, int n) {
+    float s = 0.0f;
+    for (int i = 0; i < n; i++) s += v[i] * v[i];
+    return sqrtf(s);
+}
+
+float skynet_vec_angle(const float *a, const float *b, int n) {
+    float dot = 0.0f, na = 0.0f, nb = 0.0f;
+    for (int i = 0; i < n; i++) {
+        dot += a[i] * b[i];
+        na += a[i] * a[i];
+        nb += b[i] * b[i];
+    }
+    return acosf(dot / (sqrtf(na) * sqrtf(nb)));
+}
 #include <stddef.h>
 
 void skynet_matmul(float *restrict c, const float *restrict a, const float *restrict b, size_t n) {
