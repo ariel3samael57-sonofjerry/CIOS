@@ -1,3 +1,8 @@
+void cios_sim_integrate(double *state, double dt, int n) {
+    for (int i = 0; i < n; i++) {
+        state[i] += dt * state[i];
+    }
+}
 #include <stdint.h>
 
 static double integrate_step(double state, double deriv, double dt) {
