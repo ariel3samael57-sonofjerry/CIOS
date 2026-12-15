@@ -37,3 +37,12 @@ This section reviews historical flash-crash recovery patterns on Kraken pairs us
 ## Paper study of flash-crash recovery patterns 2025-2026
 
 Historical event analysis of flash crashes from 2010 onward shows rapid price drops followed by partial recoveries within minutes to hours. Paper-only simulations in CIOS 0.99.0 examine these patterns through backtest_walkforward.c and paper_backtest.c modules. Recovery metrics focus on drawdown limits and regime shifts using data from kernel/paper_drawdown.c and kernel/paper_regime.c. The study runs exclusively on testnet or simulated feeds with cios-model under the fallback chain gemini then groq then openrouter then local. No mainnet activity or live orders occur. Real logic in paper_fitness.c and evolve.c produces measurable fitness scores that drop without the recovery filters. Host gate checks and CI runs confirm green status only after the targeted changes pass. Test output records failure on the prior version and success post-update. The approach stays within kernel sources and avoids any secrets or external keys.
+
+<!-- drafted by the CIOS dev queue (job #12093, model tier large); merged on green CI, reported -->
+## Paper study of flash-crash recovery patterns on altcoin pairs
+
+This section records a paper-only historical analysis of flash-crash recovery on altcoin pairs. The work uses CIOS kernel components for backtesting and fitness evaluation. All data sources remain historical replay files. No live orders, wallets, or mainnet connections occur at any stage.
+
+Analysis proceeds through cios-model with the ordered fallback chain gemini, groq, openrouter, then local. Each run applies walk-forward expanding windows and regime filters drawn from paper_regime and paper_drawdown modules. Recovery metrics track time to prior equity peak after sharp drawdowns, conditioned on volume and correlation thresholds stored in paper_risk.
+
+Results feed into paper_fitness and evolve fitness functions to score candidate recovery rules. Only test vectors that fail without the added logic reach the host gate. CI remains green when the change passes. All steps stay within the documented paper-only boundary and produce evidence via test output plus the minimal unified diff.
