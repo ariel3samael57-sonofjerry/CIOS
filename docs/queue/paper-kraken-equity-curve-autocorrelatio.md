@@ -1,0 +1,6 @@
+# Paper Kraken Equity Curve Autocorrelatio
+
+<!-- drafted by the CIOS dev queue (job #11757, model tier large); merged on green CI, reported -->
+## Paper Kraken: Equity curve autocorrelation study
+
+Paper Kraken supports equity curve analysis for fitness metric research inside the CIOS kernel. Sources in kernel/paper_kraken.c supply walk forward stability routines that operate on return sequences. Related modules in kernel/paper_fitness.c compute penalties and kernel/fitness_drawdown.c track maximum drawdown values. Autocorrelation measurements reveal serial dependence in simulated equity paths under paper conditions only. Kernel components such as kernel/paper_mae.c and kernel/paper_regime.c contribute additional regime and error signals. All processing stays within freestanding C11 files under kernel/ and avoids any external network or wallet access. Monte carlo robustness checks from kernel/cios_monte_carlo.c further validate curve properties across multiple runs. The design limits activity to testnet and paper backtests, consistent with scheduler scores for test vectors and milestone targets. Documentation of these interactions aids future kernel extensions while preserving the additive drive constraint and green CI requirement.
