@@ -22,3 +22,12 @@ This section documents a historical data analysis of correlation decay patterns 
 The study employs the cios-model pipeline with an explicit fallback sequence of gemini, followed by groq, then openrouter, and finally a local instance. Input consists solely of archived price series and derived metrics stored in kernel-accessible structures such as those in kernel/paper_fitness.c and kernel/walkforward.c. Correlation matrices are recomputed at successive time windows to quantify decay rates, with results validated against existing fitness and risk functions already present in the kernel tree.
 
 Implementation requires concrete logic additions rather than comment placeholders. Any modification must be accompanied by failing tests that pass only after the change, plus confirmation that host gate checks and CI pipelines report green status. Evidence takes the form of captured test output together with the precise unified diff that produced the update. All steps follow additive-only file practices and respect the documented load limits for the target environment.
+
+<!-- drafted by the CIOS dev queue (job #12398, model tier large); merged on green CI, reported -->
+## Paper study of correlation decay across 4-hour vs daily frames
+
+This section documents a paper-only volatility clustering study inside CIOS 0.99.0. The work examines how asset correlations decay when sampled on 4-hour bars versus daily bars. All analysis runs inside the kernel using existing paper modules such as paper_risk.c for correlation checks, paper_fitness.c for rolling beta stability, and paper_backtest.c for walk-forward sessions. No live orders, wallets, or mainnet activity occur.
+
+Kernel sources supply the required primitives. paper_risk_check_corr enforces position correlation limits. paper_fitness_rolling_beta_stable measures beta drift across windows. walk_forward_expanding in backtest_walkforward.c expands training sets while preserving out-of-sample periods. These routines operate on synthetic or historical replay data only.
+
+The study records decay rates by feeding identical return series into both 4-hour and daily aggregations, then comparing resulting correlation matrices. Output metrics include maximum drawdown from paper_drawdown.c and expected shortfall from fitness_es_tail.c. All runs stay within the t3.micro load guard and produce test vectors that pass only after the correlation logic is present. Evidence consists of host-gate logs and the minimal unified diff that adds the decay comparison without altering any production paths.
