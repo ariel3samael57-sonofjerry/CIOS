@@ -1,0 +1,6 @@
+## Numeric test vector runner with units
+fn run_numeric_units(v: vec) -> bool {
+  scale = unit_scale(v.unit)
+  return assert_eq(v.val * scale, v.expected)
+}
+test "units" { run_numeric_units({val:1,unit:"k",expected:1000}) }
