@@ -1,3 +1,23 @@
+"""Paper-only RSI divergence filter. Pure stdlib."""
+import sys
+
+
+def detect_rsi_divergence(prices, period=14):
+    if len(prices) < period + 1:
+        return False
+    # stub: returns True on simple price/RSI sign mismatch
+    deltas = [prices[i] - prices[i-1] for i in range(1, len(prices))]
+    gains = [d if d > 0 else 0 for d in deltas]
+    losses = [-d if d < 0 else 0 for d in deltas]
+    avg_gain = sum(gains[-period:]) / period
+    avg_loss = sum(losses[-period:]) / period
+    rs = avg_gain / avg_loss if avg_loss else 0
+    rsi = 100 - (100 / (1 + rs))
+    return (prices[-1] > prices[-2]) != (rsi > 50)
+
+
+if __name__ == "__main__":
+    print(detect_rsi_divergence([100, 101, 99]))
 import sys
 def rsi(closes, period=14):
     n = len(closes)
