@@ -1,3 +1,12 @@
+#include <stdint.h>
+
+double kelly_paper_size(double p_win, double odds_b, double bankroll) {
+    if (p_win <= 0.0 || p_win >= 1.0 || odds_b <= 0.0 || bankroll <= 0.0)
+        return 0.0;
+    double f = p_win - (1.0 - p_win) / odds_b;
+    if (f < 0.0) f = 0.0;
+    return f * bankroll;
+}
 double kelly_paper(double p, double b) {
     if (p <= 0.0 || p >= 1.0 || b <= 0.0) return 0.0;
     double f = p - (1.0 - p) / b;
