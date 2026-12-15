@@ -1,3 +1,18 @@
+double rolling_beta(const double *asset, const double *market, int len, int window) {
+  if (len < window || window < 2) return 0.0;
+  double sum_m = 0, sum_a = 0, sum_mm = 0, sum_am = 0;
+  for (int i = len - window; i < len; ++i) {
+    sum_m += market[i];
+    sum_a += asset[i];
+    sum_mm += market[i] * market[i];
+    sum_am += asset[i] * market[i];
+  }
+  double mean_m = sum_m / window;
+  double mean_a = sum_a / window;
+  double var_m = sum_mm / window - mean_m * mean_m;
+  double cov = sum_am / window - mean_a * mean_m;
+  return var_m > 0.0 ? cov / var_m : 0.0;
+}
 #include <stddef.h>
 
 double cios_rolling_beta(const double *x, const double *y, size_t n, size_t win) {
