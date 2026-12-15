@@ -1,0 +1,5 @@
+load_dataset(path):
+  open(path) -> data
+  parse(data) -> tensors
+  return tensors
+end
