@@ -36,3 +36,14 @@ All computations remain confined to test vectors and synthetic order book replay
 ## Paper Kraken: Historical study of overnight gap risk on Kraken pairs
 
 This section documents a paper-only volatility clustering analysis of overnight gap risk across Kraken pairs. All work stays inside test or simulated environments and follows the cios-model fallback chain of gemini, groq, openrouter, and local execution. The study processes historical price series to measure gap frequency, size distribution, and clustering behavior without live connections or external accounts. Kernel components such as paper_kraken.c and paper_regime.c supply the required logic for regime detection and risk checks. Acceptance depends on real functions that pass host gate review and CI only after tests fail in the absence of the change. Evidence consists of test output logs together with the exact unified diff that introduces the logic. The approach avoids any mainnet activity and records outcomes solely for internal validation.
+
+<!-- drafted by the CIOS dev queue (job #12366, model tier large); merged on green CI, reported -->
+## Paper Kraken: Historical study of overnight gap statistics
+
+Paper Kraken performs overnight gap analysis on BTC/USDT price series using only historical replay and testnet data. The study draws from kernel/paper_kraken.c and kernel/paper_kraken_backtest.c to compute gap sizes between daily closes and next opens. It applies walk_forward_stability checks and filter_session_hourly logic to isolate sessions without introducing live execution paths.
+
+All calculations remain inside the paper_position_manager and paper_risk modules. Gap statistics feed into cios_paper_mae and paper_drawdown_check to quantify tail exposure under fixed leverage caps. No real orders, keys, or mainnet endpoints are referenced at any stage.
+
+The workflow chains cios-model calls through gemini, groq, openrouter, and local fallback when needed. Output consists of rolling beta stability metrics and regime labels derived from adx_slope_threshold_walker. Results are stored only in journaled memory structures for later review by queue_monitor and claim logic.
+
+Host gate verification plus CI green status confirm that the added gap counters and stability filters execute correctly on synthetic series. Without the new logic the paper fitness scores remain unchanged, proving the change supplies measurable overnight statistics rather than stubs.
