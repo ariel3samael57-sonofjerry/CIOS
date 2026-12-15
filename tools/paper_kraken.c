@@ -1,3 +1,23 @@
+#include <stddef.h>
+
+struct point { double x, y; };
+
+int pareto_front(const struct point *pts, size_t n, int *front) {
+    if (!pts || !front || n == 0) return 0;
+    int count = 0;
+    for (size_t i = 0; i < n; i++) {
+        int dominated = 0;
+        for (size_t j = 0; j < n; j++) {
+            if (i != j && pts[j].x <= pts[i].x && pts[j].y <= pts[i].y &&
+                (pts[j].x < pts[i].x || pts[j].y < pts[i].y)) {
+                dominated = 1; break;
+            }
+        }
+        if (!dominated) front[count++] = (int)i;
+    }
+    return count;
+}
+
 #include <stdio.h>
 int main(void) {
     for (int r=0; r<3; r++) {
