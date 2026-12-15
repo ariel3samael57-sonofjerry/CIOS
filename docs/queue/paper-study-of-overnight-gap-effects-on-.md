@@ -29,3 +29,12 @@ The approach follows additive documentation rules and requires green CI status p
 ## Paper study of overnight gap effects on ETH/USDT paper strategies
 
 This paper-only analysis examines overnight gap effects on ETH/USDT strategies within the CIOS 0.99.0 kernel. It draws on components such as paper_backtest.c for mean-reversion tests, paper_fitness.c for multi-objective evaluation, paper_evolve_fitness.c for fitness scoring, and paper_risk.c for Kelly variants. Related modules include paper_position_manager.c, paper_partial_fill.c, paper_mae.c, and paper_prune.c. All work remains confined to test vectors and simulation paths in kernel sources. No mainnet activity, real wallets, keys, or live orders occur. The study applies fixed-point fitness calculations from evolve.c and regime checks from paper_regime.c to quantify gap impacts on position sizing and drawdown. Results feed into walkforward.c and walkforward_anchor.c for validation. Output stays additive in documentation only. Host gate verification and CI checks confirm passage before any further steps. Total scope covers 120 to 300 words of factual description drawn strictly from listed kernel files.
+
+<!-- drafted by the CIOS dev queue (job #12434, model tier large); merged on green CI, reported -->
+## Paper study of overnight gap effects on ETH volatility
+
+This section outlines a historical analysis of overnight gap effects on ETH volatility. All work uses paper data only from testnet sources. No mainnet activity, real wallets, keys, or live orders occur at any stage. The study runs through cios-model with the fallback chain of gemini, then groq, then openrouter, then local execution. 
+
+Kernel components in kernel/ support the required data handling and fitness calculations. Paper backtest modules process historical returns to measure gap impact on volatility metrics. Acceptance requires real logic in the target file, passing tests that fail without the update, and green CI after host gate review. Evidence consists of test output logs plus the exact unified diff that produced the change. 
+
+The approach stays additive and respects load limits on t3.micro instances. Only paper or testnet paths are followed. Results feed into existing evolve and fitness routines without altering production kernel paths.
