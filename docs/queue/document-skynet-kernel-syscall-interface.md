@@ -15,3 +15,12 @@ The kernel syscall interface centers on kernel/syscall.c with its 340 lines of i
 ## Skynet Kernel Syscall Interface for Journal
 
 The Skynet kernel exposes a paper-only syscall interface that routes journal operations through cios_journal_log. This contract applies exclusively to testnet and simulation environments. No mainnet activity, real wallets, keys, or live orders are supported or permitted. The interface accepts a const char pointer for the message string and records it via the existing journal implementation in kernel/journal.c. Callers must verify the paper-only flag before entry. Fallback model selection follows the chain gemini, groq, openrouter, then local. Real logic resides in the syscall handler and journal module. Acceptance requires passing host gate checks and green CI results with evidence from test output and the applied diff. The design avoids stubs or scaffolding. All usage stays within the documented boundaries of version 0.99.0 freestanding C11 sources.
+
+<!-- drafted by the CIOS dev queue (job #12625, model tier large); merged on green CI, reported -->
+## Document Skynet kernel syscall interface for host tools
+
+The Skynet kernel syscall interface supports host-testable unit work on paper or testnet environments only. Kernel sources reside in kernel/ with syscall.c providing the core 340-line implementation. Related files include syscall_journal.c for logging and sys_journal_timestamp.c for timestamp handling. Host tools invoke these interfaces through defined entry points to execute unit checks without live deployment.
+
+Documentation covers parameter passing, return conventions, and error paths drawn directly from the freestanding C11 sources. All operations remain confined to simulated conditions with no mainnet access, real wallets, keys, or live orders permitted. The interface enables verification of logic such as journal writes and timer stubs prior to any CI gate.
+
+Host-testable flows require real logic changes in target files, failing tests without the update, and green CI results with evidence from test output plus the applied diff. Fallback model chains start with gemini then proceed through groq, openrouter, and local execution when needed. This setup keeps all activity additive and confined to documented test vectors.
