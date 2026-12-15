@@ -1,5 +1,20 @@
 double max_adverse_excursion(const double *equity, size_t n) {
     if (!equity || n == 0) return 0.0;
+double expectancy(double win_rate, double avg_win, double avg_loss) {
+    return (win_rate * avg_win) - ((1.0 - win_rate) * avg_loss);
+}
+
+double profit_factor(double gross_profit, double gross_loss) {
+    if (gross_loss == 0.0) return 0.0;
+    return gross_profit / gross_loss;
+}
+
+void paper_report(double wp, double aw, double al, double gp, double gl) {
+    double ex = expectancy(wp, aw, al);
+    double pf = profit_factor(gp, gl);
+    (void)ex; (void)pf;
+}
+
 void generate_pdf_summary(void) {
     int runs = 1000;
     for (int i = 0; i < runs; i++) {
