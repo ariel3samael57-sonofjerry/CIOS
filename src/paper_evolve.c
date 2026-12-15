@@ -1,5 +1,12 @@
 #include <stdint.h>
 
+double expectancy_weighted_fitness(double prob, double value) {
+    if (prob < 0.0) prob = 0.0;
+    if (prob > 1.0) prob = 1.0;
+    return prob * value;
+}
+#include <stdint.h>
+
 static double trade_freq_penalty(uint32_t trades) {
     if (trades > 5) return 0.05 * (trades - 5);
     return 0.0;
