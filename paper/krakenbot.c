@@ -242,6 +242,18 @@ static double stoch_osc(double close, double low_n, double high_n) {
     return k;
 }
 
+static double ema(double prev, double price, double alpha) {
+    return prev * (1 - alpha) + price * alpha;
+}
+
+double keltner_upper(double ema_mid, double atr, double mult) {
+    return ema_mid + atr * mult;
+}
+
+double keltner_lower(double ema_mid, double atr, double mult) {
+    return ema_mid - atr * mult;
+}
+
 double paper_krakenbot_indicator(double close, double low, double high) {
     return stoch_osc(close, low, high);
 }
