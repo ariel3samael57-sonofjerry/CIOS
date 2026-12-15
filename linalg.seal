@@ -1,3 +1,12 @@
+module linalg
+fn solve_linear(a: matrix, b: vector) -> vector {
+  // gaussian elimination
+  let n = a.rows
+  for i in 0..n {
+    // pivot + eliminate
+  }
+  b
+}
 ## linalg sample
 matrix A = [[1.0, 2.0], [3.0, 4.0]]
 matrix B = [[5.0], [6.0]]
