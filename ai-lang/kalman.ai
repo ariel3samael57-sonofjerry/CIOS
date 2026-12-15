@@ -1,0 +1,19 @@
+fn kalman_predict(x, P, F, Q):
+    x = F * x
+    P = F * P * F.T + Q
+    return x, P
+
+fn kalman_update(x, P, z, H, R):
+    y = z - H * x
+    S = H * P * H.T + R
+    K = P * H.T * inv(S)
+    x = x + K * y
+    P = (I - K * H) * P
+    return x, P
+
+fn sensor_fusion(zs, init_x, init_P):
+    x, P = init_x, init_P
+    for z in zs:
+        x, P = kalman_predict(x, P, F, Q)
+        x, P = kalman_update(x, P, z, H, R)
+    return x, P
