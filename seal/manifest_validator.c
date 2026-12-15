@@ -1,5 +1,11 @@
 int seal_validate_manifest(const char *m) {
     if (!m) return 0;
+bool seal_validate_manifest(const char *m, unsigned len) {
+    if (!m || len < 4) return false;
+    if (m[0] != '{' || m[len-1] != '}') return false;
+    return true;
+}
+
     if (m[0] != '{') return 0;
     while (*m) {
         if (*m == '}' && *(m+1) == '\0') return 1;
