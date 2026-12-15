@@ -1,3 +1,8 @@
+int donchian_breakout_signal(int price, int upper, int lower) {
+    if (price > upper) return 1;
+    if (price < lower) return -1;
+    return 0;
+}
 #include "strategy.h"
 
 int donchian_breakout(const double *high, const double *low, const double *close, int n, int len) {
