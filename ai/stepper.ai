@@ -1,0 +1,8 @@
+state_machine:
+  states: [idle, run, done]
+  start: idle
+  step(s, ev):
+    if s == idle and ev == start: return run
+    if s == run and ev == finish: return done
+    return s
+  next(s): return step(s, default_ev)
