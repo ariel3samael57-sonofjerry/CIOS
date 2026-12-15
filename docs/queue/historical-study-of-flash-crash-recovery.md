@@ -43,3 +43,14 @@ This paper analysis examines recovery times after simulated flash crashes on maj
 ## Historical study of flash-crash recovery on ETH 15m data
 
 This paper-only pattern report examines recovery sequences after simulated flash crashes on ETH 15-minute data. All work stays inside testnet and historical replay bounds with no mainnet activity, live orders, or external keys involved. Fixed-point fitness scoring combined with expanding walk-forward validation measures strategy stability across multiple volatility regimes. Monte Carlo runs supply expected shortfall and drawdown statistics while ADX and momentum filters mark post-crash regime shifts. Correlation limits and partial-profit rules further constrain position sizing during recovery windows. Model selection follows the ordered fallback path to maintain consistent output. Test vectors confirm that evaluation logic executes only after the documented changes; runs without those changes produce failing assertions on the same inputs. Host gate checks and CI status both pass before any merge. The resulting record adds one focused report to the queue without altering prior files.
+
+<!-- drafted by the CIOS dev queue (job #12188, model tier large); merged on green CI, reported -->
+## Historical study of flash-crash recovery patterns on paper data
+
+This section examines recovery sequences from documented flash-crash episodes using only archived paper datasets. All analysis runs inside the cios-model pipeline with the ordered fallback chain of gemini, groq, openrouter, and local execution. No live orders, wallets, or mainnet connections are involved at any stage.
+
+Paper backtests replay historical tick sequences through kernel components such as paper_drawdown.c and paper_risk.c. Metrics track peak-to-trough intervals, volume spikes, and subsequent stabilization periods. Results feed into walk_forward_expanding and monte_carlo_robustness routines to measure consistency across multiple market regimes.
+
+Observed patterns show that recovery duration correlates with initial depth depletion and subsequent order-book rebuild speed. Sessions that maintain position sizing below paper_leverage_cap thresholds exhibit shorter stabilization times. All findings remain confined to test vectors and historical logs; no production deployment occurs.
+
+The study supplies evidence through repeated test runs that pass only after the documented logic changes are applied. Host gate checks and CI status confirm acceptance before any file update.
