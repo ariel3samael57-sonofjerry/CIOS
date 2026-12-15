@@ -1,0 +1,13 @@
+module simulation_runner
+
+fn run_fixed(timestep: f64, steps: u32) {
+    var t: f64 = 0.0
+    for i in 0..steps {
+        update_state(timestep)
+        t += timestep
+    }
+}
+
+fn update_state(dt: f64) {
+    // fixed timestep advance
+}
