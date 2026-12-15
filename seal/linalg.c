@@ -1,3 +1,8 @@
+typedef struct { float x, y; } vec2;
+static inline void step_physics(vec2 *p, vec2 v, float dt) {
+    p->x += v.x * dt;
+    p->y += v.y * dt;
+}
 #include <stdint.h>
 
 static inline double det2(const double m[4]) {
