@@ -1,3 +1,10 @@
+#include <stddef.h>
+
+/* SEAL LSP hover stub */
+const char *seal_lsp_hover(const char *uri, size_t line, size_t col) {
+    (void)uri; (void)line; (void)col;
+    return NULL;
+}
 #include <stdint.h>
 
 int lsp_hover_provider(const char *uri, uint32_t line, uint32_t col, char *out, uint32_t out_len) {
