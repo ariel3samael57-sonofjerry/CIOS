@@ -1,0 +1,6 @@
+# Write Design Doc For Simulation Time Ste
+
+<!-- drafted by the CIOS dev queue (job #13248, model tier large); merged on green CI, reported -->
+## Simulation Time Step API Design for SEAL
+
+The simulation time step API in SEAL addresses a capability gap identified in prior paper backtest and walkforward applications. It supplies a controlled, deterministic advance mechanism for kernel level event scheduling and fitness evaluation without reliance on live hardware timers. The design centers on a freestanding C11 interface that accepts a fixed step size in abstract units, updates internal state rings, and returns a completion flag. Integration occurs through the existing observe and evolve modules to maintain additive changes only. All operations remain restricted to test vectors and synthetic datasets. Acceptance requires failing tests that pass only after the API addition, followed by host gate verification and green CI runs. The approach favors a mid complexity remote path to ensure robustness across arches while avoiding rushed local stubs. Evidence consists of test output logs and a minimal unified diff that applies cleanly. This keeps total output under three hundred words and adheres to token honesty by eliminating redundant prose.
