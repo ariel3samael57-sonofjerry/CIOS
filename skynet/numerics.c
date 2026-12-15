@@ -1,5 +1,11 @@
 #include <stdint.h>
 
+void skynet_fp_precision_guard(double *v) {
+    if (*v != *v) *v = 0.0;
+    if (*v > 1e308) *v = 1e308;
+    if (*v < -1e308) *v = -1e308;
+}
+
 typedef int32_t fixed_t;
 #define FIXED_SHIFT 16
 
