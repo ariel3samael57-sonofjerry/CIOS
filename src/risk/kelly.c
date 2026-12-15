@@ -1,5 +1,14 @@
 #include <stdbool.h>
 
+double kelly_variant(double win_prob, double odds) {
+    if (win_prob <= 0.0 || win_prob >= 1.0 || odds <= 0.0)
+        return 0.0;
+    double f = win_prob - (1.0 - win_prob) / odds;
+    if (f < 0.0) f = 0.0;
+    if (f > 1.0) f = 1.0;
+    return f;
+}
+
 /* paper-only Kelly variant: f* = (p*(b+1)-1)/b ; clamp [0,1] */
 double kelly_size(double p_win, double odds_b) {
     if (p_win <= 0.0 || odds_b <= 0.0) return 0.0;
