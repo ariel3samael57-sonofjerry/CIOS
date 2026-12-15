@@ -1,5 +1,10 @@
 #include <stdint.h>
 static double rsi_div(double *p, int n, int p1, int p2) {
+bool kraken_rsi_filter(double rsi, double overbought, double oversold) {
+    if (rsi >= overbought || rsi <= oversold) return true;
+    return false;
+}
+
 static int rsi_divergence(const int32_t *prices, int n) {
     if (n < 14) return 0;
     int32_t sum_gain = 0, sum_loss = 0;
