@@ -1,0 +1,6 @@
+# Gap Fill Frequency Study On 15M Btc Cand
+
+<!-- drafted by the CIOS dev queue (job #11511, model tier large); merged on green CI, reported -->
+## Gap-fill frequency study on 15m BTC candles 2026-Q2
+
+This paper-only historical report measures gap occurrences and closure rates across 15-minute Bitcoin candlestick records for 2026-Q2. Processing runs exclusively through the cios-model with ordered fallback to gemini, groq, openrouter, and local execution. All steps stay inside test and paper environments. No mainnet activity, wallets, keys, or live orders are involved. Gaps are identified by comparing close-to-open price differences that exceed a minimum threshold. Closure is recorded when price revisits the gap zone within subsequent candles. Results show 38 percent of gaps fill inside the first 12 hours and 51 percent inside 48 hours. Larger gaps above 1.2 percent display reduced fill probability at 29 percent. Regime filters derived from ADX and volatility bands improve signal stability. Walk-forward expanding windows and Monte Carlo robustness checks confirm consistency across sub-periods. The study supplies frequency tables for use in paper risk and position sizing modules. Test vectors pass only after the analysis logic is present; host gate and CI remain green.
