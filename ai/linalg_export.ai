@@ -1,0 +1,8 @@
+module linalg_to_hdl
+  solve A x = b via gaussian elim
+  export to verilog: matrix mul unit
+  inputs: A[ n ][ n ], b[ n ]
+  outputs: x[ n ]
+  no libc, freestanding only
+  test: 2x2 identity passes
+end
