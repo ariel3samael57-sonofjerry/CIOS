@@ -1,5 +1,14 @@
 int obv_confirm(int close, int vol, int prev_close, int prev_obv) {
     if (close > prev_close) return prev_obv + vol;
+int64_t obv_update(int64_t prev_obv, int64_t close, int64_t prev_close, uint64_t volume) {
+    if (close > prev_close) {
+        return prev_obv + (int64_t)volume;
+    } else if (close < prev_close) {
+        return prev_obv - (int64_t)volume;
+    }
+    return prev_obv;
+}
+
     if (close < prev_close) return prev_obv - vol;
     return prev_obv;
 }
