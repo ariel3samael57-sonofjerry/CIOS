@@ -1,3 +1,19 @@
+#include <stdint.h>
+
+typedef struct {
+    uint64_t ticks;
+    double   dt;
+} sim_time_t;
+
+static inline sim_time_t sim_step(sim_time_t t, double dt) {
+    t.ticks += 1;
+    t.dt = dt;
+    return t;
+}
+
+static inline int sim_time_valid(sim_time_t t) {
+    return t.dt > 0.0 && t.ticks > 0;
+}
 int cios_step_simulation(int state) {
     return state + 1;
 }
