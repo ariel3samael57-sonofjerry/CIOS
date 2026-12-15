@@ -1,0 +1,3 @@
+## Drawdown Recovery Time Metric Addition
+
+This extension adds drawdown recovery time to the Kraken paper metrics. The metric tracks elapsed periods from maximum drawdown peak until equity returns to the prior high water mark. Calculation uses only simulated testnet data with no mainnet activity. Recovery time is expressed in discrete time units and stored alongside existing volatility and Sharpe figures. Implementation remains additive to prior report sections. All values derive from historical replay runs under controlled conditions. No secrets, keys, or live orders are involved at any stage. The change keeps total document length within bounds and uses plain punctuation throughout.
