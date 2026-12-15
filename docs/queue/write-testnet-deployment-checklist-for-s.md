@@ -1,0 +1,6 @@
+# Write Testnet Deployment Checklist For S
+
+<!-- drafted by the CIOS dev queue (job #11802, model tier large); merged on green CI, reported -->
+## Write testnet deployment checklist for SC jobs
+
+Prepare all smart-contract jobs for testnet only. Restrict every step to paper or simulated environments with no mainnet access, no real wallets, and no keys. Begin model selection with cios-model and apply the fallback sequence gemini, groq, openrouter, then local when needed. Confirm the target file contains complete working logic rather than stubs or comments. Run the full test suite and verify that relevant tests fail before the change is applied. Execute the host gate check and confirm CI reports green status before any merge. Collect evidence consisting of the failing test output, the passing test output after the change, and the exact unified diff that produced the result. Record each outcome with job identifiers and timestamps. Limit all actions to additive changes that preserve existing file integrity. Reject any request that would introduce live trading, external network calls outside testnet, or secret material. Maintain word counts between 120 and 300 for every generated document section.
