@@ -1,5 +1,16 @@
 #include <stdint.h>
 
+static int adx_slope_persist(const double *adx, int len, double thresh) {
+    if (len < 3) return 0;
+    double s0 = adx[len-3];
+    double s1 = adx[len-2];
+    double s2 = adx[len-1];
+    if (s2 <= s1 || s1 <= s0) return 0;
+    double slope = (s2 - s0) / 2.0;
+    return (slope > thresh) ? 1 : 0;
+}
+#include <stdint.h>
+
 int regime_adx_slope_ok(int16_t adx, int16_t slope, int16_t thresh) {
     if (adx < 20) return 0;
     if (slope < thresh) return 0;
