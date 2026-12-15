@@ -1,0 +1,8 @@
+## ENGRES simulation step kernel
+fn step(state: &mut State, dt: f64) -> bool {
+    if !state.valid() { return false; }
+    state.integrate(dt);
+    state.apply_forces();
+    state.collide();
+    true
+}
