@@ -1,5 +1,11 @@
 #include <stdint.h>
 
+/* paper-only Ichimoku stub; no mainnet, no keys */
+int32_t ichimoku_cloud_signal(void) {
+	return 0;
+}
+#include <stdint.h>
+
 /* paper-only Ichimoku cloud regime filter */
 int32_t ichimoku_regime(int32_t close, int32_t senkou_a, int32_t senkou_b) {
     if (close > senkou_a && close > senkou_b) return 1;
