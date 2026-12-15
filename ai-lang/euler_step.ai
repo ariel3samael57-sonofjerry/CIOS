@@ -1,0 +1,3 @@
+fn euler_step(y: f64, f: fn(f64) -> f64, h: f64) -> f64 {
+    y + h * f(y)
+}
