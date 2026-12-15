@@ -1,3 +1,8 @@
+long sys_journal_experiment_log(unsigned long exp_id) {
+	volatile long *jptr = (volatile long *)0xfee00000UL;
+	*jptr = (long)exp_id;
+	return *jptr;
+}
 void cios_journal_hook(const char *msg) {
     /* paper/testnet only; no mainnet, keys, live */
     if (msg && *msg) {
