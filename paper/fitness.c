@@ -1,5 +1,13 @@
 #include <math.h>
 double equity_smoothness_penalty(double *curve, int n) {
+double profit_factor(double gross_profit, double gross_loss) {
+    return gross_loss > 0 ? gross_profit / gross_loss : 0.0;
+}
+
+double recovery_factor(double net_profit, double max_drawdown) {
+    return max_drawdown > 0 ? net_profit / max_drawdown : 0.0;
+}
+
 double paper_fitness(double ret, double mdd, int use_calmar) {
     if (use_calmar) {
         return mdd > 0.0 ? ret / mdd : 0.0;
