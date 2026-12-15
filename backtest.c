@@ -1,4 +1,20 @@
 #include <stdint.h>
+
+static int32_t ema(int32_t prev, int32_t price, int32_t alpha) {
+    return prev + ((price - prev) * alpha >> 8);
+}
+
+int walkforward_dual_ema(int32_t *prices, int n) {
+    if (n < 2) return 0;
+    int32_t fast = prices[0], slow = prices[0];
+    for (int i = 1; i < n; i++) {
+        fast = ema(fast, prices[i], 32);
+        slow = ema(slow, prices[i], 8);
+        if ((fast > slow) != (prices[i-1] > slow)) return 1; /* regime flip */
+    }
+    return 0;
+}
+#include <stdint.h>
 static int32_t mean_rev(int32_t *p, int n, int32_t lo, int32_t hi) {
     int32_t pos = 0, pnl = 0;
     for (int i = 1; i < n; i++) {
