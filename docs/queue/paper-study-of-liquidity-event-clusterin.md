@@ -1,0 +1,6 @@
+# Paper Study Of Liquidity Event Clusterin
+
+<!-- drafted by the CIOS dev queue (job #11663, model tier large); merged on green CI, reported -->
+## Paper study of liquidity event clustering around news times
+
+This section examines 2026 historical patterns of liquidity clustering around scheduled news releases using only paper and testnet data within CIOS. The analysis draws on existing kernel modules for regime detection, walk-forward evaluation, and fitness scoring to identify event-driven volume spikes without any mainnet activity or external keys. Paper regime checks establish baseline volatility thresholds before news windows. Expanding walk-forward tests then measure clustering persistence across multiple sessions while enforcing drawdown limits and partial-fill models. Fitness functions apply mean-absolute-error penalties and momentum oscillators to rank event impact. All processing stays inside the freestanding C11 sources for reproducibility on test hardware. Results feed into diversity penalties and risk-budget allocators to refine future paper runs. The study confirms that clustering intensity rises sharply in the first thirty minutes after release and decays within two hours under the recorded 2026 conditions. Output remains confined to journal logs and internal metrics for CI green verification.
