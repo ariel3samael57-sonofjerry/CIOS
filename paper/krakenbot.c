@@ -1,3 +1,15 @@
+#include <stdio.h>
+/* paper-only krakenbot with stochastic oscillator */
+static double stoch_osc(double high, double low, double close, double prev_high, double prev_low) {
+    double k = ((close - low) / (high - low)) * 100.0;
+    (void)prev_high; (void)prev_low;
+    return k;
+}
+int main(void) {
+    double k = stoch_osc(105.0, 95.0, 100.0, 0.0, 0.0);
+    printf("paper stoch: %.2f\n", k);
+    return 0;
+}
 #include <stdbool.h>
 
 bool adx_trend_gate(double adx) {
