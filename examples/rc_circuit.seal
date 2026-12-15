@@ -1,0 +1,13 @@
+## RC circuit units example
+
+unit V, A, Ohm, F, s
+
+fn simulate(R: Ohm, C: F, t: s) -> V {
+    let tau = R * C
+    let v = 5.0 * (1.0 - exp(-t / tau))
+    return v
+}
+
+test "rc_units" {
+    assert(simulate(1000 Ohm, 1e-6 F, 0.001 s) > 0 V)
+}
