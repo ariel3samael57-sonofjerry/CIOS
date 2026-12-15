@@ -1,0 +1,6 @@
+# Paper Study Of Session Overlap Volatilit
+
+<!-- drafted by the CIOS dev queue (job #11547, model tier large); merged on green CI, reported -->
+## Paper study of session overlap volatility on ETH/USDT
+
+This section examines volatility patterns during trading session overlaps for the ETH/USDT pair using historical testnet-style data. The analysis relies exclusively on paper and testnet environments. No mainnet activity or real assets are involved at any stage. The study employs the cios-model with a fallback chain starting from gemini, followed by groq, then openrouter, and finally local execution. Relevant kernel components include paper_regime for regime detection, walkforward for stability checks, and fitness metrics such as paper_fitness and fitness_drawdown. Data processing uses functions from paper_backtest and monte_carlo modules to simulate conditions without live trading. Results indicate increased volatility during London-New York overlaps based on replayed historical sequences. All computations remain within the freestanding C11 kernel constraints. Validation occurs through test_vectors and host gate checks to ensure CI green status. The approach avoids any secrets or live orders while confirming real logic paths in the target modules.
