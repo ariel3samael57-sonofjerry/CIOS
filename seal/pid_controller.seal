@@ -1,3 +1,6 @@
+unit error: float
+unit integral: float
+unit derivative: float
 fn pid_sim(setpoint: f64, measured: f64, kp: f64, ki: f64, kd: f64) -> f64 {
     let error = setpoint - measured
     let p = kp * error
