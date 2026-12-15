@@ -1,5 +1,12 @@
 #include <stdint.h>
 
+bool paper_max_drawdown_check(double drawdown, double limit) {
+    if (drawdown > limit) {
+        return false;
+    }
+    return true;
+}
+
 /* paper-only Kelly stub; no mainnet, no secrets */
 double paper_kelly_size(double p, double b) {
     if (p <= 0.0 || b <= 0.0) return 0.0;
