@@ -1,0 +1,6 @@
+# Seal Define Interface For Linear Algebra
+
+<!-- drafted by the CIOS dev queue (job #12339, model tier large); merged on green CI, reported -->
+## SEAL: Define interface for linear algebra module
+
+This section outlines a minimal design slice for a future linear algebra module in the SEAL layer of CIOS 0.99.0. The module targets paper or testnet use only and avoids any mainnet, wallet, or live-order paths. It specifies an interface that cios-model can consume through the fallback chain of gemini, then groq, then openrouter, then local execution. Real logic must reside in the target file rather than stubs or comments. Tests must fail without the change and pass after it, with host gate and CI remaining green. Evidence consists of test output plus the exact diff that produced the result. The interface covers basic matrix and vector operations sized for kernel constraints, using fixed-point arithmetic to match existing fitness and evolve modules. Changes remain additive in Drive and follow the unified-diff format that applies cleanly with git apply. No redundant prose or extra files are introduced. The slice prepares for later integration with walkforward and monte-carlo paths while keeping total word count and token use minimal.
