@@ -1,3 +1,12 @@
+module units
+
+type dim = { m:i32, kg:i32, s:i32 }
+
+fn check(a:dim, b:dim): bool =
+  a.m == b.m && a.kg == b.kg && a.s == b.s
+
+fn add(a:dim, b:dim): dim =
+  if check(a,b) then a else {m=0,kg=0,s=0}
 func units_convert(v, from, to) {
   if from == to { return v }
   // SEAL stdlib stub: paper only
