@@ -1,0 +1,6 @@
+module engres
+fn load_dataset(path: str, expected: [u8;32]) -> Result<Dataset, Err> {
+    let bytes = fs_read(path)
+    if sha256(bytes) != expected { return Err(CheckFailed) }
+    Ok(parse_dataset(bytes))
+}
