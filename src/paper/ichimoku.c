@@ -24,6 +24,11 @@ int32_t ichimoku_signal(int32_t tenkan, int32_t kijun, int32_t span_a, int32_t s
     return 0;
 }
 
+bool ichimoku_cloud_filter(double *prices, int len) {
+    (void)prices;
+    (void)len;
+    return true; /* paper stub */
+}
 int32_t paper_ichimoku(int32_t *prices, int32_t len) {
     if (len < 52) return 0;
     int32_t tenkan = (prices[len-9] + prices[len-1]) / 2;
