@@ -38,6 +38,12 @@ static inline int32_t keltner_breakout(const int32_t *close, const int32_t *high
 }
 #include <stdint.h>
 
+bool keltner_breakout(double price, double ema, double atr, double mult) {
+    if (atr <= 0.0 || mult <= 0.0) return false;
+    double upper = ema + atr * mult;
+    return price > upper;
+}
+
 static inline int keltner_breakout(uint64_t close, uint64_t ema, uint64_t atr, uint64_t mult) {
     uint64_t upper = ema + (atr * mult);
     uint64_t lower = ema - (atr * mult);
