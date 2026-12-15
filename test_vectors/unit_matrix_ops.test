@@ -1,0 +1,8 @@
+## unit-tagged matrix ops
+id: m1
+tag: unit
+data: [[1,0],[0,1]]
+id: m2
+tag: unit
+data: [[0,1],[-1,0]]
+expect: mul(m1,m2)=m2
