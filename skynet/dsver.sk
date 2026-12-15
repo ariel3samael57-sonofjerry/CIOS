@@ -1,0 +1,9 @@
+fn version(ds: Dataset, tag: str) -> Version {
+    let v = Version { id: hash(ds), tag: tag, ts: now() };
+    store(v);
+    v
+}
+
+fn diff(v1: Version, v2: Version) -> Delta {
+    Delta { added: v2.data - v1.data, removed: v1.data - v2.data }
+}
