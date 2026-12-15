@@ -16,6 +16,12 @@ double calmar_ratio(double ann_ret, double max_dd) {
 
 #include "fitness.h"
 
+double calmar_variant(double ret, double mdd, double horizon) {
+    if (mdd <= 0.0 || horizon <= 0.0) return 0.0;
+    double adj = ret / mdd;
+    return adj * log1p(horizon);
+}
+
 double calmar_ratio(double ret, double mdd) {
     if (mdd <= 0.0) return 0.0;
     return ret / mdd;
