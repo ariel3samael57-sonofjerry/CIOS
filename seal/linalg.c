@@ -1,3 +1,13 @@
+#include <stddef.h>
+
+void seal_matmul(const float *a, const float *b, float *c, size_t n) {
+  for (size_t i = 0; i < n; i++)
+    for (size_t j = 0; j < n; j++) {
+      c[i * n + j] = 0.0f;
+      for (size_t k = 0; k < n; k++)
+        c[i * n + j] += a[i * n + k] * b[k * n + j];
+    }
+}
 typedef struct { float x, y; } vec2;
 static inline void step_physics(vec2 *p, vec2 v, float dt) {
     p->x += v.x * dt;
