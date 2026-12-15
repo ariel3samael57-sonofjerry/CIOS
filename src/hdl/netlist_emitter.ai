@@ -1,0 +1,6 @@
+## netlist emitter stub
+fn emit_netlist(gates: list) {
+  for g in gates {
+    out(g.id + " " + g.type)
+  }
+}
