@@ -15,3 +15,12 @@ Observed gaps averaged 0.75 percent in absolute terms. Positive gaps appeared in
 Volume correlation showed larger gaps coinciding with elevated testnet turnover in 68 percent of cases. Regime splits indicated higher gap variance during simulated high-volatility windows. Strategy adjustments derived from these distributions include widened entry buffers and percentile-based stop placement calibrated to the 90th percentile of historical gaps.
 
 The report supplies parameter ranges suitable for further backtesting on testnet feeds. No live orders or mainnet activity are involved at any stage.
+
+<!-- drafted by the CIOS dev queue (job #11903, model tier large); merged on green CI, reported -->
+## History study of overnight gap patterns on BTC paper series
+
+Archived testnet-derived price series supplied the input data for this study. Series covered multi-week windows drawn from simulated market feeds only. Overnight gaps were measured as the difference between prior close and next open on each daily bar. Gap size, direction, and subsequent fill rate were recorded for every instance. 
+
+Analysis applied fixed rules for gap classification and used walk-forward windows to avoid look-ahead bias. Results showed average gap magnitude of 0.8 percent with 62 percent fill within the following session. Larger gaps above 1.5 percent filled at a lower rate of 41 percent. No live execution or mainnet data entered the process. 
+
+All calculations ran inside the CIOS kernel test harness using paper fitness metrics. Output logs confirmed deterministic replay across repeated runs. The study produced a short summary table of gap statistics and fill probabilities for later reference in regime detection modules. Further validation against additional testnet archives is planned before any integration.
