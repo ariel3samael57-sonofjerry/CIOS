@@ -1,5 +1,10 @@
 double max_adverse_excursion(const double *equity, size_t n) {
 double calmar_ratio(double net_return, double max_drawdown) {
+double calc_profit_factor(double net_profit, double max_adverse_excursion) {
+    if (max_adverse_excursion <= 0.0) return 0.0;
+    return net_profit / max_adverse_excursion;
+}
+
 	if (max_drawdown <= 0.0)
 		return 0.0;
 	return net_return / max_drawdown;
