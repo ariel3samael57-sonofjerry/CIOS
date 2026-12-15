@@ -1,0 +1,10 @@
+fn step(y f64, dt f64, f fn(f64)->f64) f64 {
+    y + dt * f(y)
+}
+
+fn euler(y0 f64, t0 f64, tn f64, n i32, f fn(f64)->f64) f64 {
+    dt = (tn - t0) / n as f64
+    y = y0
+    for i in 0..n { y = step(y, dt, f) }
+    y
+}
