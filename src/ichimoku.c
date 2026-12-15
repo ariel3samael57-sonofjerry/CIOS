@@ -1,5 +1,11 @@
 #include <stddef.h>
 #include <stddef.h>
+bool ichimoku_above_cloud(double price, double span_a, double span_b) {
+    double cloud_top = span_a > span_b ? span_a : span_b;
+    double cloud_bot = span_a < span_b ? span_a : span_b;
+    return price > cloud_top;
+}
+
 
 void ichimoku_paper(double *tenkan, double *kijun, double *span_a, double *span_b,
                     const double *high, const double *low, const double *close,
