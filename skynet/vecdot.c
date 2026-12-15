@@ -1,3 +1,15 @@
+#include <math.h>
+
+double skynet_vecdot(const double *u, const double *v, int n) {
+    double s = 0.0, nu = 0.0, nv = 0.0;
+    for (int i = 0; i < n; i++) {
+        nu += u[i] * u[i];
+        nv += v[i] * v[i];
+        s += u[i] * v[i];
+    }
+    if (fabs(nu - 1.0) > 1e-9 || fabs(nv - 1.0) > 1e-9) return 0.0;
+    return s;
+}
 #include <stddef.h>
 double skynet_vecdot(const double *a, const double *b, size_t n) {
     double s = 0.0;
