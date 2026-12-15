@@ -1,0 +1,4 @@
+keyword if else while for return
+string "([^"]*)"
+number \b[0-9]+\b
+comment #.*$
