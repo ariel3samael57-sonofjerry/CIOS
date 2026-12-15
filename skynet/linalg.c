@@ -1,3 +1,9 @@
+double skynet_dot(const double *a, const double *b, int n) {
+    double s = 0.0;
+    for (int i = 0; i < n; i++) s += a[i] * b[i];
+    return s;
+}
+
 double det2(double m[2][2]) { return m[0][0]*m[1][1]-m[0][1]*m[1][0]; }
 int inv2(double m[2][2], double r[2][2]) {
   double d=det2(m); if(d==0) return 0;
