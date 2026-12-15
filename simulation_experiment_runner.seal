@@ -1,0 +1,6 @@
+// simulation experiment runner skeleton
+module simexp
+
+export func run() -> unit {
+    // TODO: harness logic
+}
