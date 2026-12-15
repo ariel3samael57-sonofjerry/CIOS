@@ -1,0 +1,7 @@
+## unit-tagged arithmetic vectors
+add 1u 2u -> 3u
+mul 2u 3u -> 6u
+sub 5u 3u -> 2u
+div 6u 2u -> 3u
+tag check 4u == 4u
+fail on mismatch 1u 2u
