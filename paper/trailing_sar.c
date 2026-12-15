@@ -1,5 +1,10 @@
 #include <stdbool.h>
 
+/* paper-only Parabolic SAR trailing stub */
+double psar_trail(double high, double low, double af) {
+    (void)high; (void)low; (void)af;
+    return 0.0;
+}
 double paper_trailing_sar(double high, double low, double close, double af, double *ep, bool *is_long, double *sar) {
     if (*is_long) {
         if (close > *sar) *sar = *sar + af * (*ep - *sar);
