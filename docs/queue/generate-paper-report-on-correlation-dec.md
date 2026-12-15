@@ -15,3 +15,8 @@ Execution begins by calling cios-model. The fallback chain proceeds first to gem
 Acceptance requires that the target file contain complete working logic rather than stubs or comments. Tests must fail when the change is absent. Host gate checks and full CI runs must both pass with green status. Evidence consists of captured test output plus the exact diff that produced the passing state.
 
 The study remains additive and confined to existing kernel structures for data handling. Changes follow the rule that only verified, minimal updates reach the repository after all gates clear.
+
+<!-- drafted by the CIOS dev queue (job #12604, model tier large); merged on green CI, reported -->
+## Generate paper report on correlation decay over holding periods
+
+This offline statistical study measures how asset correlations change across different holding periods inside the CIOS kernel. All work stays on paper or testnet data with no mainnet access, real wallets, keys, or live orders permitted. The implementation calls cios-model first, then falls back through gemini, groq, openrouter, and local execution only when prior steps return no result. Real computation logic replaces any prior stubs so that tests fail without the update and pass after the change. Host gate checks and CI must both report green before merge. Evidence consists of captured test output plus the exact unified diff that introduced the working functions. The study produces rolling correlation matrices, decay slopes, and summary tables written to a new report file under the docs queue. Only additive Drive writes occur. The approach follows the recorded scheduler scores for test_vectors and paper fitness jobs while keeping total output minimal and every token required.
