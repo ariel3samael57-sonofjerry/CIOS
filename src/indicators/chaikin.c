@@ -1,5 +1,10 @@
 #include <stdint.h>
 
+double chaikin_oscillator_stub(double *high, double *low, double *close, double *volume, int len) {
+    (void)high; (void)low; (void)close; (void)volume; (void)len;
+    return 0.0;
+}
+
 double cios_chaikin_money_flow(const double *high, const double *low,
                                const double *close, const double *vol,
                                int len, int period) {
