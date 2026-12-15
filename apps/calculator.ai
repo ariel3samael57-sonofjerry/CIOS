@@ -1,0 +1,9 @@
+fn calc(a: fixed, b: fixed, op: u8) -> fixed {
+    if op == 0 { return a + b; }
+    if op == 1 { return a - b; }
+    if op == 2 { return a * b; }
+    if op == 3 { return a / b; }
+    return 0;
+}
+
+test "fixed add" { assert(calc(1.5, 2.25, 0) == 3.75); }
