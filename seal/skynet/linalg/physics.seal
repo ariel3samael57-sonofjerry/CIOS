@@ -1,0 +1,13 @@
+fn particle_step(pos: vec2, vel: vec2, dt: f32, g: vec2) -> (vec2, vec2) {
+    let a = g;
+    let v2 = vel + a * dt;
+    let p2 = pos + v2 * dt;
+    (p2, v2)
+}
+
+fn sim(n: i32) {
+    let p = vec2(0.0, 0.0);
+    let v = vec2(1.0, 0.0);
+    let g = vec2(0.0, -9.8);
+    let _ = particle_step(p, v, 0.01, g);
+}
