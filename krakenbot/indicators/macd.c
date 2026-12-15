@@ -1,5 +1,10 @@
 int macd_crossover(double macd, double signal) {
     static double prev_macd = 0.0;
+    return macd_line - signal;
+}
+
+double macd_hist(double fast, double slow, double signal) {
+    double macd_line = fast - slow;
     static double prev_signal = 0.0;
     int cross = ((prev_macd <= prev_signal && macd > signal) ||
                  (prev_macd >= prev_signal && macd < signal));
