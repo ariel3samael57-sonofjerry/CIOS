@@ -1,5 +1,11 @@
 typedef struct { float x, y; } vec2;
 static inline void step_physics(vec2 *p, vec2 v, float dt) {
+void seal_transpose(const double *in, double *out, size_t rows, size_t cols) {
+    for (size_t i = 0; i < rows; ++i)
+        for (size_t j = 0; j < cols; ++j)
+            out[j * rows + i] = in[i * cols + j];
+}
+
     p->x += v.x * dt;
     p->y += v.y * dt;
 }
