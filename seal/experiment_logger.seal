@@ -1,0 +1,6 @@
+contract ExperimentLogger {
+    event Logged(string desc, uint ts);
+    function log(string memory d) public {
+        emit Logged(d, block.timestamp);
+    }
+}
