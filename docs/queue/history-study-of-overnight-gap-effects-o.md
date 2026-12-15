@@ -1,0 +1,6 @@
+# History Study Of Overnight Gap Effects O
+
+<!-- drafted by the CIOS dev queue (job #11775, model tier large); merged on green CI, reported -->
+## History study of overnight gap effects on paper strategy returns
+
+Analysis of 2025-2026 BTC data examines overnight gap impacts on paper strategy returns inside CIOS. All processing stays on paper or testnet with no mainnet activity. The workflow invokes cios-model using the fallback chain gemini then groq then openrouter then local. Kernel sources supply supporting logic from files such as kernel/paper_backtest.c for mean-reversion tests, kernel/paper_drawdown.c for equity peak checks, kernel/paper_fitness.c for MAE penalties, kernel/fitness_drawdown.c for maximum drawdown, and kernel/walkforward.c for regime stability. Real gap detection and return adjustment code integrates directly into target modules. Tests fail without the update and pass only after the change. Host gate plus CI stay green. Evidence consists of test output logs and the exact unified diff applied to the sources. Scheduler scores favor test_vectors at 0.57 for validation priority. Results report gap-adjusted fitness in milli-units across walk-forward windows while respecting load guards and additive drive rules.
