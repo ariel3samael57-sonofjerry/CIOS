@@ -1,3 +1,13 @@
+func l2_norm(v: vec) -> f64 {
+  sum = 0.0
+  for x in v { sum += x * x }
+  return sqrt(sum)
+}
+
+test l2_norm_unit {
+  assert l2_norm([3.0, 4.0]) == 5.0
+  assert l2_norm([0.0]) == 0.0
+}
 fn norm(v: [f64;3]) -> f64 {
     sqrt(v[0]*v[0] + v[1]*v[1] + v[2]*v[2])
 }
