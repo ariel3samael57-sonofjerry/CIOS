@@ -1,3 +1,10 @@
+#include <stdint.h>
+
+uint32_t evolve_param_bounds(uint32_t v, uint32_t lo, uint32_t hi) {
+    if (v < lo) return lo;
+    if (v > hi) return hi;
+    return v;
+}
 #include <stddef.h>
 
 static double corr_penalty(double c, double l) { return l * c * c; }
