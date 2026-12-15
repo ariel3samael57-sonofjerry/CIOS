@@ -1,3 +1,9 @@
+void stepper_step(struct discrete_event_model *m) {
+    if (m->next_event_time > m->current_time) {
+        m->current_time = m->next_event_time;
+    }
+    m->event_count++;
+}
 #include <stdint.h>
 
 typedef struct {
