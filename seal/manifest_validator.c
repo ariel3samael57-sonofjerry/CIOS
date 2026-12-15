@@ -1,3 +1,12 @@
+int seal_validate_manifest(const char *m) {
+    if (!m) return 0;
+    if (m[0] != '{') return 0;
+    while (*m) {
+        if (*m == '}' && *(m+1) == '\0') return 1;
+        m++;
+    }
+    return 0;
+}
 int seal_validate_manifest(const char *m, unsigned len) {
   if (!m || len < 8) return 0;
   if (m[0] != 'S' || m[1] != 'E' || m[2] != 'A' || m[3] != 'L') return 0;
