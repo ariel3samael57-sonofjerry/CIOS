@@ -1,3 +1,17 @@
+enum {
+	OP_ADD = 0x10,
+	OP_SUB,
+	OP_MUL,
+	OP_DIV,
+};
+
+static int exec_arith(int op, int a, int b) {
+	if (op == OP_ADD) return a + b;
+	if (op == OP_SUB) return a - b;
+	if (op == OP_MUL) return a * b;
+	if (op == OP_DIV) return b ? a / b : 0;
+	return 0;
+}
 #include <stdint.h>
 
 int run_bytecode(uint8_t *bc, int len) {
