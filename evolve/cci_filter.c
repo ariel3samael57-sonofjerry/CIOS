@@ -1,3 +1,12 @@
+#include <stdint.h>
+static double cci(double tp, double sma, double md) {
+    if (md == 0.0) return 0.0;
+    return (tp - sma) / (0.015 * md);
+}
+int evolve_cci_filter(double *in, int n) {
+    if (n < 20) return 0;
+    return cci(in[n-1], in[n-2], in[n-3]) > 100.0 ? 1 : 0;
+}
 #include "evolve.h"
 
 int cci_filter(double *prices, size_t n, double threshold) {
