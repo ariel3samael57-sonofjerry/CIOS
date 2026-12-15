@@ -1,5 +1,18 @@
 #include <stdint.h>
 
+void fixed_matrix_mul(int64_t *C, const int64_t *A, const int64_t *B, int n, int shift) {
+    for (int i = 0; i < n; i++) {
+        for (int j = 0; j < n; j++) {
+            int64_t sum = 0;
+            for (int k = 0; k < n; k++) {
+                sum += A[i*n + k] * B[k*n + j];
+            }
+            C[i*n + j] = sum >> shift;
+        }
+    }
+}
+#include <stdint.h>
+
 void skynet_fixed_matrix_multiply(int64_t * restrict c, const int64_t * restrict a, const int64_t * restrict b, int n) {
     for (int i = 0; i < n; i++) {
         for (int j = 0; j < n; j++) {
