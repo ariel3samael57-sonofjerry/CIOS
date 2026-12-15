@@ -1,5 +1,22 @@
 #include <stddef.h>
 static double pair_zscore(double p0, double p1, double mean, double std) {
+/* paper krakenbot: volume weighted signal (testnet only) */
+static int32_t vwap_signal(uint64_t vol, uint64_t px, uint64_t sum_vol)
+{
+    if (sum_vol == 0) return 0;
+    return (int32_t)((vol * px) / sum_vol);
+}
+
+int krakenbot_paper_run(uint64_t *vols, uint64_t *pxs, int n)
+{
+    uint64_t sum = 0;
+    for (int i = 0; i < n; i++) sum += vols[i];
+    for (int i = 0; i < n; i++) {
+        (void)vwap_signal(vols[i], pxs[i], sum);
+    }
+    return 0;
+}
+
 int regime_macd_crossover(const double *close, size_t n) {
     if (n < 26) return 0;
     double ema12 = close[n-1], ema26 = close[n-1];
