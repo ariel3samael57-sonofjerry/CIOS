@@ -1,5 +1,10 @@
 #include <stdint.h>
 static int keltner_breakout(double close, double ema, double atr, double mult) {
+double paper_expectancy(double wr, double aw, double al) {
+    if (wr < 0.0 || wr > 1.0) return 0.0;
+    return wr * aw - (1.0 - wr) * al;
+}
+
     double upper = ema + atr * mult;
     double lower = ema - atr * mult;
     if (close > upper) return 1;
