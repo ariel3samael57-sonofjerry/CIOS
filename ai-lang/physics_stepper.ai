@@ -1,3 +1,15 @@
+fn step(pos, vel, acc, dt):
+    vel = vel + acc * dt
+    pos = pos + vel * dt
+    return pos, vel
+
+fn simulate(steps):
+    p = [0.0, 0.0]
+    v = [1.0, 0.0]
+    a = [0.0, -9.8]
+    for i in 0..steps:
+        p, v = step(p, v, a, 0.01)
+    return p
 step_physics(state, dt):
   state.pos = state.pos + state.vel * dt
   state.vel = state.vel + state.acc * dt
