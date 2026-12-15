@@ -1,0 +1,9 @@
+## ENGRES units solver
+fn dim_force(m: f64, a: f64) -> f64 {
+    // dimensional check: kg * m/s^2
+    m * a
+}
+
+fn main() {
+    let f = dim_force(2.0, 3.0);
+}
