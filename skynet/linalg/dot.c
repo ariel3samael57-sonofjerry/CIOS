@@ -1,3 +1,10 @@
+#include "linalg.h"
+
+double skynet_linalg_dot(const double *a, const double *b, int n) {
+    double s = 0.0;
+    for (int i = 0; i < n; i++) s += a[i] * b[i];
+    return s;
+}
 #include <stddef.h>
 
 static double skynet_dot(const double *a, const double *b, size_t n) {
