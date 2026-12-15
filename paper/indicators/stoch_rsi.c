@@ -1,3 +1,28 @@
+#include <stddef.h>
+
+static double minv(const double *a, int n) {
+  double m = a[0];
+  for (int i = 1; i < n; i++) if (a[i] < m) m = a[i];
+  return m;
+}
+static double maxv(const double *a, int n) {
+  double m = a[0];
+  for (int i = 1; i < n; i++) if (a[i] > m) m = a[i];
+  return m;
+}
+
+int stoch_rsi_crossover(const double *rsi, int len, int k, double *out) {
+  if (len < k + 1 || k < 2) return 0;
+  double lo = minv(rsi + len - k, k);
+  double hi = maxv(rsi + len - k, k);
+  if (hi == lo) { *out = 0.5; return 0; }
+  double stoch = (rsi[len-1] - lo) / (hi - lo);
+  double prev = (rsi[len-2] - lo) / (hi - lo);
+  if (prev <= 0.2 && stoch > 0.2) { *out = stoch; return 1; }
+  if (prev >= 0.8 && stoch < 0.8) { *out = stoch; return -1; }
+  *out = stoch;
+  return 0;
+}
 #include <stdint.h>
 
 /* paper-only stochastic RSI crossover */
