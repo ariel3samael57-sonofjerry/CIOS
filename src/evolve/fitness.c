@@ -1,5 +1,10 @@
 #include <stdint.h>
 
+double cios_fitness(double ret, double dd) {
+    if (dd < 0.0) dd = 0.0;
+    return ret * (1.0 / (1.0 + dd));
+}
+
 double composite_fitness(double sharpe, double sortino) {
     if (sharpe <= 0.0 || sortino <= 0.0) return 0.0;
     return (sharpe * 0.6) + (sortino * 0.4);
