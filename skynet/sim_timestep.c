@@ -1,5 +1,13 @@
 #include <stdint.h>
 
+uint64_t skynet_sim_timestep(void) { return 1; }
+
+#ifdef TEST
+#include <assert.h>
+int main(void) { assert(skynet_sim_timestep() == 1); return 0; }
+#endif
+#include <stdint.h>
+
 typedef struct {
     uint64_t step;
     uint64_t dt_ns;
