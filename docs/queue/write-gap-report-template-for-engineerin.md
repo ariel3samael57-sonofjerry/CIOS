@@ -59,3 +59,12 @@ This template standardizes closure of feature gaps in CIOS engineering applicati
 ## Gap Report Template for Engineering Apps Missing HDL Primitives
 
 This template supports paper-only research tooling for CIOS kernel components that lack hardware description language primitives. Reports identify specific gaps in engineering applications such as device drivers or memory managers where direct hardware modeling is absent. Authors must employ the cios-model with the ordered fallback of gemini, groq, openrouter, and local execution. Each report states the exact missing primitive, the affected source file, and the minimal change required for functional logic. Acceptance requires that tests fail without the update, the host gate passes, and CI remains green. Evidence consists of test output logs paired with the precise diff that introduces the logic. Reports remain between 120 and 300 words, begin with a level-two heading, and contain only plain ASCII sentences without any fenced sections. All content stays restricted to testnet or paper contexts with no reference to live systems.
+
+<!-- drafted by the CIOS dev queue (job #11768, model tier large); merged on green CI, reported -->
+## Write gap report template for engineering apps in CIOS langs
+
+This template closes the research strategy loop for engineering applications written in CIOS languages. Reports remain restricted to paper or testnet environments. They exclude mainnet activity, real wallets, keys, secrets, or live starts. Authors invoke cios-model first, then fall back through gemini, groq, openrouter, and local execution only when needed.
+
+Each report opens with a clear problem statement drawn from the source tree. It lists the exact files and functions under review. The body states the acceptance criteria in sequence: insertion of real logic into the target without stubs or scaffolding, addition of tests that fail in the absence of the change, passage through host gate checks, and confirmation of green CI status. Evidence sections attach raw test output followed by the precise unified diff that produced the result.
+
+Reports stay between 120 and 300 words. They use plain ASCII punctuation and avoid any code fences. Authors verify that every sentence earns its place and that the document supplies a complete, minimal record of the gap and its resolution.
