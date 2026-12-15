@@ -1,0 +1,5 @@
+fn numeric_edge() -> bool {
+  let x: i64 = 0x0;
+  let y: f64 = 1e-308;
+  return (x == 0) && (y > 0.0);
+}
