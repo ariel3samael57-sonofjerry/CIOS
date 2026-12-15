@@ -1,3 +1,13 @@
+int obv_compute(const double *close, const double *vol, int n, double *out) {
+  if (n <= 0) return 0;
+  out[0] = vol[0];
+  for (int i = 1; i < n; i++) {
+    if (close[i] > close[i-1]) out[i] = out[i-1] + vol[i];
+    else if (close[i] < close[i-1]) out[i] = out[i-1] - vol[i];
+    else out[i] = out[i-1];
+  }
+  return n;
+}
 #include <stdint.h>
 
 /* paper-only OBV; no mainnet, no keys */
