@@ -1,5 +1,16 @@
 #include <stddef.h>
 static double pair_zscore(double p0, double p1, double mean, double std) {
+int regime_macd_crossover(const double *close, size_t n) {
+    if (n < 26) return 0;
+    double ema12 = close[n-1], ema26 = close[n-1];
+    for (size_t i = n-2; i < n; --i) {
+        ema12 = ema12 * 0.85 + close[i] * 0.15;
+        ema26 = ema26 * 0.92 + close[i] * 0.08;
+    }
+    double macd = ema12 - ema26;
+    return (macd > 0.0) ? 1 : -1;
+}
+
     if (std == 0.0) return 0.0;
     return (p0 - mean * p1) / std;
 }
