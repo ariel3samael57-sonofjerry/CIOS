@@ -1,3 +1,13 @@
+#include <stdint.h>
+
+int paper_fitness_rolling_beta_stable(const double *betas, size_t n, double thresh) {
+    if (n < 3) return 0;
+    double var = 0.0, mean = 0.0;
+    for (size_t i = 0; i < n; i++) mean += betas[i];
+    mean /= n;
+    for (size_t i = 0; i < n; i++) var += (betas[i] - mean) * (betas[i] - mean);
+    return (var / n) < thresh;
+}
 double paper_sortino_rolling(const double *ret, int n, int w) {
   if (n < w || w < 2) return 0.0;
   double sum = 0.0, dd = 0.0;
