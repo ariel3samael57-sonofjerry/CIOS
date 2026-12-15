@@ -1,5 +1,15 @@
 #include <stdint.h>
 
+uint64_t paper_scale_partial(uint64_t pos_size, uint64_t unrealized) {
+    if (unrealized > (pos_size / 2)) {
+        return pos_size / 4;
+    }
+    if (unrealized > (pos_size / 4)) {
+        return pos_size / 8;
+    }
+    return 0;
+}
+
 /* paper-only partial profit scaling */
 int32_t paper_partial_scale(int32_t pos, int32_t profit_pct) {
     if (profit_pct <= 0) return pos;
