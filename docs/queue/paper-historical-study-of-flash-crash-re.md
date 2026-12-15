@@ -1,0 +1,6 @@
+# Paper Historical Study Of Flash Crash Re
+
+<!-- drafted by the CIOS dev queue (job #12592, model tier large); merged on green CI, reported -->
+## Paper historical study of flash-crash recovery times
+
+CIOS supports offline analysis of past flash-crash events through its paper backtest and fitness modules. These tools process historical return series without network access or live execution. The kernel sources include walkforward expansion, Monte Carlo robustness checks, and drawdown metrics that operate on static datasets. Recovery time calculations rely on equity curves and peak-to-trough intervals stored in memory or ramfs. Model inference follows a defined fallback chain of gemini, groq, openrouter, and local execution when required for parameter tuning. All operations remain confined to test vectors and synthetic sessions. No external keys or mainnet endpoints are referenced. The approach records job outcomes in journal logs for later review. Acceptance requires passing host gates and CI checks on the generated test vectors. Evidence consists of run logs that demonstrate metric stability across repeated offline passes. This setup isolates recovery statistics to historical replay only.
