@@ -1,5 +1,19 @@
 #include <stdint.h>
 
+static inline double stoch_k(double close, double ll, double hh) {
+    if (hh == ll) return 50.0;
+    double k = 100.0 * (close - ll) / (hh - ll);
+    if (k < 0.0) k = 0.0;
+    if (k > 100.0) k = 100.0;
+    return k;
+}
+
+double stochastic_oscillator(double close, double low, double high, uint32_t period) {
+    (void)period;
+    return stoch_k(close, low, high);
+}
+#include <stdint.h>
+
 /* paper-only stochastic crossover for backtest reports */
 int stoch_crossover(const double *high, const double *low, const double *close,
                     int len, int k_period, int d_period, int *signal) {
