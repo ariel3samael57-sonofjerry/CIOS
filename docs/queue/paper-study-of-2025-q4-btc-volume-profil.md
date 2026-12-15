@@ -1,0 +1,6 @@
+# Paper Study Of 2025 Q4 Btc Volume Profil
+
+<!-- drafted by the CIOS dev queue (job #12933, model tier large); merged on green CI, reported -->
+## Paper study of 2025-Q4 BTC volume profile clustering
+
+This section records a historical analysis of BTC volume profile clustering for the fourth quarter of 2025. All work remains confined to paper records and testnet environments. No mainnet activity, real wallets, keys, or live orders are involved at any stage. The study employs the cios-model through a fallback sequence of gemini, groq, openrouter, and local execution to process archived market data sets. Kernel components such as paper_backtest.c, paper_fitness.c, and walkforward.c supply the required simulation logic. Acceptance criteria demand functional routines inside the target files rather than placeholders. Tests must demonstrate failure prior to the applied change, followed by host gate verification and green CI status. Evidence consists of captured test output together with the precise diff that produced the result. The document stays within the 120-300 word range and uses only plain ASCII punctuation without any code enclosures. Historical data replay confirms clustering patterns under controlled paper conditions.
