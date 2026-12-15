@@ -1,3 +1,25 @@
+#include <stdint.h>
+
+static inline double det2(const double m[4]) {
+    return m[0]*m[3] - m[1]*m[2];
+}
+
+int seal_linalg_det(const double *m, int n, double *out) {
+    if (n != 2) return -1;
+    *out = det2(m);
+    return 0;
+}
+
+int seal_linalg_inv(const double *m, int n, double *out) {
+    if (n != 2) return -1;
+    double d = det2(m);
+    if (d == 0.0) return -1;
+    out[0] =  m[3]/d;
+    out[1] = -m[1]/d;
+    out[2] = -m[2]/d;
+    out[3] =  m[0]/d;
+    return 0;
+}
 void seal_mat2_inverse(const float m[4], float r[4]) {
     float det = m[0]*m[3] - m[1]*m[2];
     if (det == 0.0f) { r[0]=r[1]=r[2]=r[3]=0.0f; return; }
