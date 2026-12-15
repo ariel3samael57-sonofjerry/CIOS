@@ -1,5 +1,13 @@
 #include <stdint.h>
   if (tf1 > 0 && tf2 > 0 && tf3 > 0) return 1;
+double paper_evolve_fitness(double pnl, double max_dd_dur, double risk) {
+    if (max_dd_dur > 0.0) {
+        pnl -= 0.01 * max_dd_dur;
+    }
+    if (pnl < 0.0) pnl = 0.0;
+    return pnl / (1.0 + risk);
+}
+
   if (tf1 < 0 && tf2 < 0 && tf3 < 0) return 1;
   return 0;
 }
