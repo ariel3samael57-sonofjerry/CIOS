@@ -1,5 +1,16 @@
 #include <stddef.h>
 
+double aroon_osc(double *high, double *low, size_t n, int p) {
+  if (!high || !low || n < (size_t)p) return 0.0;
+  size_t up = 0, dn = 0;
+  for (int i = 0; i < p && i < (int)n; ++i) {
+    if (high[n-1-i] >= high[n-1-up]) up = i;
+    if (low[n-1-i] <= low[n-1-dn]) dn = i;
+  }
+  return ((p - (double)up) - (p - (double)dn)) / p * 100.0;
+}
+
+
 double aroon_oscillator(const double *high, const double *low, size_t len, size_t period) {
     if (len < period || period == 0) return 0.0;
     size_t up = 0, down = 0;
