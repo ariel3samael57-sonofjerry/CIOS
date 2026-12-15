@@ -1,3 +1,15 @@
+double paper_sortino_rolling(const double *ret, int n, int w) {
+  if (n < w || w < 2) return 0.0;
+  double sum = 0.0, dd = 0.0;
+  for (int i = n - w; i < n; i++) {
+    sum += ret[i];
+    if (ret[i] < 0.0) dd += ret[i] * ret[i];
+  }
+  double mean = sum / w;
+  double downside = (dd > 0.0) ? sqrt(dd / w) : 1e-12;
+  return mean / downside;
+}
+
 double paper_fitness_mae_penalty(double equity_curve[], size_t n, double threshold) {
     double mae = 0.0;
 uint32_t cios_load_fitness_weights(const char *path) {
