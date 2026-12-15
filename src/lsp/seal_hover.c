@@ -1,4 +1,11 @@
 #include "lsp.h"
+
+int lsp_hover_seal(const char *sym, char *out, int len) {
+    if (sym[0]=='S' && sym[1]=='E' && sym[2]=='A' && sym[3]=='L' && sym[4]==0)
+        return lsp_write(out, len, "SEAL: minimal hover");
+    return 0;
+}
+#include "lsp.h"
 int
 seal_lsp_hover_log(const char *hook)
     /* stub only; extend per SEAL keywords later */
