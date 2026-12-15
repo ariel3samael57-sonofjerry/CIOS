@@ -1,5 +1,15 @@
 #include <stdint.h>
 
+void skynet_physics_step(double *pos, double *vel, double dt) {
+    *vel += -9.81 * dt;
+    *pos += *vel * dt;
+    if (*pos < 0.0) {
+        *pos = 0.0;
+        *vel = -*vel * 0.5;
+    }
+}
+#include <stdint.h>
+
 void skynet_fp_precision_guard(double *v) {
     if (*v != *v) *v = 0.0;
     if (*v > 1e308) *v = 1e308;
