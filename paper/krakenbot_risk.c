@@ -1,3 +1,15 @@
+#include <stdint.h>
+
+typedef struct {
+    int64_t peak;
+    int64_t mae;
+} mae_tracker;
+
+static void mae_update(mae_tracker *t, int64_t equity) {
+    if (equity > t->peak) t->peak = equity;
+    int64_t adv = t->peak - equity;
+    if (adv > t->mae) t->mae = adv;
+}
 #include <stdbool.h>
 
 /* paper-only max-drawdown guard for walk-forward eval */
