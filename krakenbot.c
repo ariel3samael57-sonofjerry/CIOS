@@ -329,4 +329,5 @@ int krakenbot_step(float k, float d) {
     return krakenbot_rsi_cross(k, d);
 }
 
+
 This patch adds a session-based time filter to the paper krakenbot engine. The `is_session_open` function checks if the current time is within the specified session period. If the session is closed, the `krakenbot_process_order` function will not process any orders and will print a message indicating that the session is closed.
