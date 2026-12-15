@@ -1,3 +1,18 @@
+#include <stdint.h>
+
+static double mc_drawdown(const double *returns, uint32_t n, uint32_t sims) {
+    double max_dd = 0.0;
+    for (uint32_t s = 0; s < sims; s++) {
+        double eq = 1.0, peak = 1.0, dd = 0.0;
+        for (uint32_t i = 0; i < n; i++) {
+            eq *= (1.0 + returns[i]);
+            if (eq > peak) peak = eq;
+            if ((peak - eq) / peak > dd) dd = (peak - eq) / peak;
+        }
+        if (dd > max_dd) max_dd = dd;
+    }
+    return max_dd;
+}
 int mtf_align(const int *a, const int *b, unsigned n) {
     for (unsigned i = 0; i < n; i++)
         if (a[i] != b[i])
