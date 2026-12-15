@@ -173,12 +173,10 @@ def should_trade(regime: str, confidence: float = 0.5,
 
 
 def decide_entry(now: Optional[datetime] = None) -> Optional[str]:
-    if hour_et(now) in (12,16,20) or atr_pct<0.003:
+    if et_hour_blocked(now):
         return None
     return "proceed"
-    if hour_et(now) in BLOCKED_ET_HOURS or atr_pct < 0.003:
-        return None
-    return "proceed"
+
 
 if __name__ == '__main__':
     # Simple test
