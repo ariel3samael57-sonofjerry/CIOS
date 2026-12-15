@@ -1,3 +1,25 @@
+#include <stdint.h>
+
+static uint64_t permute(uint64_t x, uint32_t seed) {
+    x ^= (uint64_t)seed * 6364136223846793005ULL;
+    x = (x << 13) | (x >> 51);
+    return x;
+}
+
+int paper_kraken_monte_carlo(const uint64_t *returns, uint32_t n,
+                             uint32_t iters, uint32_t seed, double *pval) {
+    if (!returns || !pval || n == 0 || iters == 0) return -1;
+    uint64_t orig = 0;
+    for (uint32_t i = 0; i < n; i++) orig += returns[i];
+    uint32_t better = 0;
+    for (uint32_t k = 0; k < iters; k++) {
+        uint64_t s = 0;
+        for (uint32_t i = 0; i < n; i++) s += permute(returns[i], seed + k + i);
+        if (s >= orig) better++;
+    }
+    *pval = (double)better / iters;
+    return 0;
+}
 #include <math.h>
 
 static int walk_forward(uint32_t *prices, size_t n, size_t window) {
