@@ -1,5 +1,17 @@
 int mtf_align(const int *a, const int *b, unsigned n) {
     for (unsigned i = 0; i < n; i++)
+enum vol_regime { LOW=0, MID, HIGH };
+
+enum vol_regime bucket_vol(double sigma) {
+    if (sigma < 0.01) return LOW;
+    if (sigma < 0.05) return MID;
+    return HIGH;
+}
+
+int walk_forward_vol_buckets(double *rets, size_t n) {
+    return bucket_vol(rets[n-1]);
+}
+
         if (a[i] != b[i])
             return 0;
     return 1;
