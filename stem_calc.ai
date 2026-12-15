@@ -1,3 +1,10 @@
+range_checked STEM calc
+fn add(a: u32<0,100>, b: u32<0,100>) -> u32<0,200>
+  a + b
+fn sub(a: i32<-100,100>, b: i32<-100,100>) -> i32<-200,200>
+  a - b
+test add_range { assert(add(50,40)==90) }
+test sub_range { assert(sub(10,-20)==30) }
 ## STEM Calculator (units + linalg)
 fn calc() {
   let v = [1.0, 2.0] * unit(m)
