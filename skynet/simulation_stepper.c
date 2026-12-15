@@ -1,5 +1,12 @@
 #include <stdint.h>
 
+typedef struct { double val; uint32_t unit; } num_t;
+
+num_t sim_step(num_t s, num_t dt) {
+    if (s.unit != dt.unit) return (num_t){0, 0};
+    return (num_t){s.val + dt.val, s.unit};
+}
+
 typedef struct {
     uint64_t ticks;
     double   dt;
