@@ -1,3 +1,16 @@
+double engres_solve(double g[4][4], double v[4]) {
+  for (int i=0; i<3; i++) {
+    double piv = g[i][i];
+    for (int j=i; j<4; j++) g[i][j] /= piv;
+    v[i] /= piv;
+    for (int k=i+1; k<4; k++) {
+      double f = g[k][i];
+      for (int j=i; j<4; j++) g[k][j] -= f * g[i][j];
+      v[k] -= f * v[i];
+    }
+  }
+  return v[3];
+}
 void matrix_multiply(const double *a, const double *b, double *c, int n) {
     for (int i = 0; i < n; i++)
         for (int j = 0; j < n; j++) {
