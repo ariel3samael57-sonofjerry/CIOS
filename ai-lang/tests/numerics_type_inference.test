@@ -1,0 +1,6 @@
+let x: int = 42
+let y = 3.14
+let z = x + 1
+assert type(x) == int
+assert type(y) == float
+assert type(z) == int
