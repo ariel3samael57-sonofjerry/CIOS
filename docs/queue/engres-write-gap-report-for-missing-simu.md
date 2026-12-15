@@ -1,0 +1,6 @@
+# Engres Write Gap Report For Missing Simu
+
+<!-- drafted by the CIOS dev queue (job #13144, model tier large); merged on green CI, reported -->
+## ENGRES: write gap report for missing simulation primitives
+
+ENGRES requires additional simulation primitives to close gaps identified in prior engineering reports. Current kernel sources contain partial implementations for fitness metrics, regime detection, and walk-forward analysis, yet several core functions remain incomplete or stubbed. Missing elements include full expected shortfall tail calculations, synthetic order book replay with depth handling, and configurable risk budget allocation that integrates with paper position sizing. These omissions prevent reliable paper-only backtesting sessions and reduce the accuracy of Monte Carlo robustness checks. The report recommends extending the existing fixed-point fitness logic and adding portable frame allocator support for larger simulation datasets. All work stays within testnet constraints and avoids any live deployment paths. Evidence of gaps appears in the limited success rate of related job kinds logged to date. Completion of these primitives would raise scheduler scores for test vectors and milestone targets while satisfying host gate and CI requirements through verified test output.
