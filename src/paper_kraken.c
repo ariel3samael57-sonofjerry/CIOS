@@ -1,3 +1,18 @@
+#include <stddef.h>
+
+void paper_kraken_pareto_front(const double *objs, size_t n, int *front) {
+    for (size_t i = 0; i < n; i++) {
+        front[i] = 1;
+        for (size_t j = 0; j < n; j++) {
+            if (i == j) continue;
+            if (objs[j*2] <= objs[i*2] && objs[j*2+1] <= objs[i*2+1] &&
+                (objs[j*2] < objs[i*2] || objs[j*2+1] < objs[i*2+1])) {
+                front[i] = 0;
+                break;
+            }
+        }
+    }
+}
 #include <stdint.h>
 
 static uint64_t permute(uint64_t x, uint64_t seed) {
