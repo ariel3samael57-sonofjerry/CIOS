@@ -1,0 +1,6 @@
+# Historical Volatility Regime Transition 
+
+<!-- drafted by the CIOS dev queue (job #12151, model tier large); merged on green CI, reported -->
+## Historical volatility regime transition matrix study
+
+This paper analysis examines historical volatility regime transitions within CIOS kernel components for testnet validation only. The study integrates data from evolve_mut and paper_regime files to build transition matrices that track shifts between low and high volatility states using fixed point arithmetic. Analysis runs exclusively through cios-model with the specified fallback chain of gemini then groq then openrouter then local execution. All computations remain confined to paper datasets and synthetic test vectors with no external network calls or live parameters. Kernel modules such as fitness_drawdown and monte_carlo supply the required equity curves and return series for matrix population. Results feed into walkforward validation routines to confirm stability across regime changes. Output logs record transition probabilities and associated fitness scores for later review under CI gates. The approach avoids any mainnet exposure and produces reproducible evidence through controlled test runs on the documented sources.
