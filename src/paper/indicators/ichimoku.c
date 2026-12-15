@@ -1,4 +1,30 @@
 #include <stdbool.h>
+#include <stdint.h>
+
+typedef struct {
+    double tenkan;
+    double kijun;
+    double span_a;
+    double span_b;
+    double chikou;
+} ichimoku_t;
+
+static inline double avg(const double *p, int n) {
+    double s = 0.0;
+    for (int i = 0; i < n; i++) s += p[i];
+    return s / n;
+}
+
+ichimoku_t ichimoku_compute(const double *high, const double *low, const double *close, int len) {
+    ichimoku_t r = {0};
+    if (len < 52) return r;
+    r.tenkan = (avg(high + len-9, 9) + avg(low + len-9, 9)) / 2;
+    r.kijun = (avg(high + len-26, 26) + avg(low + len-26, 26)) / 2;
+    r.span_a = (r.tenkan + r.kijun) / 2;
+    r.span_b = (avg(high + len-52, 52) + avg(low + len-52, 52)) / 2;
+    r.chikou = close[len-1];
+    return r;
+}
 
 bool ichimoku_above_cloud(const double *high, const double *low, const double *close, int len, int idx) {
     if (idx < 26 || len < 52) return false;
