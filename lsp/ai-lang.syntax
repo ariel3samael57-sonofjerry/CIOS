@@ -1,0 +1,3 @@
+# AI lang LSP syntax stub
+keyword: model|prompt|chain
+fallback: gemini|groq|openrouter|local
