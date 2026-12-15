@@ -1,4 +1,9 @@
 #include <stdint.h>
+  if (tf1 > 0 && tf2 > 0 && tf3 > 0) return 1;
+  if (tf1 < 0 && tf2 < 0 && tf3 < 0) return 1;
+  return 0;
+}
+int ema_alignment_check(int tf1, int tf2, int tf3) {
 
 static int rsi_divergence_filter(const int32_t *prices, int n, int period) {
     if (n < period + 2) return 0;
