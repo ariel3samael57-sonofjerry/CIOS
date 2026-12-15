@@ -1,0 +1,7 @@
+null_type: ()
+recursive: type T = T -> int
+union_empty: int | ()
+fn_arg_mismatch: fn(x: int) -> int = x + "s"
+missing_field: struct {a:int} = {b:1}
+overconstrained: forall a. a -> a = 42
+cycle_infer: let f x = f x in f 1
