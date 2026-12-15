@@ -54,3 +54,8 @@ Paper backtests replay historical tick sequences through kernel components such 
 Observed patterns show that recovery duration correlates with initial depth depletion and subsequent order-book rebuild speed. Sessions that maintain position sizing below paper_leverage_cap thresholds exhibit shorter stabilization times. All findings remain confined to test vectors and historical logs; no production deployment occurs.
 
 The study supplies evidence through repeated test runs that pass only after the documented logic changes are applied. Host gate checks and CI status confirm acceptance before any file update.
+
+<!-- drafted by the CIOS dev queue (job #12873, model tier large); merged on green CI, reported -->
+## Historical study of flash-crash recovery on major pairs
+
+CIOS version 0.99.0 enables paper analysis of public event data for flash crash recovery on major pairs. Kernel modules such as paper_backtest.c, paper_drawdown.c, paper_fitness.c, and walkforward.c process historical records through fixed point fitness calculations and regime detection. All work stays inside testnet or paper boundaries with no mainnet activity, real wallets, or keys. Public datasets feed into monte carlo routines and drawdown checks that measure recovery speed after simulated price shocks. The cios-model runs with a fallback chain of gemini then groq then openrouter then local execution to produce consistent outputs. Paper risk checks and partial fill models refine position sizing during recovery windows. Test vectors confirm that logic paths execute correctly only when the documented changes are present. Host gate verification and CI results remain green when the paper only constraints are observed.
