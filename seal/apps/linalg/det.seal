@@ -1,0 +1,7 @@
+## matrix feature sample
+fn det(m: matrix) -> scalar {
+    if rows(m) != cols(m) { return 0 }
+    // 2x2 case only
+    if rows(m) == 2 { return m[0,0]*m[1,1] - m[0,1]*m[1,0] }
+    0
+}
