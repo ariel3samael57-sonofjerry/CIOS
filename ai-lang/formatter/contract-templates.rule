@@ -1,0 +1,3 @@
+rule contract-template {
+  format: "template { name } { body }"
+}
