@@ -1,3 +1,15 @@
+#include <stddef.h>
+void donchian(const double *h, const double *l, size_t n, size_t m,
+              double *u, double *d, double *mid) {
+  for (size_t i = n - 1; i < m; ++i) {
+    double mx = h[i], mn = l[i];
+    for (size_t j = 1; j < n; ++j) {
+      if (h[i - j] > mx) mx = h[i - j];
+      if (l[i - j] < mn) mn = l[i - j];
+    }
+    u[i] = mx; d[i] = mn; mid[i] = (mx + mn) * 0.5;
+  }
+}
 #include <stdint.h>
 
 int donchian_breakout(const uint32_t *high, const uint32_t *low, size_t n, uint32_t close) {
