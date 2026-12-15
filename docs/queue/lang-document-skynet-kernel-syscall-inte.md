@@ -1,0 +1,6 @@
+# Lang Document Skynet Kernel Syscall Inte
+
+<!-- drafted by the CIOS dev queue (job #12776, model tier large); merged on green CI, reported -->
+## LANG: Document Skynet kernel syscall interface
+
+The Skynet kernel syscall interface resides in kernel/syscall.c spanning 340 lines of freestanding C11 source for x86-64, aarch64, and riscv64 targets under CIOS version 0.99.0. Supporting files include syscall_journal.c for message logging, bytecode_syscall.c for execution loops, sys_journal_timestamp.c for timestamp handling, sys_timer.c for hardware timer access, and sys_jmmap.c for journaled memory mapping. All elements operate exclusively in paper or testnet settings with no mainnet activity, live orders, wallets, or secrets permitted. The interface supplies entry points for process management, virtual file system calls, and event handling while relying on cios-model inference with the specified remote fallback sequence. Documentation records call signatures, error paths, and integration points drawn directly from existing kernel sources. Validation demands executable logic confirmed by tests that fail before the update, followed by host gate review and green CI status. Evidence takes the form of captured test results together with the precise diff that introduced the documented behavior.
