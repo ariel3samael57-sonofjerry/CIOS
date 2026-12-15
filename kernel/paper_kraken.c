@@ -1,5 +1,8 @@
 #include <stdint.h>
 
+    if (realized_profit <= 0) return 0;
+    int scaled = (pos_size * scale_pct) / 100;
+    if (scaled > pos_size) scaled = pos_size;
 typedef struct { uint64_t asset; int64_t qty; } pos_t;
 
 int64_t paper_backtest(const pos_t *p, uint32_t n, const int64_t *px) {
