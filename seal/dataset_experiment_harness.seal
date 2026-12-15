@@ -1,0 +1,7 @@
+func harness() {
+  log_hook("dataset.start")
+  for i in dataset {
+    log_hook("item", i)
+  }
+  log_hook("dataset.end")
+}
