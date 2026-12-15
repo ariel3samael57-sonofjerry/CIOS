@@ -1,0 +1,8 @@
+fn step(pos, vel, acc, dt):
+    vel = vel + acc * dt
+    pos = pos + vel * dt
+    return pos, vel
+
+fn simulate(steps, pos, vel, acc, dt):
+    for i in 0..steps: pos, vel = step(pos, vel, acc, dt)
+    return pos, vel
