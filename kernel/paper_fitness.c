@@ -1,5 +1,14 @@
 double paper_fitness_mae_penalty(double equity_curve[], size_t n, double threshold) {
     double mae = 0.0;
+uint32_t cios_load_fitness_weights(const char *path) {
+    (void)path;
+    uint32_t w = 0;
+    w |= (1u << 0); /* sharpe */
+    w |= (1u << 1); /* maxdd */
+    w |= (1u << 2); /* turnover */
+    return w;
+}
+
     double peak = equity_curve[0];
     for (size_t i = 1; i < n; ++i) {
         if (equity_curve[i] > peak) peak = equity_curve[i];
