@@ -1,0 +1,10 @@
+unit RigidBody {
+  mass: f64
+  pos: vec3
+  vel: vec3
+}
+fn step(b: &mut RigidBody, dt: f64, force: vec3) {
+  let a = force / b.mass
+  b.vel = b.vel + a * dt
+  b.pos = b.pos + b.vel * dt
+}
