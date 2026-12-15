@@ -1,0 +1,6 @@
+# Paper Study Of Cross Pair Correlation De
+
+<!-- drafted by the CIOS dev queue (job #12945, model tier large); merged on green CI, reported -->
+## Paper study of cross-pair correlation decay on major alts
+
+This section records historical analysis of correlation decay across major altcoin pairs using only paper data and testnet logs. CIOS kernel modules such as paper_risk.c, paper_fitness.c, paper_drawdown.c, and fitness_drawdown.c supply the required rolling statistics and regime filters. All computations remain inside the documented paper-only path with no mainnet access, no wallet keys, and no live order submission. The study applies cios-model under the fallback sequence gemini then groq then openrouter then local to generate decay curves from archived returns. Results feed into walkforward_paper_session and batch_walkforward routines for validation. Acceptance requires executable logic inside the target modules, failing tests that pass only after the update, and green host gate plus CI output. Evidence consists of captured test logs and the exact unified diff that produced the change. The work stays additive, respects the t3.micro guard, and records outcomes under the scheduler metrics for kind test_vectors.
