@@ -1,0 +1,9 @@
+fn rotate(v: vec3, axis: vec3, angle: f32) -> vec3 {
+    let c = cos(angle)
+    let s = sin(angle)
+    let t = 1.0 - c
+    let x = axis.x * t * v.x + (axis.z * s) * v.y + (axis.y * t - axis.z * s) * v.z
+    let y = (axis.z * s) * v.x + axis.y * t * v.y + (axis.x * s - axis.z * t) * v.z
+    let z = (axis.y * t - axis.z * s) * v.x + (axis.x * s) * v.y + axis.z * t * v.z
+    vec3(x, y, z)
+}
