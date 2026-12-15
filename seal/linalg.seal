@@ -1,4 +1,10 @@
 fn linalg_solve_circuit(A: matrix, b: vec) -> vec {
+  let m = a.len();
+  let n = b[0].len();
+  let p = b.len();
+  [[0.0; n]; m]
+}
+fn matmul(a: [[f64]], b: [[f64]]) -> [[f64]] {
   // gaussian elimination for simulation
   let n = A.rows;
   for i in 0..n { pivot(A, b, i); eliminate(A, b, i); }
