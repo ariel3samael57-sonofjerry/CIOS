@@ -1,3 +1,20 @@
+#include <stddef.h>
+static double pair_zscore(double p0, double p1, double mean, double std) {
+    if (std == 0.0) return 0.0;
+    return (p0 - mean * p1) / std;
+}
+int krakenbot_backtest(const double *prices0, const double *prices1, size_t n,
+                       double entry, double exit, double *pnl) {
+    if (!prices0 || !prices1 || n < 2 || !pnl) return -1;
+    double pos = 0.0, entry_z = 0.0, acc = 0.0;
+    for (size_t i = 1; i < n; ++i) {
+        double z = pair_zscore(prices0[i], prices1[i], 1.0, 0.02);
+        if (pos == 0.0 && z < -entry) { pos = 1.0; entry_z = z; }
+        else if (pos == 1.0 && z > -exit) { acc += (z - entry_z); pos = 0.0; }
+    }
+    *pnl = acc;
+    return 0;
+}
 #include <math.h>
 double mean_reversion_backtest(const double *prices, size_t n, double threshold) {
     double pos = 0.0, pnl = 0.0;
