@@ -1,3 +1,14 @@
+#include <stdbool.h>
+
+bool ichimoku_above_cloud(const double *high, const double *low, const double *close, int len, int idx) {
+    if (idx < 26 || len < 52) return false;
+    double tenkan = (high[idx-8] + low[idx-8]) / 2.0;
+    double kijun = (high[idx-25] + low[idx-25]) / 2.0;
+    double spanB = (high[idx-51] + low[idx-51]) / 2.0;
+    double spanA = (tenkan + kijun) / 2.0;
+    double cloud_top = spanA > spanB ? spanA : spanB;
+    return close[idx] > cloud_top;
+}
 #include <stdint.h>
 void ichimoku_tenkan(void) {}
 void ichimoku_kijun(void) {}
