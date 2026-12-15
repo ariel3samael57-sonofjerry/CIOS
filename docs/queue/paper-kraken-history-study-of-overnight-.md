@@ -66,3 +66,12 @@ This section documents a paper-only historical analysis of overnight gap pattern
 ## Paper Kraken: History study of overnight funding rate impact on BTC perpetuals
 
 This paper-only research slice examines historical overnight funding rate effects on BTC perpetual contracts using CIOS kernel components. All analysis stays within testnet bounds with no mainnet access, real wallets, keys, or live orders permitted. The workflow invokes cios-model first, then falls back through gemini, groq, openrouter, and local execution if needed. Relevant sources include paper_kraken.c, paper_kraken_backtest.c, paper_risk.c, and fitness modules that supply regime detection and drawdown checks. Data ingestion routes through colab_ingest.c and journal.c for traceable logs. Acceptance requires executable logic inside the target file, failing tests that pass only after the update, plus host gate and CI confirmation. Evidence consists of captured test output paired with the exact unified diff. The study produces regime statistics and risk metrics without any execution path that could reach production environments.
+
+<!-- drafted by the CIOS dev queue (job #11993, model tier large); merged on green CI, reported -->
+## Paper Kraken: History study of overnight gap patterns on ETH/USDT
+
+Paper Kraken performs a history study of overnight gap patterns on ETH/USDT using only simulated data. The analysis focuses on volatility clustering observed across multiple sessions in test environments. All computations remain within the kernel paper modules that track equity curves, drawdowns, and regime shifts without external market access. 
+
+The study records gap sizes at session opens and measures their correlation with subsequent intraday moves. Fixed-point fitness scoring evaluates each pattern against baseline mean reversion and momentum filters. Results feed into walk-forward stability checks that limit parameter drift. 
+
+No live orders, wallets, or mainnet connections occur at any stage. Output stays confined to local logs and test vectors. The approach reuses existing paper risk and slippage models to keep every step reproducible on testnet hardware. Evidence consists of repeated runs that confirm clustering strength while respecting load limits on the host system.
