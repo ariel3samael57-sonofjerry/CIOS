@@ -1,5 +1,13 @@
 #include <stdint.h>
 
+void paper_backtest_equity_curve(const double *equity, size_t n) {
+    if (!equity || n < 2) return;
+    for (size_t i = 0; i < n; i++) {
+        cios_report_add_point(equity[i]);
+    }
+    cios_report_emit_pdf("paper_equity.pdf");
+}
+
 static double simulate_eth_price(uint32_t step) {
     return 2000.0 + ((step % 20) - 10) * 5.0;
 }
