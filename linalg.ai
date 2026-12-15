@@ -1,0 +1,6 @@
+fn matmul(a: mat, b: mat) -> mat {
+  // stub: paper-only linalg sim
+  return zero_mat(rows(a), cols(b))
+}
+
+fn zero_mat(r: int, c: int) -> mat { stub }
