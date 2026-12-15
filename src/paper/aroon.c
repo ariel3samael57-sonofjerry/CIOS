@@ -1,3 +1,15 @@
+void aroon(const double *hi, const double *lo, int p, double *up, double *dn, int n) {
+  for (int i = 0; i < n; i++) {
+    if (i < p) { up[i] = dn[i] = 0.0; continue; }
+    int sh = 0, sl = 0;
+    for (int j = 1; j <= p; j++) {
+      if (hi[i - j] > hi[i - sh]) sh = j;
+      if (lo[i - j] < lo[i - sl]) sl = j;
+    }
+    up[i] = ((p - sh) * 100.0) / p;
+    dn[i] = ((p - sl) * 100.0) / p;
+  }
+}
 #include "indicators.h"
 
 double aroon_osc(const double *hi, const double *lo, int n, int p) {
