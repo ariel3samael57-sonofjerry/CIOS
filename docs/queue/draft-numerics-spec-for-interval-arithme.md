@@ -1,0 +1,6 @@
+# Draft Numerics Spec For Interval Arithme
+
+<!-- drafted by the CIOS dev queue (job #12972, model tier large); merged on green CI, reported -->
+## Draft numerics spec for interval arithmetic in Skynet
+
+This section defines a minimal capability for interval arithmetic inside the Skynet fitness and evolve paths. The design stays restricted to paper or testnet use. No mainnet activity, real wallets, keys, or live orders are permitted at any stage. Interval bounds wrap existing fixed-point and double calculations already present in evolve.c, fitness.c, and monte_carlo.c. Operations produce lower and upper estimates for profit factor, drawdown, and regime metrics without introducing new data structures beyond what the kernel heap already supports. Acceptance requires the change to reside in the target source, accompanied by tests that fail before the edit and pass after. Host gate checks plus CI must remain green. Evidence consists of captured test output together with the exact unified diff that applies cleanly. The approach follows additive-only updates and avoids any overwrite of prior Drive content. All numeric work remains inside freestanding C11 limits already used by the listed kernel files.
