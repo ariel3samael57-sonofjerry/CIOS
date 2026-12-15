@@ -1,3 +1,9 @@
+int backtest_meanrev_15m_1h(void) {
+  long price[4] = {100, 101, 99, 102};
+  long ma15 = (price[0]+price[1]+price[2]+price[3])/4;
+  long ma60 = ma15;
+  return (price[3] < ma15 && price[3] > ma60) ? 1 : 0;
+}
 double cmf(const double *h, const double *l, const double *c, const double *v, int n, int len) {
     if (n < 1 || len < n) return 0.0;
     double num = 0.0, den = 0.0;
