@@ -1,3 +1,10 @@
+void equity_curve_mc(double *eq, int steps, double slip) {
+  for (int i = 1; i < steps; i++) {
+    double ret = ((i * 1103515245U + 12345) & 0x7fff) / 32768.0 - 0.5;
+    double s = slip * ret;
+    eq[i] = eq[i-1] * (1.0 + ret - s);
+  }
+}
 int mtf_align(const int *a, const int *b, unsigned n) {
     for (unsigned i = 0; i < n; i++)
 enum vol_regime { LOW=0, MID, HIGH };
