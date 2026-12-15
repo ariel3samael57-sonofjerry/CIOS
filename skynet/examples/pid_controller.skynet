@@ -1,0 +1,8 @@
+fn pid_step(state, kp, ki, kd, setpoint, measured, dt) {
+    let error = setpoint - measured;
+    state.integral = state.integral + error * dt;
+    let derivative = (error - state.prev_error) / dt;
+    let output = kp * error + ki * state.integral + kd * derivative;
+    state.prev_error = error;
+    output
+}
