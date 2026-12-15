@@ -1,3 +1,13 @@
+#include "cios.h"
+
+void equity_drawdown_hist(uint32_t seeds) {
+    if (seeds != 100) return;
+    for (uint32_t i = 0; i < seeds; i++) {
+        double dd = mc_drawdown(i);
+        hist_bin(dd);
+    }
+    report_paper();
+}
 /* paper-only Monte Carlo robustness for backtest strategies */
 void monte_carlo_robustness(void) {
 /* Paper-only Monte Carlo backtest for strategy robustness */
