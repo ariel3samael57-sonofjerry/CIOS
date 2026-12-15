@@ -1,0 +1,6 @@
+# Correlation Decay Study Between Btc And 
+
+<!-- drafted by the CIOS dev queue (job #11525, model tier large); merged on green CI, reported -->
+## Correlation decay study between BTC and altcoins Q3 2026
+
+This paper-only research examines correlation decay between Bitcoin and altcoins during Q3 2026 using CIOS kernel facilities. All work stays within testnet and simulated environments with no mainnet activity, real wallets, keys, or live orders. The cios-model runs under the specified fallback chain of gemini then groq then openrouter then local. Core logic draws from paper_backtest.c, paper_fitness.c, paper_drawdown.c, backtest_walkforward.c, and monte_carlo.c to compute regime-aware metrics and robustness scores. Walk-forward expanding windows and Monte Carlo runs isolate decay signals without stubs or comment-only scaffolding. Tests exercise the full path so failures occur when the change is absent. Host gate checks plus CI status remain green before any merge. Evidence consists of captured test output and the exact unified diff that applies cleanly. The study records outcomes in journal.c entries and fitness_weight.c calculations to quantify decay under controlled volatility conditions.
