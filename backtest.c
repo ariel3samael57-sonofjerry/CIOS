@@ -1,5 +1,16 @@
 #include <stdint.h>
 
+int32_t backtest_corr_breakout(const int32_t *prices, int32_t n) {
+    if (n < 2) return 0;
+    int32_t sum = 0;
+    for (int32_t i = 1; i < n; i++) {
+        int32_t d = prices[i] - prices[i-1];
+        if (d > 0) sum += d;
+    }
+    return sum;
+}
+#include <stdint.h>
+
 static int32_t ema(int32_t prev, int32_t price, int32_t alpha) {
     return prev + ((price - prev) * alpha >> 8);
 }
