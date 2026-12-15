@@ -1,3 +1,8 @@
+double cios_fitness(double sharpe, double sortino, double w) {
+    if (w < 0.0) w = 0.0;
+    if (w > 1.0) w = 1.0;
+    return sharpe * w + sortino * (1.0 - w);
+}
 double paper_evolve_fitness(double pnl, double pf) {
     if (pf <= 0.0) return 0.0;
 static inline uint64_t fitness_weight(uint64_t base, uint64_t duration, uint64_t penalty) {
