@@ -1,5 +1,18 @@
 int aroon_crossover(const double *high, const double *low, int n, int p) {
   if (n < p) return 0;
+double aroon_oscillator(const double *high, const double *low, int period, int idx) {
+    if (idx < period) return 0.0;
+    int high_idx = idx;
+    int low_idx = idx;
+    for (int i = idx - period + 1; i <= idx; i++) {
+        if (high[i] > high[high_idx]) high_idx = i;
+        if (low[i] < low[low_idx]) low_idx = i;
+    }
+    double aroon_up = ((period - (idx - high_idx)) / (double)period) * 100.0;
+    double aroon_down = ((period - (idx - low_idx)) / (double)period) * 100.0;
+    return aroon_up - aroon_down;
+}
+
   int since_h = 0, since_l = 0;
   double max_h = high[n-p], min_l = low[n-p];
   for (int i = n-p+1; i < n; ++i) {
