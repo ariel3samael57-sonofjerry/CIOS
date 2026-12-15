@@ -1,5 +1,20 @@
 #include <stdbool.h>
 bool walk_forward_stability(double *weights, int n, int windows) {
+static int mean_reversion_score(int *prices, int len, int window) {
+  int sum = 0, sq = 0;
+  for (int i = len - window; i < len; i++) { sum += prices[i]; sq += prices[i] * prices[i]; }
+  int mean = sum / window;
+  int var = (sq / window) - (mean * mean);
+  return var < 0 ? 0 : var;
+}
+
+int walk_forward_stability_test(void) {
+  int p[] = {100,101,99,102,98,103};
+  int s1 = mean_reversion_score(p, 6, 3);
+  int s2 = mean_reversion_score(p, 6, 4);
+  return (s1 + s2) > 0 ? 1 : 0;
+}
+
     if (!weights || n <= 0 || windows <= 1) return false;
     for (int w = 1; w < windows; ++w) {
         for (int i = 0; i < n; ++i) if (weights[i] < 0.0) return false;
