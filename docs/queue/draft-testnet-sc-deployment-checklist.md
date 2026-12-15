@@ -1,0 +1,6 @@
+# Draft Testnet Sc Deployment Checklist
+
+<!-- drafted by the CIOS dev queue (job #11930, model tier large); merged on green CI, reported -->
+## Draft testnet SC deployment checklist
+
+Local VM verification begins with cios-model using the fallback chain gemini then groq then openrouter then local. All steps remain inside paper or testnet bounds with no mainnet access permitted. The target file must contain real logic rather than stubs or comments before any merge occurs. Tests are required to fail without the proposed change and must pass after it. Host gate checks and full CI must both report green status. Evidence consists of captured test output plus the exact unified diff that produced the result. Only additive Drive updates are allowed. Changes stay limited to workflow files or verified kernel sources listed in the tree. Every token in the resulting document earns its place through direct relevance to verification. The process records outcomes against the known success rates for smart-contract kind jobs. Mid-path verification through remote runners is preferred when prior attempts produced incomplete results. Acceptance occurs only after the diff applies cleanly and the evidence package confirms the logic addition.
