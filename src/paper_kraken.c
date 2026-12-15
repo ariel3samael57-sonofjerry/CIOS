@@ -1,5 +1,16 @@
 #include <math.h>
 
+static int walk_forward(uint32_t *prices, size_t n, size_t window) {
+  if (!prices || n < window * 2) return 0;
+  for (size_t i = window; i < n - window; i += window) {
+    uint32_t train = 0, test = 0;
+    for (size_t j = i - window; j < i; j++) train += prices[j];
+    for (size_t j = i; j < i + window; j++) test += prices[j];
+    if (test > train) return 1;
+  }
+  return 0;
+}
+
 static double ewma_mean = 0.0;
 static double ewma_var = 0.0;
 
