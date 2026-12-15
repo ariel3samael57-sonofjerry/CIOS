@@ -1,3 +1,6 @@
+void ichimoku_cloud_filter(void) {
+	/* paper stub */
+}
 int ichimoku_cloud_filter(const double *high, const double *low, const double *close, int n) {
   if (n < 52) return 0;
   double tenkan = (high[n-9] + low[n-9]) / 2;
