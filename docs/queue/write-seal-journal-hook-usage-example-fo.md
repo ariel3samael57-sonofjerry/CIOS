@@ -1,0 +1,6 @@
+# Write Seal Journal Hook Usage Example Fo
+
+<!-- drafted by the CIOS dev queue (job #13134, model tier large); merged on green CI, reported -->
+## SEAL Journal Hook Usage for Experiment Logging
+
+The SEAL journal hook records experiment results inside the CIOS kernel during paper-only sessions. It connects directly to the journal subsystem and the evolve fitness routines so that each run produces a verifiable entry. Initialization occurs once at the start of a session by supplying the current strategy identifier and the selected model chain. The chain tries gemini first, then falls back to groq, openrouter, and finally a local implementation when earlier options are unavailable. Every logged record contains the fitness value, drawdown metric, and regime flag computed from the supplied return series. No external connections or live positions are created. The hook only activates when the paper flag remains set throughout the test. Acceptance depends on running the host gate and confirming that the test suite fails without the hook logic present. Evidence consists of the test output showing matching journal entries and the minimal diff that adds the required call site inside the evolve path. All steps stay within the documented testnet boundaries.
