@@ -1,0 +1,12 @@
+fn step(pos: (f64, f64), vel: (f64, f64), dt: f64) -> ((f64, f64), (f64, f64)) {
+    let new_pos = (pos.0 + vel.0 * dt, pos.1 + vel.1 * dt);
+    let new_vel = vel; // no accel for minimal step
+    (new_pos, new_vel)
+}
+
+fn main() {
+    let p = (0.0, 0.0); // m
+    let v = (1.0, 0.5); // m/s
+    let dt = 0.1; // s
+    let (p2, v2) = step(p, v, dt);
+}
