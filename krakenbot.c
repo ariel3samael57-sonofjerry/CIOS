@@ -1,5 +1,11 @@
 #include <math.h>
 
+bool is_high_vol_session(int hour_utc) {
+    if (hour_utc < 0 || hour_utc > 23) return false;
+    return (hour_utc >= 13 && hour_utc <= 17) ||
+           (hour_utc >= 8 && hour_utc <= 10);
+}
+
 static double rv_sum_sq(double *r, int n) {
     double s = 0.0;
     for (int i = 0; i < n; i++) s += r[i] * r[i];
