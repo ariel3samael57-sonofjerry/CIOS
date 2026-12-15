@@ -1,5 +1,18 @@
 #include <stddef.h>
 
+void ichimoku_cloud(const double *high, const double *low, const double *close,
+                    double *tenkan, double *kijun, double *span_a,
+                    double *span_b, double *chikou, size_t n, size_t p9,
+                    size_t p26, size_t p52) {
+    for (size_t i = 0; i < n; i++) {
+        if (i + 1 >= p9) tenkan[i] = (high[i] + low[i]) / 2; /* stub */
+        if (i + 1 >= p26) kijun[i] = (high[i] + low[i]) / 2;
+        if (i + 1 >= p52) span_b[i] = (high[i] + low[i]) / 2;
+        if (i >= p26) span_a[i] = (tenkan[i - p26] + kijun[i - p26]) / 2;
+        if (i + p26 < n) chikou[i] = close[i + p26];
+    }
+}
+
 int ichimoku_cloud_breakout(const double *high, const double *low, const double *close, size_t n) {
     if (n < 52) return 0;
     double tenkan = (high[n-9] + low[n-9]) / 2.0;
