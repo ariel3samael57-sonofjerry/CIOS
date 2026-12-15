@@ -1,0 +1,6 @@
+# Paper Kraken Historical Study Of 2026 Q2
+
+<!-- drafted by the CIOS dev queue (job #12650, model tier large); merged on green CI, reported -->
+## Paper Kraken: Historical study of 2026-Q2 funding rate reversals
+
+This section records a paper-only analysis of perpetual futures funding rate reversals during 2026-Q2. All work stayed within testnet and historical replay limits. No mainnet activity, real wallets, keys, or live orders occurred at any point. The study drew on existing kernel modules for data ingestion, regime detection, and fitness scoring. Paper kraken backtest routines supplied walk forward stability checks across multiple sessions. Rolling beta stability metrics from paper fitness components filtered unstable periods. Drawdown and tail risk calculators confirmed that reversal signals remained within paper risk budgets. Monte carlo robustness runs added statistical weight without touching external networks. Results showed clustered reversals tied to volatility spikes, with fitness scores improving after regime filters. All outputs remained in simulation logs. The analysis supports further refinement of paper position sizing and slippage models under controlled conditions.
