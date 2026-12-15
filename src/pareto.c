@@ -1,3 +1,6 @@
+int pareto_front(int (*c)[2], int n, int *out) {
+  int k=0; for(int i=0;i<n;i++){int dom=0;for(int j=0;j<n;j++)if((c[j][0]<=c[i][0]&&c[j][1]<=c[i][1])&&(c[j][0]<c[i][0]||c[j][1]<c[i][1])){dom=1;break;}if(!dom)out[k++]=i;}return k;
+}
 void pareto_summary(int n, double *objs, int *front) {
   for (int i = 0; i < n; i++) front[i] = 1;
   for (int i = 0; i < n; i++)
