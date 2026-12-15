@@ -1,0 +1,7 @@
+42 int
+3.14 float
+0xFF int
+-0 int
+1e3 float
+"" error
+true error
