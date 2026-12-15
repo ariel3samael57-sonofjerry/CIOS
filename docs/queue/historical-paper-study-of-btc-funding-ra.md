@@ -1,0 +1,6 @@
+# Historical Paper Study Of Btc Funding Ra
+
+<!-- drafted by the CIOS dev queue (job #12448, model tier large); merged on green CI, reported -->
+## Historical paper study of BTC funding rate impact
+
+This section documents a historical paper study of BTC funding rate impact conducted exclusively with krakenbot paper data analysis. All processing stays within paper or testnet bounds and excludes mainnet activity, real wallets, keys, secrets or any live orders. The workflow invokes cios-model with the specified fallback chain of gemini then groq then openrouter then local execution. Kernel modules supply the required paper backtest logic, walk-forward stability checks, rolling beta fitness evaluation, drawdown measurement and risk correlation gates. These components enable repeatable computation of funding rate effects on position sizing and regime detection without external dependencies. Validation requires host gate approval plus passing CI runs that demonstrate real logic changes through failing tests prior to the update. Evidence is limited to captured test output and the corresponding unified diff that applies cleanly. The resulting document records only factual outcomes from the controlled paper environment.
