@@ -1,0 +1,6 @@
+# Walk Forward Stability Metric Report For
+
+<!-- drafted by the CIOS dev queue (job #12917, model tier large); merged on green CI, reported -->
+## Walk-forward stability metric report for paper strategies
+
+Walk-forward stability metrics for paper strategies are computed in kernel/walkforward.c and kernel/backtest_walkforward.c using expanding window tests on return series. The functions walk_forward_expanding and walkforward_paper_session enforce minimum training lengths and session counts while remaining confined to testnet and paper data. Kernel/paper_fitness.c supplies rolling beta stability checks that reject unstable periods when beta variance exceeds defined thresholds. Related modules such as kernel/paper_drawdown.c and kernel/fitness_drawdown.c record peak-to-trough limits and maximum drawdown values during each forward pass. All outputs stay within paper krakenbot flows and never reference live orders or external keys. Stability is accepted only after host gate verification and CI green status on the documented test vectors. Evidence consists of the exact diff that introduces the metric logic plus the failing test output captured before the change. The approach follows additive drive rules and avoids any overwrite of existing files.
