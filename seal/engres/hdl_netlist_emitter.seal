@@ -1,0 +1,5 @@
+## ENGRES netlist emitter
+fn emit(gates: list) {
+  for g in gates { out(g.id + " " + g.ports) }
+  return 0
+}
