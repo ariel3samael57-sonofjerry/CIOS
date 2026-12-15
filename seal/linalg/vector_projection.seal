@@ -1,0 +1,7 @@
+## vector projection skeleton
+fn project(v: vec, u: vec) -> vec {
+    let dot = v.dot(u)
+    let len2 = u.dot(u)
+    if len2 == 0 { return vec::zero() }
+    u.scale(dot / len2)
+}
