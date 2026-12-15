@@ -1,3 +1,18 @@
+#include <stddef.h>
+
+double rolling_corr(const double *x, const double *y, size_t n, size_t w) {
+    if (n < w || w < 2) return 0.0;
+    double sumx = 0, sumy = 0, sumxy = 0, sumx2 = 0, sumy2 = 0;
+    for (size_t i = 0; i < w; ++i) {
+        sumx += x[i]; sumy += y[i];
+        sumxy += x[i]*y[i]; sumx2 += x[i]*x[i]; sumy2 += y[i]*y[i];
+    }
+    double mx = sumx/w, my = sumy/w;
+    double cov = sumxy - w*mx*my;
+    double vx = sumx2 - w*mx*mx, vy = sumy2 - w*my*my;
+    if (vx <= 0 || vy <= 0) return 0.0;
+    return cov / (vx > vy ? vx : vy); /* normalized */
+}
 #include "cios.h"
 
 int walk_forward_meanrev(const double *px, size_t n, size_t w, double *pnl) {
