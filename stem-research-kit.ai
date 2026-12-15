@@ -1,0 +1,12 @@
+## STEM Research Kit Skeleton
+
+Minimal AI lang skeleton for numerics and linalg.
+Use cios-model fallback: gemini, groq, openrouter, local.
+Paper/testnet only. No mainnet, keys, or live ops.
+
+Functions:
+- vec_add, mat_mul, norm
+- research_log append only
+
+Drive additive. CI green before merge.
+Load guard respected. No local LLM with evolve.
