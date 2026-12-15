@@ -1,3 +1,7 @@
+static double kraken_fitness(double returns, double turnover, double risk) {
+    const double lambda = 0.01;
+    return returns - lambda * turnover - risk;
+}
 #include <stdint.h>
 
 double kraken_fitness(double base, uint32_t trades, double w) {
