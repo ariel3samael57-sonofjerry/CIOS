@@ -1,3 +1,12 @@
+#include <stdbool.h>
+
+bool pivot_reversal_scan(const double *high, const double *low, const double *close, int len, int idx) {
+    if (idx < 2 || idx >= len - 2) return false;
+    double pp = (high[idx-1] + low[idx-1] + close[idx-1]) / 3.0;
+    if (close[idx] > pp && close[idx-1] < pp && close[idx+1] < close[idx]) return true;
+    if (close[idx] < pp && close[idx-1] > pp && close[idx+1] > close[idx]) return true;
+    return false;
+}
 #include <stdint.h>
 
 int32_t pivot_reversal_detect(const int32_t *prices, int32_t len, int32_t lookback) {
