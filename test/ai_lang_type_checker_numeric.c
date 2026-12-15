@@ -1,3 +1,8 @@
+int test_numeric_literals(void) {
+    if (type_check_lit("42") != T_I32) return 1;
+    if (type_check_lit("3.14") != T_F64) return 1;
+    return 0;
+}
 #include <stdbool.h>
 
 bool check_numeric_literal(const char *lit) {
