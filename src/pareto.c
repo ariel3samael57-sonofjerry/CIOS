@@ -1,3 +1,10 @@
+void pareto_summary(int n, double *objs, int *front) {
+  for (int i = 0; i < n; i++) front[i] = 1;
+  for (int i = 0; i < n; i++)
+    for (int j = 0; j < n; j++)
+      if (objs[2*j] <= objs[2*i] && objs[2*j+1] <= objs[2*i+1] && (objs[2*j] < objs[2*i] || objs[2*j+1] < objs[2*i+1]))
+        front[i] = 0;
+}
 #include <stddef.h>
 struct point { double sharpe, dd; };
 int pareto(struct point *p, size_t n) {
