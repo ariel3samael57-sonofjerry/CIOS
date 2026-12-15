@@ -1,0 +1,5 @@
+## Contract literal tests
+typecheck: contract { x: u64 } == contract { x: u64 }
+typecheck: contract { x: u64 } != contract { y: u64 }
+typecheck: contract {} is contract
+fail: contract { x: u64 } == contract { x: i64 }
