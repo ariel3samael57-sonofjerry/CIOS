@@ -1,5 +1,6 @@
 #include <stdint.h>
 
+
 static inline uint32_t stoch_rsi(uint32_t rsi, uint32_t low, uint32_t high) {
     if (high == low) return 50;
     return ((rsi - low) * 100) / (high - low);
