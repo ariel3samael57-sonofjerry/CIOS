@@ -1,0 +1,6 @@
+units {
+  meter: base
+  second: base
+}
+fn dist(t: second, v: meter/second) -> meter { t * v }
+test "units" { assert(dist(2, 3) == 6) }
