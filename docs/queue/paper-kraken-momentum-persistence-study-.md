@@ -1,0 +1,6 @@
+# Paper Kraken Momentum Persistence Study 
+
+<!-- drafted by the CIOS dev queue (job #13073, model tier large); merged on green CI, reported -->
+## Paper Kraken: Momentum persistence study Q4 2026
+
+This document records a paper-only follow-up on volatility clustering within the Kraken simulation layer for the fourth quarter of 2026. The work stays limited to testnet and paper execution paths with no external accounts or live interfaces involved. Analysis uses the cios-model chain with ordered fallbacks through gemini, groq, openrouter, and local execution. Target modules must contain complete logic so that associated tests fail without the update. Evidence consists of test output logs plus the exact change set that passes host gate and continuous integration checks. The study measures persistence of momentum signals across multiple volatility regimes drawn from historical replay data. Metrics track drawdown behavior and position scaling under fixed risk budgets. Outcomes feed into refined parameters for the paper risk and fitness components already present in the kernel sources. All steps follow additive documentation rules and avoid any overwrite of existing files. The resulting report supports later milestone reviews without introducing new runtime dependencies.
