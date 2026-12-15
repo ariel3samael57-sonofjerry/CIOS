@@ -45,3 +45,10 @@ This section records a paper-only research effort on evolve parameters inside th
 The study runs through the cios-model with the ordered fallback chain of gemini, groq, openrouter, and local. Changes target real logic in the weighting and kraken fitness paths so that tests fail without the update. Acceptance needs a passing host gate plus green CI. Evidence takes the form of test output together with the exact diff that produced the result.
 
 Existing kernel sources supply the base metrics and weighting functions. The effort adds only the minimal logic required to expose the profit-factor versus drawdown trade-off under controlled walk-forward conditions. No files are overwritten and no secrets enter the tree. The resulting document stays within the documented word limits and uses plain punctuation throughout.
+
+<!-- drafted by the CIOS dev queue (job #12660, model tier large); merged on green CI, reported -->
+## Paper Kraken: Fitness weighting study for transaction cost models
+
+This section records paper-only backtest parameter research on fitness weighting for transaction cost models inside the CIOS kernel. The work examines how fitness_weight.c and paper_fitness.c adjust base scores when round-trip fees and slippage estimates vary. All experiments remain confined to test vectors and historical replay data. No mainnet activity, real wallets, or live orders occur at any stage.
+
+The study applies cios-model with the required fallback chain of gemini, groq, openrouter, and local execution. Real logic updates target the weighting function so that tests fail without the change. Evidence consists of host gate results, CI output, and the exact unified diff that produced the passing run. Changes stay additive and respect the t3.micro load guard. Only files already present in kernel/ are modified. The resulting document stays within the 120-300 word limit and uses plain ASCII punctuation throughout.
