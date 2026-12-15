@@ -1,0 +1,6 @@
+indent: 4
+brace_style: same_line
+keyword_case: lower
+operator_space: true
+comment_prefix: //
+max_line: 80
