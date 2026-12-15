@@ -1,5 +1,11 @@
 #include <stdint.h>
 
+double cios_fitness_weight(double freq, double profit) {
+    if (freq < 0.0) freq = 0.0;
+    if (profit < 0.0) profit = 0.0;
+    return (0.7 * profit) - (0.3 * freq);
+}
+
 double cios_fitness(double ret, double dd) {
     if (dd < 0.0) dd = 0.0;
     return ret * (1.0 / (1.0 + dd));
