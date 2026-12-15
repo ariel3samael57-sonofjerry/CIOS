@@ -12,6 +12,20 @@ static double corr_penalty(double c, double l) { return l * c * c; }
 void paper_evolve(double *p, size_t n, double l) {
     for (size_t i = 0; i < n; i++) p[i] -= corr_penalty(p[i], l);
 }
+
+double slope_filter(const double *xs, const double *ys, size_t n) {
+  if (n < 2) return 0.0;
+  double sx = 0, sy = 0, sxy = 0, sx2 = 0;
+  for (size_t i = 0; i < n; ++i) {
+    sx += xs[i];
+    sy += ys[i];
+    sxy += xs[i] * ys[i];
+    sx2 += xs[i] * xs[i];
+  }
+  double den = n * sx2 - sx * sx;
+  if (den == 0) return 0.0;
+  return (n * sxy - sx * sy) / den;
+}
 #include <stdint.h>
 
 static int32_t regime_switch_penalty(uint32_t switches, uint32_t threshold) {
