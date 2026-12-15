@@ -1,5 +1,10 @@
 #include <math.h>
 double equity_smoothness_penalty(double *curve, int n) {
+double paper_expectancy(double wr, double aw, double al) {
+    if (wr < 0.0 || wr > 1.0 || aw < 0.0 || al < 0.0) return 0.0;
+    return wr * aw - (1.0 - wr) * al;
+}
+
 double profit_factor(double gross_profit, double gross_loss) {
     return gross_loss > 0 ? gross_profit / gross_loss : 0.0;
 }
