@@ -1,3 +1,6 @@
+double kraken_fitness(double ret, double turnover, double risk) {
+    return 0.6*ret - 0.3*turnover - 0.1*risk;
+}
 #include <math.h>
 
 double kraken_fitness(double base, double max_dd) {
