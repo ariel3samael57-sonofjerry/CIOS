@@ -1,0 +1,6 @@
+# Paper Study Of Flash Crash Recovery Dura
+
+<!-- drafted by the CIOS dev queue (job #12997, model tier large); merged on green CI, reported -->
+## Paper study of flash-crash recovery duration statistics
+
+This report examines recovery duration statistics from historical paper datasets in simulated flash-crash scenarios. All analysis remains confined to paper or testnet environments with no mainnet activity or live orders. The study draws on kernel/paper_backtest.c for mean-reversion replay, kernel/paper_drawdown.c for equity peak tracking, and kernel/fitness_drawdown.c for maximum drawdown calculations. Additional modules such as kernel/paper_fitness.c, kernel/paper_mae.c, and kernel/paper_risk.c supply rolling beta stability, mean absolute error, and correlation checks. Recovery intervals are measured from drawdown onset to return above prior peak using fixed-point arithmetic in milli-units. Walk-forward routines in kernel/backtest_walkforward.c and kernel/walkforward.c segment sessions to isolate regime shifts. Monte-carlo robustness checks from kernel/cios_monte_carlo.c and kernel/strategy_robustness.c generate repeated trials under controlled volatility. Results aggregate duration histograms across paper sessions only. All outputs stay within the documented test-vector acceptance thresholds and respect the t3.micro load guard.
