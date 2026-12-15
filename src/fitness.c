@@ -1,3 +1,6 @@
+double fitness(double ret, double turn) {
+    return ret - 0.005 * turn;
+}
 #include <math.h>
 
 static double fitness_sortino(double ret, double dd) {
