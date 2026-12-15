@@ -1,0 +1,5 @@
+## HDL gate netlist export
+module and2(a,b,y) { y = a & b }
+module or2(a,b,y) { y = a | b }
+module not1(a,y) { y = ~a }
+export netlist(hdl) { gate_and2; gate_or2; gate_not1 }
