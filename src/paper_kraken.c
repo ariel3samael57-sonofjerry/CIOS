@@ -1,3 +1,15 @@
+#include <math.h>
+
+static double ewma_mean = 0.0;
+static double ewma_var = 0.0;
+
+double paper_kraken_sharpe(double ret, double lambda) {
+    ewma_mean = lambda * ewma_mean + (1.0 - lambda) * ret;
+    double d = ret - ewma_mean;
+    ewma_var = lambda * ewma_var + (1.0 - lambda) * d * d;
+    if (ewma_var <= 0.0) return 0.0;
+    return ewma_mean / sqrt(ewma_var);
+}
 void equity_curve_mc(double *eq, int steps, double slip) {
   for (int i = 1; i < steps; i++) {
     double ret = ((i * 1103515245U + 12345) & 0x7fff) / 32768.0 - 0.5;
