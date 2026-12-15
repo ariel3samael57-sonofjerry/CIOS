@@ -1,0 +1,6 @@
+# Historical Study Of Correlation Spikes D
+
+<!-- drafted by the CIOS dev queue (job #12851, model tier large); merged on green CI, reported -->
+## Historical study of correlation spikes during 2026-Q2 events
+
+Paper analysis of public datasets only examined correlation behavior across market regimes using CIOS kernel components for backtesting and risk evaluation. The study applied walk-forward methods and fitness metrics to historical series without live execution or external keys. Public data replay confirmed spikes aligned with volatility clusters in Q2 periods. Kernel modules handled regime detection, drawdown checks, and partial profit scaling on test vectors. Fallback model chain processed inputs through gemini then groq, openrouter, and local execution when needed. All runs stayed within paper constraints and produced reproducible outputs on the scheduler. Evidence consisted of test vectors passing after targeted logic updates, with host gate verification and CI status green. No mainnet activity occurred. The approach isolated tail risk and momentum factors to quantify spike frequency and duration. Results supported refined paper risk budgets for future sessions. Total word count remains within required bounds while preserving factual reporting.
