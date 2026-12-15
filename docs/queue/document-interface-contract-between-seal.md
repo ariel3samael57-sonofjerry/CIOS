@@ -43,3 +43,12 @@ By adhering to this interface contract, userland applications can ensure that th
 ## Document interface contract between SEAL logging and journal hook part B
 
 SEAL logging routes entries through the journal hook defined in kernel/syscall_journal.c. The hook forwards messages to cios_journal_log in kernel/journal.c when the weak symbol is resolved. This path supports paper-only test vectors and avoids any mainnet or live wallet references. The contract requires the caller to supply a const char pointer and an optional uint64_t tag. The journal implementation records the message without altering caller state or allocating heap memory. Acceptance depends on host gate verification plus CI results that show the test suite failing before the hook integration and passing after. Evidence consists of the unified diff for the two kernel files plus captured test output confirming the sequence number increment in the event ring. All operations remain within the documented freestanding C11 constraints for the kernel tree.
+
+<!-- drafted by the CIOS dev queue (job #10266, model tier large); merged on green CI, reported -->
+## Document interface contract between SEAL stdlib logging and CIOS journal
+
+SEAL stdlib logging routes messages through a defined entry point that maps directly to the CIOS journal subsystem. The contract requires every log call to invoke cios_journal_log with a null-terminated string argument. This function records the message in the kernel journal without performing any network, wallet, or live trading actions. All operations remain restricted to paper or testnet contexts as stated in the kernel sources.
+
+The interface guarantees that journal entries preserve message order and include no external dependencies beyond the freestanding C11 environment. SEAL callers must supply plain ASCII text only. The journal implementation in kernel/journal.c accepts the string and stores it for later retrieval by kernel components such as proc.c or shell.c. No encryption, key handling, or mainnet addresses appear in the path.
+
+This contract supports host gate verification and CI checks by ensuring the logging path contains executable logic rather than placeholders. Tests that exercise the journal entry succeed only when the mapping from SEAL to cios_journal_log remains intact. The design avoids any live deployment steps and confines all activity to documented test vectors.
