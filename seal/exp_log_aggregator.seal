@@ -1,0 +1,10 @@
+fn aggregate_logs(paths: [str]) -> map {
+    let out = {};
+    for p in paths {
+        let lines = read_lines(p);
+        for ln in lines {
+            if ln ~ /^exp:/ { out[ln] = (out[ln] or 0) + 1; }
+        }
+    }
+    return out;
+}
