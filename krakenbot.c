@@ -1,3 +1,9 @@
+int krakenbot_ema_align(int tf1, int tf2, int tf3) {
+    if (tf1 > 0 && tf2 > 0 && tf3 > 0) return 1;
+    if (tf1 < 0 && tf2 < 0 && tf3 < 0) return -1;
+    return 0;
+}
+
 #include <stddef.h>
 static double pair_zscore(double p0, double p1, double mean, double std) {
 /* paper krakenbot: volume weighted signal (testnet only) */
