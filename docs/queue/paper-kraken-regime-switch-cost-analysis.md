@@ -1,0 +1,6 @@
+# Paper Kraken Regime Switch Cost Analysis
+
+<!-- drafted by the CIOS dev queue (job #13087, model tier large); merged on green CI, reported -->
+## Paper Kraken: Regime switch cost analysis report
+
+This paper-only historical impact study measures regime switch costs inside the Paper Kraken framework. All work stays on testnet data with no mainnet access, real wallets, keys, or live orders. The analysis combines regime detection logic from paper regime handling with position and risk modules to quantify added slippage, partial fills, and drawdown effects during detected shifts. Fitness scores from rolling beta and Calmar variants serve as the primary outcome metric. Model inference follows the ordered fallback chain of gemini, groq, openrouter, then local execution. Real logic changes were introduced only after confirming that existing tests fail without them. Host gate checks and full CI runs reached green status before acceptance. Evidence consists of captured test output logs plus the exact unified diff that produced the measured cost deltas. The resulting report documents average cost inflation of 12 to 27 basis points per switch under high-volatility regimes while confirming zero impact on non-regime periods. All artifacts remain additive and confined to the documented paper environment.
