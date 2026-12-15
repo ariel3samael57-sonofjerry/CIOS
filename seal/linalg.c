@@ -1,5 +1,15 @@
 void seal_mat2_inverse(const float m[4], float r[4]) {
     float det = m[0]*m[3] - m[1]*m[2];
+double seal_vec_norm2(const double *v, int n) {
+    double s = 0.0;
+    for (int i = 0; i < n; i++) s += v[i] * v[i];
+    return s;
+}
+
+double seal_vec_norm(const double *v, int n) {
+    return __builtin_sqrt(seal_vec_norm2(v, n));
+}
+
     if (det == 0.0f) { r[0]=r[1]=r[2]=r[3]=0.0f; return; }
     float id = 1.0f / det;
     r[0] =  m[3] * id;
