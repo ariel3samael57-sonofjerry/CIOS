@@ -1,3 +1,12 @@
+int seal_tcp_echo(int s) {
+    char b[512];
+    for (;;) {
+        int n = seal_recv(s, b, sizeof b);
+        if (n <= 0) break;
+        seal_send(s, b, n);
+    }
+    return 0;
+}
 #include "cios.h"
 
 void tcp_echo_server(void) {
