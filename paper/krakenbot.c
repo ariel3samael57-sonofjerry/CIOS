@@ -1,3 +1,24 @@
+#include <stddef.h>
+
+static double mean(const double *d, size_t n) {
+    double s = 0.0;
+    for (size_t i = 0; i < n; i++) s += d[i];
+    return n ? s / n : 0.0;
+}
+
+double krakenbot_fitness_weight(const double *durations, size_t n, double trade_dur) {
+    if (!n) return 1.0;
+    double m = mean(durations, n);
+    double var = 0.0;
+    for (size_t i = 0; i < n; i++) {
+        double dev = durations[i] - m;
+        var += dev * dev;
+    }
+    double sd = n > 1 ? var / (n - 1) : 1.0;
+    if (sd < 1e-9) sd = 1.0;
+    double z = (trade_dur - m) / sd;
+    return 1.0 / (1.0 + z * z);
+}
 #include <stdio.h>
 /* paper-only krakenbot with stochastic oscillator */
 static double stoch_osc(double high, double low, double close, double prev_high, double prev_low) {
