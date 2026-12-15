@@ -1,0 +1,6 @@
+module circuit_sim {
+  input a, b;
+  wire and_out = a & b;
+  wire or_out = a | b;
+  output y = and_out ^ or_out;
+}
