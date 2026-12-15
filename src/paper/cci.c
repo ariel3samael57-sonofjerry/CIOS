@@ -1,3 +1,8 @@
+#include <stddef.h>
+double cci(const double *tp, size_t n, double sma, double md) {
+    if (!n || !md) return 0.0;
+    return (tp[n-1] - sma) / (0.015 * md);
+}
 #include <math.h>
 
 static double mean_dev(const double *tp, double sma, int n) {
