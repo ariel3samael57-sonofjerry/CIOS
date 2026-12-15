@@ -1,3 +1,16 @@
+#include <math.h>
+
+static double rv_sum_sq(double *r, int n) {
+    double s = 0.0;
+    for (int i = 0; i < n; i++) s += r[i] * r[i];
+    return s;
+}
+
+double realized_volatility(double *returns, int n) {
+    if (n <= 0) return 0.0;
+    double sum = rv_sum_sq(returns, n);
+    return sqrt(sum / n);
+}
 #include <stdint.h>
 
 static double ema(double price, double prev, double alpha) {
