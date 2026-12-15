@@ -1,3 +1,9 @@
+int mtf_align(const int *a, const int *b, unsigned n) {
+    for (unsigned i = 0; i < n; i++)
+        if (a[i] != b[i])
+            return 0;
+    return 1;
+}
 /* paper kraken: 3-obj pareto front */
 static int dominates(const int *a, const int *b) {
     return a[0] <= b[0] && a[1] <= b[1] && a[2] <= b[2] &&
