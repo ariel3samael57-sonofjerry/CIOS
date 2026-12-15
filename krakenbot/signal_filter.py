@@ -106,6 +106,8 @@ class SignalFilter:
         self.rvol_gate_enabled = rvol_gate_enabled
         self.rvol_min_precision = rvol_min_precision
 
+        self.w_volume = 1.0
+
     def should_enter(self, signal: dict) -> bool:
         """
         Determine if a signal should be entered.
@@ -125,6 +127,9 @@ class SignalFilter:
         if atr_pct < 0.003 or range20 < 0.012:
             return False
         components = signal.get("components", [])
+        if "volume_confirmation" in components:
+            self.w_volume = 1.4
+
         if not components:
             return True
 
