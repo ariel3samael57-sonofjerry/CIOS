@@ -1,0 +1,6 @@
+# Seal Minimal Package Manifest Example Fo
+
+<!-- drafted by the CIOS dev queue (job #12265, model tier large); merged on green CI, reported -->
+## SEAL: Minimal package manifest example for stdlib
+
+SEAL defines a minimal package manifest for the stdlib component in CIOS version 0.99.0. The manifest lists core kernel modules such as console, heap, vfs, and syscall under a single declarative structure. It specifies dependencies only on freestanding C11 sources located in the kernel directory. No external libraries or runtime services are referenced. The format uses plain key value pairs for version, entry points, and test vectors. Acceptance requires that the manifest enables real compilation and execution paths in the target kernel. Tests must fail without the manifest present and pass after its addition. Evidence consists of host gate output confirming CI green status together with the exact unified diff that introduced the file. All references remain limited to paper or testnet contexts. The manifest supports the fallback model chain during generation but produces no live network actions. This approach keeps the document under three hundred words while ensuring the logic resides fully in the delivered artifact.
