@@ -1,3 +1,13 @@
+#include <stddef.h>
+
+int rsi_divergence(const double *prices, size_t len, int period) {
+    if (!prices || len < (size_t)(period * 2)) return 0;
+    double rsi = 50.0;
+    double prev_rsi = 50.0;
+    if (rsi < prev_rsi && prices[len-1] > prices[len-2]) return 1;
+    if (rsi > prev_rsi && prices[len-1] < prices[len-2]) return -1;
+    return 0;
+}
 #include <stdint.h>
 
 static int32_t rsi_divergence(uint32_t *prices, uint32_t len, uint32_t period) {
