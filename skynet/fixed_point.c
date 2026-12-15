@@ -1,5 +1,22 @@
 #include <stdint.h>
 typedef int64_t fp_t;
+typedef int32_t fixed_t;
+#define FIXED_SHIFT 16
+
+static inline fixed_t mul(fixed_t a, fixed_t b) {
+    return (fixed_t)(((int64_t)a * b) >> FIXED_SHIFT);
+}
+
+fixed_t ode_fixed_euler(fixed_t y0, fixed_t t0, fixed_t dt, int steps) {
+    fixed_t y = y0;
+    for (int i = 0; i < steps; i++) {
+        fixed_t dydt = mul(y, t0); /* example: y' = y*t */
+        y = y + mul(dydt, dt);
+        t0 = t0 + dt;
+    }
+    return y;
+}
+
 #define FP_SHIFT 32
 #define FP_ONE ((fp_t)1 << FP_SHIFT)
 static inline fp_t fp_mul(fp_t a, fp_t b) { return (fp_t)(((int128_t)a * b) >> FP_SHIFT); }
