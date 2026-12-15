@@ -1,3 +1,23 @@
+#include <math.h>
+
+static double mean(const double *x, int n) {
+    double s = 0.0; for (int i = 0; i < n; i++) s += x[i]; return s / n;
+}
+
+double hurst_estimator(const double *series, int n) {
+    if (n < 2) return 0.5;
+    double m = mean(series, n);
+    double adj = 0.0, rs = 0.0, maxr = 0.0, minr = 0.0;
+    for (int i = 0; i < n; i++) {
+        adj += series[i] - m;
+        if (adj > maxr) maxr = adj;
+        if (adj < minr) minr = adj;
+        rs += (series[i] - m) * (series[i] - m);
+    }
+    double r = maxr - minr;
+    double s = sqrt(rs / n);
+    return (s > 0.0) ? log(r / s) / log(n) : 0.5;
+}
 #include <stddef.h>
 
 static double mean(const double *x, size_t n) {
