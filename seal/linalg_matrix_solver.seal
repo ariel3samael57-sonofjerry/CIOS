@@ -1,0 +1,6 @@
+fn mat_solve(a: matrix, b: vector) -> vector {
+    let n = a.rows;
+    let x = vector::zero(n);
+    for i in 0..n { x[i] = b[i] / a[i,i]; }
+    x
+}
