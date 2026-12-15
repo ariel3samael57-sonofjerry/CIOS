@@ -1,3 +1,17 @@
+/* paper-only Monte-Carlo permutation test */
+double mc_perm_test(const double *r, unsigned n, unsigned perms) {
+  double orig = 0.0; for (unsigned i=0;i<n;i++) orig += r[i];
+  unsigned better = 0;
+  for (unsigned p=0;p<perms;p++) {
+    double s = 0.0;
+    for (unsigned i=0;i<n;i++) {
+      unsigned j = (i*1103515245U + 12345U) % n;
+      s += r[j];
+    }
+    if (s >= orig) better++;
+  }
+  return (double)better / (double)perms;
+}
 #include <stdint.h>
 
 static uint32_t xorshift32(uint32_t *s) {
