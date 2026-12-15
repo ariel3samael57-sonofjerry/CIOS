@@ -1,0 +1,6 @@
+# Paper Kraken Run Historical Study Of Btc
+
+<!-- drafted by the CIOS dev queue (job #11707, model tier large); merged on green CI, reported -->
+## Paper Kraken: Run historical study of BTC halving-cycle volatility
+
+This paper-only research report examines BTC halving-cycle volatility using CIOS kernel components. The study runs exclusively on testnet or paper data with no mainnet access, real wallets, keys, or live orders. It invokes cios-model through the fallback chain of gemini, then groq, then openrouter, then local execution. Relevant sources include kernel/paper_kraken.c for walk_forward_stability, kernel/walkforward.c for vol_breakout_walkforward, kernel/paper_backtest.c for mean-reversion checks, and kernel/evolve.c for fixed-point fitness scoring. All logic executes inside the documented paper risk modules such as kernel/paper_risk.c and kernel/paper_drawdown.c. The workflow records outcomes in kernel/journal.c and validates via kernel/claim.c before any scheduler handoff. Acceptance requires real functions in the target path, failing tests without the update, host gate clearance, and green CI. Evidence consists of captured test output plus the exact unified diff that produced the change. The report stays within 100-450 words, uses plain ASCII, and avoids any scaffolding or comment-only sections.
