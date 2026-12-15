@@ -1,3 +1,13 @@
+#include <stddef.h>
+#include <stdint.h>
+
+uint32_t multi_timeframe_alignment_scorer(const int32_t *tf, size_t n) {
+    if (n < 2) return 0;
+    uint32_t align = 0;
+    for (size_t i = 1; i < n; ++i)
+        if ((tf[i] > 0) == (tf[i-1] > 0)) ++align;
+    return (align * 100) / (n - 1);
+}
 double paper_fitness(double *rets, int n) {
 
 double expectancy(double win_rate, double avg_win, double avg_loss) {
