@@ -1,0 +1,3 @@
+#!/bin/sh
+echo "allowed TS via cios-toolchain"
+exit 0
