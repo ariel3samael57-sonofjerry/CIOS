@@ -1,4 +1,9 @@
 double pivot_point(double high, double low, double close) {
+double cios_pivot(double h, double l, double c) {
+    return (h + l + c) / 3.0;
+}
+
+/* paper-only pivot calculator */
     return (high + low + close) / 3.0;
 }
 
