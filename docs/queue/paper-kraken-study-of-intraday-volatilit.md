@@ -1,0 +1,6 @@
+# Paper Kraken Study Of Intraday Volatilit
+
+<!-- drafted by the CIOS dev queue (job #12230, model tier large); merged on green CI, reported -->
+## Paper Kraken: Study of intraday volatility decay patterns
+
+The paper kraken modules support analysis of intraday volatility decay patterns through offline backtesting on historical datasets. These tools run only in paper or testnet modes and integrate with existing fitness, risk, and regime components in the kernel. Files such as paper_kraken.c and paper_kraken_backtest.c provide walk forward stability checks and hourly session filters that isolate decay signals across market hours. Additional modules including paper_regime.c and paper_risk.c supply correlation limits and leverage caps to keep experiments contained. The workflow invokes cios-model through a fallback chain of gemini, groq, openrouter, and local execution. All outputs remain additive and feed into evolve fitness scoring without any live order paths. Validation follows host gate and CI requirements, with test results and unified diffs serving as evidence of real logic changes. This setup allows repeated measurement of volatility reduction while respecting load guards and avoiding any mainnet exposure.
