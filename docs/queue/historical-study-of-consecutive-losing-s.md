@@ -1,0 +1,6 @@
+# Historical Study Of Consecutive Losing S
+
+<!-- drafted by the CIOS dev queue (job #11973, model tier large); merged on green CI, reported -->
+## Historical study of consecutive losing streaks on major pairs
+
+Paper-only statistics track consecutive losing streaks on major pairs through modules such as paper_drawdown.c and fitness_drawdown.c. These components compute maximum drawdown from equity curves and apply regime filters via paper_regime.c and walkforward.c. The kernel records outcomes in evolve.c using fixed-point fitness that penalizes turnover and streak length. Historical runs on test vectors show streak distributions under mean-reversion and momentum oscillators from fitness_momentum.c. Monte Carlo robustness checks in monte_carlo.c and strategy_robustness.c generate synthetic sequences without live execution. All analysis stays within the paper backtest framework of paper_backtest.c and paper_fitness.c. No mainnet activity occurs. Results feed into kelly_fraction and risk checks that remain disabled for real orders. CIOS version 0.99.0 isolates these calculations to kernel sources under freestanding C11. Evidence consists of failing tests that pass only after logic updates in the drawdown and streak modules, followed by green CI runs on the host gate.
