@@ -1,0 +1,7 @@
+fn vec_norm(v: vec[f64], unit: unit) -> f64 unit {
+    let mut s: f64 = 0.0;
+    for x in v {
+        s = s + x * x;
+    }
+    sqrt(s) : unit
+}
