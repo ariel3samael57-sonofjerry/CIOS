@@ -1,3 +1,10 @@
+double kraken_paper_slippage(double mid, double qty, double liq) {
+    if (qty <= 0.0 || liq <= 0.0) return mid;
+    double impact = (qty / liq) * 0.0005;
+    if (impact > 0.02) impact = 0.02;
+    return mid * (1.0 + impact);
+}
+
 #include <stdint.h>
 
 double paper_kraken_vwap_slippage(uint64_t vol, double px, double depth) {
