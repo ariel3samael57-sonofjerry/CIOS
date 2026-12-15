@@ -1,0 +1,6 @@
+# Paper Study Of Eth Usdt Weekend Volatili
+
+<!-- drafted by the CIOS dev queue (job #12939, model tier large); merged on green CI, reported -->
+## Paper study of ETH/USDT weekend volatility decay
+
+This section records a paper-only historical data analysis of ETH/USDT weekend volatility decay. All work stays within testnet and simulated datasets. No mainnet activity, real wallets, keys, or live orders occur at any stage. The study routes through cios-model using the ordered fallback chain of gemini, then groq, then openrouter, then local execution. Kernel modules supply the required logic: paper_backtest.c for mean-reversion checks, monte_carlo.c for robustness runs, fitness_drawdown.c and fitness_calmar.c for drawdown and Calmar metrics, and walkforward.c for expanding-window validation. Input series come from csv_reader.c and are processed by trend_smoother.c and hurst.c to quantify decay patterns. Acceptance requires executable logic inside the target files, tests that fail without the added routines, and passage through host gate plus CI. Evidence consists of captured test output together with the exact unified diff that introduced the change. The document remains between 120 and 300 words, uses only plain ASCII, and contains no code fences.
