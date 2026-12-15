@@ -1,3 +1,11 @@
+#include <stddef.h>
+
+void fib_retrace(double high, double low, double *out, size_t n) {
+  static const double ratios[] = {0.0, 0.236, 0.382, 0.5, 0.618, 0.786, 1.0};
+  double diff = high - low;
+  for (size_t i = 0; i < n && i < 7; ++i)
+    out[i] = high - diff * ratios[i];
+}
 #include <stdint.h>
 
 /* paper-only fib retrace for signals; no mainnet, no keys */
