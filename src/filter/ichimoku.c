@@ -1,3 +1,11 @@
+/* paper-only ichimoku breakout filter */
+int ichimoku_breakout(int price, int tenkan, int kijun, int span_a, int span_b) {
+    int cloud_top = span_a > span_b ? span_a : span_b;
+    int cloud_bot = span_a < span_b ? span_a : span_b;
+    if (price > cloud_top && tenkan > kijun) return 1;
+    if (price < cloud_bot && tenkan < kijun) return -1;
+    return 0;
+}
 int ichimoku_cloud_filter(double tenkan, double kijun, double span_a, double span_b, double close) {
 #include <stdbool.h>
 
