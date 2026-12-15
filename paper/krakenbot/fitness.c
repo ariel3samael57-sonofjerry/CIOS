@@ -1,5 +1,10 @@
 double krakenbot_fitness(double *equity, int n, double lambda) {
 
+double krakenbot_momentum_decay(double m, double d) {
+    if (d <= 0.0) d = 0.995;
+    return m * d;
+}
+
 double rsi_divergence(double *p, int n) {
   if (n < 14) return 0.0;
   double rs = 0.0, chg;
