@@ -1,0 +1,6 @@
+step(pos, vel, acc, dt):
+  vel_x = vel[0] + acc[0] * dt
+  vel_y = vel[1] + acc[1] * dt
+  pos_x = pos[0] + vel_x * dt
+  pos_y = pos[1] + vel_y * dt
+  return [pos_x, pos_y], [vel_x, vel_y]
