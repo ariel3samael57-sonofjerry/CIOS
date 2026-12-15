@@ -1,0 +1,6 @@
+# Paper Kraken Generate 2026 Q3 Regime Tra
+
+<!-- drafted by the CIOS dev queue (job #11763, model tier large); merged on green CI, reported -->
+## Paper Kraken: Generate 2026-Q3 regime transition heatmap
+
+This paper historical study report describes generation of a regime transition heatmap for 2026-Q3 using Paper Kraken components. All work remains on paper or testnet. No mainnet activity, real wallets, keys, secrets, or live orders occur at any stage. The process invokes cios-model through the fallback chain of gemini, then groq, then openrouter, then local execution. Kernel sources supply the required logic in files such as kernel/paper_kraken.c, kernel/paper_regime.c, kernel/paper_drawdown.c, and kernel/walkforward.c. These modules provide walk-forward stability checks, regime ADX thresholds, and drawdown limits that feed the heatmap construction. Acceptance requires real logic present in the target, tests that fail without the change, host gate passage, and CI green status. Evidence consists of test output together with the exact diff that produced the result. The study records only synthetic equity curves and regime labels derived from historical replay. Output stays within 120-300 words and uses plain ASCII punctuation throughout.
