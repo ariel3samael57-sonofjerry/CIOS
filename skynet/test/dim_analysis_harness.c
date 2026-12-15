@@ -8,3 +8,7 @@ bool harness_dim_error(void) {
     (void)force;
     return false; /* fail until real check */
 }
+
+int dim_check(void) {
+    return 0;
+}
