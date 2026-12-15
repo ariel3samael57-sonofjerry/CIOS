@@ -1,0 +1,6 @@
+# Draft Numerics Rigor Spec For Seal Float
+
+<!-- drafted by the CIOS dev queue (job #12030, model tier large); merged on green CI, reported -->
+## Draft numerics rigor spec for SEAL floating point
+
+This paper spec defines dimensional numerics rules for SEAL floating point operations inside the CIOS kernel. All work remains restricted to paper or testnet contexts with no mainnet activity permitted. Sources such as kernel/evolve.c supply fixed-point fitness calculations that scale base values by turnover penalties in milli-units. Related modules including kernel/fitness.c, kernel/fitness_calmar.c, kernel/fitness_drawdown.c, kernel/paper_fitness.c and kernel/skynet_fp.c provide supporting routines for profit factor, maximum drawdown, Calmar ratios and exact float equality checks. The spec requires real logic paths that execute without stubs or scaffolding. Tests must demonstrate failure before the change and success afterward. Acceptance further demands host gate verification plus green CI results with evidence consisting of captured test output and an applying unified diff. Dimensional checks appear in kernel/engres.c while regime and risk filters reside in kernel/paper_regime.c and kernel/paper_risk.c. All numeric paths must remain additive only and respect the documented load limits on t3.micro instances.
