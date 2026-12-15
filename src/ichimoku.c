@@ -1,4 +1,17 @@
 #include <stddef.h>
+#include <stddef.h>
+
+void ichimoku_paper(double *tenkan, double *kijun, double *span_a, double *span_b,
+                    const double *high, const double *low, const double *close,
+                    size_t len, size_t period_t, size_t period_k, size_t period_b) {
+    if (len == 0 || period_t == 0 || period_k == 0) return;
+    for (size_t i = period_k; i < len; ++i) {
+        *tenkan = (high[i] + low[i - period_t + 1]) / 2.0;
+        *kijun = (high[i] + low[i - period_k + 1]) / 2.0;
+        *span_a = (*tenkan + *kijun) / 2.0;
+        *span_b = (high[i] + low[i - period_b + 1]) / 2.0;
+    }
+}
 
 void ichimoku_cloud(const double *high, const double *low, size_t len,
                     double *tenkan, double *kijun) {
