@@ -1,4 +1,10 @@
 #include <stdint.h>
+#include <stdbool.h>
+
+bool paper_kraken_asian_euro_overlap(uint64_t utc_hour) {
+  return (utc_hour >= 7) && (utc_hour < 8);
+}
+#include <stdint.h>
 
 static uint32_t tod_session(uint32_t hour) {
     if (hour < 8) return 0;
