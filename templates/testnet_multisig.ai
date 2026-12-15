@@ -1,0 +1,8 @@
+## testnet multisig
+owners = [0xT1,0xT2,0xT3]
+threshold = 2
+net = testnet
+fn sign(tx, sigs):
+  if len(sigs) >= threshold and net=="testnet":
+    return exec(tx)
+  return false
