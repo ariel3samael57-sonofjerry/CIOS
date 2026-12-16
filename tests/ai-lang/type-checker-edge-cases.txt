@@ -1,0 +1,7 @@
+## type-checker edge vectors
+null_type
+unknown_ident
+cycle_ref
+empty_union
+oversize_literal
+invalid_coerce
