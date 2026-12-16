@@ -1,3 +1,14 @@
+double donchian_breakout(const double *high, const double *low, double price, int n) {
+  if (n < 1) return 0.0;
+  double up = high[0], dn = low[0];
+  for (int i = 1; i < n; ++i) {
+    if (high[i] > up) up = high[i];
+    if (low[i] < dn) dn = low[i];
+  }
+  if (price > up) return 1.0;
+  if (price < dn) return -1.0;
+  return 0.0;
+}
 #include "paper.h"
 
 /* paper-only Donchian breakout; no mainnet, no keys, no live */
