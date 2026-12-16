@@ -1,3 +1,14 @@
+double max_adverse_excursion(const double *eq, size_t n) {
+    if (!n) return 0.0;
+    double peak = eq[0];
+    double mae = 0.0;
+    for (size_t i = 1; i < n; ++i) {
+        if (eq[i] > peak) peak = eq[i];
+        double ae = peak - eq[i];
+        if (ae > mae) mae = ae;
+    }
+    return mae;
+}
 #include <stdint.h>
 
 static double slippage(double price, double vol) {
