@@ -8,6 +8,7 @@ int kraken_mtf_ema_confirm(int s1, int s2, int s3) {
     /* volatility-targeted sizing only; paper path */
 }
 
+
 int walkforward_bollinger_squeeze(int *closes, int n, int period, double mult) {
   if (n < period) return 0;
   double sum = 0, sq = 0;
