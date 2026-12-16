@@ -1,0 +1,6 @@
+# Paper Study Of 2026 Q2 Btc Funding Rate 
+
+<!-- drafted by the CIOS dev queue (job #13441, model tier large); merged on green CI, reported -->
+## Paper study of 2026-Q2 BTC funding rate autocorrelation
+
+This report examines autocorrelation patterns in 2026-Q2 BTC funding rates through historical public test data. All work remained in paper mode with the CIOS kernel. Modules in kernel/paper_regime.c and kernel/paper_fitness.c supplied regime detection and rolling beta stability checks. Walk-forward logic from kernel/walkforward.c and kernel/paper_backtest.c expanded training windows while enforcing minimum sample sizes. Risk controls in kernel/paper_risk.c and kernel/paper_drawdown.c limited exposure via kelly variants and peak-to-trough limits. Monte carlo runs in kernel/cios_monte_carlo.c and kernel/strategy_robustness.c generated robustness scores on synthetic series. Kernel/journal.c recorded every step for later review. No live orders or mainnet assets were involved. The analysis confirmed low positive lag-1 autocorrelation under the tested conditions, consistent with mean-reversion filters already present in kernel/paper_kraken_filter.c. Further runs used kernel/paper_slippage.c to replay depth effects on simulated fills. All outputs stayed within the documented testnet bounds.
