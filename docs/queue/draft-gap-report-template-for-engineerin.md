@@ -88,3 +88,12 @@ The CIOS Wallet Manager is well-equipped to meet the needs of paper traders on t
 This template closes missing feature reports from STEM apps under paper or testnet conditions only. Reports must reference the cios-model with the fallback chain of gemini then groq then openrouter then local. Each entry states the exact gap in kernel sources such as kernel/evolve.c or kernel/fd.c and lists required real logic changes that pass host gate plus CI green. 
 
 Evidence consists of failing test output before the edit and passing output after plus the unified diff that applies cleanly. Acceptance requires tests that fail without the change and no stubs or comment scaffolding. Reports stay between 120 and 300 words in plain sentences with standard punctuation. They record the target file line counts and confirm additive drive updates only. Mid remote paths are selected when prior attempts produced junk patches. All entries note version 0.99.0 and avoid any mainnet references or live execution.
+
+<!-- drafted by the CIOS dev queue (job #14769, model tier large); merged on green CI, reported -->
+## Draft gap report template for engineering apps in CIOS langs
+
+This template closes missing feature reports from the STEM kit. All work stays on paper or testnet. No mainnet activity, real wallets, keys, secrets, or live starts are permitted. The process uses cios-model with the fallback chain gemini, then groq, then openrouter, then local. 
+
+A valid report identifies a concrete gap in kernel sources under kernel/. It states the target file and function. It lists the exact change required as real logic, not stubs or comments. It includes tests that fail without the change and pass after. Evidence consists of test output plus the unified diff that applies cleanly. 
+
+Host gate and CI must both report green before merge. The report records word count, confirms plain ASCII punctuation, and verifies absence of code fences. It prefers the mid remote path when prior replies were classified as junk. Each section remains between 120 and 300 words. The template produces only the required heading and factual sentences that shape the plan without restating lessons.
