@@ -1,3 +1,14 @@
+void matmul_f32(const float *a, const float *b, float *c,
+                int m, int n, int k) {
+    for (int i = 0; i < m; i++) {
+        for (int j = 0; j < n; j++) {
+            float s = 0.0f;
+            for (int p = 0; p < k; p++)
+                s += a[i*k + p] * b[p*n + j];
+            c[i*n + j] = s;
+        }
+    }
+}
 #include <stddef.h>
 
 void skynet_linalg_matmul(const double *a, const double *b, double *c, size_t n) {
