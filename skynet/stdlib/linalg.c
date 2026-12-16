@@ -1,3 +1,12 @@
+#include <stddef.h>
+void mat_mul(double *c, const double *a, const double *b, size_t n) {
+  for (size_t i = 0; i < n; i++)
+    for (size_t j = 0; j < n; j++) {
+      c[i * n + j] = 0;
+      for (size_t k = 0; k < n; k++)
+        c[i * n + j] += a[i * n + k] * b[k * n + j];
+    }
+}
 #include <stdbool.h>
 
 bool skynet_linalg_solve2(double a, double b, double c, double d, double y1, double y2, double *x1, double *x2) {
