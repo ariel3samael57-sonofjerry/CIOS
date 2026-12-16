@@ -1,4 +1,22 @@
 #include <stdbool.h>
+#include <stdbool.h>
+
+struct point { int x, y; };
+
+bool dominates(struct point a, struct point b) {
+    return a.x <= b.x && a.y <= b.y && (a.x < b.x || a.y < b.y);
+}
+
+int pareto_front(struct point *pts, int n, int *front) {
+    int k = 0;
+    for (int i = 0; i < n; i++) {
+        bool dom = false;
+        for (int j = 0; j < n; j++) if (dominates(pts[j], pts[i])) { dom = true; break; }
+        if (!dom) front[k++] = i;
+    }
+    return k;
+}
+
 
 bool pareto_dominates(const int a[3], const int b[3]) {
     bool better = false;
