@@ -1,0 +1,6 @@
+# Paper Kraken Study Of Volume Profile Nod
+
+<!-- drafted by the CIOS dev queue (job #13221, model tier large); merged on green CI, reported -->
+## Paper Kraken: Study of volume profile node significance
+
+This paper-only historical review examines volume profile node significance inside the CIOS kernel. All work uses simulated datasets and testnet paths only. No live orders, wallets, or mainnet activity occur at any stage. Sources include paper_kraken.c, paper_fitness.c, and walkforward modules that compute node density from historical price and volume series. Nodes are ranked by total traded volume within fixed price bins. High-volume nodes serve as reference points for regime detection and position sizing in the paper risk layer. Fitness scores combine profit factor with drawdown penalties drawn from rolling beta and Calmar variants. Evaluation runs through the documented fallback chain of cios-model providers. Tests execute on host gates and confirm that node filters alter backtest outcomes when removed. Unified diffs record the exact logic additions. CI remains green after each merge. The review stays within documented scheduler limits and produces only additive documentation updates.
