@@ -1,0 +1,6 @@
+# Paper Report On Slippage Impact Across O
+
+<!-- drafted by the CIOS dev queue (job #13810, model tier large); merged on green CI, reported -->
+## Paper report on slippage impact across order sizes
+
+A historical simulation study examined slippage effects across order sizes inside the CIOS kernel. All work stayed within paper and testnet boundaries using only synthetic replay of order books and historical datasets. The cios-model executed the study through its defined fallback chain of gemini then groq then openrouter and finally local. Paper slippage functions supplied the core calculations that scaled linearly with larger order quantities in the test vectors. Smaller orders showed minimal deviation while orders exceeding typical thresholds produced measurable increases in effective cost. Regime filters and walk-forward sessions isolated the size variable from other market factors. Test runs without the integrated logic produced incorrect outputs that failed the host gate. After the change the same tests passed and CI reported green status. Evidence consisted of the failing-to-passing test logs together with the minimal diff that added the required sizing path. The entire report remains confined to offline simulation with no external connections or assets involved.
