@@ -1,0 +1,7 @@
+module DimCheck
+  type Unit = { mass: i32, length: i32, time: i32 }
+  fn compatible(a: Unit, b: Unit) -> bool {
+    a.mass == b.mass && a.length == b.length && a.time == b.time
+  }
+  fn add(a: Unit, b: Unit) -> Unit { if compatible(a,b) { a } else { panic } }
+end
