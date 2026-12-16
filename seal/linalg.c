@@ -1,3 +1,21 @@
+#include <math.h>
+
+typedef struct { float x, y, z; } vec3;
+
+static inline vec3 vec3_rotate_x(vec3 v, float a) {
+    float c = cosf(a), s = sinf(a);
+    return (vec3){v.x, v.y*c - v.z*s, v.y*s + v.z*c};
+}
+
+static inline vec3 vec3_rotate_y(vec3 v, float a) {
+    float c = cosf(a), s = sinf(a);
+    return (vec3){v.x*c + v.z*s, v.y, -v.x*s + v.z*c};
+}
+
+static inline vec3 vec3_rotate_z(vec3 v, float a) {
+    float c = cosf(a), s = sinf(a);
+    return (vec3){v.x*c - v.y*s, v.x*s + v.y*c, v.z};
+}
 void matmul_kernel(const float *a, const float *b, float *c, int n) {
     for (int i = 0; i < n; i++)
         for (int j = 0; j < n; j++)
