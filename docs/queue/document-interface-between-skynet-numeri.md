@@ -1,0 +1,6 @@
+# Document Interface Between Skynet Numeri
+
+<!-- drafted by the CIOS dev queue (job #13617, model tier large); merged on green CI, reported -->
+## Interface Between Skynet Numerics and SEAL Experiment Runner
+
+This section records the paper-only integration path that connects Skynet numeric routines to the SEAL experiment runner. All work stays inside testnet or simulated environments. No mainnet activity, real wallets, keys, or live orders are permitted at any stage. The cios-model is invoked through the ordered fallback chain of gemini, then groq, then openrouter, then local execution. Real logic must reside in the target module; comment-only or scaffolding changes are rejected. Acceptance requires tests that fail before the update and pass after it, plus host gate and CI green status. Evidence consists of captured test output together with the exact diff that produced the result. The interface exposes fixed-point fitness calculations, regime filters, and walk-forward helpers from the numerics side to the runner side through defined entry points only. Changes follow additive drive rules and unified-diff format that applies cleanly. Every token and sentence must serve a direct purpose without repetition or padding.
