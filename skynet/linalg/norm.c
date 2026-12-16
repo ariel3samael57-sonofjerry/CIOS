@@ -1,5 +1,18 @@
 #include <math.h>
 
+double skynet_vec_norm(const double *v, int n) {
+    double s = 0.0;
+    for (int i = 0; i < n; i++) s += v[i] * v[i];
+    return sqrt(s);
+}
+
+/* unit test */
+int main(void) {
+    double v[3] = {3.0, 4.0, 0.0};
+    return skynet_vec_norm(v, 3) == 5.0 ? 0 : 1;
+}
+#include <math.h>
+
 enum dim_tag { D2=2, D3=3, D4=4 };
 
 float vec_norm(const float *v, enum dim_tag tag) {
