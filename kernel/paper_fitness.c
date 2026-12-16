@@ -1,3 +1,13 @@
+double paper_fitness(const double *ret, int n) {
+    double peak = 0.0;
+    double mae = 0.0;
+    for (int i = 0; i < n; i++) {
+        if (ret[i] > peak) peak = ret[i];
+        double exc = ret[i] - peak;
+        if (exc < mae) mae = exc;
+    }
+    return mae * -0.5;
+}
 #include <stdint.h>
 
 double paper_fitness(double winrate, double avg_win, double avg_loss, double gross_profit, double gross_loss) {
