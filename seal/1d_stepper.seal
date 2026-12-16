@@ -1,0 +1,4 @@
+fn step_1d(pos: f64[m], vel: f64[m/s], dt: f64[s]) -> f64[m] {
+    if unit(pos) != m || unit(vel) != m/s || unit(dt) != s { panic("unit mismatch") }
+    pos + vel * dt
+}
