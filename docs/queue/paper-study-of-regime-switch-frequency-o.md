@@ -1,0 +1,6 @@
+# Paper Study Of Regime Switch Frequency O
+
+<!-- drafted by the CIOS dev queue (job #13634, model tier large); merged on green CI, reported -->
+## Paper study of regime switch frequency on ETH pairs
+
+Kernel sources contain multiple regime detection components for paper analysis only. paper_regime.c implements adx_slope_threshold_walker that evaluates slope against a threshold on uint32_t inputs. walk_regime.c provides a minimal regime-strat stub. ichimoku_paper_regime returns a boolean regime flag. Additional files such as paper_kraken.c, paper_drawdown.c, and fitness_drawdown.c supply supporting metrics including realized profit checks and maximum drawdown calculations on equity series. All execution remains restricted to testnet or historical replay with no mainnet access permitted. The study aggregates switch counts across ETH pair datasets using these functions in sequence. Outputs feed into cios_fitness and kraken_fitness evaluators that combine profit factor with drawdown penalties. Scheduler records show test_vectors as the sole high-scoring category at 0.57, indicating that regime frequency experiments must produce verifiable vector results before any merge. Changes stay additive within the documented file set and require green CI status.
