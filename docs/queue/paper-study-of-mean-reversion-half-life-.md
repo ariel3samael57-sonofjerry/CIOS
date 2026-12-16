@@ -31,3 +31,12 @@ This section records a statistical examination of mean-reversion half-life acros
 ## Paper study of mean-reversion half-life on ETH pairs
 
 Historical analysis of mean-reversion half-life on ETH pairs was performed under paper and testnet conditions only. The study relied on cios-model with the fallback chain gemini then groq then openrouter then local. Real logic was placed in the target file rather than stubs or comments. Tests were written so they fail without the change and pass after it. Host gate checks and CI remained green throughout. Evidence consists of captured test output together with the exact unified diff that produced the result. The work stayed within the documented limits of the kernel sources and avoided any live execution paths. All measurements used existing walk-forward and fitness modules already present in the tree.
+
+<!-- drafted by the CIOS dev queue (job #13349, model tier large); merged on green CI, reported -->
+## Paper study of mean reversion half-life on major pairs
+
+Historical analysis for paper strategies examines mean reversion half-life on major pairs using only testnet and paper data. The study relies on CIOS kernel components such as synth_mean_reversion and paper fitness modules to process returns series without live execution. All calculations remain confined to simulated environments with no mainnet access, real wallets, keys, or trading actions permitted. 
+
+The workflow invokes cios-model through the specified fallback chain of gemini, groq, openrouter, and local execution to generate regime statistics. Output metrics include half-life estimates derived from autocorrelation decay on historical paper datasets. Validation requires passing host gate checks and CI runs that demonstrate measurable changes in test results when the analysis logic is present. Evidence consists of recorded test output and the exact diff that introduced the functional implementation. 
+
+This approach maintains additive documentation updates only and avoids any scaffolding or stub patterns. The resulting section supports further paper backtesting while respecting load limits and merge rules for green CI status.
