@@ -1,0 +1,6 @@
+# Paper Historical Study Of Weekend Effect
+
+<!-- drafted by the CIOS dev queue (job #13778, model tier large); merged on green CI, reported -->
+## Paper historical study of weekend effect on crypto pairs
+
+The paper historical study examines volatility clustering patterns across major crypto pairs using only simulated paper data feeds and testnet environments. Analysis covers multi-year historical series to measure weekend return distributions against weekday baselines. The cios-model processes inputs via the specified fallback chain of gemini then groq then openrouter and finally local execution to maintain continuity. All computations stay within paper-only constraints with no mainnet connectivity or real asset exposure. Key outputs include clustering coefficients and regime indicators that feed directly into the paper pipeline for downstream fitness evaluation. Observed effects show higher weekend variance and autocorrelation in several pairs consistent with liquidity gaps. The resulting report documents these metrics without any live trading elements. Integration requires passing host gate verification plus full CI runs that demonstrate failure on prior versions. This produces evidence of real logic changes through test outputs and applied diffs.
