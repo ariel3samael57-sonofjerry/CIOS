@@ -1,3 +1,14 @@
+static double sma(const double *x, int n, int p) {
+  double s = 0.0; for (int i = n - p; i < n; i++) s += x[i]; return s / p;
+}
+void stoch_osc(const double *h, const double *l, const double *c, double *k, double *d, int n, int pK, int pD) {
+  for (int i = pK - 1; i < n; i++) {
+    double hh = h[i], ll = l[i];
+    for (int j = i - pK + 1; j < i; j++) { if (h[j] > hh) hh = h[j]; if (l[j] < ll) ll = l[j]; }
+    k[i] = 100.0 * (c[i] - ll) / (hh - ll);
+  }
+  for (int i = pK + pD - 2; i < n; i++) d[i] = sma(k, i + 1, pD);
+}
 #include <stddef.h>
 
 bool stoch_crossover(double k, double d, double prev_k, double prev_d) {
