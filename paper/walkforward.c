@@ -1,5 +1,19 @@
 #include <stdint.h>
 
+int walkforward_multi_tf(const struct bar *bars, size_t n,
+                         const struct tf_spec *tfs, size_t ntf,
+                         struct result *out) {
+    if (!bars || !tfs || !out || ntf == 0) return -1;
+    for (size_t i = 0; i < ntf; i++) {
+        struct result r = {0};
+        if (walkforward_single(bars, n, tfs[i].period, &r) != 0)
+            return -1;
+        out->pnl += r.pnl;
+        out->trades += r.trades;
+    }
+    return 0;
+}
+
 static uint32_t rebalance_freq = 1;
 
 void set_rebalance_freq(uint32_t f) {
