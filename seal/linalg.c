@@ -182,3 +182,9 @@ void seal_mat_free(seal_mat *m) {
     m->rows = 0;
     m->cols = 0;
 }
+
+double seal_linalg_det3(double m[3][3]) {
+	return m[0][0]*(m[1][1]*m[2][2]-m[1][2]*m[2][1]) -
+	       m[0][1]*(m[1][0]*m[2][2]-m[1][2]*m[2][0]) +
+	       m[0][2]*(m[1][0]*m[2][1]-m[1][1]*m[2][0]);
+}
