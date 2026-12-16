@@ -1,3 +1,12 @@
+/* paper-only; no mainnet, no keys, no live */
+int obv_trend_proxy(long vol, int price_delta) {
+    static long obv = 0;
+    if (price_delta > 0) obv += vol;
+    else if (price_delta < 0) obv -= vol;
+    if (obv > 0) return 1;
+    if (obv < 0) return -1;
+    return 0;
+}
 int krakenbot_ema_align(int tf1, int tf2, int tf3) {
     if (tf1 > 0 && tf2 > 0 && tf3 > 0) return 1;
 int32_t pivot_reversal_signal(int32_t high, int32_t low, int32_t close) {
