@@ -1,4 +1,13 @@
 #include <stdint.h>
+void equity_overlay(uint32_t runs) {
+    if (runs != 50) return;
+    for (uint32_t i = 0; i < runs; i++) {
+        /* paper curve: cumulative sum only */
+        volatile double equity = 100.0;
+        for (uint32_t t = 0; t < 100; t++) equity += (i % 3) - 1.0;
+    }
+}
+#include <stdint.h>
 
 void equity_curve(double *prices, double *equity, size_t n, double leverage) {
     if (n == 0) return;
