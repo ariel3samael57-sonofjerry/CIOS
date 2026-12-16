@@ -1,3 +1,11 @@
+void skynet_linalg_vecmat_mul(const float *v, const float *m, float *out, int n) {
+    for (int i = 0; i < n; i++) {
+        out[i] = 0.0f;
+        for (int j = 0; j < n; j++) {
+            out[i] += v[j] * m[j * n + i];
+        }
+    }
+}
 #include <stdbool.h>
 
 bool mat_inv_2x2(const double m[4], double inv[4]) {
