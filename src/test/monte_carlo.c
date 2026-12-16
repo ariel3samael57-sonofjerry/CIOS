@@ -1,3 +1,19 @@
+#include <stdint.h>
+
+static uint64_t rng_state = 0x123456789abcdef0ULL;
+
+static uint32_t rng_next(void) {
+    rng_state = rng_state * 6364136223846793005ULL + 1;
+    return (uint32_t)(rng_state >> 32);
+}
+
+void monte_carlo_generate_scenarios(uint32_t *scenarios, int n, uint32_t base_risk) {
+    for (int i = 0; i < n; i++) {
+        uint32_t r = rng_next();
+        scenarios[i] = base_risk + (r % 1000) - 500;
+    }
+}
+
 /* paper-only Monte-Carlo permutation test */
 double mc_perm_test(const double *r, unsigned n, unsigned perms) {
   double orig = 0.0; for (unsigned i=0;i<n;i++) orig += r[i];
