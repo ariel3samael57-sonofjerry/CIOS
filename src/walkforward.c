@@ -1,4 +1,11 @@
 #include <stddef.h>
+static int32_t tiers[4] = {50, 100, 200, 500};
+int32_t wf_opt_stop(int32_t step) {
+    if (step < 0) return tiers[0];
+    int idx = (step / 25) % 4;
+    return tiers[idx];
+}
+
 
 int walk_forward_expanding(const double *paper, size_t n, size_t min_train, double *out) {
     if (!paper || !out || n < min_train + 1) return -1;
