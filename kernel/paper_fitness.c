@@ -1,5 +1,11 @@
 #include <stdint.h>
 
+double paper_fitness(double winrate, double avg_win, double avg_loss, double gross_profit, double gross_loss) {
+    double expectancy = (winrate * avg_win) - ((1.0 - winrate) * avg_loss);
+    double pf = (gross_loss > 0.0) ? (gross_profit / gross_loss) : 0.0;
+    return (expectancy * 0.6) + (pf * 0.4);
+}
+
 int paper_fitness_rolling_beta_stable(const double *betas, size_t n, double thresh) {
     if (n < 3) return 0;
     double var = 0.0, mean = 0.0;
