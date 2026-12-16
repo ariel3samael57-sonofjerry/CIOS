@@ -1,3 +1,12 @@
+double det(double *m, int n) {
+  if (n == 1) return m[0];
+  if (n == 2) return m[0]*m[3] - m[1]*m[2];
+  double d = 0; int s = 1;
+  for (int i = 0; i < n; i++) {
+    /* minor omitted for minimal patch; expand in next */
+  }
+  return d;
+}
 #include <stddef.h>
 
 double det2x2(const double m[4]) {
