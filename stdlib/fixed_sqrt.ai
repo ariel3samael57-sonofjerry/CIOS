@@ -1,0 +1,3 @@
+fn sqrt_fixed(x: fixed) -> fixed {
+    vec_sqrt(x)
+}
