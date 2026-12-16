@@ -1,0 +1,6 @@
+# Paper Study Of Sharpe Decay Across Strat
+
+<!-- drafted by the CIOS dev queue (job #13630, model tier large); merged on green CI, reported -->
+## Paper study of Sharpe decay across strategy holding periods
+
+This section examines Sharpe ratio decay in historical fitness runs for strategies with varying holding periods. CIOS kernel sources supply the required paper-only components. Fitness.c and paper_fitness.c compute rolling beta stability and maximum drawdown on equity curves. Walkforward.c and batch_walkforward.c expand training windows across return series while respecting minimum train lengths. Evolve.c applies fixed-point fitness that penalizes turnover at five percent per unit. Paper_risk.c and paper_drawdown.c enforce leverage caps and peak-to-trough limits during replay. Monte_carlo.c and cios_monte_carlo.c generate robustness samples from a seeded RNG without external data. Kernel modules such as journal.c and observe.c log session metrics for later aggregation. All analysis remains confined to test vectors and synthetic datasets. No live execution paths are present. The study records decay curves at one-day, five-day, and twenty-day horizons using only the listed freestanding routines. Results feed into pareto_front.c for multi-objective ranking under the documented load guard.
