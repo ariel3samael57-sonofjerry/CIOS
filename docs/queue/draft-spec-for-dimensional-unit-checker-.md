@@ -1,0 +1,5 @@
+# Draft Spec For Dimensional Unit Checker 
+
+<!-- drafted by the CIOS dev queue (job #13937, model tier large); merged on green CI, reported -->
+## Draft spec for dimensional unit checker in Skynet
+This section defines a paper-only language capability for dimensional unit checking inside the Skynet kernel component. The checker operates exclusively on testnet data flows and simulated contract states. It uses the cios-model inference path with ordered fallback to gemini, groq, openrouter, and local execution when prior stages are unavailable. Real logic must reside in the target module so that unit tests fail without the implementation. Acceptance requires passing host gate verification plus green CI status, supported by captured test output and the precise diff that introduced the change. The design avoids any mainnet references, wallet operations, keys, or live execution paths. All validation remains additive and confined to existing kernel structures such as engres dimensional checks. Evidence collection follows the documented workflow of running targeted tests before and after the edit to confirm failure-to-pass transition.
