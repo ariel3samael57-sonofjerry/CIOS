@@ -1,0 +1,14 @@
+module EngresCalc
+fn mean(xs: [f64]) -> f64 {
+  sum := 0.0
+  for x in xs { sum += x }
+  sum / len(xs)
+}
+fn variance(xs: [f64]) -> f64 {
+  m := mean(xs)
+  sum := 0.0
+  for x in xs { d := x - m; sum += d*d }
+  sum / len(xs)
+}
+fn stddev(xs: [f64]) -> f64 { sqrt(variance(xs)) }
+export { mean, variance, stddev }
