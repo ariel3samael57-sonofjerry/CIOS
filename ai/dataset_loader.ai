@@ -1,3 +1,12 @@
+## dataset loader helper
+load(path):
+  open(path) -> data
+  parse(data) -> rows
+  return rows
+
+split(rows, ratio):
+  n = len(rows) * ratio
+  return rows[:n], rows[n:]
 load_dataset(path):
   data = open(path)
   return parse(data)
