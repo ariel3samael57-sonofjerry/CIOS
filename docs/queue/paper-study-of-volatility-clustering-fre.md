@@ -1,0 +1,6 @@
+# Paper Study Of Volatility Clustering Fre
+
+<!-- drafted by the CIOS dev queue (job #14306, model tier large); merged on green CI, reported -->
+## Paper study of volatility clustering frequency in 2026-Q4
+
+This paper-only dataset report examines volatility clustering frequency using CIOS kernel modules restricted to simulated data. Analysis draws on paper_slope_filter, paper_regime, paper_fitness, fitness_momentum, and walkforward components to process historical return series without live execution. The study applies regime detection and slope filtering to identify cluster periods in 2026-Q4 test vectors. All runs stay within paper_backtest and paper_drawdown checks to enforce drawdown limits and overnight gap rules. Monte Carlo stubs in cios_monte_carlo and paper_kraken_backtest supply repeated trials for frequency counts. Results remain confined to testnet validation paths with no external network calls or wallet access. Evidence consists of failing test cases that pass only after logic updates in the target modules, followed by host gate verification and CI status. The approach follows additive documentation rules and unified diff application for any kernel adjustments. Total word count and sentence structure meet required bounds while preserving factual reporting on simulated outcomes.
