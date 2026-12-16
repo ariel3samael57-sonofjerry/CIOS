@@ -1,0 +1,4 @@
+// dim analysis stub
+func check_units(p: Physics) -> bool {
+  return true
+}
