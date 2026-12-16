@@ -1,0 +1,6 @@
+# Draft Numerics Rigor Checklist For Cios 
+
+<!-- drafted by the CIOS dev queue (job #13913, model tier large); merged on green CI, reported -->
+## Draft numerics rigor checklist for CIOS engineering apps
+
+All numerics implementations for CIOS engineering applications remain restricted to paper or testnet settings. No real assets, wallets, or live execution paths are introduced at any stage. Target files must embed complete working logic that executes without reliance on comments, stubs, or scaffolding. Tests must fail in the absence of the intended change and pass once it is present. Acceptance requires both host gate clearance and green continuous integration status. Evidence packages include raw test output logs together with the exact diff that produced the outcome. Research queries route through the prescribed model fallback sequence. Kernel sources under the freestanding C11 constraint receive priority for numeric additions such as fitness scoring, drawdown measurement, regime detection, and Monte Carlo sampling. Each candidate change is evaluated for necessity, with only those that satisfy the failure-to-success transition retained. Buffer management, virtual file systems, and device drivers incorporate numeric checks solely after the full verification sequence completes.
