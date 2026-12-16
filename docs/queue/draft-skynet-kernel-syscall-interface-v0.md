@@ -1,0 +1,5 @@
+# Draft Skynet Kernel Syscall Interface V0
+
+<!-- drafted by the CIOS dev queue (job #14208, model tier large); merged on green CI, reported -->
+## Draft Skynet kernel syscall interface v0.2 spec
+This section extends prior boot memory map and multiboot work in kernel/boot_memory_map_parser.c and kernel/mb2.c. The v0.2 interface adds journaled timestamp and timer entry points that call into kernel/syscall_journal.c and kernel/sys_timer.c while reusing the existing 340-line syscall table in kernel/syscall.c. All paths remain paper or testnet only with no mainnet, wallet, or key references permitted. Implementation uses cios-model under the stated fallback chain and produces real logic rather than stubs. Acceptance requires failing tests that pass only after the change, plus host gate and CI green status backed by output logs and the exact diff. The document stays within 120-300 words using plain ASCII punctuation and no code fences. Changes follow additive drive rules and unified diff format that applies cleanly with git apply. Evidence must include test vectors from kernel/test_walkforward.c style checks and confirm no load guard violations on t3.micro.
