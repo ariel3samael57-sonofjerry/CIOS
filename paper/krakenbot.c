@@ -1,3 +1,20 @@
+#include <stdint.h>
+
+static int donchian_breakout(const int32_t *high, const int32_t *low, int n, int32_t price) {
+    int32_t upper = high[0];
+    int32_t lower = low[0];
+    for (int i = 1; i < n; i++) {
+        if (high[i] > upper) upper = high[i];
+        if (low[i] < lower) lower = low[i];
+    }
+    if (price > upper) return 1;
+    if (price < lower) return -1;
+    return 0;
+}
+
+int krakenbot_signal(const int32_t *high, const int32_t *low, int n, int32_t price) {
+    return donchian_breakout(high, low, n, price);
+}
 #include <stddef.h>
 
 static double mean(const double *d, size_t n) {
