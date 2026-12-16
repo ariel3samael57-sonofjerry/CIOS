@@ -1,0 +1,11 @@
+## ODE solver example
+fn ode_euler(y0, t0, dt, steps) {
+  y = y0
+  t = t0
+  for i in 0..steps {
+    dy = linalg_dot(f(t, y), dt)
+    y = linalg_add(y, dy)
+    t = t + dt
+  }
+  return y
+}
