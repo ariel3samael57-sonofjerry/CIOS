@@ -1,5 +1,15 @@
 #include <stdint.h>
 
+/* paper-only Kelly simulator: f* = (b*p - q)/b */
+double cios_kelly(double win_prob, double odds) {
+    if (win_prob <= 0.0 || win_prob >= 1.0 || odds <= 0.0)
+        return 0.0;
+    double q = 1.0 - win_prob;
+    double f = (odds * win_prob - q) / odds;
+    return f > 0.0 ? f : 0.0;
+}
+#include <stdint.h>
+
 double kelly_paper_size(double p_win, double odds_b, double bankroll) {
     if (p_win <= 0.0 || p_win >= 1.0 || odds_b <= 0.0 || bankroll <= 0.0)
         return 0.0;
