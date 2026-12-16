@@ -1,3 +1,17 @@
+#include <stddef.h>
+
+int donchian_breakout(const double *high, const double *low, double price, size_t n, size_t period) {
+    if (n < period) return 0;
+    double upper = high[0];
+    double lower = low[0];
+    for (size_t i = 1; i < period; ++i) {
+        if (high[i] > upper) upper = high[i];
+        if (low[i] < lower) lower = low[i];
+    }
+    if (price > upper) return 1;
+    if (price < lower) return -1;
+    return 0;
+}
 #include <stdint.h>
 
 static int donchian_breakout(const int32_t *high, const int32_t *low, int n, int32_t price) {
