@@ -1,3 +1,10 @@
+/* paper cci indicator */
+static double cci(double *tp, int n, double sma) {
+    double md = 0.0;
+    for (int i = 0; i < n; i++) md += (tp[i] > sma ? tp[i] - sma : sma - tp[i]);
+    md /= n;
+    return (tp[n-1] - sma) / (0.015 * md);
+}
 #include <math.h>
 static double cci(const double *tp, const double *sma, const double *md, int n) {
 static double mean(double *x, int n) {
