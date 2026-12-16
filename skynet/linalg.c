@@ -4,6 +4,11 @@ float cios_vdot(const float *a, const float *b, int n) {
     return s;
 }
 #include <math.h>
+double skynet_linalg_norm(const double* v, int len) {
+  double s = 0.0;
+  for(int i = 0; i < len; i++) s += v[i] * v[i];
+  return s;
+}
 
 vec3 vec3_cross(vec3 a, vec3 b) {
     vec3 r;
