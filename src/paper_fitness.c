@@ -1,4 +1,12 @@
 #include <math.h>
+double corr_filter(double *r1, double *r2, int n) {
+  double m1=0,m2=0,s1=0,s2=0,p=0;
+  for(int i=0;i<n;i++){m1+=r1[i];m2+=r2[i];}
+  m1/=n;m2/=n;
+  for(int i=0;i<n;i++){s1+=(r1[i]-m1)*(r1[i]-m1);s2+=(r2[i]-m2)*(r2[i]-m2);p+=(r1[i]-m1)*(r2[i]-m2);}
+  return p/sqrt(s1*s2);
+}
+#include <math.h>
 
 static double ulcer_index(const double *equity, int n) {
     double sum = 0.0, peak = equity[0];
