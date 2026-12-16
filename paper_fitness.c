@@ -1,3 +1,7 @@
+double paper_multiobj_fitness(double base, double expectancy) {
+    if (expectancy <= 0.0) return base;
+    return base * expectancy;
+}
 double paper_fitness_momentum(double prev, double curr) {
   if (mdd <= 0.0) return ret;
 double paper_multi_obj_fitness(double profit, double drawdown, double pf) {
