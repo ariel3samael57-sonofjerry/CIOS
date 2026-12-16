@@ -11,3 +11,7 @@ void fib_retrace(double high, double low, double *levels, size_t n) {
     levels[5] = high - 0.786 * diff;
     levels[6] = low;
 }
+
+double fib_retrace(double high, double low, double level) {
+    return high - (high - low) * level;
+}
