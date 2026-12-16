@@ -1,4 +1,11 @@
 #include <stdint.h>
+void fp_matmul(int32_t *C, const int32_t *A, const int32_t *B, int n, int q) {
+  for (int i = 0; i < n; i++) for (int j = 0; j < n; j++) {
+    int64_t s = 0; for (int k = 0; k < n; k++) s += (int64_t)A[i*n+k] * B[k*n+j];
+    C[i*n+j] = (int32_t)((s >> q) + ((s >> (q-1)) & 1));
+  }
+}
+
 typedef int64_t fixed_t;
 #define FP_SCALE 16
 void matmul_fixed(fixed_t *C, const fixed_t *A, const fixed_t *B, int n, uint32_t unit_tag) {
