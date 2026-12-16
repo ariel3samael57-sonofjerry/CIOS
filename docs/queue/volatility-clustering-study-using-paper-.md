@@ -1,0 +1,6 @@
+# Volatility Clustering Study Using Paper 
+
+<!-- drafted by the CIOS dev queue (job #14038, model tier large); merged on green CI, reported -->
+## Volatility clustering study using paper krakenbot data
+
+This section documents a historical analysis of volatility clustering performed exclusively with paper krakenbot data inside the CIOS 0.99.0 kernel. All work stays on testnet or paper paths and never touches mainnet, wallets, keys, or live orders. The study draws from kernel/paper_kraken.c, kernel/paper_fitness.c, kernel/paper_risk.c, kernel/fitness_drawdown.c, and kernel/evolve.c to measure regime switches and drawdown penalties on recorded equity curves. Cios-model runs first with the gemini fallback, then groq, openrouter, and local only when prior stages return empty. Real logic resides in the target modules so that tests fail without the change and pass after the host gate and CI both report green. Evidence consists of the failing test output before the edit and the passing output after, together with the exact unified diff that produced the result. The analysis records only past sessions and applies fixed-point fitness calculations already present in the source tree. No new secrets or external services are introduced.
