@@ -1,3 +1,10 @@
+#include <stdbool.h>
+
+bool keltner_breakout(double close, double upper, double lower) {
+    if (close > upper) return true;
+    if (close < lower) return true;
+    return false;
+}
 double elder_force(double close, double prev, double vol) {
     return (close - prev) * vol;
 }
