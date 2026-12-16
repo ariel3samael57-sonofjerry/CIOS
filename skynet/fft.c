@@ -1,3 +1,20 @@
+#include <complex.h>
+
+void skynet_fft(double complex *x, int n) {
+    if (n <= 1) return;
+    double complex even[n/2], odd[n/2];
+    for (int i = 0; i < n/2; i++) {
+        even[i] = x[2*i];
+        odd[i] = x[2*i+1];
+    }
+    skynet_fft(even, n/2);
+    skynet_fft(odd, n/2);
+    for (int k = 0; k < n/2; k++) {
+        double complex t = cexp(-2*I*3.1415926535*k/n) * odd[k];
+        x[k] = even[k] + t;
+        x[k+n/2] = even[k] - t;
+    }
+}
 #include <stdint.h>
 
 void fft_fixed(int16_t *re, int16_t *im, int n) {
