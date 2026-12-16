@@ -1,0 +1,7 @@
+fn bond_price(face: fixed, cpn: fixed, r: fixed, n: u32) -> fixed {
+    let mut p: fixed = 0;
+    let mut df: fixed = 1;
+    let d = 1 / (1 + r);
+    for _ in 0..n { df = df * d; p = p + cpn * df; }
+    p + face * df
+}
