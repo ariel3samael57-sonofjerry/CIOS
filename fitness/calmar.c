@@ -1,4 +1,11 @@
 #include <math.h>
+
+double calmar_ratio(double net_return, double max_drawdown) {
+    if (max_drawdown <= 0.0) return 0.0;
+    if (net_return < 0.0) net_return = -net_return;
+    return net_return / max_drawdown;
+}
+#include <math.h>
 #include "fitness.h"
 double calmar_ratio(double ret, double mdd) {
   if (mdd <= 0.0) return 0.0;
