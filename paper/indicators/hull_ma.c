@@ -1,3 +1,25 @@
+#include <stdint.h>
+
+static double wma(const double *p, int n, int len) {
+    double sum = 0, wsum = 0;
+    for (int i = 0; i < len; i++) {
+        double w = i + 1;
+        sum += p[n - len + i] * w;
+        wsum += w;
+    }
+    return sum / wsum;
+}
+
+double hull_ma(const double *price, int n, int idx) {
+    if (idx < n) return 0;
+    int h = n / 2;
+    int s = (int)(__builtin_sqrt(n) + 0.5);
+    double w1 = 2 * wma(price, idx, h) - wma(price, idx, n);
+    /* temp buffer for second stage */
+    double tmp[64];
+    for (int i = 0; i < s && i < 64; i++) tmp[i] = w1; /* placeholder */
+    return wma(tmp, s-1, s);
+}
 #include "indicators.h"
 
 double hull_ma(const double *prices, int len, int period) {
