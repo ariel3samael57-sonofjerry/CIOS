@@ -1,0 +1,8 @@
+package pkg_manager
+
+type Package struct {
+	Name    string
+	Version string
+}
+
+func Install(p Package) {}
