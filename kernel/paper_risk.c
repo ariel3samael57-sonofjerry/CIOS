@@ -1,3 +1,9 @@
+#include <stdint.h>
+static inline double kelly_fraction(double p, double b) {
+    if (p <= 0.0 || b <= 0.0) return 0.0;
+    double f = p - (1.0 - p) / b;
+    return f > 0.0 ? f : 0.0;
+}
 int paper_risk_check_corr(double pos_corr, double limit) {
     if (pos_corr > limit) return 0;
     return 1;
