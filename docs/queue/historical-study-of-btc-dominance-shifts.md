@@ -1,0 +1,6 @@
+# Historical Study Of Btc Dominance Shifts
+
+<!-- drafted by the CIOS dev queue (job #14420, model tier large); merged on green CI, reported -->
+## Historical study of BTC dominance shifts for krakenbot allocation
+
+This paper-only analysis examines historical Bitcoin dominance shifts and their effects on allocation logic inside krakenbot components. All work stays within testnet and simulated CIOS environments. No mainnet activity, real wallets, keys, or live orders are involved. The cios-model runs first with gemini, then falls back through groq, openrouter, and local execution. Dominance data feeds into walkforward routines and paper fitness calculations to measure regime changes and drawdown exposure. Slope filters and trailing stop logic refine allocation weights while respecting leverage caps and partial profit rules. Tests confirm that the implemented logic produces measurable fitness gains only after the changes are applied. Host gate checks and CI results remain green. Evidence includes failing test runs before the update and passing runs afterward, together with the exact diff that introduced the required functions. The study records outcomes in journal logs for later review.
