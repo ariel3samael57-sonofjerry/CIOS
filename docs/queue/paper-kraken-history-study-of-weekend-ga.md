@@ -19,3 +19,12 @@ This paper-only historical analysis examines weekend gap patterns on ETH using C
 ## Paper Kraken: History study of weekend gap patterns on BTC/USDT
 
 This section records a paper-only analysis of historical price data focused on weekend gap patterns for BTC/USDT. The work runs exclusively through cios-model with the ordered fallback chain gemini then groq then openrouter then local. All processing stays on paper or testnet. No mainnet, real wallets, keys, live orders or secrets are involved at any stage. Real logic for gap measurement, pattern labeling and statistical aggregation resides in the target module. Existing tests fail when that logic is absent. Host gate verification plus full CI must both report green before any merge. Evidence takes the form of captured test output together with the exact unified diff that applies cleanly via git apply. The study draws on walk-forward and fitness routines already present in kernel sources to classify regimes and compute drawdown metrics. Results remain additive only and feed downstream paper modules without altering production paths.
+
+<!-- drafted by the CIOS dev queue (job #13218, model tier large); merged on green CI, reported -->
+## Paper Kraken: History study of weekend gap behavior
+
+Paper Kraken performs paper-only analysis of weekend gap behavior on historical price series. The study ingests returns from kernel/paper_kraken.c and related modules such as paper_drawdown.c and paper_fitness.c. It measures gap size, frequency, and subsequent session drift without live execution or external keys.
+
+Analysis runs inside the kernel test harness using walk_forward_expanding from backtest_walkforward.c. Metrics include mean gap magnitude, win rate after gaps, and maximum adverse excursion tracked by cios_max_drawdown. All calculations stay within freestanding C11 limits and respect the t3.micro load guard.
+
+Results feed into fitness functions that apply turnover penalties and regime filters from paper_regime.c. Output consists of summary tables written to journal logs. No mainnet activity occurs. The workflow requires CI green status and host gate approval before any merge. Evidence of change appears only after tests fail on the unmodified tree and pass after the minimal addition.
