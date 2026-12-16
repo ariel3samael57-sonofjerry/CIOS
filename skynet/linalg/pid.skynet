@@ -1,0 +1,5 @@
+pid_linalg(kp,ki,kd,err,err_sum,err_dot):
+  out = kp*err + ki*err_sum + kd*err_dot
+  return out
+test_pid:
+  assert(pid_linalg(1.0,0.1,0.01,0.5,0.0,0.0) == 0.5)
