@@ -1,0 +1,9 @@
+fn simulate_rigid3(l: Linalg) -> Mat {
+  let state = l.zeros(6);
+  let dt = 0.01;
+  integrate(state, dt, l)
+}
+
+fn integrate(s: Mat, dt: f64, l: Linalg) -> Mat {
+  s + l.mul(dt, l.cross(s[3..], s[0..3]))
+}
