@@ -1,3 +1,13 @@
+#include <assert.h>
+#include "kernel/include/journal.h"
+
+int main(void) {
+    struct seal_journal j = {0};
+    seal_journal_init(&j);
+    seal_journal_hook(&j, "test");
+    assert(j.count == 1);
+    return 0;
+}
 #include <seal.h>
 
 static int hook_called;
