@@ -1,3 +1,22 @@
+#include <stdint.h>
+#include <stddef.h>
+
+uint64_t paper_max_drawdown_duration(const uint64_t *equity, size_t n) {
+    if (!equity || n == 0) return 0;
+    uint64_t peak = equity[0];
+    uint64_t max_dur = 0;
+    uint64_t cur_dur = 0;
+    for (size_t i = 1; i < n; ++i) {
+        if (equity[i] > peak) {
+            peak = equity[i];
+            cur_dur = 0;
+        } else {
+            ++cur_dur;
+            if (cur_dur > max_dur) max_dur = cur_dur;
+        }
+    }
+    return max_dur;
+}
 #include <stdbool.h>
 
 bool paper_risk_max_drawdown(double equity, double peak, double max_dd) {
