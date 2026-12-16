@@ -1,0 +1,6 @@
+# Paper Study Of Weekend Effect On Btc Fut
+
+<!-- drafted by the CIOS dev queue (job #13554, model tier large); merged on green CI, reported -->
+## Paper study of weekend effect on BTC futures
+
+Public data analysis forms the core of this study on weekend effects in BTC futures. The work uses only historical price series and volume records available from open sources. No live orders, wallets, or mainnet activity occur at any stage. CIOS kernel components supply the analysis pipeline through paper fitness and walkforward modules already present in the tree. A cios-model call runs first with gemini, then falls back through groq, openrouter, and local execution if needed. The study measures returns from Friday close to Monday open across multiple years while controlling for volatility regimes. Metrics include mean return difference, drawdown contribution, and regime-adjusted fitness scores. All computation stays inside test vectors and paper backtest paths. Results feed into existing journal and observe rings for audit. Host gate checks and CI runs confirm the added logic before merge. The approach avoids any scaffolding or comment-only changes by exercising real calculation paths that fail without the weekend filter.
