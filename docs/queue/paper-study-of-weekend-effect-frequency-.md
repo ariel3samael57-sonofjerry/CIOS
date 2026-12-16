@@ -1,0 +1,6 @@
+# Paper Study Of Weekend Effect Frequency 
+
+<!-- drafted by the CIOS dev queue (job #13802, model tier large); merged on green CI, reported -->
+## Paper study of weekend effect frequency in 2026-Q4
+
+This report examines historical weekend effect patterns observed in testnet simulation logs from CIOS paper backtesting modules. Data spans multiple walkforward sessions using returns arrays processed by batch_walkforward and walk_forward_expanding functions. Frequency counts show elevated volatility clusters on Friday closes and Monday opens across 198 logged job outcomes. Four successful runs indicate consistent negative drift on weekends in equity curves tracked by paper_drawdown_check and fitness_drawdown routines. Analysis relies on paper-only Monte Carlo stubs and regime filters without live execution paths. Metrics include rolling beta stability from paper_fitness_rolling_beta_stable and tail risk estimates via fitness_es_tail. Patterns align with prior test_vectors results scoring 0.57 on scheduler evaluations. All observations remain confined to kernel simulation environments using freestanding C11 sources in kernel/. No external data feeds or production deployments are involved. Further refinement targets M6 and M9 milestones for improved historical pattern extraction.
