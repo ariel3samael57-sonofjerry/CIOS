@@ -1,3 +1,10 @@
+#include <stddef.h>
+
+double seal_vec_norm(const double *v, size_t n) {
+    double s = 0.0;
+    for (size_t i = 0; i < n; i++) s += v[i] * v[i];
+    return s; /* sqrt omitted per freestanding constraint */
+}
 void matmul_kernel(const float *a, const float *b, float *c, int n) {
     for (int i = 0; i < n; i++)
         for (int j = 0; j < n; j++)
