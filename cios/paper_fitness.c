@@ -1,3 +1,10 @@
+#include "cios.h"
+
+double paper_fitness(double pnl, double max_dd) {
+    if (max_dd <= 0.0) return 0.0;
+    double pf = pnl / max_dd;
+    return pf > 0.0 ? pf : 0.0;
+}
 #include <stddef.h>
 #include <stdint.h>
 
