@@ -1,3 +1,14 @@
+#include <stdint.h>
+
+/* paper-only multi-asset heat: sum |pos|*vol scaled by 1e-4 */
+uint32_t paper_kraken_heat(const int64_t *pos, const uint32_t *vol, size_t n) {
+    uint64_t h = 0;
+    for (size_t i = 0; i < n; i++) {
+        uint64_t a = (pos[i] < 0) ? (uint64_t)-pos[i] : (uint64_t)pos[i];
+        h += a * vol[i];
+    }
+    return (uint32_t)(h / 10000);
+}
 #include "backtest.h"
 
 int walkforward_15m_btc(const frame_t *frames, size_t n) {
