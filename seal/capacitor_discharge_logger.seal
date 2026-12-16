@@ -1,0 +1,8 @@
+## capacitor discharge experiment logger
+fn log_discharge(v0, tau, steps):
+  t = 0
+  for i in 0..steps:
+    v = v0 * exp(-t / tau)
+    record(t, v)
+    t += tau / steps
+  return
