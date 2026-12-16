@@ -1,4 +1,15 @@
 #include <stdint.h>
+int skynet_verify_bytecode(const unsigned char *bc, unsigned len) {
+    if (!bc || len < 4) return 0;
+    unsigned i = 0;
+    while (i < len) {
+        unsigned op = bc[i++];
+        if (op > 0x7f || i + 1 > len) return 0;
+        i += bc[i];
+    }
+    return 1;
+}
+
 
 int skynet_verify_bytecode(const uint8_t *code, size_t len) {
     size_t depth = 0;
