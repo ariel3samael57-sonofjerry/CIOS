@@ -1,3 +1,11 @@
+## Type checker edge cases
+
+nil + 1
+fn() -> int { return "x" }
+let x: int = true
+if (1) {}
+[] + 0
+fn f(a: int) { f("s") }
 null_type: ()
 recursive: type T = T -> int
 union_empty: int | ()
