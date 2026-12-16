@@ -1,3 +1,12 @@
+/* paper-only VWAP filter for krakenbot backtests */
+static double vwap(const double *p, const double *v, unsigned n) {
+    double sp = 0, sv = 0;
+    for (unsigned i = 0; i < n; ++i) {
+        sp += p[i] * v[i];
+        sv += v[i];
+    }
+    return sv > 0 ? sp / sv : 0;
+}
 /* paper-only VWAP for backtest reports */
 double cios_vwap(const double *price, const double *vol, int n) {
     double num = 0.0, den = 0.0;
