@@ -1,3 +1,8 @@
+#include <math.h>
+static double paper_fitness_calmar(double ret, double mdd, double lim) {
+    if (mdd <= 0.0 || mdd > lim) return -1.0;
+    return ret / mdd;
+}
 #include "fitness.h"
 
 double paper_calmar_wf(double ret, double mdd, int wf) {
