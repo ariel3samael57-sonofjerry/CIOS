@@ -1,0 +1,10 @@
+## sample experiment stub
+model: cios-model
+fallback: gemini, groq, openrouter, local
+
+experiment:
+  name: paper_test
+  steps:
+    - init
+    - validate
+    - report
