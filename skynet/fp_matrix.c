@@ -1,5 +1,17 @@
 #include <stdint.h>
 
+typedef int32_t fp_t;
+#define FP_ONE (1 << 16)
+
+void fp_mat_inv_2x2(const fp_t m[4], fp_t out[4]) {
+    fp_t det = m[0]*m[3] - m[1]*m[2];
+    if (det == 0) { out[0]=out[1]=out[2]=out[3]=0; return; }
+    fp_t idet = FP_ONE / det;
+    out[0] =  m[3] * idet;
+    out[1] = -m[1] * idet;
+    out[2] = -m[2] * idet;
+    out[3] =  m[0] * idet;
+}
 typedef int32_t q16_t;
 #define Q16_ONE (1 << 16)
 
