@@ -1,5 +1,10 @@
 #include <stdint.h>
 
+double regime_switch_penalty(int switches, double base) {
+    if (switches > 0) return base * 0.05 * switches;
+    return 0.0;
+}
+
 double cios_fitness(double pf, double wr) {
     if (pf < 0.0) pf = 0.0;
     if (wr < 0.0) wr = 0.0;
