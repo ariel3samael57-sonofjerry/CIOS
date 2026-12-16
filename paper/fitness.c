@@ -1,3 +1,7 @@
+double paper_fitness(double base, double dd_dur, double factor) {
+    if (dd_dur < 0) dd_dur = 0;
+    return base - (dd_dur * factor);
+}
 #include <math.h>
 double equity_smoothness_penalty(double *curve, int n) {
 double paper_expectancy(double wr, double aw, double al) {
