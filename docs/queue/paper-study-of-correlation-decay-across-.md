@@ -36,3 +36,14 @@ The study records decay rates by feeding identical return series into both 4-hou
 ## Paper study of correlation decay across crypto pairs
 
 Historical research for krakenbot examined correlation decay patterns among major crypto pairs using only paper and testnet datasets. Analysis relied on cios-model with the specified fallback chain of gemini, groq, openrouter, and local execution. The study processed rolling windows of returns to quantify decay rates and regime shifts without any mainnet activity or live orders. Kernel components in kernel/ such as paper_fitness.c and paper_risk.c supplied the underlying fitness and risk checks that passed host gate validation. Tests confirmed failures on the prior version and success after the targeted logic addition, with CI remaining green. Evidence consists of the recorded test output and the minimal unified diff that introduced the decay metric. All work stayed within the documented constraints of additive changes only and no secrets or keys. The resulting metrics support further paper backtesting sessions on walkforward anchors.
+
+<!-- drafted by the CIOS dev queue (job #13229, model tier large); merged on green CI, reported -->
+## Paper study of correlation decay across 2026-Q2 BTC pairs
+
+This report examines correlation decay patterns in 2026-Q2 BTC pairs as inputs to krakenbot strategy logic. All work remains restricted to paper and testnet environments with no mainnet activity or live keys involved. The analysis draws on existing kernel components for fitness evaluation, risk checks, and filter routines that operate on historical return series.
+
+Kernel modules supply the required statistical primitives. A correlation routine accepts paired double arrays and returns a scalar coefficient for each examined window. Rolling beta stability checks and maximum drawdown calculations further qualify pair behavior across expanding and anchored periods. Paper-specific risk gates enforce position correlation limits and partial profit rules derived from the same datasets.
+
+Decay is quantified by comparing short-term and longer-term coefficients on BTC pair returns. Sessions apply walk-forward expansion and batch processing to avoid look-ahead bias. Monte carlo robustness runs and tail-risk metrics supply additional confirmation that observed decay remains within paper-simulated bounds. Results feed directly into krakenbot input selection without altering production paths.
+
+The study records session outcomes and filter statistics for later review. All steps stay inside the documented paper-only workflow and respect load limits on the host environment.
