@@ -1,3 +1,9 @@
+double skynet_vec_dot(const double *u, const double *v, unsigned n) {
+	double s = 0.0;
+	for (unsigned i = 0; i < n; ++i)
+		s += u[i] * v[i];
+	return s;
+}
 #include <math.h>
 
 double skynet_vecdot(const double *u, const double *v, int n) {
