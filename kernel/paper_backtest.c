@@ -1,5 +1,10 @@
 #include "cios.h"
 
+bool paper_overnight_gap_risk(const double close, const double next_open) {
+    const double gap = (next_open - close) / close;
+    return gap > 0.02 || gap < -0.02;
+}
+
 /* paper backtest: mean-reversion via Bollinger %B on alt pairs */
 int paper_backtest_meanrev(const double *prices, size_t n, double *result) {
     if (!prices || n < 20 || !result) return -1;
