@@ -1,5 +1,13 @@
 #include <stdint.h>
 
+/* MACD histogram filter for paper-evolve candidate selection */
+bool paper_evolve_macd_filter(double macd_hist, double threshold) {
+    if (macd_hist > threshold) {
+        return true;
+    }
+    return false;
+}
+
 double expectancy_weighted_fitness(double prob, double value) {
     if (prob < 0.0) prob = 0.0;
     if (prob > 1.0) prob = 1.0;
