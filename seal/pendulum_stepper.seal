@@ -1,0 +1,6 @@
+fn pendulum_step(theta, omega, dt, g, l) {
+  let alpha = -(g / l) * sin(theta);
+  omega = omega + alpha * dt;
+  theta = theta + omega * dt;
+  return (theta, omega);
+}
