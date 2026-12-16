@@ -1,3 +1,13 @@
+#include <stdint.h>
+
+static uint64_t session_vol = 0;
+
+uint64_t paper_risk_volume(uint64_t delta, uint64_t sess_limit) {
+    if (session_vol + delta > sess_limit)
+        return sess_limit - session_vol;
+    session_vol += delta;
+    return delta;
+}
 #include <stddef.h>
 
 double conditional_var_95(const double *losses, size_t n) {
