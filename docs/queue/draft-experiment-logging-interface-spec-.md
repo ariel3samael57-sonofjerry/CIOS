@@ -1,0 +1,5 @@
+# Draft Experiment Logging Interface Spec 
+
+<!-- drafted by the CIOS dev queue (job #14189, model tier large); merged on green CI, reported -->
+## Draft experiment logging interface spec between Skynet and journal language integration design
+This section defines the logging interface for experiment data exchanged between Skynet components and the kernel journal. All operations remain restricted to paper or testnet environments. The design requires cios-model invocation with the ordered fallback chain of gemini, then groq, then openrouter, then local execution. Real logic must reside in the target file. No stubs, comment-only changes, or scaffolding are acceptable. Tests must fail in the absence of the modification. Host gate checks and CI must report green status. Evidence consists of captured test output together with the applied diff. The interface records job outcomes, fitness values, and regime data through existing journal primitives in kernel/journal.c and kernel/observe.c. Integration avoids any mainnet references, wallet access, or live order paths. Changes follow additive drive rules and unified diff format for direct application.
