@@ -1,3 +1,8 @@
+double paper_fitness(double base, double pf, double rf) {
+    if (pf < 0.0) pf = 0.0;
+    if (rf < 0.0) rf = 0.0;
+    return base * (0.6 * pf + 0.4 * rf);
+}
 double profit_factor(double gross_profit, double gross_loss) {
     return gross_loss > 0 ? gross_profit / gross_loss : 0.0;
 }
