@@ -1,4 +1,8 @@
 double cios_paper_profit_factor_rolling(const double *rets, int n, int win) {
+    if (tx_cost < 0.0) tx_cost = 0.0;
+    return base * (1.0 / (1.0 + tx_cost * 0.05));
+}
+double paper_fitness(double base, double tx_cost) {
     if (n < 2 || win < 2) return 0.0;
     double gp = 0.0, gl = 0.0;
     for (int i = n - win; i < n; ++i) {
