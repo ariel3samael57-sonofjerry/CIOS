@@ -1,5 +1,12 @@
 #include <stdint.h>
 
+/* paper-only OBV slope filter for strategy signals */
+int32_t obv_slope_filter(int32_t obv_delta, int32_t threshold) {
+    if (obv_delta > threshold) return 1;
+    if (obv_delta < -threshold) return -1;
+    return 0;
+}
+
 static int32_t obv_prev;
 static int32_t obv_slope;
 
