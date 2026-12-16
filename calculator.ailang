@@ -1,0 +1,5 @@
+unit calc
+  add(x, y) = x + y
+  sub(x, y) = x - y
+test add_unit: assert(add(2, 3) == 5)
+test sub_unit: assert(sub(5, 2) == 3)
