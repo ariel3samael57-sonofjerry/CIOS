@@ -1,0 +1,6 @@
+# Document Numerics Rigor Roadmap Slice Fo
+
+<!-- drafted by the CIOS dev queue (job #14403, model tier large); merged on green CI, reported -->
+## Numerics Rigor Roadmap Slice for CIOS Languages
+
+This section defines a focused plan to embed verifiable numeric logic into CIOS kernel modules handling fitness, Monte Carlo sampling, and regime detection. Work proceeds exclusively under paper and testnet constraints with cios-model invoked through the ordered fallback of gemini, groq, openrouter, and local execution. Each target file receives concrete arithmetic implementations that replace any prior placeholders. New or revised tests must demonstrate failure before the change and success afterward. All submissions pass through host gate review followed by full CI execution, with results recorded as evidence alongside the exact source differences. Changes remain additive and confined to existing numeric paths in the kernel tree. Selection of modules draws from observed success rates across job categories to favor higher-yield areas. Remote model priority is maintained unless local fallback is required by the chain. Documentation of each slice records test output and confirmation of green status without altering acceptance thresholds.
