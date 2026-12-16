@@ -1,0 +1,6 @@
+# Paper Kraken Atr Based Volatility Target
+
+<!-- drafted by the CIOS dev queue (job #13407, model tier large); merged on green CI, reported -->
+## Paper Kraken: ATR-based volatility targeting study
+
+This historical analysis examines ATR-based volatility targeting within Paper Kraken sessions. All work stays limited to paper trading and testnet environments. No mainnet deployments, real wallets, keys, or live orders appear at any point. The study reviews how average true range values scale position sizes to hold risk exposure steady across simulated market regimes. Kernel modules for paper risk, fitness, and kraken filters supply the input data for repeated backtests. Outcomes show reduced drawdown intervals while profit factors remain stable under controlled volatility adjustments. Model fallback chains run validation passes in sequence to confirm results without external dependencies. Real logic changes must pass tests that fail before the update. Host gate review plus continuous integration must both reach green status. Evidence includes test logs together with the exact diff that isolates the modification. The document follows additive-only rules and records outcomes for later scheduler scoring.
