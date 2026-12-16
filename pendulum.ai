@@ -1,0 +1,5 @@
+stepper(p, dt) {
+  theta = p.theta + p.omega * dt
+  omega = p.omega - (g / l) * sin(theta) * dt
+  return {theta, omega, units: "rad"}
+}
