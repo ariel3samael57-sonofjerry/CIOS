@@ -1,3 +1,21 @@
+#include <math.h>
+
+static double ulcer_index(const double *equity, int n) {
+    double sum = 0.0, peak = equity[0];
+    for (int i = 0; i < n; i++) {
+        if (equity[i] > peak) peak = equity[i];
+        double dd = (peak - equity[i]) / peak * 100.0;
+        sum += dd * dd;
+    }
+    return sqrt(sum / n);
+}
+
+double pain_ratio(const double *equity, int n, double ret) {
+    double ui = ulcer_index(equity, n);
+    return ui > 0.0 ? ret / ui : 0.0;
+}
+
+NOTES: Model emitted create-patch (--- /dev/null) after file had already been partially written by prior attempt; three-way merge + "already exists" hunk skip is direct result of stale target-state in prompt vs. on-disk reality.
 double cios_paper_profit_factor_rolling(const double *rets, int n, int win) {
     if (tx_cost < 0.0) tx_cost = 0.0;
     return base * (1.0 / (1.0 + tx_cost * 0.05));
