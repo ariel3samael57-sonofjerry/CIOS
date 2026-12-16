@@ -1,3 +1,13 @@
+#include <stdint.h>
+
+uint64_t engres_monte_carlo(uint64_t runs, uint64_t seed) {
+    uint64_t sum = 0;
+    for (uint64_t i = 0; i < runs; i++) {
+        seed = seed * 6364136223846793005ULL + 1;
+        sum += seed & 0xFFFF;
+    }
+    return sum / runs;
+}
 /* ENGRES: experiment run metadata logger (SEAL, freestanding C11) */
 static unsigned long engres_counter;
 int engres_check_units(int32_t* dims, int n) {
