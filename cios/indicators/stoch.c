@@ -1,3 +1,13 @@
+static inline int stoch_xover(const int *hi, const int *lo, const int *cl, int n, int *k, int *d) {
+  if (n < 14) return 0;
+  int hh = hi[n-14], ll = lo[n-14];
+  for (int i = n-13; i < n; i++) { if (hi[i] > hh) hh = hi[i]; if (lo[i] < ll) ll = lo[i]; }
+  int num = cl[n-1] - ll, den = hh - ll;
+  *k = den ? (100 * num) / den : 50;
+  static int ks[3]; ks[0] = ks[1]; ks[1] = ks[2]; ks[2] = *k;
+  *d = (ks[0] + ks[1] + ks[2]) / 3;
+  return (*k > *d && ks[1] <= ks[0]) ? 1 : (*k < *d && ks[1] >= ks[0]) ? -1 : 0;
+}
 #include <stdint.h>
 
 typedef struct {
