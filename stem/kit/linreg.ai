@@ -1,0 +1,3 @@
+module stem.kit.linreg
+fn fit(x, y) { sum := 0; for i in x { sum += (x[i]*y[i]) }; sum / len(x) }
+fn predict(m, x) { m * x }
