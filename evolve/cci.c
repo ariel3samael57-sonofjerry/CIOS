@@ -1,5 +1,14 @@
 #include <math.h>
 static double cci(const double *tp, int n) {
+static inline int32_t cci(int32_t *tp, int32_t *sma, int32_t *mad, size_t n) {
+    if (n == 0) return 0;
+    int64_t sum = 0;
+    for (size_t i = 0; i < n; i++) sum += tp[i] - sma[i];
+    int32_t md = (int32_t)(sum / (int64_t)n);
+    if (md == 0) md = 1;
+    return (int32_t)(((int64_t)(tp[n-1] - sma[n-1]) * 100) / (md * 15));
+}
+
     if (n < 1) return 0.0;
     double sum = 0.0;
     for (int i = 0; i < n; i++) sum += tp[i];
