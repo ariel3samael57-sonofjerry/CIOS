@@ -38,3 +38,12 @@ This section outlines a historical analysis of overnight gap effects on ETH vola
 Kernel components in kernel/ support the required data handling and fitness calculations. Paper backtest modules process historical returns to measure gap impact on volatility metrics. Acceptance requires real logic in the target file, passing tests that fail without the update, and green CI after host gate review. Evidence consists of test output logs plus the exact unified diff that produced the change. 
 
 The approach stays additive and respects load limits on t3.micro instances. Only paper or testnet paths are followed. Results feed into existing evolve and fitness routines without altering production kernel paths.
+
+<!-- drafted by the CIOS dev queue (job #13504, model tier large); merged on green CI, reported -->
+## Paper study of overnight gap effects on BTC 1h bars
+
+This document outlines a historical analysis of overnight gap effects on BTC 1h bars. The study runs entirely inside the paper pipeline using only archived market data. All processing stays on testnet or simulated environments. No mainnet activity, real wallets, keys, or live orders are involved at any stage.
+
+The workflow begins with cios-model and applies the fallback chain of gemini, then groq, then openrouter, and finally local execution if prior steps are unavailable. Input consists of 1h bar series spanning multiple years. Metrics track gap size, subsequent intraday drift, and volatility clustering after the open.
+
+Results feed into existing kernel components such as paper_fitness.c and walkforward.c for regime detection and fitness scoring. Output remains in journaled logs under the drive system. The analysis produces summary statistics only and never generates executable trading signals for live use. All steps respect the t3.micro load guard and require green CI before any merge.
