@@ -1,3 +1,17 @@
+double rolling_beta(const double *r, const double *m, int n, int w) {
+  if (n < w || w < 2) return 0.0;
+  double sum_r = 0, sum_m = 0, sum_rm = 0, sum_mm = 0;
+  for (int i = n - w; i < n; ++i) {
+    sum_r += r[i];
+    sum_m += m[i];
+    sum_rm += r[i] * m[i];
+    sum_mm += m[i] * m[i];
+  }
+  double cov = (sum_rm - sum_r * sum_m / w) / (w - 1);
+  double var = (sum_mm - sum_m * sum_m / w) / (w - 1);
+  return var > 0 ? cov / var : 0.0;
+}
+
 #include <stdbool.h>
 
 bool paper_krakenbot_adx_gate(double adx, double threshold) {
