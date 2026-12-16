@@ -1,0 +1,6 @@
+# Paper Study Of Rsi Overbought Oversold R
+
+<!-- drafted by the CIOS dev queue (job #13922, model tier large); merged on green CI, reported -->
+## Paper study of RSI overbought/oversold regime persistence
+
+This section presents a historical pair analysis of relative strength index regime persistence for overbought and oversold states. All work stays within paper and testnet boundaries with no mainnet activity or external connections. The cios-model processes input series through the ordered fallback chain of gemini then groq then openrouter and finally local execution. Persistence is measured by consecutive periods a pair remains above the seventy threshold or below the thirty threshold after first detection. Multiple historical instrument pairs supply the return sequences for regime classification and duration statistics. Fixed point arithmetic inside the kernel ensures exact reproducibility across runs. Acceptance depends on real logic present in the target module together with tests that fail in its absence. Host gate verification and green continuous integration supply the final evidence alongside test output logs and the applied change diff. The study records only past regime statistics without forward simulation or position sizing.
