@@ -1,0 +1,6 @@
+# Write Gap Report For Missing Linalg In C
+
+<!-- drafted by the CIOS dev queue (job #14563, model tier large); merged on green CI, reported -->
+## Write gap report for missing linalg in current Skynet
+
+Current CIOS kernel sources contain no linear algebra primitives. Files such as evolve.c, paper_fitness.c, fitness_drawdown.c, monte_carlo.c and cios_monte_carlo.c perform scalar calculations and simple loops yet lack matrix multiplication, vector dot products, inversion routines or eigenvalue helpers required for regime detection and walk-forward analysis. All listed modules stay within basic arithmetic and fixed-point fitness scoring. No header or implementation supplies portable C11 linalg support under the freestanding constraint. This absence forces repeated scalar rewrites inside paper_risk.c, fitness_momentum.c and pareto_front.c, increasing code size and error surface. Test vectors in the single successful test_vectors job cannot exercise matrix paths because none exist. Adding real linalg logic would require new kernel/ files that compile cleanly, pass host gates and produce failing tests until the change lands. The gap blocks further progress on M6 and BORG milestones that depend on vectorized fitness.
