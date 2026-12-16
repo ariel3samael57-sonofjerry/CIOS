@@ -1,5 +1,14 @@
 #include "cios.h"
 
+double paper_fitness(double *returns, int n, double penalty) {
+    double peak = 0.0, dd = 0.0, max_dd = 0.0;
+    for (int i = 0; i < n; i++) {
+        peak = returns[i] > peak ? returns[i] : peak;
+        dd = peak - returns[i];
+        if (dd > max_dd) max_dd = dd;
+    }
+    return -max_dd * penalty;
+}
 double paper_fitness(double pnl, double max_dd) {
     if (max_dd <= 0.0) return 0.0;
     double pf = pnl / max_dd;
