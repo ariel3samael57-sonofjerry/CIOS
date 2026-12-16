@@ -1,3 +1,20 @@
+#include <stddef.h>
+
+double max_drawdown(const double *equity, size_t n) {
+    if (n == 0) return 0.0;
+    double peak = equity[0];
+    double max_dd = 0.0;
+    for (size_t i = 1; i < n; ++i) {
+        if (equity[i] > peak) peak = equity[i];
+        double dd = (peak - equity[i]) / peak;
+        if (dd > max_dd) max_dd = dd;
+    }
+    return max_dd;
+}
+
+int backtest_risk_ok(const double *equity, size_t n, double limit) {
+    return max_drawdown(equity, n) <= limit;
+}
 #include <stdint.h>
 
 static int32_t mean_rev(int32_t price, int32_t mean, int32_t thresh) {
