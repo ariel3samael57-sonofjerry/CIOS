@@ -1,4 +1,36 @@
 #include <stddef.h>
+
+typedef struct {
+    double upper;
+    double middle;
+    double lower;
+} keltner_t;
+
+static double ema(const double *p, size_t n, int per) {
+    double m = p[0]; double k = 2.0 / (per + 1);
+    for (size_t i = 1; i < n; i++) m = p[i] * k + m * (1 - k);
+    return m;
+}
+
+static double atr(const double *h, const double *l, const double *c, size_t n, int per) {
+    double sum = 0; double prev = c[0];
+    for (size_t i = 1; i < n; i++) {
+        double tr = h[i] - l[i];
+        if (c[i-1] - l[i] > tr) tr = c[i-1] - l[i];
+        if (h[i] - prev > tr) tr = h[i] - prev;
+        sum += tr; prev = c[i];
+    }
+    return sum / (n - 1);
+}
+
+keltner_t keltner_channel(const double *c, const double *h, const double *l, size_t n, int per, double mult) {
+    keltner_t k = {0};
+    k.middle = ema(c, n, per);
+    double a = atr(h, l, c, n, per);
+    k.upper = k.middle + mult * a; k.lower = k.middle - mult * a;
+    return k;
+}
+#include <stddef.h>
 #include <math.h>
 
 void keltner_channel(const double *close, const double *high, const double *low,
