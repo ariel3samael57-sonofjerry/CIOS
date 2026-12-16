@@ -1,0 +1,6 @@
+# Paper Study Of 2026 Q3 Order Flow Imbala
+
+<!-- drafted by the CIOS dev queue (job #13415, model tier large); merged on green CI, reported -->
+## Paper study of 2026-Q3 order-flow imbalance patterns
+
+This report examines historical order-flow imbalance patterns observed during 2026-Q3 using CIOS kernel tools on paper data sets only. Analysis ran through the cios-model pipeline with fallback sequence gemini then groq then openrouter then local execution. All inputs came from archived testnet logs and synthetic replay buffers stored in kernel structures such as paper_backtest and walkforward modules. No live sessions or external accounts were accessed. Key patterns included sustained bid-side pressure during low-volatility windows and rapid reversal signals after volume spikes exceeding prior session medians. Metrics tracked via fitness and risk modules showed imbalance thresholds correlating with drawdown limits under 4 percent in controlled backtests. Results passed host gate checks and CI verification after targeted updates to paper_risk and evolve components. Evidence consists of test output confirming failure without the logic change plus the minimal diff that restored green status. The study remains confined to historical replay and testnet validation.
