@@ -1,0 +1,5 @@
+// HDL gate-level sim stub
+fn simulation_stepping(cycle: u64) {
+    // step gates
+    return
+}
