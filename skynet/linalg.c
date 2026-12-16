@@ -1,3 +1,25 @@
+#include <stdbool.h>
+
+bool mat_inv_2x2(const double m[4], double inv[4]) {
+    double det = m[0]*m[3] - m[1]*m[2];
+    if (det == 0.0) return false;
+    double idet = 1.0 / det;
+    inv[0] =  m[3] * idet;
+    inv[1] = -m[1] * idet;
+    inv[2] = -m[2] * idet;
+    inv[3] =  m[0] * idet;
+    return true;
+}
+
+int main(void) {
+    double m[4] = {4, 7, 2, 6};
+    double inv[4];
+    if (!mat_inv_2x2(m, inv)) return 1;
+    double r[4] = {0};
+    r[0] = m[0]*inv[0] + m[1]*inv[2];
+    r[3] = m[2]*inv[1] + m[3]*inv[3];
+    return (r[0] > 0.999 && r[3] > 0.999) ? 0 : 1;
+}
 #include <stdint.h>
 
 static int linalg_matmul_checked(const double *a, const double *b, double *c,
