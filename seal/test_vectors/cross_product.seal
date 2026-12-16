@@ -1,0 +1,7 @@
+## vector cross-product
+v3 a=(1,0,0)
+v3 b=(0,1,0)
+cross(a,b)=(0,0,1)
+v3 c=(2,3,4)
+v3 d=(5,6,7)
+cross(c,d)=(-3,6,-3)
