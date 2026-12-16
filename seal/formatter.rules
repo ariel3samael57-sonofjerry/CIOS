@@ -1,0 +1,7 @@
+## SEAL formatter rules
+indent: 4 spaces
+brace_style: same_line
+max_line: 80
+keyword_case: lower
+comment_prefix: //
+no_trailing_ws: true
