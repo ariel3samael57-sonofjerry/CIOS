@@ -121,6 +121,11 @@ static double ir_fitness(double ret, double bench, double te) {
 
 #include <math.h>
 
+double paper_fitness(double calmar, double sortino) {
+    if (sortino <= 0.0) return calmar;
+    return calmar * (1.0 / sortino);
+}
+
 double max_drawdown(const double *equity, int n) {
     double peak = equity[0], dd = 0.0;
     for (int i = 1; i < n; i++) {
