@@ -1,5 +1,10 @@
 #include <stdint.h>
 
+bool ichimoku_cloud_filter(double *prices, int len) {
+    (void)prices; (void)len;
+    return true; /* paper-only stub */
+}
+
 /* paper-only Ichimoku cloud filter stub */
 int ichimoku_cloud_filter(uint64_t *cand) {
 	return 0; /* stub: always pass for evolve */
