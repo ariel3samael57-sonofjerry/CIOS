@@ -1,0 +1,7 @@
+// dataset loader stub
+package seal.experiment
+
+func LoadDataset(path string) []byte {
+	// stub: return nil until real impl
+	return nil
+}
