@@ -1,0 +1,12 @@
+module PID
+  param Kp, Ki, Kd : float
+  state integral, prev_err : float = 0.0
+  func step(err : float, dt : float) : float
+    integral += err * dt
+    deriv = (err - prev_err) / dt
+    out = Kp*err + Ki*integral + Kd*deriv
+    prev_err = err
+    return out
+  end
+end
+loop 100 { err = measure(); u = PID.step(err, 0.01); apply(u) }
