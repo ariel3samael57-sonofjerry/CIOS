@@ -1,0 +1,5 @@
+unit: meter
+literal: 1.0
+type: float
+unit: second
+literal: 42
