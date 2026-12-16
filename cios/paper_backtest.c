@@ -1,4 +1,12 @@
 #include <stddef.h>
+static int session_breakout_backtest(void) {
+    uint64_t eth_price[4] = {2500, 2510, 2490, 2520};
+    int breakout = 0;
+    for (int i = 1; i < 4; i++) {
+        if (eth_price[i] > eth_price[i-1] + 10) breakout = 1;
+    }
+    return breakout;
+}
 
 static double dot(const double *a, const double *b, size_t n) {
     double s = 0.0;
