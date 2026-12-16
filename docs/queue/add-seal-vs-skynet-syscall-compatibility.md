@@ -1,0 +1,6 @@
+# Add Seal Vs Skynet Syscall Compatibility
+
+<!-- drafted by the CIOS dev queue (job #14214, model tier large); merged on green CI, reported -->
+## Add SEAL vs Skynet syscall compatibility matrix
+
+The CIOS kernel at version 0.99.0 needs an explicit compatibility matrix between SEAL and Skynet syscall interfaces. All kernel sources reside in the kernel directory and compile as freestanding C11. The central implementation lives in kernel/syscall.c at 340 lines. Journal support for syscalls is isolated in kernel/syscall_journal.c with 7 lines. Agent coordination uses kernel/agent.c of 51 lines. Evolution and fitness logic appear in kernel/evolve.c spanning 596 lines. Interactive command handling occurs through kernel/shell.c at 1399 lines. Process and thread state is managed in kernel/proc.c of 434 lines. File descriptor operations reside in kernel/fd.c totaling 547 lines. Virtual filesystem services are supplied by kernel/vfs.c with 408 lines. Graphical subsystem calls are handled in kernel/gui.c containing 1084 lines. The matrix will enumerate shared vectors and differences across these modules to guarantee consistent behavior under SEAL versus Skynet execution. All work remains limited to paper or testnet contexts with no mainnet exposure. Changes stay additive and require green CI before acceptance.
