@@ -1,3 +1,13 @@
+#include <stddef.h>
+
+double det2x2(const double m[4]) {
+    return m[0]*m[3] - m[1]*m[2];
+}
+
+int test_det2x2(void) {
+    double m[4] = {1.0, 2.0, 3.0, 4.0};
+    return det2x2(m) == -2.0 ? 0 : 1;
+}
 #include <stdint.h>
 
 double det2x2(double m[2][2]) {
