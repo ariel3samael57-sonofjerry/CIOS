@@ -106,7 +106,7 @@ class SignalFilter:
         self.rvol_gate_enabled = rvol_gate_enabled
         self.rvol_min_precision = rvol_min_precision
 
-        self.w_volume = 1.0
+        self.w_volume = 1.4
 
     def should_enter(self, signal: dict) -> bool:
         """
@@ -120,6 +120,13 @@ class SignalFilter:
         """
         if not self.rvol_gate_enabled:
             return True
+
+    def combine(self, w_volume=1.4, w_momentum=0.6, w_breakout=0.6):
+        assert abs(w_volume + w_momentum + w_breakout - 1.0) < 1e-9
+        self.w_volume = w_volume
+        self.w_momentum = w_momentum
+        self.w_breakout = w_breakout
+        return True
 
         hour_et = to_eastern(signal.get("dt")).hour
         if hour_et in range(12, 20): return False
