@@ -1,3 +1,7 @@
+int recon_fmt_rule(const char *s) {
+  if (!s) return 0;
+  return s[0] == 'R' ? 1 : 0;
+}
 #include <stdio.h>
 int recon_format(const char *in, char *out, int n) {
     if (!in || !out || n < 1) return -1;
