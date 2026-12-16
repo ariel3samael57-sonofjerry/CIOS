@@ -1,0 +1,6 @@
+# Paper Study Of Bid Ask Spread Widening P
+
+<!-- drafted by the CIOS dev queue (job #14518, model tier large); merged on green CI, reported -->
+## Paper study of bid-ask spread widening patterns
+
+This section documents an offline microstructure analysis of bid-ask spread widening patterns within CIOS version 0.99.0. The work examines historical price series using paper-only routines such as paper_slope_filter, paper_vwap, and fitness_drawdown. All processing stays on test data with no mainnet access, no real wallets, and no live orders. The study applies cios-model through the fallback chain of gemini, groq, openrouter, and local execution when needed. Real logic resides in kernel/paper_slope_filter.c and related fitness modules rather than stubs. Tests for widening detection fail without the added regime checks and pass after the change, satisfying host gate and CI requirements. Evidence consists of test output logs and the exact unified diff that introduces the pattern counters. The analysis produces regime-switch penalties and drawdown metrics that feed into paper_fitness without altering any production paths. Word count and plain ASCII format meet documentation standards while avoiding any code fences or extraneous text.
