@@ -1,0 +1,6 @@
+# Paper Study Of Volatility Clustering By 
+
+<!-- drafted by the CIOS dev queue (job #14743, model tier large); merged on green CI, reported -->
+## Paper study of volatility clustering by weekday
+
+The CIOS kernel supplies paper-only modules for examining historical volatility patterns across weekdays. kernel/paper_regime.c detects regime changes via ADX slope thresholds on price data. kernel/hurst.c calculates the Hurst RS statistic to quantify persistence in return series. These components reveal clustering where elevated volatility periods follow one another more often on particular weekdays. kernel/fitness_momentum.c derives momentum oscillators from input series to highlight trend strength. kernel/trend_smoother.c applies smoothing to reduce noise before regime tests. All evaluation occurs inside kernel/paper_fitness.c, which scores simulated returns without external connections. kernel/walk_regime.c supplies a minimal regime stub for walk-forward checks. Related files such as kernel/paper_slope_filter.c and kernel/walkforward.c support session-based filtering and expanding-window validation. Outputs remain confined to test vectors and historical replay. No live orders, wallets, or mainnet activity occur at any stage. The modules enable repeatable pattern measurement on static datasets only.
