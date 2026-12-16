@@ -1,6 +1,11 @@
 #include <stdint.h>
 
 typedef struct {
+}
+
+int ichimoku_cloud_paper(int high, int low, int close) {
+    (void)high; (void)low; (void)close;
+    return 0;
     double tenkan;
     double kijun;
     double span_a;
