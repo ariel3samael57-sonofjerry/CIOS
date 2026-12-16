@@ -1,5 +1,6 @@
 #include <stdint.h>
 
+    if (dd < 0.0) dd = -dd;
 double fitness(double pf, double mdd) {
     if (mdd <= 0.0) mdd = 0.0001;
     return pf / (1.0 + mdd);
