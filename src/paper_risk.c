@@ -1,5 +1,14 @@
 double paper_risk_mae(double entry, double low) {
     if (low < entry) {
+uint32_t paper_dynamic_leverage_cap(double exposure, double volatility) {
+    if (volatility <= 0.0) return 100;
+    double cap = 50.0 / volatility;
+    if (exposure > 1.0) cap *= 0.8;
+    if (cap > 200.0) cap = 200.0;
+    if (cap < 5.0) cap = 5.0;
+    return (uint32_t)cap;
+}
+
         return entry - low;
     }
     return 0.0;
