@@ -39,6 +39,22 @@ double cios_paper_cvar(const double *returns, uint32_t n, double alpha) {
 #include <stdbool.h>
 
 typedef struct {
+    double peak;
+    double max_dd;
+} prisk_t;
+
+void prisk_init(prisk_t *r, double start) {
+    r->peak = start;
+    r->max_dd = 0.0;
+}
+
+void prisk_update(prisk_t *r, double eq) {
+    if (eq > r->peak) r->peak = eq;
+    double d = (r->peak - eq) / r->peak;
+    if (d > r->max_dd) r->max_dd = d;
+}
+
+typedef struct {
     double max_adverse_excursion;
     double entry_price;
 } paper_risk_t;
