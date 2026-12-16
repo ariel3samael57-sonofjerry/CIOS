@@ -1,3 +1,13 @@
+double ulcer_index(const double *equity, int n) {
+    double sumsq = 0.0;
+    double peak = equity[0];
+    for (int i = 0; i < n; i++) {
+        if (equity[i] > peak) peak = equity[i];
+        double dd = 100.0 * (peak - equity[i]) / peak;
+        sumsq += dd * dd;
+    }
+    return sqrt(sumsq / n);
+}
 #include <stddef.h>
 
 double paper_fitness_pf_stability(double profit_factor) {
