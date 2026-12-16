@@ -1,0 +1,10 @@
+## Testnet SC deployment integration
+
+test deploy_testnet {
+  use cios-model(gemini, groq, openrouter, local)
+  chain = fallback(gemini, groq, openrouter, local)
+  result = deploy_sc(chain, "testnet", "paper")
+  assert(result.network == "testnet")
+  assert(result.txid != "")
+  assert(result.live == false)
+}
