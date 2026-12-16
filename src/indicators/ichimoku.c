@@ -1,5 +1,23 @@
 #include <stddef.h>
 
+static double avg(const double *p, size_t i, size_t p9, size_t p26) {
+    double hi = p[i], lo = p[i];
+    for (size_t j = 0; j < p9 && i >= j; ++j) { if (p[i-j] > hi) hi = p[i-j]; if (p[i-j] < lo) lo = p[i-j]; }
+    return (hi + lo) / 2.0;
+}
+
+int ichimoku_signal(const double *prices, size_t n) {
+    if (n < 52) return 0;
+    size_t i = n-1;
+    double tenkan = avg(prices, i, 9, 0);
+    double kijun = avg(prices, i, 26, 0);
+    double span_b = avg(prices, i-25, 52, 0);
+    if (tenkan > kijun && prices[i] > span_b) return 1;
+    if (tenkan < kijun && prices[i] < span_b) return -1;
+    return 0;
+}
+#include <stddef.h>
+
 bool ichimoku_cloud_filter(const double *high, const double *low, const double *close, int len) {
     if (len < 52) return false;
     double tenkan = (high[len-9] + low[len-9]) / 2.0;
