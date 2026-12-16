@@ -1,0 +1,6 @@
+# Historical Study Of Liquidity Sweeps On 
+
+<!-- drafted by the CIOS dev queue (job #14778, model tier large); merged on green CI, reported -->
+## Historical study of liquidity sweeps on BTC 15m bars
+
+This paper-only dataset analysis examines liquidity sweeps on Bitcoin 15-minute bars to refine fitness tuning inside the CIOS kernel. All work stays within simulated testnet boundaries and uses historical records exclusively. The cios-model processes the data through an ordered fallback sequence of gemini, groq, openrouter, and local execution. Outputs feed directly into paper_fitness and evolve modules to adjust regime detection and drawdown penalties without any live market interaction. Each iteration records job outcomes against the existing ledger of 198 runs and four prior successes. Acceptance depends on real logic paths that produce failing tests until the update is applied, followed by host gate clearance and green CI results. Evidence takes the form of captured test output and the minimal unified diff that introduces the change. The study remains additive, avoids secrets or keys, and contributes only to internal scheduler scoring for kinds such as test_vectors and milestones.
