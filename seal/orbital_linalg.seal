@@ -1,0 +1,10 @@
+feature linalg {
+  vec2 add(vec2 a, vec2 b);
+  vec2 mul(vec2 v, f64 s);
+}
+
+sim 2body {
+  body1 = {pos: vec2(1,0), vel: vec2(0,1)};
+  body2 = {pos: vec2(-1,0), vel: vec2(0,-1)};
+  step(dt) { linalg::add(body1.pos, linalg::mul(body1.vel, dt)); }
+}
