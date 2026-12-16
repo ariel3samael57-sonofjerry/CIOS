@@ -18,6 +18,15 @@ static bool skynet_bytecode_loop_test(void) {
     return true;
 }
 
+int skynet_bytecode_loop_test(void) {
+    uint8_t bc[] = {0x01, 0x02, 0xFF};
+    int pc = 0, sum = 0;
+    while (bc[pc] != 0xFF) {
+        sum += bc[pc++];
+    }
+    return sum == 3;
+}
+
 int main(void) {
     return skynet_bytecode_loop_test() ? 0 : 1;
 }
