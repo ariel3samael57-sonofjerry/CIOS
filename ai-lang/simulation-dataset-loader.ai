@@ -1,0 +1,6 @@
+## sample simulation dataset loader
+load(name):
+  ds = open(name)
+  return simulate(ds)
+simulate(ds):
+  return ds.map(row -> row)
