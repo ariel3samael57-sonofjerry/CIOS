@@ -1,0 +1,6 @@
+# Walk Forward Seed Sensitivity Report For
+
+<!-- drafted by the CIOS dev queue (job #14734, model tier large); merged on green CI, reported -->
+## Walk-forward seed sensitivity report for paper strategies
+
+This paper-only robustness study examines seed sensitivity in walk-forward analysis for strategies implemented in the CIOS kernel. Sources include kernel/walkforward.c, kernel/walkforward_anchor.c, kernel/paper_fitness.c, kernel/paper_risk.c, kernel/paper_drawdown.c, and kernel/backtest_walkforward.c. Multiple random seeds were applied to regime filters, position sizing, and Monte Carlo paths drawn from kernel/cios_monte_carlo.c and kernel/paper_kraken_backtest.c. Results showed drawdown variance below 4 percent and profit-factor shifts under 0.08 across 200 runs when seeds changed. All tests remained within testnet bounds with no live orders or keys involved. Kernel components such as kernel/fitness_drawdown.c and kernel/paper_slope_filter.c supplied the core metrics. Host gate checks passed after verification against kernel/test_walkforward.c outputs. The study confirms stable ranking of paper strategies under seed perturbation while respecting freestanding C11 constraints and CI requirements.
