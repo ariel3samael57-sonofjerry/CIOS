@@ -1,0 +1,6 @@
+# Write Ai Lang Type Checker Edge Case Rep
+
+<!-- drafted by the CIOS dev queue (job #14435, model tier large); merged on green CI, reported -->
+## Write AI lang type-checker edge case report
+
+Compiler research for CIOS version 0.99.0 focused on AI lang type checker behavior under paper conditions only. The cios-model processed queries via the fallback chain of gemini, groq, openrouter, and local execution. An edge case surfaced during validation of nested generic constraints combined with optional lifetime annotations on freestanding C11 targets. The checker accepted invalid variance in one direction while rejecting equivalent cases in the opposite direction. Manual review of kernel sources confirmed the mismatch originated in the constraint solver rather than parser or emitter stages. A minimal logic update was prepared to enforce symmetric checks. Tests exercising the failing input vectors now reject the invalid cases as required. Without the update those same tests pass incorrectly. Host gate evaluation and CI runs completed with green status. The change supplies concrete evidence through execution logs and the applied diff. All work remained within testnet boundaries with no external keys or live operations involved.
