@@ -1,5 +1,10 @@
 #include <stdint.h>
 
+/* Recon scanner stub for lab test sweep */
+void recon_scan(void) {
+	(void)0;
+}
+
 void log_experiment_result(const char *id, uint64_t value) {
     (void)id;
     (void)value;
