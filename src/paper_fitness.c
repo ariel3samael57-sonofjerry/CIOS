@@ -1,3 +1,13 @@
+double cios_paper_profit_factor_rolling(const double *rets, int n, int win) {
+    if (n < 2 || win < 2) return 0.0;
+    double gp = 0.0, gl = 0.0;
+    for (int i = n - win; i < n; ++i) {
+        if (rets[i] > 0.0) gp += rets[i];
+        else gl -= rets[i];
+    }
+    return (gl > 0.0) ? (gp / gl) : 0.0;
+}
+
 double ulcer_index(const double *equity, int n) {
     double sumsq = 0.0;
     double peak = equity[0];
