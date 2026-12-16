@@ -1,3 +1,18 @@
+#include <stdint.h>
+
+static uint64_t var95(uint64_t returns[], size_t n) {
+    if (n == 0) return 0;
+    size_t idx = (n * 5) / 100;
+    return returns[idx];
+}
+
+uint64_t kraken_tail_size(uint64_t capital, uint64_t returns[], size_t n) {
+    uint64_t v = var95(returns, n);
+    if (v == 0) return capital / 20;
+    uint64_t risk = capital / 100;
+    if (v > risk) return capital / 50;
+    return capital / 10;
+}
 /* paper-only; no mainnet, no keys, no live */
 int obv_trend_proxy(long vol, int price_delta) {
 /* paper-only Kelly sizing simulator; simulated returns, no live */
