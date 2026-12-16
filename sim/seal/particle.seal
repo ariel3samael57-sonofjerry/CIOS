@@ -1,0 +1,8 @@
+module Particle2D
+  type Pos = { x: Length, y: Length }
+  type Vel = { vx: Velocity, vy: Velocity }
+  type Particle = { pos: Pos, vel: Vel, mass: Mass }
+  fn step(p: Particle, dt: Time) -> Particle =
+    { pos = { x = p.pos.x + p.vel.vx * dt, y = p.pos.y + p.vel.vy * dt },
+      vel = p.vel, mass = p.mass }
+end
