@@ -1,3 +1,6 @@
+double elder_force(double close, double prev, double vol) {
+    return (close - prev) * vol;
+}
 #include <stddef.h>
 
 double vwap(const double *prices, const double *volumes, size_t n) {
