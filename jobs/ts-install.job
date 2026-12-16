@@ -1,0 +1,9 @@
+## TS compiler install
+job: install-ts
+allowed: tsc@5.4
+verify: sha256
+source: cios-toolchain
+fallback: gemini->groq->openrouter
+mode: paper
+no-mainnet: true
+no-secrets: true
