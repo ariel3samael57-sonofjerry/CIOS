@@ -1,5 +1,12 @@
 #include <math.h>
 
+double cios_calmar_ratio(double ann_return, double max_dd) {
+    if (max_dd <= 0.0 || !isfinite(max_dd)) return 0.0;
+    if (!isfinite(ann_return)) return 0.0;
+    return ann_return / max_dd;
+}
+#include <math.h>
+
 double calmar_ratio(double net_return, double max_drawdown) {
     if (max_drawdown <= 0.0) return 0.0;
     if (net_return < 0.0) net_return = -net_return;
