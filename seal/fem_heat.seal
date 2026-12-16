@@ -1,0 +1,7 @@
+func heat_step(mesh, u, dt, alpha):
+  du = zeros(len(u))
+  for e in mesh.elements:
+    k = local_stiffness(e, alpha)
+    du[e.nodes] += k @ u[e.nodes]
+  return u + dt * du
+end
