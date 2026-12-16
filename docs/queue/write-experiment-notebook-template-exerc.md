@@ -1,0 +1,6 @@
+# Write Experiment Notebook Template Exerc
+
+<!-- drafted by the CIOS dev queue (job #13885, model tier large); merged on green CI, reported -->
+## Experiment Notebook Template for SEAL Dataset Tooling
+
+This section defines a paper-only research kit skeleton for exercising SEAL dataset tooling inside CIOS. The template supports experiment logging and validation workflows that remain confined to testnet or simulated data sources. It requires the cios-model invocation with an explicit fallback chain of gemini followed by groq then openrouter and finally local execution. All notebook cells must contain real logic that performs dataset ingestion, regime detection, and fitness scoring rather than placeholder comments or empty functions. Tests are written so they fail in the absence of the implemented change and pass only after the host gate and CI checks report green status. Evidence consists of captured test output together with the exact diff that introduced the working code. The structure keeps total length minimal while ensuring every step produces verifiable results on the target kernel sources. Changes follow additive drive rules and unified diff format for direct application. No mainnet access, wallet operations, or live trading elements appear at any point.
