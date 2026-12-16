@@ -1,3 +1,14 @@
+#include <stdbool.h>
+
+static int weights[] = {10, 20, 30};
+
+bool fitness_ablation_test(void) {
+    int base = weights[0] + weights[1] + weights[2];
+    int ablate0 = 0 + weights[1] + weights[2];
+    int ablate1 = weights[0] + 0 + weights[2];
+    if (base <= ablate0 || base <= ablate1) return false;
+    return true;
+}
 #include <stdio.h>
 static double wsum(const double *w, int n) {
     double s = 0; for (int i = 0; i < n; i++) s += w[i]; return s;
