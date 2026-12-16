@@ -1,0 +1,4 @@
+unit ohm = 1.0
+fn solve_network(r1: ohm, r2: ohm) -> ohm {
+    (r1 * r2) / (r1 + r2)
+}
