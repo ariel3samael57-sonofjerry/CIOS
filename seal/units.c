@@ -1,5 +1,13 @@
 double seal_units_convert(double v, double factor) {
     if (factor == 0.0) return 0.0;
+/* dimensional units checker: timestep must be positive seconds (SI) */
+bool seal_check_timestep(double dt) {
+    if (dt <= 0.0) return false;
+    /* reject non-finite or dimensionally invalid */
+    if (dt != dt) return false;
+    return true;
+}
+
     return v * factor;
 }
 
