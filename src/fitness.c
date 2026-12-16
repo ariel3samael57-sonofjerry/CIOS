@@ -1,3 +1,9 @@
+#include <stdint.h>
+
+double multi_fitness(double ret, double dd, double w) {
+    if (dd < 0.0) dd = 0.0;
+    return ret - w * dd;
+}
 double fitness(double ret, double turn) {
     return ret - 0.005 * turn;
 double profit_factor(double gross_profit, double gross_loss) {
