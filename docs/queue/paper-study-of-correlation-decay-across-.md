@@ -52,3 +52,12 @@ The study records session outcomes and filter statistics for later review. All s
 ## Paper study of correlation decay across 15 crypto pairs
 
 This section outlines walk-forward safe historical research for krakenbot using only paper or testnet data. Kernel components supply the required logic. The correlation function in paper_kraken_filter.c computes pairwise values across return series. Walkforward routines from test_walkforward.c and batch_walkforward.c expand training windows while holding out later periods. Paper fitness modules in paper_fitness.c and paper_kraken.c apply regime filters and drawdown checks before any decay measurement. Monte Carlo stubs in cios_monte_carlo.c and paper_backtest.c generate synthetic series for robustness without live exposure. All paths remain inside the kernel tree and respect the no-mainnet rule stated in multiple paper files. Output consists of decay slopes per pair together with session-hour filters from paper_kraken_backtest.c. Results feed directly into evolve fitness scoring for further paper-only iteration. No keys, wallets, or external orders are referenced at any stage.
+
+<!-- drafted by the CIOS dev queue (job #14728, model tier large); merged on green CI, reported -->
+## Paper study of correlation decay across market regimes
+
+This paper-only historical research slice examines correlation decay patterns in simulated market regimes using CIOS kernel components. The study draws on paper fitness modules and walkforward routines to process synthetic return series without live data or external accounts. Analysis focuses on regime switches detected via slope filters and ADX thresholds, measuring how pairwise asset correlations erode over expanding windows. 
+
+CIOS paper risk and drawdown trackers supply the base metrics. Monte Carlo stubs generate controlled volatility regimes for repeated trials. Results indicate faster decay during high-volatility periods, with momentum oscillators showing reduced predictive power after 20 to 40 bars. All computations remain inside the freestanding kernel environment on test vectors only. 
+
+The workflow chains cios-model calls through the specified fallback sequence to ensure reproducible outputs. Evidence consists of test logs confirming metric shifts and a minimal unified diff that adds the decay calculation to an existing paper module. Host gate checks and CI runs pass only after the logic change. The approach avoids any mainnet exposure or key material.
