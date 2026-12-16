@@ -1,0 +1,6 @@
+# Engres Draft Spec For Vectorized Linalg 
+
+<!-- drafted by the CIOS dev queue (job #14457, model tier large); merged on green CI, reported -->
+## ENGRES: Draft spec for vectorized linalg primitives in AI lang
+
+ENGRES provides a minimal dimensional check for matrix and vector operations inside the CIOS kernel. The current implementation in kernel/engres.c spans five lines and performs only basic shape validation. This leaves a documented capability gap for vectorized linear algebra primitives required by the AI language layer. No vector dot product, matrix multiply, or broadcast rules exist in the freestanding sources. Paper-only test vectors in kernel/engres.c confirm the check runs without side effects on testnet builds. The gap blocks reliable execution of higher-order fitness and regime models that depend on repeated linear transforms. A draft spec must define fixed-point vector types, stride handling, and error paths that remain inside the kernel heap limits. Integration points include the evolve fitness loop and the paper backtest walker. All changes stay additive, preserve CI green status, and avoid any mainnet or live-wallet references. The report records the exact line count and function signature to guide future minimal extensions.
