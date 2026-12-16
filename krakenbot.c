@@ -1,5 +1,16 @@
 int krakenbot_ema_align(int tf1, int tf2, int tf3) {
     if (tf1 > 0 && tf2 > 0 && tf3 > 0) return 1;
+int32_t pivot_reversal_signal(int32_t high, int32_t low, int32_t close) {
+    static int32_t prev_high = 0;
+    static int32_t prev_low = 0;
+    int32_t sig = 0;
+    if (prev_high && high < prev_high && close < low) sig = -1;
+    if (prev_low && low > prev_low && close > high) sig = 1;
+    prev_high = high;
+    prev_low = low;
+    return sig;
+}
+
     if (tf1 < 0 && tf2 < 0 && tf3 < 0) return -1;
     return 0;
 }
