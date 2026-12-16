@@ -1,5 +1,12 @@
 #include <stdint.h>
 
+uint64_t paper_leverage_cap(uint64_t requested, uint64_t max_lev) {
+    if (max_lev == 0 || requested == 0) return 0;
+    if (requested > max_lev) return max_lev;
+    return requested;
+}
+#include <stdint.h>
+
 typedef struct {
     int64_t max_dd_duration;
     int64_t cur_dd_duration;
