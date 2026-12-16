@@ -1,0 +1,6 @@
+fn timestep_scheduler(step: u64, dt: f64) -> bool {
+    if step % 1 == 0 {
+        return true
+    }
+    false
+}
