@@ -1,0 +1,6 @@
+# Draft Experiment Dataset Loader Interfac
+
+<!-- drafted by the CIOS dev queue (job #14675, model tier large); merged on green CI, reported -->
+## Draft experiment dataset loader interface spec for Skynet
+
+This section defines the draft interface for an experiment dataset loader intended to close a research tooling gap in Skynet. The loader operates exclusively on paper and testnet data sources. No mainnet access, real wallets, keys, secrets, or live trading functions are permitted at any stage. Model selection follows a fixed fallback chain that begins with cios-model and continues through gemini, groq, openrouter, and local execution when earlier options are unavailable. The specification requires concrete logic inside the target module rather than stubs or comments. Associated tests must fail before the change is applied and pass after it. Evidence of compliance consists of host gate results, continuous integration status remaining green, captured test output, and the exact diff that produced the outcome. The interface supports ingestion of structured datasets for walkforward sessions, regime detection, and fitness calculations while preserving additive-only file handling and avoiding any overwrite of existing drive contents.
