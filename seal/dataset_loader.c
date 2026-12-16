@@ -1,3 +1,10 @@
+void seal_dataset_load(unsigned char *dst, const unsigned char *src, unsigned len) {
+  for (unsigned i = 0; i < len; i++) {
+    dst[i] = src[i];
+  }
+  seal_log_experiment(len);
+}
+
 #include <stddef.h>
 
 /* basic dataset loader stub for SEAL experiments */
