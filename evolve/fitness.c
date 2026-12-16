@@ -1,3 +1,7 @@
+double cios_fitness_tx(double base, double cost) {
+    if (cost < 0.0) cost = 0.0;
+    return base * (1.0 / (1.0 + cost));
+}
 double cios_fitness(double sharpe, double sortino, double w) {
     if (w < 0.0) w = 0.0;
     if (w > 1.0) w = 1.0;
