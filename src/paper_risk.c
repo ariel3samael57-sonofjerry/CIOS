@@ -1,5 +1,23 @@
 #include <stdint.h>
 
+typedef struct {
+    int64_t max_dd_duration;
+    int64_t cur_dd_duration;
+    int64_t peak_equity;
+} paper_risk;
+
+void paper_risk_update(paper_risk *r, int64_t equity) {
+    if (equity > r->peak_equity) {
+        r->peak_equity = equity;
+        r->cur_dd_duration = 0;
+    } else {
+        r->cur_dd_duration++;
+        if (r->cur_dd_duration > r->max_dd_duration)
+            r->max_dd_duration = r->cur_dd_duration;
+    }
+}
+#include <stdint.h>
+
 int32_t paper_scale_position(int32_t current, int32_t delta, int32_t max_leverage) {
     if (delta == 0) return current;
     int32_t scaled = current + (delta / 2);
