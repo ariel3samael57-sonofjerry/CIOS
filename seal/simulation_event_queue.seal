@@ -1,0 +1,10 @@
+module SimulationEventQueue
+units: time, event
+queue: list[event]
+step(t: time) -> queue
+  filter queue by time <= t
+  sort by priority
+end
+enqueue(e: event, t: time)
+  queue append (e, t)
+end
