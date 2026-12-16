@@ -1,3 +1,9 @@
+double paper_risk_mae(double entry, double low) {
+    if (low < entry) {
+        return entry - low;
+    }
+    return 0.0;
+}
 #include <stdint.h>
 
 bool paper_max_drawdown_check(double drawdown, double limit) {
