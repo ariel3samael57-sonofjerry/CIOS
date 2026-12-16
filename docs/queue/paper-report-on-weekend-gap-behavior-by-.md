@@ -1,0 +1,6 @@
+# Paper Report On Weekend Gap Behavior By 
+
+<!-- drafted by the CIOS dev queue (job #14252, model tier large); merged on green CI, reported -->
+## Paper report on weekend gap behavior by asset class
+
+Historical study of weekend gap behavior draws from paper backtest modules in the CIOS kernel sources. Files such as kernel/paper_backtest.c supply overnight gap risk checks that compare close prices to next open values. Related components in kernel/paper_slope_filter.c and kernel/paper_drawdown.c feed regime and drawdown calculations used in expanding walk-forward sessions. Kernel/backtest_walkforward.c and kernel/batch_walkforward.c provide the session scaffolding that records gap statistics across asset classes without live execution. All processing stays within paper or testnet constraints as stated in the source headers. The study aggregates outputs from kernel/paper_fitness.c and kernel/paper_risk.c to quantify gap frequency and magnitude by class. Results update fitness weights in kernel/fitness_weight.c and regime filters in kernel/paper_regime.c. No mainnet activity or external keys appear in any referenced path. The report supplies inputs for further paper-only backtests and remains additive to existing documentation.
