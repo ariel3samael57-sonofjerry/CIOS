@@ -1,3 +1,22 @@
+#include <stddef.h>
+
+double paper_fitness_expectancy_variance(const double *returns, size_t n, double *out_var) {
+    if (n == 0) {
+        if (out_var) *out_var = 0.0;
+        return 0.0;
+    }
+    double sum = 0.0;
+    for (size_t i = 0; i < n; i++) sum += returns[i];
+    double mean = sum / n;
+    double var = 0.0;
+    for (size_t i = 0; i < n; i++) {
+        double d = returns[i] - mean;
+        var += d * d;
+    }
+    var /= n;
+    if (out_var) *out_var = var;
+    return mean;
+}
 #include <stdint.h>
 
 double cios_paper_max_drawdown(const double *equity, size_t n) {
