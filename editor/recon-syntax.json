@@ -1,0 +1,8 @@
+{
+  "name": "Recon",
+  "scopeName": "source.recon",
+  "fileTypes": ["recon"],
+  "patterns": [
+    { "match": "\\b(if|else|loop)\\b", "name": "keyword.control.recon" }
+  ]
+}
