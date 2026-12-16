@@ -1,0 +1,3 @@
+cross2(v0, v1):
+  return v0.x * v1.y - v0.y * v1.x
+
