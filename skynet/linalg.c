@@ -1,3 +1,15 @@
+#include <stdbool.h>
+
+bool invert_2x2(const double m[4], double inv[4]) {
+    double det = m[0]*m[3] - m[1]*m[2];
+    if (det == 0.0) return false;
+    double idet = 1.0 / det;
+    inv[0] =  m[3] * idet;
+    inv[1] = -m[1] * idet;
+    inv[2] = -m[2] * idet;
+    inv[3] =  m[0] * idet;
+    return true;
+}
 #include <stddef.h>
 void linalg_matmul2d(double *restrict C, const double *restrict A, const double *restrict B, size_t n) {
     for (size_t i = 0; i < n; ++i)
