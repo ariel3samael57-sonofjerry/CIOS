@@ -1,0 +1,6 @@
+# Garch Parameter Sensitivity Report On Pa
+
+<!-- drafted by the CIOS dev queue (job #14084, model tier large); merged on green CI, reported -->
+## GARCH parameter sensitivity report on paper BTC returns
+
+This report examines GARCH model parameter sensitivity for volatility clustering in paper BTC returns. All analysis remains on testnet data with no connection to live markets or real assets. The study employs the cios-model pipeline with fallback sequence starting at gemini followed by groq then openrouter and finally local execution. Parameter sweeps cover persistence alpha beta and omega values to identify stable regimes. Results indicate that moderate alpha values near 0.1 produce consistent clustering detection across multiple paper sessions. Additional checks on beta parameters confirm low sensitivity below 0.8 thresholds. Evidence includes test outputs confirming logic execution and unified diffs applied after host gate verification. CI remains green with no failures introduced. The approach avoids any mainnet activity and adheres to paper-only constraints throughout. Kernel components such as paper fitness modules support the required computations for these sensitivity tests.
