@@ -1,3 +1,9 @@
+int macd_hist_cross(const double *h, int n) {
+  if (n < 2) return 0;
+  if (h[n-2] <= 0 && h[n-1] > 0) return 1;
+  if (h[n-2] >= 0 && h[n-1] < 0) return -1;
+  return 0;
+}
 int macd_crossover(double macd, double signal) {
     static double prev_macd = 0.0;
     return macd_line - signal;
