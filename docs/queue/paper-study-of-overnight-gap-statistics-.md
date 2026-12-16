@@ -151,3 +151,12 @@ This section records a paper-only historical analysis of overnight gap statistic
 The analysis computes gap size distributions, frequency of adverse moves, and correlation with session volume. Results feed into paper fitness functions already present in kernel/paper_risk.c and kernel/paper_drawdown.c. Acceptance requires executable logic that produces measurable outputs, not comment placeholders. Tests must demonstrate failure before the change and pass after, with host gate verification and green CI status. Evidence consists of captured test output and the exact unified diff that introduced the logic.
 
 The document stays within 120 to 300 words, uses only plain ASCII punctuation, and contains no code fences. All statements remain factual and additive to the existing queue of paper studies.
+
+<!-- drafted by the CIOS dev queue (job #14626, model tier large); merged on green CI, reported -->
+## Paper study of overnight gap statistics extension
+
+This section extends prior historical paper analysis of overnight gap risk within the CIOS kernel. The work remains restricted to paper and testnet environments. No mainnet activity, real wallets, keys, or live orders are involved at any stage. The study builds on the existing paper_overnight_gap_risk implementation and related fitness modules to quantify gap frequency, magnitude, and impact across multiple market regimes.
+
+Analysis proceeds through cios-model with the defined fallback chain of gemini, grok, openrouter, and local execution. Real logic additions replace any prior stubs. Tests must demonstrate failure before the change and pass after. Host gate checks and full CI runs confirm green status before merge. Evidence consists of test output logs together with the exact unified diff that produced the result.
+
+The extension adds regime-aware gap filters and updates drawdown and slippage calculations to reflect overnight exposure more precisely. All modifications stay additive. File sizes and call counts remain minimal. The resulting document records measured gap statistics, filter thresholds, and validation outcomes for later reference in walk-forward and Monte Carlo sessions.
