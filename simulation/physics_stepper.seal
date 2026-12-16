@@ -1,0 +1,4 @@
+fn step_2d(pos: Vec2, vel: Vec2, dt: f32, accel: Vec2) -> Vec2 {
+    let new_vel = Vec2 { x: vel.x + accel.x * dt, y: vel.y + accel.y * dt };
+    Vec2 { x: pos.x + new_vel.x * dt, y: pos.y + new_vel.y * dt }
+}
