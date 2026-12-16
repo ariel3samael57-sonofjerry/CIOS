@@ -1,0 +1,10 @@
+step(theta, omega, dt, g, l):
+    alpha = - (g / l) * sin(theta)
+    omega2 = omega + alpha * dt
+    theta2 = theta + omega2 * dt
+    return theta2, omega2
+
+simulate(steps, theta0, omega0, dt, g, l):
+    t, o = theta0, omega0
+    for _ in range(steps): t, o = step(t, o, dt, g, l)
+    return t, o
