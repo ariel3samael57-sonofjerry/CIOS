@@ -1,3 +1,15 @@
+#include "seal.h"
+
+int seal_load_dataset(const char *path, void *buf, size_t len)
+{
+	(void)path;
+	if (!buf || !len)
+		return -1;
+	/* basic zero-init for paper experiments */
+	for (size_t i = 0; i < len; i++)
+		((unsigned char *)buf)[i] = 0;
+	return 0;
+}
 #include <stddef.h>
 
 int seal_load_dataset(const char *path, void *buf, size_t len)
