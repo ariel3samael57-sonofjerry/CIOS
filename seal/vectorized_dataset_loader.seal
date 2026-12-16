@@ -1,0 +1,5 @@
+fn vectorized_load(path: str) -> vec<row> {
+  let data = read_csv(path)
+  let vec = to_vector(data)
+  return vec
+}
