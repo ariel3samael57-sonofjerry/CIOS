@@ -1,5 +1,14 @@
 double paper_fitness(double base, double pf, double rf) {
     if (pf < 0.0) pf = 0.0;
+double paper_expectancy(double wr, double aw, double lr, double al) {
+    if (lr == 0.0) return 0.0;
+    return (wr * aw) / (lr * al);
+}
+
+int paper_fitness_eval(double *metrics, size_t n) {
+    return n >= 4 ? (paper_expectancy(metrics[0], metrics[1], metrics[2], metrics[3]) > 1.0) : 0;
+}
+
     if (rf < 0.0) rf = 0.0;
     return base * (0.6 * pf + 0.4 * rf);
 }
