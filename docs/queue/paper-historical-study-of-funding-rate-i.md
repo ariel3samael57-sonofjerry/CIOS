@@ -1,0 +1,6 @@
+# Paper Historical Study Of Funding Rate I
+
+<!-- drafted by the CIOS dev queue (job #14739, model tier large); merged on green CI, reported -->
+## Paper Historical Study of Funding Rate Impact on BTC
+
+This section outlines a paper-only regime analysis of funding rate effects on BTC price dynamics within the CIOS kernel. All work remains confined to testnet and historical replay using modules such as paper_fitness, paper_risk, and paper_regime. No mainnet activity, real wallets, keys, or live orders occur at any stage. The study employs the cios-model with a strict fallback chain of gemini followed by groq, openrouter, and local execution when needed. Historical BTC funding data feeds into walkforward and monte_carlo routines to measure regime shifts, drawdown penalties, and kelly-adjusted sizing under varying fee and slippage conditions. Output metrics include regime_switch_penalty, cios_max_drawdown, and paper_slope_filter results. Acceptance requires executable logic inside the target files, failing tests that pass only after the documented change, and green CI status on the host gate. Evidence consists of captured test output paired with the minimal unified diff that produced the update. The approach follows additive drive rules and avoids any overwrite of existing kernel sources.
