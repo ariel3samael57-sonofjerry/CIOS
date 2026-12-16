@@ -1,0 +1,6 @@
+fn bin(data: vec<f64>, bins: u32) -> vec<u64> {
+  let min = data.min(); let max = data.max(); let w = (max-min)/bins as f64
+  let mut h = vec![0u64; bins as usize]
+  for v in data { let i = ((v-min)/w).floor() as usize; h[min(i,bins-1)] += 1 }
+  h
+}
