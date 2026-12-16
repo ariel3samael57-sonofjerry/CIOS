@@ -1,5 +1,15 @@
 #include <stdint.h>
 
+int32_t stoch_crossover_filter(int32_t close, int32_t low14, int32_t high14, int32_t prev_k, int32_t prev_d) {
+    if (high14 == low14) return 0;
+    int32_t k = 100 * (close - low14) / (high14 - low14);
+    int32_t d = (2 * prev_d + k) / 3;
+    if (prev_k <= prev_d && k > d) return 1;
+    if (prev_k >= prev_d && k < d) return -1;
+    return 0;
+}
+#include <stdint.h>
+
 static inline int stoch_cross(uint64_t k, uint64_t d) {
     static uint64_t prev_k;
     int cross = (prev_k <= d && k > d) || (prev_k >= d && k < d);
