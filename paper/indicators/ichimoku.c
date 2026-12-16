@@ -1,6 +1,11 @@
 #include "ichimoku.h"
 
 void ichimoku_cloud(const double *high, const double *low, const double *close,
+}
+
+int ichimoku_cloud_filter(double *high, double *low, double *close, int len) {
+    (void)high; (void)low; (void)close; (void)len;
+    return 0; /* paper stub only */
                     size_t len, int tenkan_period, int kijun_period,
                     int senkou_period, double *tenkan, double *kijun,
                     double *senkou_a, double *senkou_b, double *chikou) {
