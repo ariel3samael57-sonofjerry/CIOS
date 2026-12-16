@@ -1,3 +1,17 @@
+#include <stdint.h>
+
+static double ema(double prev, double x, double alpha) {
+    return prev * (1.0 - alpha) + x * alpha;
+}
+
+int regime_filter(double price, double ema_fast, double ema_slow) {
+    static double ef = 0.0, es = 0.0, slope = 0.0;
+    ef = ema(ef, price, 0.1);
+    es = ema(es, price, 0.05);
+    double new_slope = ef - es;
+    slope = ema(slope, new_slope, 0.2);
+    return (slope > 0.0) ? 1 : 0;
+}
 #include <stddef.h>
 
 static double slope(const double *x, const double *y, size_t n) {
