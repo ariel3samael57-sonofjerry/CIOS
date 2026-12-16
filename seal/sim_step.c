@@ -1,6 +1,7 @@
 #include <stdint.h>
 
 typedef struct {
+    /* basic LCG step */
     uint64_t tick;
 } sim_sched_t;
 
