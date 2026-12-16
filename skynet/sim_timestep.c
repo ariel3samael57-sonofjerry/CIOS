@@ -1,5 +1,13 @@
 #include <stdint.h>
 
+static double sim_time = 0.0;
+
+void skynet_sim_timestep(double dt) {
+    if (dt > 0.0) {
+        sim_time += dt;
+    }
+}
+
 uint64_t skynet_sim_timestep(void) { return 1; }
 
 #ifdef TEST
