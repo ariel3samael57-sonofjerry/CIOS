@@ -1,0 +1,9 @@
+## STEM dataset experiment runner
+fn run_stem_dataset(names, config):
+    load(names)
+    for exp in config.experiments:
+        result = execute(exp)
+        record(result)
+    return aggregate()
+end
+extend runner with stem(names_dataset)
