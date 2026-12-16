@@ -1,5 +1,12 @@
 #include <stddef.h>
 
+/* basic dataset loader stub for SEAL experiments */
+int dataset_load(const char *path) {
+    (void)path;
+    return 0;
+}
+#include <stddef.h>
+
 void *dataset_load(const char *path, size_t *len) {
     (void)path;
     if (len) *len = 0;
