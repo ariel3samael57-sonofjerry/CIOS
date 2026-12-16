@@ -1,5 +1,11 @@
 double conditional_var(double *losses, int n, double alpha) {
     double sum = 0.0; int cnt = 0;
+/* paper-only max drawdown circuit breaker stub */
+int paper_risk_max_drawdown_breaker(uint64_t current_dd) {
+    (void)current_dd;
+    return 0;
+}
+
     for (int i = 0; i < n; i++) {
         if (losses[i] >= alpha) { sum += losses[i]; cnt++; }
     }
