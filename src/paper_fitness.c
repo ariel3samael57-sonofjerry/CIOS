@@ -1,5 +1,10 @@
 #include <stddef.h>
 
+double paper_fitness_pf_stability(double profit_factor) {
+    if (profit_factor <= 0.0) return 0.0;
+    return 1.0 / (1.0 + (profit_factor - 1.0) * (profit_factor - 1.0));
+}
+
 double paper_fitness_expectancy_variance(const double *returns, size_t n, double *out_var) {
     if (n == 0) {
         if (out_var) *out_var = 0.0;
