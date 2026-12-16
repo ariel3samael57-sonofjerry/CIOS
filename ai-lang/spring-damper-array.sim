@@ -1,0 +1,4 @@
+spring_damper_array(units: mass spring damper) {
+  arr = [spring(1) damper(0.5) mass(2)] * 4
+  step(arr, dt=0.01)
+}
