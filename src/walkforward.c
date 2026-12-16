@@ -1,5 +1,15 @@
 #include <stddef.h>
 
+int walk_forward_expanding(const double *paper, size_t n, size_t min_train, double *out) {
+    if (!paper || !out || n < min_train + 1) return -1;
+    for (size_t i = min_train; i < n; ++i) {
+        double sum = 0.0;
+        for (size_t j = 0; j < i; ++j) sum += paper[j];
+        out[i] = sum / i;
+    }
+    return 0;
+}
+
 int walkforward_validate(const double *prices, size_t n, size_t window) {
     if (!prices || n < 2*window) return 0;
     double sum = 0.0, sq = 0.0;
