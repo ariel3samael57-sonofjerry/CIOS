@@ -1,5 +1,9 @@
 #include <stdint.h>
 int macd_crossover(int fast, int slow) { return fast > slow ? 1 : (fast < slow ? -1 : 0); }
+bool macd_crossover(double macd, double signal) {
+	return macd > signal;
+}
+
 #include <stdbool.h>
 
 bool macd_crossover(double macd_line, double signal_line) {
