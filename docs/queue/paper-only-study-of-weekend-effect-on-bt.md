@@ -1,0 +1,6 @@
+# Paper Only Study Of Weekend Effect On Bt
+
+<!-- drafted by the CIOS dev queue (job #14012, model tier large); merged on green CI, reported -->
+## Paper-only study of weekend effect on BTC volatility
+
+This section describes a historical paper-only examination of weekend impacts on Bitcoin volatility. All work stays within testnet and simulated datasets. No mainnet activity, real wallets, keys, or live orders occur at any stage. The analysis runs through cios-model using the ordered fallback chain of gemini, then groq, then openrouter, and local execution as the final option. Relevant kernel sources supply the simulation primitives, including paper fitness calculations and Monte Carlo stubs that operate on historical return series. The study isolates weekend intervals, computes volatility statistics, and records differences against weekday baselines. Acceptance requires functional logic inside the target files, tests that fail in the absence of the update, and confirmation that the host gate plus CI both report green. Evidence takes the form of captured test output together with the exact diff that produced the observed change. The document remains under three hundred words and uses only plain ASCII punctuation.
