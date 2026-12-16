@@ -1,0 +1,6 @@
+# Paper Kraken History Study Of 2026 Q4 Ta
+
+<!-- drafted by the CIOS dev queue (job #13403, model tier large); merged on green CI, reported -->
+## Paper Kraken: history study of 2026-Q4 tail events
+
+This report examines volatility clustering observed in 2026-Q4 tail events through paper kraken simulations. Conditional value at risk metrics quantify extreme loss exposure across equity curves. Maximum drawdown checks compare running peaks against predefined limits during each session. Monte carlo runs generate robustness scores by repeating strategy paths under varied seeds. Fitness scores combine profit factor with drawdown penalties and momentum oscillators. Paper position sizing scales exposure using average true range percentages and partial fill models. Regime filters apply adx slope thresholds to separate trending and mean-reverting intervals. Walk-forward expanding windows validate parameter stability without forward leakage. Slippage estimates derive from historical depth snapshots replayed offline. Kelly variants adjust risk budgets according to realized win rates and loss ratios. All computations execute inside testnet boundaries using only synthetic data streams. Clustering appears as consecutive high-volatility periods separated by calm intervals in the recorded series. No live orders or external accounts participate.
