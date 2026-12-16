@@ -1,3 +1,9 @@
+#include "fitness.h"
+
+double paper_fitness_calmar(double ret, double mdd) {
+    if (mdd <= 0.0) return ret > 0.0 ? 1e9 : 0.0;
+    return ret / mdd;
+}
 #include <stddef.h>
 
 double calmar_rolling(const double *returns, size_t n, size_t window) {
