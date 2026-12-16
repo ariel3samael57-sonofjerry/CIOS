@@ -1,0 +1,5 @@
+fn step(c: Circuit) -> Circuit {
+  let next = c.clone()
+  for g in c.gates { next.update(g) }
+  next
+}
