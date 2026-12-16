@@ -1,0 +1,6 @@
+no-secrets
+no-mainnet
+no-live
+static-analysis
+test-vectors-only
+paper-mode
