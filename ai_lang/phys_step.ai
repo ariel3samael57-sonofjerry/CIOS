@@ -1,0 +1,4 @@
+fn step2d(p:vec2,v:vec2,dt:f32)->(vec2,vec2){
+ let a=mat2mul(m, v);
+ (vec2add(p,vec2scale(v,dt)),vec2add(v,vec2scale(a,dt)))
+}
