@@ -1,5 +1,14 @@
 #include <math.h>
 #include <stddef.h>
+void skynet_vec_norm(double *v, size_t n) {
+    double s = 0.0;
+    for (size_t i = 0; i < n; i++) s += v[i] * v[i];
+    if (s > 0.0) {
+        double r = 1.0 / __builtin_sqrt(s);
+        for (size_t i = 0; i < n; i++) v[i] *= r;
+    }
+}
+
 
 double skynet_vector_norm(const double *v, size_t n) {
     double r = 0.0;
