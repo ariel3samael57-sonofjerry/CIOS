@@ -1,0 +1,4 @@
+event_queue: [push(1, t=0), pop(t=1), push(2, t=2)]
+expected: [1, 2]
+event_queue: [push(42, t=0), push(43, t=1), pop(t=2)]
+expected: [42]
