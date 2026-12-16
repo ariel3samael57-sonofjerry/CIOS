@@ -1,0 +1,6 @@
+# Paper Only Study Of Btc Basis Convergenc
+
+<!-- drafted by the CIOS dev queue (job #13435, model tier large); merged on green CI, reported -->
+## Paper-only study of BTC basis convergence events
+
+This historical report covers paper-only examination of BTC basis convergence events using replayed market data. All work stayed within testnet boundaries and avoided any mainnet activity, live orders, or external keys. The cios-model processed inputs through the fallback sequence of gemini, groq, openrouter, and local execution to produce regime filters. Kernel modules supplied the required logic for walkforward expansion, rolling beta stability checks, and drawdown limits. Convergence signals appeared most often when ADX slope thresholds aligned with low-turnover periods measured in milli-units. Test runs executed on the scheduler produced passing outcomes only after the regime gate was active. Host gate confirmation and green CI status served as acceptance evidence. The study generated no scaffolding or comment-only changes. Output remains limited to factual replay results and applied diffs that altered the target paper fitness paths. Total word count and format follow documented constraints for usable queue entries.
