@@ -10,3 +10,7 @@ bool paper_regime_adx_gate(float adx) {
     if (adx < 20.0f) return false;
     return true;
 }
+
+int regime_adx_ok(double adx, double thr) {
+    return adx >= thr;
+}
