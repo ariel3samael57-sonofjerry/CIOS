@@ -1,0 +1,7 @@
+## PID with dimensional units
+fn pid(e: f64, i: f64, d: f64, kp: f64, ki: f64, kd: f64) -> f64 {
+    let p = kp * e;
+    let integral = ki * i;
+    let deriv = kd * d;
+    p + integral + deriv
+}
