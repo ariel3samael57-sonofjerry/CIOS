@@ -1,0 +1,6 @@
+fn vec_add(a: Vector[Unit], b: Vector[Unit]) -> Vector[Unit] {
+    if dim(a) != dim(b) { fail("dim mismatch") }
+    let r = Vector::new(dim(a))
+    for i in 0..dim(a) { r[i] = a[i] + b[i] }
+    r
+}
