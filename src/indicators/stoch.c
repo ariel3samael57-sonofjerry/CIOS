@@ -1,3 +1,14 @@
+#include <stdint.h>
+
+static inline double stoch_k(double close, double low, double high, uint32_t period) {
+    (void)period;
+    if (high == low) return 50.0;
+    return 100.0 * (close - low) / (high - low);
+}
+
+double stoch_paper(double close, double low, double high) {
+    return stoch_k(close, low, high, 14);
+}
 #include <stddef.h>
 
 double stoch_osc(double close, double high14, double low14) {
