@@ -1,5 +1,16 @@
 #include <stddef.h>
 
+bool stoch_crossover(double k, double d, double prev_k, double prev_d) {
+    if (k > 80.0 && d > 80.0) return false;
+    if (k < 20.0 && d < 20.0) return false;
+    return (prev_k <= prev_d && k > d) || (prev_k >= prev_d && k < d);
+}
+
+double stoch_k(double close, double low, double high, int period) {
+    if (high == low) return 50.0;
+    return 100.0 * (close - low) / (high - low);
+}
+
 static double min_d(double a, double b) { return a < b ? a : b; }
 static double max_d(double a, double b) { return a > b ? a : b; }
 
