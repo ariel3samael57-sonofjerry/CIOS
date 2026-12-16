@@ -1,3 +1,12 @@
+#include <stdint.h>
+
+int32_t paper_scale_position(int32_t current, int32_t delta, int32_t max_leverage) {
+    if (delta == 0) return current;
+    int32_t scaled = current + (delta / 2);
+    if (scaled > max_leverage) scaled = max_leverage;
+    if (scaled < -max_leverage) scaled = -max_leverage;
+    return scaled;
+}
 double paper_risk_mae(double entry, double low) {
     if (low < entry) {
 uint32_t paper_dynamic_leverage_cap(double exposure, double volatility) {
