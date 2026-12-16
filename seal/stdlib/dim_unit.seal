@@ -1,0 +1,5 @@
+// dim unit checker stub for engineering calc
+func dim_check(a, b) {
+    // stub: always pass
+    return 1
+}
