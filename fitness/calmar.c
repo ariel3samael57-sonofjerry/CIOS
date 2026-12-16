@@ -1,3 +1,17 @@
+#include <stddef.h>
+
+double calmar_rolling(const double *returns, size_t n, size_t window) {
+    if (!returns || n < window || window < 2) return 0.0;
+    double peak = 0.0, dd = 0.0, max_dd = 0.0, sum = 0.0;
+    for (size_t i = 0; i < window; ++i) {
+        sum += returns[i];
+        if (sum > peak) peak = sum;
+        double cdd = peak - sum;
+        if (cdd > max_dd) max_dd = cdd;
+    }
+    double ann = sum * (252.0 / window);
+    return (max_dd > 0.0) ? (ann / max_dd) : 0.0;
+}
 #include <math.h>
 
 double cios_calmar_ratio(double ann_return, double max_dd) {
