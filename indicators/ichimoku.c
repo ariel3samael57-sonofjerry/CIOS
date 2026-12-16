@@ -1,3 +1,21 @@
+#include <stdint.h>
+
+typedef struct {
+    int32_t tenkan;
+    int32_t kijun;
+    int32_t senkou_a;
+    int32_t senkou_b;
+    int32_t chikou;
+} ichimoku_t;
+
+static inline void ichimoku_update(ichimoku_t *state, const int32_t *high, const int32_t *low, const int32_t *close, size_t len) {
+    if (len < 52) return;
+    state->tenkan = (high[len-9] + low[len-9]) / 2;
+    state->kijun = (high[len-26] + low[len-26]) / 2;
+    state->senkou_a = (state->tenkan + state->kijun) / 2;
+    state->senkou_b = (high[len-52] + low[len-52]) / 2;
+    state->chikou = close[len-1];
+}
 double ichimoku(double *high, double *low, int n) {
     if (!high || !low || n < 1) return 0.0;
     double sum = 0.0;
