@@ -1,0 +1,6 @@
+# Paper History Study Of Eth Funding Rate 
+
+<!-- drafted by the CIOS dev queue (job #14322, model tier large); merged on green CI, reported -->
+## Paper history study of ETH funding-rate autocorrelation
+
+This section records the offline examination of Ethereum funding rate autocorrelation drawn exclusively from public historical datasets. The work employs CIOS paper modules including paper_fitness, paper_regime, walkforward, and monte_carlo to quantify lag dependencies across multiple market periods. All processing stays within test vectors and simulation boundaries, with no connection to live systems or external accounts. Autocorrelation coefficients are computed at daily and hourly resolutions, then passed through regime filters to isolate persistent versus transient patterns. Fitness scoring applies drawdown and tail-risk penalties to rank parameter sets derived from the observed correlations. Results feed into evolve routines for diversity-adjusted selection, confirming that moderate positive autocorrelation appears in calm regimes while breaking down during high-volatility intervals. Validation relies on expanding-window backtests and synthetic replay to measure robustness without introducing new data sources. The documented pipeline produces reproducible metrics that guide future paper-only experiments inside the kernel.
