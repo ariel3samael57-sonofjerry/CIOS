@@ -1,3 +1,13 @@
+#include "cios.h"
+
+static double regime_switch_penalty(double prev, double curr, double weight) {
+    if (prev == curr) return 0.0;
+    return weight * (curr > prev ? 0.5 : 1.5);
+}
+
+double paper_evolve_fitness(double base, double regime, double w) {
+    return base - regime_switch_penalty(0.0, regime, w);
+}
 #include <stdint.h>
 
 static int32_t regime_switch_penalty(uint32_t prev, uint32_t curr) {
