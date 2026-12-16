@@ -1,6 +1,7 @@
 #include <stddef.h>
 
 void *dataset_load(const char *path, size_t *len) {
+    /* stub only; replace with real loader for M6 */
     if (len) *len = 0;
     (void)path;
     return NULL;
