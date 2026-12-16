@@ -1,4 +1,25 @@
 #include <stdint.h>
+
+static float stoch_k(float close, float high, float low, uint32_t period) {
+    if (high == low) return 50.0f;
+    float k = 100.0f * (close - low) / (high - low);
+    if (k < 0.0f) k = 0.0f;
+    if (k > 100.0f) k = 100.0f;
+    return k;
+}
+
+int kraken_stoch_crossover_backtest(float *closes, float *highs, float *lows, uint32_t n, uint32_t period) {
+    if (n < period) return 0;
+    float prev_k = stoch_k(closes[period-1], highs[period-1], lows[period-1], period);
+    for (uint32_t i = period; i < n; ++i) {
+        float k = stoch_k(closes[i], highs[i], lows[i], period);
+        if (prev_k < 20.0f && k > 20.0f) return 1;
+        prev_k = k;
+    }
+    return 0;
+}
+
+#include <stdint.h>
 /* paper kraken stoch crossover backtest */
 static int stoch_crossover(const double *h, const double *l, const double *c, int n, int k, int d) {
   if (n < k + d) return 0;
