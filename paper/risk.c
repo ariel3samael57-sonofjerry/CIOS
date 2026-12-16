@@ -1,3 +1,12 @@
+#include <stdint.h>
+
+double paper_risk_atr_mult(double atr, double vol) {
+    if (vol <= 0.0) return 2.0;
+    double m = 1.5 + (atr / vol) * 0.5;
+    if (m < 1.0) m = 1.0;
+    if (m > 4.0) m = 4.0;
+    return m;
+}
 double conditional_var(double *losses, int n, double alpha) {
     double sum = 0.0; int cnt = 0;
 /* paper-only max drawdown circuit breaker stub */
