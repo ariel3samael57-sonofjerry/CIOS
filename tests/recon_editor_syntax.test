@@ -1,0 +1,6 @@
+recon_case: editor_integration
+  syntax: "recon { key: value }"
+  expect: parse_ok
+recon_case: editor_integration
+  syntax: "recon { key: [1,2] }"
+  expect: parse_ok
