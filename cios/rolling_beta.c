@@ -1,3 +1,14 @@
+double cios_rolling_beta(const double *a, const double *m, int len, int win) {
+  if (len < win || win < 2) return 0.0;
+  double sa = 0, sm = 0, cov = 0, var = 0;
+  for (int i = len - win; i < len; i++) { sa += a[i]; sm += m[i]; }
+  double ma = sa / win, mm = sm / win;
+  for (int i = len - win; i < len; i++) {
+    double da = a[i] - ma, dm = m[i] - mm;
+    cov += da * dm; var += dm * dm;
+  }
+  return var > 0 ? cov / var : 0.0;
+}
 #include <stddef.h>
 
 static double mean(const double *x, size_t n) {
