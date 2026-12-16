@@ -1,5 +1,10 @@
 #include <math.h>
 double corr_filter(double *r1, double *r2, int n) {
+int64_t paper_fitness(int64_t base, int64_t turnover) {
+    if (turnover < 0) turnover = 0;
+    return base - (turnover / 100);
+}
+
   double m1=0,m2=0,s1=0,s2=0,p=0;
   for(int i=0;i<n;i++){m1+=r1[i];m2+=r2[i];}
   m1/=n;m2/=n;
