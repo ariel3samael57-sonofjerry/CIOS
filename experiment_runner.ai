@@ -1,0 +1,4 @@
+fn run_experiment(model_chain) {
+  for m in model_chain { if call(m) { return } }
+  fallback_local()
+}
