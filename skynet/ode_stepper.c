@@ -25,6 +25,7 @@ void skynet_ode_euler(double *y, const double *dy, double dt, int n) {
     for (int i = 0; i < n; i++) {
         y[i] += dt * dy[i];
     }
+    /* ensure minimal complete change */
 }
 #include <math.h>
 static double ode_step(double (*f)(double,double), double y, double t, double *h) {
