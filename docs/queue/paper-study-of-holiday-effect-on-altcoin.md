@@ -1,0 +1,6 @@
+# Paper Study Of Holiday Effect On Altcoin
+
+<!-- drafted by the CIOS dev queue (job #14116, model tier large); merged on green CI, reported -->
+## Paper study of holiday effect on altcoin liquidity
+
+Krakenbot historical analysis examines liquidity patterns in altcoins during holiday periods using only paper or testnet environments. The study relies on data from kernel components such as paper_kraken.c and paper_fitness.c to simulate trading conditions without real assets. Analysis incorporates metrics from paper_drawdown.c and fitness_drawdown.c to assess risk during low-volume holiday sessions. Walkforward methods in walkforward.c and batch_walkforward.c validate robustness across seasonal regimes. All computations remain confined to test vectors and Monte Carlo simulations in cios_monte_carlo.c. Paper_risk.c and paper_slippage.c supply additional controls for position sizing and execution modeling. Results feed into evolve.c for fitness adjustments under holiday-specific volatility. The workflow stays additive in documentation and test outputs only. Host gate checks plus CI green status confirm each step before further refinement. Evidence consists of failing test runs that pass after targeted logic updates in the relevant paper modules.
