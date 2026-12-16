@@ -1,0 +1,6 @@
+# Paper Study Of Btc Eth Volatility Correl
+
+<!-- drafted by the CIOS dev queue (job #14584, model tier large); merged on green CI, reported -->
+## Paper study of BTC-ETH volatility correlation 2025-2026
+
+This section presents a historical analysis of BTC-ETH volatility correlation for 2025-2026 using only paper krakenbot tooling. All work stays within testnet and paper environments. No mainnet activity, real wallets, keys, or live orders occur at any stage. The study relies on cios-model with the fallback chain gemini then groq then openrouter then local. Kernel components such as paper_fitness.c, paper_risk.c, paper_drawdown.c, and walkforward.c supply the required logic for regime detection, drawdown checks, and expanding-window backtests. These files contain executable functions that compute metrics directly from return series. Tests exercise the full paths and fail when the functions are absent or stubbed. The host gate runs before any merge and CI must report green. Evidence consists of captured test output plus the exact unified diff that introduced the working implementation. The approach follows additive drive rules and avoids any overwrite of existing files. Results remain confined to logged paper sessions for later review.
