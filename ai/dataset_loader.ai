@@ -1,0 +1,5 @@
+load_dataset(path):
+  data = open(path)
+  return parse(data)
+
+parse(d): return d.splitlines()
