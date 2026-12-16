@@ -1,3 +1,11 @@
+#include <stddef.h>
+
+double cios_linreg_slope(const double *x, const double *y, size_t n) {
+    if (!x || !y || n < 2) return 0.0;
+    double sumx = 0, sumy = 0, sumxy = 0, sumx2 = 0;
+    for (size_t i = 0; i < n; i++) { sumx += x[i]; sumy += y[i]; sumxy += x[i]*y[i]; sumx2 += x[i]*x[i]; }
+    double den = n*sumx2 - sumx*sumx; return den == 0 ? 0.0 : (n*sumxy - sumx*sumy) / den;
+}
 #include <stdint.h>
 
 /* linear regression slope filter for paper Kraken evolve indicator */
