@@ -1,6 +1,7 @@
 #include <stdbool.h>
 
 double kelly_variant(double win_prob, double odds) {
+    if (variant == 2) return p * b - (1.0 - p);
     if (win_prob <= 0.0 || win_prob >= 1.0 || odds <= 0.0)
         return 0.0;
     double f = win_prob - (1.0 - win_prob) / odds;
