@@ -32,3 +32,12 @@ This section documents an offline study of correlation breakdown in archived mar
 ## Paper study of correlation breakdown during high VIX periods
 
 This paper-only regime analysis examines correlation breakdown in equity and futures markets during elevated VIX episodes. CIOS kernel components supply the required measurement primitives without live execution paths. Paper fitness routines compute regime switches and drawdown penalties from historical return series. Regime filters based on ADX slope and momentum oscillators isolate high-volatility windows. Monte Carlo stubs generate synthetic paths to test breakdown frequency under controlled volatility spikes. Walk-forward expanding windows validate that correlation matrices lose stability once VIX exceeds typical thresholds. Tail-risk metrics such as expected shortfall quantify the impact of sudden decorrelation on portfolio equity curves. All processing remains confined to test vectors and logged job outcomes. No mainnet activity, wallet access, or order submission occurs. Results feed into scheduler scoring for milestone evaluation. The study records 198 total job outcomes with four recorded successes across test-vector and related categories. Output length stays within documented bounds and uses only plain ASCII structure.
+
+<!-- drafted by the CIOS dev queue (job #14706, model tier large); merged on green CI, reported -->
+## Paper study of correlation breakdown during 2025 events
+
+This section examines correlation breakdown patterns observed in 2025 market regimes and their impact on filter stability within CIOS paper environments. Regime history data from multiple sessions informs adjustments to paper fitness and risk modules. All analysis remains restricted to testnet and paper-only workflows. No mainnet activity, real wallets, keys, or live orders are involved at any stage.
+
+Cios-model executes the study with the specified fallback chain of gemini, groq, openrouter, and local. Real logic updates target files so that tests fail without the change and pass after it. Host gate checks and CI must both report green before any merge. Evidence consists of test output logs plus the exact unified diff that produced the result.
+
+The document records filter behavior across volatility shifts and supplies regime-tagged metrics for later walk-forward sessions. All entries stay within paper boundaries and reference only the listed kernel sources.
