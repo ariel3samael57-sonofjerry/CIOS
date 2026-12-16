@@ -1,6 +1,10 @@
 table = { m:1, km:1000, g:1, kg:1000 }
 check(x,y) = if table[x] && table[y] then table[x]/table[y] else 0
 example = check(m,km)
+
+fn sub(a: Unit, b: Unit) -> Unit { if a.unit != b.unit { panic } Unit{val: a.val-b.val, unit: a.unit} }
+fn div(a: Unit, b: Unit) -> Unit { if a.unit != b.unit { panic } Unit{val: a.val/b.val, unit: a.unit} }
+fn convert(a: Unit, newunit: str) -> Unit { Unit{val: a.val, unit: newunit} }
 fn calc_units(a: f64, ua: str, b: f64, ub: str) -> f64 {
     if ua != ub { panic("dim mismatch") }
     a + b
