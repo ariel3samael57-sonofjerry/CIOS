@@ -7,6 +7,13 @@ func pid_controller(kp: unit, ki: unit, kd: unit, setpoint: f64) -> f64 {
     // minimal loop body (paper only)
     return kp * error + ki * integral + kd * derivative;
 }
+
+fn pid(err: f64, kp: f64, ki: f64, kd: f64, dt: f64, i: f64, prev: f64) -> (f64, f64, f64) {
+    let p = kp * err;
+    let i2 = i + ki * err * dt;
+    let d = kd * (err - prev) / dt;
+    (p + i2 + d, i2, err)
+}
   param Kp, Ki, Kd : float
   state integral, prev_err : float = 0.0
   func step(err : float, dt : float) : float
