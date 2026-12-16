@@ -1,0 +1,7 @@
+// type checker test for numeric literals
+let i: int = 42
+let f: float = 3.14
+let h: hex = 0xFF
+assert type(i) == int
+assert type(f) == float
+assert type(h) == hex
