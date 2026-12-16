@@ -1,5 +1,14 @@
 #include <stdint.h>
 
+void paper_kraken_synth(uint64_t *buf, size_t n, uint64_t seed) {
+    uint64_t s = seed;
+    for (size_t i = 0; i < n; i++) {
+        s = s * 6364136223846793005ULL + 1;
+        buf[i] = s;
+    }
+}
+#include <stdint.h>
+
 static uint64_t permute(uint64_t x, uint32_t seed) {
     x ^= (uint64_t)seed * 6364136223846793005ULL;
     x = (x << 13) | (x >> 51);
