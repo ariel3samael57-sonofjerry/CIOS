@@ -1,5 +1,21 @@
 #include <stdint.h>
 
+void paper_keltner_channel(const double *close, const double *high, const double *low,
+                           double *upper, double *middle, double *lower,
+                           size_t n, double ema_period, double atr_mult) {
+    if (n == 0) return;
+    double ema = close[0];
+    double atr = high[0] - low[0];
+    for (size_t i = 1; i < n; ++i) {
+        ema = ema + (close[i] - ema) / ema_period;
+        double tr = high[i] - low[i];
+        atr = atr + (tr - atr) / ema_period;
+        middle[i] = ema;
+        upper[i] = ema + atr * atr_mult;
+        lower[i] = ema - atr * atr_mult;
+    }
+}
+
 typedef struct {
     double middle;
     double upper;
