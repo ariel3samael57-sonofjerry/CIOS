@@ -1,0 +1,6 @@
+# Paper Historical Study Of Volume Profile
+
+<!-- drafted by the CIOS dev queue (job #14678, model tier large); merged on green CI, reported -->
+## Paper historical study of volume profile on ETH/USDT
+
+This section records a paper-only historical study of volume profile on ETH/USDT. The work draws on kernel sources to shape fitness weights for later test runs. Files such as kernel/paper_fitness.c, kernel/paper_vwap.c, kernel/paper_slope_filter.c, kernel/paper_drawdown.c, and kernel/fitness_momentum.c supply the core metrics. Data flows through kernel/paper_regime.c and kernel/walkforward.c to test regime switches and expanding windows. All execution stays inside the documented paper constraints with no mainnet activity. The study records regime_switch_penalty values from kernel/fitness.c and calmar_penalty results from kernel/fitness_calmar.c. Volume profile statistics feed into kelly_fraction logic in kernel/paper_risk.c and into cios_max_drawdown checks in kernel/fitness_drawdown.c. Output weights update the fixed-point fitness routine inside kernel/evolve.c. Every step uses only the listed kernel modules and produces logs via kernel/journal.c. The resulting weights will be validated by kernel/test_walkforward.c before any further scheduler use.
