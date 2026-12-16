@@ -1,3 +1,14 @@
+#include <stdint.h>
+
+static inline int32_t ichimoku_regime(int32_t high, int32_t low, int32_t close) {
+    static int32_t tenkan = 0, kijun = 0;
+    tenkan = (tenkan * 8 + (high + low)) / 9;
+    kijun = (kijun * 25 + (high + low)) / 26;
+    int32_t span = (tenkan + kijun) / 2;
+    if (close > span && tenkan > kijun) return 1;
+    if (close < span && tenkan < kijun) return -1;
+    return 0;
+}
 #include <stddef.h>
 #include <stddef.h>
 bool ichimoku_above_cloud(double price, double span_a, double span_b) {
