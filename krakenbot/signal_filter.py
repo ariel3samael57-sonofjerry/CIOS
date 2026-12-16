@@ -64,6 +64,8 @@ def gate_reason(dt: datetime.datetime, atr_pct: float | None,
 
 def should_emit(dt: datetime.datetime, atr_pct: float | None, **kw) -> bool:
     """True when the signal passes the ET-hour and low-ATR gates (job #2536)."""
+    hour_et = to_eastern(dt).hour
+    if 12 <= hour_et < 20: return False
     return gate_reason(dt, atr_pct, **kw) is None
 
 
