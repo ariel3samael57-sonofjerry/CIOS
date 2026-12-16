@@ -1,5 +1,10 @@
 #include <stdint.h>
 
+int32_t paper_risk_partial_profit(int32_t pos, int32_t pct) {
+    if (pct <= 0 || pct > 100) return 0;
+    return (pos * pct) / 100;
+}
+
 static uint64_t session_vol = 0;
 
 uint64_t paper_risk_volume(uint64_t delta, uint64_t sess_limit) {
