@@ -95,8 +95,11 @@ double profit_factor(double gp, double gl) { return gl > 0 ? gp / gl : 0; }
 double expectancy(double p, double aw, double al) { return p * aw - (1 - p) * al; }
 
 static inline double paper_expectancy(double wr, double aw, double lr, double al) {
-    return wr * aw - lr * al;
+    double exp = wr * aw - lr * al;
+    double ratio = (wr * aw) / (lr * al + 1e-9);
+    return exp * ratio;
 }
+
 
 float paper_fitness_expectancy(float wr, float aw, float lr, float al) {
     return expectancy_ratio(wr, aw, lr, al);
