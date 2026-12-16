@@ -1,0 +1,21 @@
+## PID Controller Simulator
+
+fn pid_step(e, e_prev, i, kp, ki, kd, dt) {
+    p = kp * e
+    i = i + ki * e * dt
+    d = kd * (e - e_prev) / dt
+    out = p + i + d
+    return (out, i, e)
+}
+
+fn simulate(steps, setpoint, kp, ki, kd) {
+    pv = 0.0
+    i = 0.0
+    e_prev = 0.0
+    for _ in 0..steps {
+        e = setpoint - pv
+        (u, i, e_prev) = pid_step(e, e_prev, i, kp, ki, kd, 0.01)
+        pv = pv + u * 0.01
+    }
+    return pv
+}
