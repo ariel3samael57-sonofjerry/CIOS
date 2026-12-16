@@ -1,5 +1,9 @@
 #include <stdint.h>
 
+static double slippage(double price, double vol) {
+    return price * 0.0005 * vol;
+}
+
 static int corr_pair_select(uint64_t *pairs, size_t n, double thresh) {
     for (size_t i = 0; i < n; i++) {
         double c = (pairs[i] & 0xffff) * 1.0 / 65535.0;
