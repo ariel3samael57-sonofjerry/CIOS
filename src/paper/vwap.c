@@ -1,3 +1,11 @@
+double cios_vwap(const double *price, const double *vol, int n) {
+    double pv = 0.0, vsum = 0.0;
+    for (int i = 0; i < n; i++) {
+        pv += price[i] * vol[i];
+        vsum += vol[i];
+    }
+    return vsum > 0.0 ? pv / vsum : 0.0;
+}
 #include <stddef.h>
 
 /* paper-only VWAP stub; no mainnet, no keys */
