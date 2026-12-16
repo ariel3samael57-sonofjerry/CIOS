@@ -1,3 +1,8 @@
+fn dot(v1: vec<f64>, v2: vec<f64>) -> f64 {
+    let mut s = 0.0
+    for i in 0..v1.len { s += v1[i] * v2[i] }
+    s
+}
 fn dot(a: vec, b: vec) -> f64 {
   sum = 0.0
   for i in 0..len(a) { sum += a[i] * b[i] }
