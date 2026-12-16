@@ -1,0 +1,6 @@
+# Draft Numerics Rigor Spec For Cios Linea
+
+<!-- drafted by the CIOS dev queue (job #14415, model tier large); merged on green CI, reported -->
+## Draft numerics rigor spec for CIOS linear algebra module
+
+This document outlines requirements for adding a linear algebra module to the CIOS kernel sources in kernel/. The module must supply real fixed-point matrix operations and vector routines that compile under freestanding C11 without external libraries. All numeric paths require explicit error bounds, overflow checks, and regime-switch handling drawn from existing fitness and paper-risk files. Development stays restricted to paper or testnet environments with no live execution paths. Model queries follow the ordered fallback of cios-model, gemini, groq, openrouter, then local inference. Acceptance demands that new tests fail before the change lands, pass after, and produce green CI output plus host-gate confirmation. Evidence consists of captured test logs and the exact diff that introduced the logic. The implementation must remain additive, avoid any secret material, and keep total source growth minimal while meeting the documented precision targets for each supported architecture.
