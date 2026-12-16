@@ -1,0 +1,6 @@
+## rigid body example
+linalg matrix4 rotate = mat4_rot_z(0.1)
+units force = newton(5.0)
+body = rigid_body(pos=vec3(0,0,0), mass=1.0)
+body.apply_force(force, vec3(1,0,0))
+body.integrate(0.01, rotate)
