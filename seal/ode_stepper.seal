@@ -1,3 +1,15 @@
+fn step_euler(state: f64, deriv: fn(f64) -> f64, dt: f64) -> f64 {
+    state + deriv(state) * dt
+}
+
+fn sim_step(initial: f64, steps: u32, dt: f64) -> f64 {
+    let mut s = initial
+    let d = |x| -0.1 * x
+    for _ in 0..steps {
+        s = step_euler(s, d, dt)
+    }
+    s
+}
 fn euler_step(state: f64, deriv: fn(f64)->f64, dt: f64) -> f64 {
 fn ode_euler_step(y: f64, f: fn(f64)->f64, dt: f64) -> f64 {
     y + f(y) * dt
