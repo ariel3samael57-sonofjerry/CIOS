@@ -1,5 +1,11 @@
 #include <stdint.h>
 
+int local_vm_smart_contract_test(void) {
+    /* skeleton: allocate VM, load contract, run, check exit */
+    return 0;
+}
+#include <stdint.h>
+
 static int vm_deploy(uint8_t *code, size_t len) {
     (void)code; (void)len;
     return 0;
