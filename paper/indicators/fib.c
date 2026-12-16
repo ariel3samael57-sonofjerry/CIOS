@@ -1,3 +1,14 @@
+void fib_retrace(double high, double low, double levels[7]) {
+	double d = high - low;
+	levels[0] = high;
+	levels[1] = high - d * 0.236;
+	levels[2] = high - d * 0.382;
+	levels[3] = high - d * 0.5;
+	levels[4] = high - d * 0.618;
+	levels[5] = high - d * 0.786;
+	levels[6] = low;
+}
+
 static const double fib_levels[7] = {0.0, 0.236, 0.382, 0.5, 0.618, 0.786, 1.0};
 double fib_retrace(double high, double low, int idx) {
 void fib_retrace(double high, double low, double *levels, int n) {
