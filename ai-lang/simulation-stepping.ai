@@ -1,0 +1,9 @@
+## stepping harness
+step(model, dt):
+  physics_integrate(model.state, dt)
+  model.t += dt
+  return model
+
+run(model, steps, dt):
+  for _ in range(steps): model = step(model, dt)
+  return model
