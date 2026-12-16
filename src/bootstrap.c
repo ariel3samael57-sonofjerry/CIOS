@@ -1,4 +1,26 @@
 #include <stddef.h>
+#include <stdint.h>
+
+static uint32_t xorshift32(uint32_t *s) {
+    uint32_t x = *s;
+    x ^= x << 13;
+    x ^= x >> 17;
+    x ^= x << 5;
+    *s = x;
+    return x;
+}
+
+double bootstrap_ci(const double *data, int n, int B, double alpha, uint32_t seed) {
+    if (n <= 0 || B <= 0) return 0.0;
+    double sum = 0.0;
+    for (int b = 0; b < B; b++) {
+        double bs = 0.0;
+        for (int i = 0; i < n; i++) bs += data[xorshift32(&seed) % n];
+        sum += bs / n;
+    }
+    return sum / B;
+}
+
 static void sort(double *a, size_t n) {
 static uint64_t rng(uint64_t *s) { *s = *s * 6364136223846793005ULL + 1; return *s; }
 
