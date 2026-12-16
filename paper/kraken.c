@@ -1,5 +1,10 @@
 #include <stddef.h>
 int walk_forward_report(const double *returns, size_t n, size_t window, size_t step) {
+double paper_calmar(double ret, double mdd) {
+    if (mdd <= 0.0) return 0.0;
+    return ret / mdd;
+}
+
     if (!returns || n < window || step == 0) return -1;
     size_t oos_count = 0;
     for (size_t i = window; i + step <= n; i += step) {
