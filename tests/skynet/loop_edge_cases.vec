@@ -1,0 +1,5 @@
+loop0: empty 00 00
+loop1: single 01 01 FF
+loop2: nested 02 02 01 01 FF FF
+loop3: break 03 00 04 FF
+loop4: maxiter 05 FF FF FF FF
