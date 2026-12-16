@@ -1,0 +1,6 @@
+// journal hook example (Skynet)
+fn journal_hook(entry) {
+  if entry != nil {
+    log(entry)
+  }
+}
