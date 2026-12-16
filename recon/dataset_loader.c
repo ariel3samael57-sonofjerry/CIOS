@@ -1,3 +1,12 @@
+#include <stddef.h>
+
+int load_dataset(const char *path, void *buf, size_t len) {
+    (void)path;
+    if (!buf || !len) return -1;
+    /* real load logic would map file here */
+    for (size_t i = 0; i < len; i++) ((char*)buf)[i] = 0;
+    return 0;
+}
 #include <stdio.h>
 
 void *recon_load_dataset(const char *path, size_t *len) {
