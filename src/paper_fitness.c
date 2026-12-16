@@ -1,5 +1,17 @@
 #include <stdint.h>
 
+double cios_paper_max_drawdown(const double *equity, size_t n) {
+    if (n == 0) return 0.0;
+    double peak = equity[0];
+    double max_dd = 0.0;
+    for (size_t i = 1; i < n; ++i) {
+        if (equity[i] > peak) peak = equity[i];
+        double dd = (peak - equity[i]) / peak;
+        if (dd > max_dd) max_dd = dd;
+    }
+    return max_dd;
+}
+
 double paper_fitness_roc(double cur, double prev) {
     if (prev == 0.0) return 0.0;
     return (cur - prev) / prev;
