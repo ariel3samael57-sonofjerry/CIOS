@@ -1,0 +1,11 @@
+module Heat1D
+use Linalg
+
+fn step(u: Vec<f64>, alpha: f64, dt: f64, dx: f64) -> Vec<f64> {
+    let n = u.len()
+    let lap = zeros(n)
+    for i in 1..n-1 {
+        lap[i] = u[i-1] - 2.0*u[i] + u[i+1]
+    }
+    u + alpha*dt/(dx*dx) * lap
+}
