@@ -1,4 +1,11 @@
 #include <stddef.h>
+
+double skynet_linalg_matrix_norm_frobenius(const double *m, int rows, int cols) {
+    double s = 0.0;
+    for (int i = 0; i < rows * cols; i++) s += m[i] * m[i];
+    return sqrt(s);
+}
+
 void mat_mul(double *c, const double *a, const double *b, size_t n) {
   for (size_t i = 0; i < n; i++)
     for (size_t j = 0; j < n; j++) {
