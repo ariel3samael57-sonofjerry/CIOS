@@ -1,5 +1,12 @@
 #include "ichimoku.h"
 
+bool ichimoku_cloud_breakout(const double *close, const double *senkou_a, const double *senkou_b, int len) {
+    if (len < 2) return false;
+    double prev_cloud = (senkou_a[len-2] + senkou_b[len-2]) / 2.0;
+    double curr_cloud = (senkou_a[len-1] + senkou_b[len-1]) / 2.0;
+    return (close[len-2] <= prev_cloud) && (close[len-1] > curr_cloud);
+}
+
 void ichimoku_cloud(const double *high, const double *low, const double *close,
 }
 
