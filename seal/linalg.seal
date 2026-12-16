@@ -1,3 +1,10 @@
+fn cross(a: vec3, b: vec3) -> vec3 {
+    vec3(
+        a.y*b.z - a.z*b.y,
+        a.z*b.x - a.x*b.z,
+        a.x*b.y - a.y*b.x
+    )
+}
 fn linalg_solve_circuit(A: matrix, b: vec) -> vec {
   let m = a.len();
   let n = b[0].len();
