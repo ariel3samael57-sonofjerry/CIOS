@@ -56,6 +56,12 @@ double cios_paper_cvar(const double *returns, uint32_t n, double alpha) {
 }
 #include <stdbool.h>
 
+bool paper_drawdown_guard(double equity, double peak, double max_dd) {
+    if (peak <= 0.0) return false;
+    double dd = (peak - equity) / peak;
+    return dd > max_dd;
+}
+
 typedef struct {
     double peak;
     double max_dd;
