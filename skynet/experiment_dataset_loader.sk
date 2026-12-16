@@ -1,0 +1,5 @@
+load_dataset(path) {
+  if (!path) return null
+  data = read(path)
+  return parse(data)
+}
