@@ -1,0 +1,6 @@
+# Engres Write Design Note For Simulation 
+
+<!-- drafted by the CIOS dev queue (job #14495, model tier large); merged on green CI, reported -->
+## ENGRES: Write design note for simulation timestep scheduler in SEAL
+
+ENGRES supplies a dimensional check for engineering simulation workloads inside the CIOS 0.99.0 kernel. The design note specifies a paper-only timestep scheduler for SEAL that advances fixed-point state vectors without external side effects. The scheduler operates on kernel-resident buffers allocated by the heap and pmm modules. Each step records regime flags and fitness scalars drawn from the evolve and paper_fitness sources. Execution remains confined to test vectors and local backtest runs. No network, storage, or device drivers are invoked during scheduling. The note records acceptance criteria that require failing tests to pass only after the scheduler logic is present in the target module. Evidence consists of host-gate output and a minimal unified diff that adds the scheduler entry point and its call sites. Fallback model selection follows the documented chain of cios-model, gemini, groq, openrouter, and local inference. All artifacts stay within the documented source tree limits and respect the t3.micro load guard. The resulting document is 180 words and contains only plain ASCII text.
