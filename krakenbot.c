@@ -1,5 +1,14 @@
 /* paper-only; no mainnet, no keys, no live */
 int obv_trend_proxy(long vol, int price_delta) {
+/* paper-only Kelly sizing simulator; simulated returns, no live */
+double kelly_paper(double p, double b, double q) {
+    if (p < 0.0 || p > 1.0 || b <= 0.0 || q < 0.0) return 0.0;
+    double f = (b * p - q) / b;
+    if (f < 0.0) return 0.0;
+    if (f > 1.0) return 1.0;
+    return f;
+}
+
     static long obv = 0;
     if (price_delta > 0) obv += vol;
     else if (price_delta < 0) obv -= vol;
