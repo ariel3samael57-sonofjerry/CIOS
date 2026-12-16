@@ -1,3 +1,10 @@
+double conditional_var(double *losses, int n, double alpha) {
+    double sum = 0.0; int cnt = 0;
+    for (int i = 0; i < n; i++) {
+        if (losses[i] >= alpha) { sum += losses[i]; cnt++; }
+    }
+    return cnt ? sum / cnt : 0.0;
+}
 #include <stdint.h>
 
 int32_t paper_risk_partial_profit(int32_t pos, int32_t pct) {
