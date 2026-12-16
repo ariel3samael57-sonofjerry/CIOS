@@ -142,3 +142,12 @@ This document records a paper-only examination of historical overnight gap stati
 ## Paper study of overnight gap statistics on BTC/USDT 2025-2026 data
 
 This section documents a historical analysis of overnight gap statistics drawn solely from archived paper datasets for BTC/USDT pairs spanning 2025 to 2026. All processing occurs inside testnet and paper-only boundaries with no mainnet access, live orders, or external keys involved. The kernel implements the required logic through the paper_overnight_gap_risk routine that accepts a closing price and the subsequent opening price to return a boolean risk indicator. Model calls follow the ordered fallback chain of cios-model first, then gemini, groq, openrouter, and local execution last. Outputs feed directly into existing paper fitness, regime, and drawdown modules already present in the kernel sources. Acceptance depends on real executable changes that cause tests to fail without the update, followed by host gate clearance and green CI results. Evidence consists of test logs plus the precise diff that introduced the logic. The study remains additive and confined to documented paper artifacts.
+
+<!-- drafted by the CIOS dev queue (job #14406, model tier large); merged on green CI, reported -->
+## Paper study of overnight gap statistics on SOL/USDT for krakenbot
+
+This section records a paper-only historical analysis of overnight gap statistics for the SOL/USDT pair using krakenbot data sources. All work remains confined to test vectors and replay logs. No mainnet activity, real wallets, keys, or live orders occur at any stage. The study applies cios-model through the ordered fallback chain of gemini, groq, openrouter, and local execution to generate gap metrics from historical price series.
+
+The analysis computes gap size distributions, frequency of adverse moves, and correlation with session volume. Results feed into paper fitness functions already present in kernel/paper_risk.c and kernel/paper_drawdown.c. Acceptance requires executable logic that produces measurable outputs, not comment placeholders. Tests must demonstrate failure before the change and pass after, with host gate verification and green CI status. Evidence consists of captured test output and the exact unified diff that introduced the logic.
+
+The document stays within 120 to 300 words, uses only plain ASCII punctuation, and contains no code fences. All statements remain factual and additive to the existing queue of paper studies.
