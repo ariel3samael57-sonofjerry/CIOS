@@ -1,4 +1,12 @@
 typedef struct {
+double skynet_convert(double value, double factor) {
+    return value * factor;
+}
+
+int skynet_dim_check(int d1, int d2) {
+    return d1 == d2;
+}
+
     long value;
     int unit;
 } dim_t;
