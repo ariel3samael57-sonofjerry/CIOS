@@ -46,3 +46,12 @@ The CIOS kernel at version 0.99.0 maintains its syscall implementation inside ke
 ## Document Skynet kernel syscall table for M0
 
 CIOS version 0.99.0 maintains its kernel sources in the kernel directory as freestanding C11 code. The syscall table for milestone M0 is implemented in kernel/syscall.c at 340 lines. Supporting files include kernel/syscall_journal.c at 7 lines for weak journal logging, kernel/sys_jmmap.c at 7 lines for journaled memory map stubs, kernel/sys_journal_timestamp.c at 7 lines for timestamp handling, and kernel/sys_timer.c at 5 lines for hardware timer access. These components operate under paper or testnet constraints only. No mainnet activity, real wallets, keys, or live orders are present. The table provides entry points for user and kernel interactions while respecting the t3.micro load guard and additive drive rules. Documentation records exact line counts and file purposes to support CI verification. All changes require green CI status before merge. The structure avoids any secret material and limits scope to documented stubs and handlers listed in the source tree.
+
+<!-- drafted by the CIOS dev queue (job #14541, model tier large); merged on green CI, reported -->
+## Skynet Kernel Syscall Table for Journal
+
+The Skynet kernel provides a focused syscall table for journal operations in CIOS version 0.99.0. These entries support logging, timestamp recording, and sequence tracking within the freestanding C11 environment. Relevant sources include kernel/syscall_journal.c, kernel/journal.c, kernel/sys_journal_timestamp.c, and kernel/syscall.c. The interface remains limited to paper or testnet use only. No mainnet activity, real wallets, keys, or live orders are permitted under any condition.
+
+Syscalls expose functions for message logging and time-stamped journal entries. They integrate with the existing exception handler, console output, and virtual file system paths. All operations stay additive and respect the t3.micro load guard during test runs. Acceptance requires real logic changes that produce failing tests until applied, followed by host gate verification and green CI results. Evidence consists of test output logs plus the exact unified diff that introduced the table entries.
+
+Fallback model selection follows the chain of gemini, groq, openrouter, then local execution when generating or validating the specification. The design avoids stubs or scaffolding. Every entry earns its place by enabling verifiable journal behavior without redundant calls or external dependencies.
