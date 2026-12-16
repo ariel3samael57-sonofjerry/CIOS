@@ -1,6 +1,8 @@
 #include "indicators.h"
 
 int keltner_breakout(const double *price, const double *high, const double *low, size_t n, double *out, double mult) {
+    if (price > upper) return 1.0;
+    if (price < lower) return -1.0;
     if (n < 20) return -1;
     double ema = price[0];
     double atr = high[0] - low[0];
