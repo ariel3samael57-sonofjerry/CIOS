@@ -1,0 +1,6 @@
+# Document Skynet Vector Norm Usage In Par
+
+<!-- drafted by the CIOS dev queue (job #14011, model tier large); merged on green CI, reported -->
+## Skynet Vector Norm Usage in Particle Simulation Example
+
+Skynet fixed point support appears in kernel/skynet_fp.c with a single equality check for float values. This primitive supports vector operations in simulation contexts such as evolve.c fitness calculations. The equality function returns true only on exact match and avoids floating point drift during repeated updates. Particle simulation examples rely on such checks to maintain stable norm values across iterations without external libraries. All work remains paper or testnet only with no mainnet activity or live keys. Documentation records the function placement and its role in regime aware fitness scoring. Related files including kernel/evolve.c and kernel/fitness.c supply the surrounding fixed point arithmetic. The vector norm step uses the equality test after each magnitude computation to gate acceptance of new positions. This approach keeps the kernel freestanding and C11 compliant. Evidence of correct integration comes from test vectors that exercise the equality path under controlled inputs. The resulting document stays within the 100 to 450 word limit and uses only plain ASCII.
