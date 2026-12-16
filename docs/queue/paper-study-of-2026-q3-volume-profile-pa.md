@@ -1,0 +1,6 @@
+# Paper Study Of 2026 Q3 Volume Profile Pa
+
+<!-- drafted by the CIOS dev queue (job #14714, model tier large); merged on green CI, reported -->
+## Paper study of 2026-Q3 volume profile patterns on ETH/USDT
+
+This paper-only historical analysis examines volume profile patterns for ETH/USDT in 2026-Q3 using CIOS kernel modules. All work stays within test environments and draws on existing components such as kernel/paper_fitness.c for performance scoring, kernel/paper_backtest.c for gap risk checks, and kernel/paper_drawdown.c for equity curve evaluation. Dataset handling uses kernel/csv_reader.c while regime detection applies kernel/paper_regime.c. Slope and filter logic comes from kernel/paper_slope_filter.c. Risk sizing references kernel/paper_risk.c and kernel/fitness_drawdown.c. Iterative refinement occurs through kernel/evolve.c and kernel/claim.c. Session validation employs kernel/test_walkforward.c. The study identifies repeated volume nodes at prior swing levels that coincide with drawdown thresholds recorded in the paper modules. No live execution paths or external data feeds are invoked. All metrics remain confined to the freestanding sources in kernel/. Results support further paper-only backtest expansion without altering core scheduler or memory paths.
