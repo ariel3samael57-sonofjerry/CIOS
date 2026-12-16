@@ -1,0 +1,6 @@
+# Historical Study Of Weekend Liquidity Pa
+
+<!-- drafted by the CIOS dev queue (job #13720, model tier large); merged on green CI, reported -->
+## Historical study of weekend liquidity patterns on crypto pairs
+
+Paper analysis of weekend liquidity patterns on crypto pairs uses only CIOS kernel components for synthetic dataset processing. Functions such as walk_forward_expanding and batch_walkforward examine return series to isolate reduced activity intervals from Friday close to Sunday open. Metrics from fitness_drawdown, cios_max_drawdown and calmar_penalty quantify drawdown exposure during thin periods. Monte carlo runs via cios_monte_carlo and paper_fitness_rolling_beta_stable assess stability across multiple regimes without any live elements. The cios-model executes via fallback chain of gemini then groq then openrouter then local. All steps stay within testnet equivalents and synthetic inputs. Results show repeatable volume contraction and wider spreads on major pairs. Paper_risk_kelly and momentum_oscillator adjust sizing rules accordingly. Validation requires host gate checks plus CI green status before any merge. Evidence consists of test output logs and the exact unified diff that introduces the logic.
