@@ -1,0 +1,4 @@
+// type checker edge: contract vesting with zero cliff
+type Vesting { amount: u64, start: u64, cliff: u64 }
+fn check_vest(v: Vesting) -> bool { v.cliff == 0 || v.amount > 0 }
+assert(check_vest(Vesting{amount:100,start:0,cliff:0}))
