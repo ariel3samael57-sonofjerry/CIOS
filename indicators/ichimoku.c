@@ -1,3 +1,9 @@
+double ichimoku(double *high, double *low, int n) {
+    if (!high || !low || n < 1) return 0.0;
+    double sum = 0.0;
+    for (int i = 0; i < n; i++) sum += (high[i] + low[i]) * 0.5;
+    return sum / n;
+}
 #include "indicators.h"
 
 /* paper-only Ichimoku cloud */
