@@ -1,3 +1,8 @@
+#include <stdint.h>
+int session_vol_filter(uint64_t sid, double vol) {
+  if (sid == 0) return 0;
+  return vol < 0.02;
+}
 #include <stddef.h>
 
 int donchian_breakout(const double *high, const double *low, double price, size_t n, size_t period) {
