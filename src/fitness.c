@@ -1,5 +1,9 @@
 #include <stdint.h>
 
+double fitness(double pf, double mdd) {
+    if (mdd <= 0.0) mdd = 0.0001;
+    return pf / (1.0 + mdd);
+}
 double multi_fitness(double ret, double dd, double w) {
     if (dd < 0.0) dd = 0.0;
     return ret - w * dd;
