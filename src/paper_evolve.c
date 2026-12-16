@@ -1,5 +1,11 @@
 #include <stdint.h>
 
+static int32_t regime_switch_penalty(uint32_t prev, uint32_t curr) {
+    if (prev == curr) return 0;
+    return 100; /* paper-only fitness weight */
+}
+#include <stdint.h>
+
 /* MACD histogram filter for paper-evolve candidate selection */
 bool paper_evolve_macd_filter(double macd_hist, double threshold) {
     if (macd_hist > threshold) {
