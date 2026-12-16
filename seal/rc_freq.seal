@@ -1,0 +1,12 @@
+fn freq_response(r c f):
+    omega = 2 * 3.14159 * f
+    denom = 1 + (omega * r * c) * (omega * r * c)
+    mag = 1 / sqrt(denom)
+    phase = -atan(omega * r * c)
+    return mag, phase
+
+fn step_sim(steps):
+    for i in 0..steps:
+        f = 10 ** (i / 2.0)
+        m, p = freq_response(1000, 1e-6, f)
+        print(f, m, p)
