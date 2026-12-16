@@ -1,0 +1,6 @@
+clock = { step: 0, hooks: [] }
+fn step_hook(h) { clock.hooks += [h] }
+fn tick() {
+  clock.step += 1
+  for h in clock.hooks { h(clock.step) }
+}
