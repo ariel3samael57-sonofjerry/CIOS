@@ -1,4 +1,12 @@
 module PID
+func pid_controller(kp: unit, ki: unit, kd: unit, setpoint: f64) -> f64 {
+    // unit checks on gains
+    assert_unit(kp, "gain");
+    assert_unit(ki, "gain/time");
+    assert_unit(kd, "gain*time");
+    // minimal loop body (paper only)
+    return kp * error + ki * integral + kd * derivative;
+}
   param Kp, Ki, Kd : float
   state integral, prev_err : float = 0.0
   func step(err : float, dt : float) : float
