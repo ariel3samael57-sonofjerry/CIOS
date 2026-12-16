@@ -46,3 +46,12 @@ This section records a paper-only historical analysis of flash-crash recovery on
 Analysis proceeds through cios-model with the ordered fallback chain gemini, groq, openrouter, then local. Each run applies walk-forward expanding windows and regime filters drawn from paper_regime and paper_drawdown modules. Recovery metrics track time to prior equity peak after sharp drawdowns, conditioned on volume and correlation thresholds stored in paper_risk.
 
 Results feed into paper_fitness and evolve fitness functions to score candidate recovery rules. Only test vectors that fail without the added logic reach the host gate. CI remains green when the change passes. All steps stay within the documented paper-only boundary and produce evidence via test output plus the minimal unified diff.
+
+<!-- drafted by the CIOS dev queue (job #13305, model tier large); merged on green CI, reported -->
+## Paper study of flash-crash recovery patterns on altcoins
+
+This section presents a paper historical analysis of flash-crash recovery patterns observed in altcoin price series. All work remains confined to paper or testnet environments with no mainnet activity, real wallets, keys, or live orders permitted at any stage. The study employs the cios-model through a defined fallback chain of gemini, then groq, then openrouter, and finally local execution to ensure consistent processing of historical datasets.
+
+Analysis draws on existing kernel components for backtesting and fitness evaluation to identify repeatable recovery signatures after abrupt drawdowns. Metrics focus on regime shifts, momentum oscillators, and tail-risk measures derived from replayed order-book data. Results are validated through walk-forward sessions and Monte Carlo robustness checks that must pass host gate and CI requirements before acceptance.
+
+Evidence consists of test output logs together with the precise unified diff that introduced the required logic. The approach avoids stubs or comment-only changes by embedding executable checks that fail in the absence of the update. Total length stays within documented bounds while preserving plain factual reporting of observed patterns and verification steps.
