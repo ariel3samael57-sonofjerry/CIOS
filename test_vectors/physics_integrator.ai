@@ -1,0 +1,7 @@
+## basic physics integrator test vectors
+step_euler: [pos=0,vel=1,dt=1] -> pos=1
+step_euler: [pos=0,vel=2,dt=0.5] -> pos=1
+step_verlet: [pos=0,vel=1,acc=0,dt=1] -> pos=1
+assert: all steps match expected without drift >1e-9
+fallback: gemini->groq->openrouter->local
+mode: paper simulation only
