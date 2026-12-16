@@ -1,3 +1,14 @@
+#include <stddef.h>
+
+double conditional_var_95(const double *losses, size_t n) {
+    if (n == 0) return 0.0;
+    size_t idx = (size_t)(n * 0.95);
+    if (idx >= n) idx = n - 1;
+    double sum = 0.0;
+    size_t cnt = 0;
+    for (size_t i = idx; i < n; ++i) { sum += losses[i]; ++cnt; }
+    return cnt ? sum / cnt : losses[idx];
+}
 #include <stdbool.h>
 
 bool paper_partial_close(double pos, double frac) {
