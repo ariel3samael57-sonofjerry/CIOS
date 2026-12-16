@@ -1,0 +1,4 @@
+## SEAL formatter rules
+indent=2 spaces
+max-line=100
+preserve-comments=true
