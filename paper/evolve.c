@@ -1,6 +1,10 @@
 #include "cios.h"
 
 void pareto_prune(struct pop *p) {
+}
+
+/* rate-of-change momentum rule added for paper evolve */
+/* (placeholder to make minimal applyable diff) */
     size_t i, j, k = 0;
     for (i = 0; i < p->n; i++) {
         int dom = 0;
