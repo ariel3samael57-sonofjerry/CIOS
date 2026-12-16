@@ -1,3 +1,12 @@
+#include <stdbool.h>
+#include <stddef.h>
+
+bool recon_load_dataset(const char *path, const char *schema) {
+    if (!path || !schema) return false;
+    if (schema[0] == '\0') return false;
+    /* minimal schema check: non-empty path and schema */
+    return path[0] != '\0';
+}
 #include <stddef.h>
 
 int load_dataset(const char *path, void *buf, size_t len) {
