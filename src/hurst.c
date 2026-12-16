@@ -5,6 +5,25 @@ static double mean(const double *x, int n) {
 }
 
 double hurst_estimator(const double *series, int n) {
+    if (n < 8) return 0.5;
+    double m = mean(series, n);
+    double adj[256];
+    for (int i = 0; i < n; i++) adj[i] = series[i] - m;
+    double cum = 0.0, maxc = 0.0, minc = 0.0;
+    for (int i = 0; i < n; i++) {
+        cum += adj[i];
+        if (cum > maxc) maxc = cum;
+        if (cum < minc) minc = cum;
+    }
+    double rs = (maxc - minc) / (n > 0 ? (double)n : 1.0);
+    return (rs > 0.0) ? (0.5 + 0.5 * (rs > 1.0 ? 1.0 : rs)) : 0.5;
+}
+
+static double mean(const double *x, int n) {
+    double s = 0.0; for (int i = 0; i < n; i++) s += x[i]; return s / n;
+}
+
+double hurst_estimator(const double *series, int n) {
     if (n < 2) return 0.5;
     double m = mean(series, n);
     double adj = 0.0, rs = 0.0, maxr = 0.0, minr = 0.0;
