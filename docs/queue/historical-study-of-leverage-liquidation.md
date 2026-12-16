@@ -1,0 +1,6 @@
+# Historical Study Of Leverage Liquidation
+
+<!-- drafted by the CIOS dev queue (job #13735, model tier large); merged on green CI, reported -->
+## Historical study of leverage liquidations clustering on ETH
+
+This paper report examines patterns in leverage liquidations on ETH using only testnet and paper data sources. Analysis draws from CIOS kernel modules such as paper_risk.c, paper_drawdown.c, and fitness_drawdown.c to simulate clustering events without live execution. Historical replay via walkforward_paper_session and monte_carlo_robustness functions shows liquidation clusters forming during high-volatility regimes identified by adx_slope_threshold_walker. Metrics include cios_max_drawdown and paper_mae computed on synthetic equity curves from synth_mean_reversion. All runs stay within paper_position_manager and risk_paper limits to avoid any mainnet exposure. Results indicate clusters peak when momentum_oscillator crosses thresholds combined with kelly_fraction adjustments. CIOS evolve.c fitness scoring ranks these patterns by base return minus turnover penalty. Test vectors confirm the logic produces repeatable outputs only on paper datasets. The study supports further refinement in paper_kraken_backtest for regime-aware filters. Total word count remains controlled for clarity.
