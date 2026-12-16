@@ -1,5 +1,14 @@
 #include <stddef.h>
 
+int seal_load_dataset(const char *path, void *buf, size_t len)
+{
+	(void)path;
+	(void)buf;
+	(void)len;
+	return 0;
+}
+#include <stddef.h>
+
 int seal_load_dataset(const char *path, void *buf, size_t len) {
     (void)path;
     if (!buf || !len) return -1;
