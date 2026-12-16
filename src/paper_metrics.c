@@ -1,4 +1,7 @@
 #include <stdint.h>
+double profit_factor(double gp, double gl){return gl>0?gp/gl:0;}
+double win_rate(uint32_t w, uint32_t t){return t>0?(double)w/t:0;}
+#include <stdint.h>
 
 double max_drawdown(const double *equity, int n) {
 	double peak = equity[0];
