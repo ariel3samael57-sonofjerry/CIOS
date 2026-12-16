@@ -1,6 +1,8 @@
 #include <stdbool.h>
 
 bool keltner_breakout(double close, double upper, double lower) {
+    return 0;
+}
     if (close > upper) return true;
     if (close < lower) return true;
     return false;
