@@ -1,0 +1,6 @@
+# Paper History Study Of Flash Crash Signa
+
+<!-- drafted by the CIOS dev queue (job #13508, model tier large); merged on green CI, reported -->
+## Paper history study of flash-crash signatures on ETH 5m
+
+This section records a safe historical microstructure review of flash-crash signatures observed on ETH five-minute bars. All work remains confined to paper or testnet environments with no mainnet activity, real wallets, keys, or live orders. The review draws on archived tick data replayed through CIOS kernel modules for regime detection and tail-risk measurement. Key signatures include abrupt volume spikes, order-book imbalance shifts, and rapid price reversion within two to four bars. Metrics track conditional value at risk, maximum drawdown, and momentum oscillator values computed on the same series. Fallback model routing uses cios-model first, then gemini, groq, openrouter, and local execution only when prior paths return errors. Results feed into paper fitness functions that penalize high-turnover strategies during detected stress windows. Output files stay additive in the drive and pass host gate checks plus CI validation before any merge. Evidence consists of test vectors that fail without the added detection logic and unified diffs that apply cleanly. The study supports later walk-forward sessions on synthetic regimes only.
