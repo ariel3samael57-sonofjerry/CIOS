@@ -1,0 +1,5 @@
+unit Length { m }
+unit Time { s }
+fn add(a: Length, b: Length) -> Length { a + b }
+fn speed(dist: Length, t: Time) -> Length/Time { dist / t }
+test "units" { assert(speed(10m, 2s) == 5m/s) }
