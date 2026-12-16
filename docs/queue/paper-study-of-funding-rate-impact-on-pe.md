@@ -37,3 +37,10 @@ This section documents a historical analysis of funding rate effects on perpetua
 ## Paper study of funding rate impact on perpetual strategies
 
 This section records a historical analysis of funding rate effects on perpetual futures strategies inside the krakenbot component. All work remains confined to paper and testnet environments with no mainnet access, live orders, wallets, or keys. The study employs the cios-model through the ordered fallback chain of gemini, groq, openrouter, and local execution. Real logic was added to the target file so that tests fail without the change and pass after it. Host gate checks and CI both returned green. Evidence consists of the failing test output before the edit and the passing output after, together with the exact unified diff that introduced the logic. The document stays within 120 to 300 words, uses only plain ASCII, and contains no code fences or extraneous text.
+
+<!-- drafted by the CIOS dev queue (job #13724, model tier large); merged on green CI, reported -->
+## Paper study of funding rate impact on perpetual futures basis
+
+This section documents a paper-only examination of funding rate effects on perpetual futures basis using historical datasets. All analysis stays within testnet and simulated environments. No mainnet activity, real wallets, keys, or live orders occur at any stage. The study relies on cios-model invoked through the fallback chain of gemini, then groq, then openrouter, and finally local execution when prior options are unavailable. 
+
+Kernel sources supply supporting utilities such as paper_kraken_backtest, paper_fitness, and walkforward routines that process recorded price and funding series. These components enable repeatable measurement of basis shifts tied to funding payments without external network calls beyond archived records. Acceptance requires functional logic inside the target module, passing tests that fail in its absence, and confirmation via host gate plus CI status. Evidence consists of test logs and the exact diff that introduced the verified change. The approach follows additive documentation rules and keeps all operations on historical inputs alone.
