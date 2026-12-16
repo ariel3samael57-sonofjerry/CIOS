@@ -1,0 +1,6 @@
+# Paper Study Of Btc Order Flow Toxicity M
+
+<!-- drafted by the CIOS dev queue (job #13990, model tier large); merged on green CI, reported -->
+## Paper study of BTC order-flow toxicity metrics 2026-Q3
+
+This section records a historical review of BTC order-flow toxicity metrics from 2026-Q3 public datasets. Analysis stayed within paper and testnet bounds using CIOS kernel components for computation. The study applied walkforward and monte-carlo routines from kernel/paper_backtest.c and kernel/cios_monte_carlo.c to replay sequences without live execution. Toxicity signals were derived from volume-synchronized imbalance measures on archived tick data. Fitness scoring drew on kernel/paper_fitness.c and kernel/fitness_drawdown.c to rank regime stability across expanding windows. All runs executed under the scheduler with host gate checks and CI verification. Results showed elevated toxicity clusters during high-volatility intervals, consistent with prior published observations. No mainnet access, keys, or real orders occurred at any stage. The review produced only additive documentation updates and confirmed test passage on synthetic replay sets. Evidence consists of logged job outcomes and the corresponding unified diff that introduced the section.
