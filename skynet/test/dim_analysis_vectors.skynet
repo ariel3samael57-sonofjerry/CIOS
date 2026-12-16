@@ -1,0 +1,6 @@
+## dim check vectors
+add: [L] + [L] -> [L]
+mul: [L] * [T] -> [LT]
+fail: [M] + [L] -> err
+pow: [L]^2 -> [L2]
+div: [LT] / [T] -> [L]
