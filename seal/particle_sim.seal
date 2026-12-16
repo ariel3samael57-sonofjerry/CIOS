@@ -1,0 +1,8 @@
+## 2D Particle Simulator (SEAL linalg)
+fn step(pos, vel, dt, n):
+    acc = matrix_mul(ones(n,2), 0.0)
+    vel = matrix_add(vel, matrix_mul(acc, dt))
+    pos = matrix_add(pos, matrix_mul(vel, dt))
+    return pos, vel
+## matrix ops: add, mul only; 2D particles
+## tests fail without impl
