@@ -1,5 +1,19 @@
 #include <stdint.h>
 
+static int32_t mean_rev(int32_t price, int32_t mean, int32_t thresh) {
+    int32_t d = price - mean;
+    if (d > thresh) return -1;
+    if (d < -thresh) return 1;
+    return 0;
+}
+
+int paper_backtest_pairs(void) {
+    int32_t btc = 60000, eth = 3000, m_btc = 61000, m_eth = 2900, t = 500;
+    int s_btc = mean_rev(btc, m_btc, t);
+    int s_eth = mean_rev(eth, m_eth, t);
+    return (s_btc == -1 && s_eth == 1) ? 1 : 0;
+}
+
 void paper_backtest_equity_curve(const double *equity, size_t n) {
     if (!equity || n < 2) return;
     for (size_t i = 0; i < n; i++) {
