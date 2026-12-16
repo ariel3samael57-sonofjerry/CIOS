@@ -1,3 +1,15 @@
+#include "cios.h"
+
+void pareto_prune(struct pop *p) {
+    size_t i, j, k = 0;
+    for (i = 0; i < p->n; i++) {
+        int dom = 0;
+        for (j = 0; j < p->n; j++)
+            if (dominates(p->ind[j], p->ind[i])) { dom = 1; break; }
+        if (!dom) p->ind[k++] = p->ind[i];
+    }
+    p->n = k;
+}
 #include <stdint.h>
 
 uint32_t evolve_param_bounds(uint32_t v, uint32_t lo, uint32_t hi) {
