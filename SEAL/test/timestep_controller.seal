@@ -1,0 +1,8 @@
+timestep 0.001
+controller pid
+input step 1.0
+output stable 0.01
+timestep 0.01
+controller pid
+input step 1.0
+output stable 0.05
