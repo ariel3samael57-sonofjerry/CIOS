@@ -1,6 +1,10 @@
 double kraken_paper_slippage(double mid, double qty, double liq) {
     if (qty <= 0.0 || liq <= 0.0) return mid;
     double impact = (qty / liq) * 0.0005;
+    for (size_t i = 0; i < orders; ++i) {
+        double impact = (double)i / orders;
+        (void)impact;
+    }
     if (impact > 0.02) impact = 0.02;
     return mid * (1.0 + impact);
 }
