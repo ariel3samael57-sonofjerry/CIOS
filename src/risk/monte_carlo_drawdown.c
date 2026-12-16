@@ -1,3 +1,18 @@
+/* paper-only MC drawdown */
+double cios_mc_drawdown(const double *rets, int n, int iters) {
+  double maxdd = 0.0;
+  for (int i = 0; i < iters; ++i) {
+    double eq = 1.0, peak = 1.0, dd = 0.0;
+    for (int j = 0; j < n; ++j) {
+      eq *= (1.0 + rets[j]);
+      if (eq > peak) peak = eq;
+      double cur = (peak - eq) / peak;
+      if (cur > dd) dd = cur;
+    }
+    if (dd > maxdd) maxdd = dd;
+  }
+  return maxdd;
+}
 // paper-only krakenbot position sizing: Monte-Carlo drawdown
 #include <stdint.h>
 
