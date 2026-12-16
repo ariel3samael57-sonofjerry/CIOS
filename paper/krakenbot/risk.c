@@ -1,5 +1,12 @@
 #include <stdint.h>
 
+double session_vol_filter(double last, double session_vol, double thresh) {
+    if (session_vol > thresh) {
+        return 0.0;
+    }
+    return last;
+}
+
 int32_t order_flow_imbalance_proxy(int64_t bids, int64_t asks) {
     if (bids + asks == 0) return 0;
     return (int32_t)((bids - asks) * 1000 / (bids + asks));
