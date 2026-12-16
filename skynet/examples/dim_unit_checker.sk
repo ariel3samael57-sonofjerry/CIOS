@@ -1,0 +1,7 @@
+## Dimensional Unit Checker
+fn check_units(a, b):
+  if dim(a) != dim(b):
+    fail("mismatch")
+  return a + b
+## sim app example
+test: check_units(1m, 2m) == 3m
