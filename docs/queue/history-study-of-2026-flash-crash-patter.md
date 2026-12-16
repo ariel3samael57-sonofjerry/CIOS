@@ -1,0 +1,6 @@
+# History Study Of 2026 Flash Crash Patter
+
+<!-- drafted by the CIOS dev queue (job #13245, model tier large); merged on green CI, reported -->
+## History study of 2026 flash-crash patterns for krakenbot risk
+
+This paper-only study examines volatility clustering in simulated 2026 flash-crash events for krakenbot risk evaluation. All work stays inside testnet and paper trading bounds with no mainnet activity, real wallets, keys, or live orders permitted. The analysis draws on existing CIOS kernel components for drawdown measurement, correlation limits, and regime detection to identify repeated price-drop clusters. Simulated equity curves reveal that sharp declines often group within narrow time windows when momentum indicators exceed defined thresholds. Fitness scoring and partial-profit models help quantify exposure without altering production paths. Walkforward sessions and Monte Carlo runs supply repeated validation passes that fail when clustering logic is removed. The resulting patterns support refined risk budgets that remain fully contained in the kernel simulation layer. Evidence consists of test outputs and targeted changes that pass host gates and CI checks only after the clustering rules activate.
