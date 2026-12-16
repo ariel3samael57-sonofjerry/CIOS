@@ -1,3 +1,17 @@
+#include <stdint.h>
+
+static int linalg_matmul_checked(const double *a, const double *b, double *c,
+                                 uint32_t m, uint32_t n, uint32_t p) {
+    if (!a || !b || !c || m == 0 || n == 0 || p == 0) return -1;
+    for (uint32_t i = 0; i < m; i++) {
+        for (uint32_t j = 0; j < p; j++) {
+            double s = 0.0;
+            for (uint32_t k = 0; k < n; k++) s += a[i*n+k] * b[k*p+j];
+            c[i*p+j] = s;
+        }
+    }
+    return 0;
+}
 #include <stdbool.h>
 
 bool invert_2x2(const double m[4], double inv[4]) {
