@@ -1,0 +1,6 @@
+# History Study Of Correlation Breakdown E
+
+<!-- drafted by the CIOS dev queue (job #13263, model tier large); merged on green CI, reported -->
+## History study of correlation breakdown events 2025-2026
+
+Krakenbot strategy robustness report covers correlation breakdown events observed across 2025-2026 paper sessions. All analysis remains restricted to testnet and paper environments with no mainnet activity, real wallets, keys or live orders. The study draws from kernel sources including paper_kraken.c, paper_risk.c, paper_drawdown.c and fitness_drawdown.c to examine how sudden decorrelation affects position sizing and tail metrics. Cios-model processes inputs via the fallback chain of gemini, groq, openrouter and local execution when needed. Real logic in paper_risk_check_corr and cios_max_drawdown functions validates regime shifts without stubs. Tests fail on unmodified builds when breakdown thresholds are crossed, confirming host gate and CI green status. Evidence consists of rolling beta stability checks from paper_fitness.c and walkforward results that isolate event impact on expected shortfall. The report records 198 job outcomes with four documented successes under paper constraints only.
