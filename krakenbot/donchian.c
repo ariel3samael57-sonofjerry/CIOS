@@ -1,3 +1,17 @@
+#include <stdint.h>
+
+static int32_t donchian_breakout(const int32_t *hi, const int32_t *lo, int32_t close, int n) {
+    if (n < 2) return 0;
+    int32_t maxh = hi[0];
+    int32_t minl = lo[0];
+    for (int i = 1; i < n; ++i) {
+        if (hi[i] > maxh) maxh = hi[i];
+        if (lo[i] < minl) minl = lo[i];
+    }
+    if (close > maxh) return 1;
+    if (close < minl) return -1;
+    return 0;
+}
 #include <stddef.h>
 void donchian(const double *h, const double *l, size_t n, size_t m,
               double *u, double *d, double *mid) {
