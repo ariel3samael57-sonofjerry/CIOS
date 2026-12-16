@@ -1,0 +1,11 @@
+unit Fixed = int64 scaled 1e9
+
+fn add(a: Fixed, b: Fixed) -> Fixed {
+    return Fixed(a.raw + b.raw)
+}
+
+fn checked_mul(a: Fixed, b: Fixed) -> Option<Fixed> {
+    let r = a.raw * b.raw / 1e9
+    if overflow(r) { return None }
+    return Some(Fixed(r))
+}
