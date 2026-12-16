@@ -1,3 +1,11 @@
+#include <stdbool.h>
+
+bool skynet_sim_step(double *state, double vel, double dt, double *err_bound) {
+  if (!state || !err_bound || dt <= 0.0) return false;
+  *state += vel * dt;
+  *err_bound = 0.005 * dt;
+  return true;
+}
 void cios_sim_step(void) {
 	/* paper-only stub */
 	(void)0;
