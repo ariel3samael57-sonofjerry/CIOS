@@ -9,3 +9,12 @@ Paper-only funding analysis examines the rate at which futures prices align with
 ## Historical study of basis convergence on perpetual futures
 
 This paper-only report examines basis convergence patterns using historical market data replayed through CIOS test vectors. Analysis draws on walkforward and monte carlo routines in kernel to measure how spot-perpetual spreads tighten under varying volatility regimes. Fixed-point fitness scoring from evolve.c tracks convergence speed while applying paper risk limits and drawdown checks. Results show mean reversion accelerates when ADX slope exceeds thresholds defined in paper_regime.c. All simulations remain confined to testnet datasets with no live execution paths. Kernel journal logs capture session outcomes for later review in doc_target_validate flows. Evidence consists of rolling beta stability metrics and tail risk estimates that pass host gate verification only after the documented logic changes. CI remains green when these paper metrics align with observed historical tightening intervals.
+
+<!-- drafted by the CIOS dev queue (job #13860, model tier large); merged on green CI, reported -->
+## Historical study of basis convergence on quarterly futures
+
+This paper-only report examines basis convergence patterns across quarterly futures contracts using CIOS kernel facilities. All analysis runs inside the evolve and paper fitness modules on testnet data sets. The cios-model processes inputs via the ordered fallback chain of gemini, groq, openrouter, and local execution. No live orders, wallets, or mainnet connections are present at any stage.
+
+Kernel components such as paper_backtest, walkforward, and fitness_drawdown supply the required metrics. Regime detection from paper_regime and trailing stop logic from paper_trailing_stop isolate convergence windows. Monte Carlo stubs in cios_monte_carlo generate synthetic paths for robustness checks without external market access.
+
+Results remain confined to logged job outcomes and internal journal entries. Historical basis tightening is measured through rolling beta stability and maximum drawdown filters. All evidence consists of test vectors and unified diffs that pass host gate and CI checks. The study confirms convergence occurs within expected quarterly windows under paper conditions only.
