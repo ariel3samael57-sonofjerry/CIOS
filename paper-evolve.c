@@ -1,3 +1,12 @@
+#include <stdint.h>
+
+static int corr_pair_select(uint64_t *pairs, size_t n, double thresh) {
+    for (size_t i = 0; i < n; i++) {
+        double c = (pairs[i] & 0xffff) * 1.0 / 65535.0;
+        if (c < thresh) pairs[i] = 0;
+    }
+    return 0;
+}
 static long obv(long close, long vol, long prev_close, long prev_obv) {
     if (close > prev_close) return prev_obv + vol;
     if (close < prev_close) return prev_obv - vol;
