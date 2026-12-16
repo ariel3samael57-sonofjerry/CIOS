@@ -1,0 +1,6 @@
+## PID step in AI lang
+pid_step(e, i, pe, kp, ki, kd, dt):
+  i = i + e * dt
+  d = (e - pe) / dt
+  out = kp*e + ki*i + kd*d
+  return out, i, e
