@@ -1,0 +1,7 @@
+fn test_qr_decomp() {
+  let m = matrix([[12, -51, 4], [6, 167, -68], [-4, 24, -41]])
+  let (q, r) = qr(m)
+  assert(approx(q * r, m))
+  assert(approx(q.T * q, eye(3)))
+  assert(upper_tri(r))
+}
