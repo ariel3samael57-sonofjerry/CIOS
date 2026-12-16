@@ -1,0 +1,5 @@
+unit Length : meter
+unit Time : second
+unit Mass : kilogram
+fn add_length(a: Length, b: Length) -> Length { a + b }
+fn mul_time_mass(t: Time, m: Mass) -> (Time, Mass) { (t, m) }
