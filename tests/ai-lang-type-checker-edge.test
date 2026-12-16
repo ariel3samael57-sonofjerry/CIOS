@@ -1,0 +1,10 @@
+## AI lang type-checker edge cases
+
+nil: type error on void assign
+fn: arity mismatch on call
+rec: cycle detect on struct
+arr: index out of range static
+union: tag mismatch on match
+poly: unbound var in infer
+lit: overflow on int const
+cast: incompatible ptr types
