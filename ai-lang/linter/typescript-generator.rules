@@ -1,0 +1,8 @@
+## typescript generator linter
+no mainnet, no live keys, no start-live
+require paper or testnet only
+ban real wallet ops and order submission
+enforce cios-model fallback: gemini, groq, openrouter, local
+flag any direct host call without gate
+require test that fails without rule
+accept only unified diff patches with green CI
