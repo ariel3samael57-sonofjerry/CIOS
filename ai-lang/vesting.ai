@@ -1,0 +1,7 @@
+## Vesting Schedule (testnet)
+name: minimal-linear
+cliff: 0d
+duration: 365d
+mode: linear
+chain: testnet
+note: paper only
