@@ -1,3 +1,6 @@
+/* Paper Kraken: consecutive win streak limit fitness term */
+static int win_streak_limit = 3;
+int kraken_fitness_streak(int wins) { return wins > win_streak_limit ? 0 : 1; }
 #include <stdint.h>
 
 static int32_t kraken_fitness(int32_t base, int32_t drawdown) {
