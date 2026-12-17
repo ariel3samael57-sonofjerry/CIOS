@@ -1,0 +1,6 @@
+# Seal Design Doc For Resource Handle Type
+
+<!-- drafted by the CIOS dev queue (job #4351, model tier large); merged on green CI, reported -->
+## SEAL: Design doc for resource handle types
+
+SEAL defines resource handle types as an additive language feature for the CIOS kernel. Handles represent kernel objects such as buffers, devices, and memory regions without exposing raw pointers. Each handle carries a type tag and reference count managed by the existing heap and slab allocators in kernel/heap.c and kernel/slab.c. Creation occurs through syscall paths already present in kernel/syscall.c. Release decrements the count and returns the object to the free list when zero is reached. The design stays within freestanding C11 limits and targets testnet or paper evaluation only. Handles integrate with the virtual file system layer in kernel/vfs.c and the process table in kernel/proc.c. No mainnet deployment or live keys are involved. The feature reuses the journal and eventfd mechanisms for audit trails. Validation occurs via static analysis stubs and walk-forward tests already logged in the scheduler. This approach keeps changes minimal and additive while respecting load limits on t3.micro instances.
