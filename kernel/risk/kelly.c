@@ -1,4 +1,13 @@
 /* Kelly-criterion position sizing stub for paper risk module.
+double kelly_fraction(double win_prob, double odds) {
+    if (win_prob <= 0.0 || win_prob >= 1.0 || odds <= 0.0) return 0.0;
+    double q = 1.0 - win_prob;
+    double f = (odds * win_prob - q) / odds;
+    if (f < 0.0) return 0.0;
+    if (f > 1.0) return 1.0;
+    return f;
+}
+
  * Freestanding C11, no libc. Paper/testnet only. */
 double kelly_fraction(double p, double b) {
     if (p <= 0.0 || b <= 0.0) return 0.0;
