@@ -1,0 +1,5 @@
+## resistor network
+linear-solve missing
+report: solver primitive absent
+fallback: cios-model gemini groq openrouter local
+end
