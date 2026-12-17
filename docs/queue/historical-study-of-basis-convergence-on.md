@@ -18,3 +18,12 @@ This paper-only report examines basis convergence patterns across quarterly futu
 Kernel components such as paper_backtest, walkforward, and fitness_drawdown supply the required metrics. Regime detection from paper_regime and trailing stop logic from paper_trailing_stop isolate convergence windows. Monte Carlo stubs in cios_monte_carlo generate synthetic paths for robustness checks without external market access.
 
 Results remain confined to logged job outcomes and internal journal entries. Historical basis tightening is measured through rolling beta stability and maximum drawdown filters. All evidence consists of test vectors and unified diffs that pass host gate and CI checks. The study confirms convergence occurs within expected quarterly windows under paper conditions only.
+
+<!-- drafted by the CIOS dev queue (job #15156, model tier large); merged on green CI, reported -->
+## Historical study of basis convergence on futures pairs
+
+CIOS supports paper analysis of basis convergence on futures pairs through its kernel components for fitness evaluation and regime detection. Files such as paper_fitness.c, paper_kraken.c, and fitness_drawdown.c supply the core metrics for returns, drawdown, and correlation checks. These integrate with evolve.c to run fixed-point fitness calculations that penalize turnover and volatility. 
+
+Paper_regime.c and walkforward.c enable regime-strat tests on historical price series without live execution. The system records outcomes in journal.c and uses monte_carlo.c for robustness sampling under testnet conditions only. Acceptance requires real logic paths that produce measurable fitness scores, verified by test output showing convergence deltas before and after changes. 
+
+Host gate checks plus CI green status confirm each run stays within t3.micro limits. Evidence consists of logged job results and unified diffs that apply cleanly. All work remains additive, paper-only, and free of any mainnet references or external keys.
