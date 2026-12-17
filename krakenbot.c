@@ -1,5 +1,18 @@
 #include <stddef.h>
 
+int donchian_breakout(const int32_t *high, const int32_t *low, int n, int period) {
+    if (n < period) return 0;
+    int32_t hh = high[n-period];
+    int32_t ll = low[n-period];
+    for (int i = n-period+1; i < n; i++) {
+        if (high[i] > hh) hh = high[i];
+        if (low[i] < ll) ll = low[i];
+    }
+    if (high[n-1] > hh) return 1;
+    if (low[n-1] < ll) return -1;
+    return 0;
+}
+
 void krakenbot_backtest_csv(const char *rows[], size_t n) {
     for (size_t i = 0; i < n; i++) {
         const char *p = rows[i];
