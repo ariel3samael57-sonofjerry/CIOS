@@ -1,0 +1,7 @@
+## testnet multisig template
+contract MultiSig {
+  owners: list[addr]
+  threshold: u8
+  fn propose(tx) { if testnet() { emit Proposal } }
+  fn approve(id) { if count >= threshold { exec } }
+}
