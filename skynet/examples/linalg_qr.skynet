@@ -1,0 +1,13 @@
+fn qr(A: matrix) -> (matrix, matrix) {
+  let m = rows(A)
+  let n = cols(A)
+  let Q = eye(m)
+  let R = copy(A)
+  for k = 0; k < n; k = k + 1 {
+    let x = col(R, k)
+    let v = householder(x, k)
+    R = apply_house(R, v, k)
+    Q = apply_house(Q, v, k)
+  }
+  return (Q, R)
+}
