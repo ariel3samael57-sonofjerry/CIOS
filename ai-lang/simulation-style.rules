@@ -1,0 +1,6 @@
+## AI Lang Simulation Formatter Rules
+indent=4 spaces
+max_line=80
+no_tabs=true
+brace_style=same_line
+no_trailing_ws=true
