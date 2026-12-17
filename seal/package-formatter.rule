@@ -1,0 +1,3 @@
+## SEAL source indentation
+rule: indent=4 spaces
+package: apply to all .seal files
