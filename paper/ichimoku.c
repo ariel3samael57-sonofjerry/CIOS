@@ -1,4 +1,23 @@
 #include <stdint.h>
+#include <stddef.h>
+static void maxmin(const double *h, const double *l, size_t n, size_t p, double *ten, double *kij) {
+  for (size_t i = p; i < n; ++i) {
+    double mx = h[i], mn = l[i];
+    for (size_t j = 1; j < p; ++j) { if (h[i-j] > mx) mx = h[i-j]; if (l[i-j] < mn) mn = l[i-j]; }
+    if (p == 9) *ten = (mx + mn) / 2; else *kij = (mx + mn) / 2;
+  }
+}
+void ichimoku_cloud(const double *high, const double *low, const double *close, size_t n, double *span_a, double *span_b) {
+  if (n < 52) return;
+  double ten = 0, kij = 0;
+  maxmin(high, low, n, 9, &ten, &kij);
+  maxmin(high, low, n, 26, &ten, &kij);
+  maxmin(high, low, n, 52, &ten, &kij);
+  for (size_t i = 0; i < n - 26; ++i) {
+    span_a[i] = (ten + kij) / 2;
+    span_b[i] = (high[i] + low[i]) / 2; /* placeholder for 52-period */
+  }
+}
 
 typedef struct {
 }
