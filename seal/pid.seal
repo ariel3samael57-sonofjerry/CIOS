@@ -1,4 +1,12 @@
 module PID
+type Gain = float64 with unit
+func step(kp: Gain, ki: Gain, kd: Gain, e: float64, i: float64, d: float64) -> float64
+  return kp*e + ki*i + kd*d
+end
+test "unit-checked" do
+  assert step(1.0, 0.1, 0.01, 2.0, 0.5, 10.0) == 2.2
+end
+module PID
 func pid_controller(kp: unit, ki: unit, kd: unit, setpoint: f64) -> f64 {
     // unit checks on gains
     assert_unit(kp, "gain");
