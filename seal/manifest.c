@@ -1,5 +1,15 @@
 #include <stddef.h>
 
+typedef struct { const char *name; const char *ver; } pkg_manifest;
+
+int seal_parse_manifest(const char *buf, size_t len, pkg_manifest *out) {
+    if (!buf || !out || len < 8) return -1;
+    out->name = buf;
+    out->ver = buf + 4;
+    return 0;
+}
+#include <stddef.h>
+
 int seal_parse_manifest(const char *buf, size_t len) {
     if (!buf || !len) return -1;
     size_t i = 0;
