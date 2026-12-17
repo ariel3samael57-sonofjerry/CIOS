@@ -1,3 +1,12 @@
+#include <stdint.h>
+
+static uint64_t session_vol = 0;
+
+int krakenbot_paper_filter(uint64_t vol) {
+    if (session_vol + vol > 1000000ULL) return 0;
+    session_vol += vol;
+    return 1;
+}
 #include <stdbool.h>
 
 bool pivot_reversal(double prev_high, double prev_low, double high, double low, double close) {
