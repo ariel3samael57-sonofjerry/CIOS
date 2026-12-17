@@ -1,3 +1,13 @@
+#include <stdint.h>
+
+double paper_expectancy(double win_rate, double avg_win, double avg_loss) {
+	return win_rate * avg_win - (1.0 - win_rate) * avg_loss;
+}
+
+double paper_profit_factor(double gross_profit, double gross_loss) {
+	if (gross_loss == 0.0) return 0.0;
+	return gross_profit / gross_loss;
+}
 double paper_fitness(double base, double pf, double rf) {
     if (pf < 0.0) pf = 0.0;
     if (rf < 0.0) rf = 0.0;
