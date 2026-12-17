@@ -1,0 +1,6 @@
+# Paper Study Of Correlation Matrices For 
+
+<!-- drafted by the CIOS dev queue (job #15428, model tier large); merged on green CI, reported -->
+## Paper study of correlation matrices for altcoin pairs
+
+Historical correlation reports for paper krakenbot rely on kernel components that compute pairwise values across altcoin price series. Files such as kernel/paper_kraken_filter.c supply a correlation routine that accepts two return arrays and a length parameter. Kernel/risk.c exposes risk_check_correlation to enforce limits before any position sizing step. These routines operate only on synthetic or replayed data sets stored in RAM or journal logs. No live market access occurs. Paper-only safeguards in kernel/paper_risk.c and kernel/paper_position_manager.c cap leverage and reject high-correlation pairs that exceed preset thresholds. Kernel/evolve.c records fitness scores that penalize turnover arising from correlated moves. All paths remain inside the freestanding C11 kernel tree under version 0.99.0. Test vectors exercise the correlation gate on fixed return sequences and confirm rejection when limits are breached. CI runs require green status on host gate checks before any merge. The study therefore isolates matrix construction to paper data flows, ensuring repeatable offline analysis without external dependencies.
