@@ -1,0 +1,6 @@
+## VestingScheduleTest
+fn vest(addr, amount, cliff, duration) {
+  if (block.time < cliff) { revert }
+  released = amount * (block.time - cliff) / duration
+  transfer(addr, released)
+}
