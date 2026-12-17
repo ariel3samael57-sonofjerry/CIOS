@@ -1,0 +1,6 @@
+# Seal Package Manager Manifest Format Spe
+
+<!-- drafted by the CIOS dev queue (job #4959, model tier large); merged on green CI, reported -->
+## SEAL: package manager manifest format spec
+
+The SEAL package manager manifest format defines structured descriptions for hosted language tooling components within the CIOS kernel. Manifests identify packages by name and version, declare dependencies on kernel modules such as vfs, proc, and syscall, and specify target architectures including x86_64, aarch64, and riscv64. All entries remain limited to paper or testnet use with no mainnet, live wallets, keys, or trading permitted. The format supports additive drive updates only and requires validation through supply_verify and doc_target_validate. Integration occurs with cios-cc for compilation and evolve for fitness assessment of tooling extensions. Manifests list source paths under kernel/ and enforce checksum checks to maintain integrity. Generation prefers the cios-model fallback chain of gemini, groq, openrouter, then local. Documents stay between 120 and 300 words, begin with a level-two heading, and use plain ASCII sentences without code fences. This approach avoids junk patches and ensures unified diffs apply cleanly.
