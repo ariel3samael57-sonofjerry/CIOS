@@ -1,0 +1,7 @@
+fn run_stem_dataset_experiment(dataset_path: str, model_chain: list) -> result {
+    load_dataset(dataset_path)
+    for model in model_chain {
+        if run_experiment(model) { return success }
+    }
+    fail("all models exhausted")
+}
