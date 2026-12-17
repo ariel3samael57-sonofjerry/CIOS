@@ -1,5 +1,17 @@
 #include <math.h>
 
+void seal_linalg_matmul4_fixed(int32_t c[16], const int32_t a[16], const int32_t b[16]) {
+    for (int i = 0; i < 4; i++) {
+        for (int j = 0; j < 4; j++) {
+            int64_t s = 0;
+            for (int k = 0; k < 4; k++) {
+                s += (int64_t)a[i*4+k] * b[k*4+j];
+            }
+            c[i*4+j] = (int32_t)(s >> 16);
+        }
+    }
+}
+
 typedef struct { float x, y, z; } vec3;
 
 static inline vec3 vec3_rotate_x(vec3 v, float a) {
