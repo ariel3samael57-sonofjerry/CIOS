@@ -1,0 +1,13 @@
+fn fsm_step(state: u32, event: u32) -> u32 {
+    match (state, event) {
+        (0, 1) => 1,
+        (1, 2) => 2,
+        (2, 0) => 0,
+        _ => state,
+    }
+}
+
+fn main() {
+    let mut s: u32 = 0;
+    s = fsm_step(s, 1);
+}
