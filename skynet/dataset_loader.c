@@ -1,3 +1,7 @@
+int cios_load_dataset(const char *path, void *buf, unsigned len) {
+    (void)path; (void)buf; (void)len;
+    return 0;
+}
 #include <stddef.h>
 
 void *dataset_load(const char *path, size_t *len) {
