@@ -1,3 +1,14 @@
+fn step(pos: f64[m], vel: f64[m/s], acc: f64[m/s^2], dt: f64[s]) -> (f64[m], f64[m/s]) {
+    let new_vel = vel + acc * dt;
+    let new_pos = pos + vel * dt + 0.5 * acc * dt * dt;
+    (new_pos, new_vel)
+}
+
+#[test]
+fn test_step_units() {
+    let (p, v) = step(0.0[m], 1.0[m/s], 2.0[m/s^2], 0.1[s]);
+    assert(p.unit == m && v.unit == m/s);
+}
 fn step(p v a dt):
   p2 = p + v * dt + 0.5 * a * dt * dt
   v2 = v + a * dt
