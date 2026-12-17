@@ -1,3 +1,13 @@
+#include <stdbool.h>
+
+bool pivot_reversal(double prev_high, double prev_low, double high, double low, double close) {
+    if (close > prev_high && low < prev_low)
+        return true;
+    if (close < prev_low && high > prev_high)
+        return true;
+    return false;
+}
+NOTES: Model emitted creation patch (--- /dev/null) despite file already existing (prompt lied about target state), so apply hit "already exists" + 3-way conflict; regenerate with correct a/ path and context from disk.
 #include <stdint.h>
 
 static int keltner_breakout(double *closes, double *highs, double *lows, size_t n, double mult) {
