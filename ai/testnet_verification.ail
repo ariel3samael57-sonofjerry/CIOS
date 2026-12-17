@@ -1,0 +1,8 @@
+contract TestnetVerification {
+  state verified: bool = false
+  function verify(testnet: bool) -> bool {
+    if testnet { verified = true; return true }
+    return false
+  }
+  function isVerified() -> bool { return verified }
+}
