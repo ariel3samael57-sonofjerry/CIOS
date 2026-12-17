@@ -1,0 +1,6 @@
+fn pid_step(err f64, kp f64, ki f64, kd f64, dt f64, i f64, prev f64) -> (f64, f64, f64) {
+    let p = kp * err
+    let i2 = i + ki * err * dt
+    let d = kd * (err - prev) / dt
+    (p + i2 + d, i2, err)
+}
