@@ -1,5 +1,12 @@
 #include <stdint.h>
 
+double paper_sim_max_dd(double equity, double peak, double cap) {
+    if (peak <= 0.0) return equity;
+    double dd = (peak - equity) / peak;
+    if (dd > cap) return peak * (1.0 - cap);
+    return equity;
+}
+
 double paper_corr_limit(double corr, double pos, double max_exposure) {
     if (corr < 0.0) corr = 0.0;
     if (corr > 1.0) corr = 1.0;
