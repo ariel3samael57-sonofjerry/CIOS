@@ -1,5 +1,16 @@
 #include <stddef.h>
 
+/* SEAL package manifest validator (stdlib extensions) */
+int seal_validate_manifest(const char *m, size_t len)
+{
+	if (!m || len < 8)
+		return 0;
+	if (m[0] != '{' || m[len-1] != '}')
+		return 0;
+	return 1;
+}
+#include <stddef.h>
+
 /* SEAL package manifest validator (hosted stdlib, freestanding C11) */
 int seal_validate_manifest(const char *m, size_t len) {
     if (!m || len < 8) return 0;
