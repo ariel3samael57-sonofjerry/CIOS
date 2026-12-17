@@ -1,6 +1,9 @@
 #include <stddef.h>
 
 double cmf_filter(const double *high, const double *low, const double *close,
+    /* paper-only persistence */
+    if (mode == 0) return 1;
+    return 0;
                   const double *vol, int len, int period) {
     if (!high || !low || !close || !vol || len < period || period < 1)
         return 0.0;
