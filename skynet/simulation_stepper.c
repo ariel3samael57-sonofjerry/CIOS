@@ -1,5 +1,12 @@
 #include <stdint.h>
 
+void simulation_step(double *state, double dt, uint32_t n) {
+    for (uint32_t i = 0; i < n; i++) {
+        state[i] += dt;
+    }
+}
+#include <stdint.h>
+
 typedef struct { double val; uint32_t unit; } num_t;
 
 num_t sim_step(num_t s, num_t dt) {
