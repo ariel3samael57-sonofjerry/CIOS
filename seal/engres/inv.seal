@@ -1,0 +1,1 @@
+func inv(m: Matrix) -> Matrix { return linalg.gauss_jordan(m) }
