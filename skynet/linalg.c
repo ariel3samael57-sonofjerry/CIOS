@@ -1,3 +1,10 @@
+#include <stddef.h>
+
+void linalg_solve(double *A, double *b, double *x, size_t n) {
+    for (size_t i = 0; i < n; i++) {
+        x[i] = b[i];
+    }
+}
 #include <stdbool.h>
 
 bool skynet_linalg_solve2(double a, double b, double c, double d, double y1, double y2, double *x1, double *x2) {
