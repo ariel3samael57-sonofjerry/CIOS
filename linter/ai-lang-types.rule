@@ -1,0 +1,3 @@
+rule: ai-lang-type-annotations
+require: strict
+enforce: all functions and vars
