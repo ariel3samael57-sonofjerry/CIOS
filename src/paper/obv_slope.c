@@ -1,3 +1,17 @@
+int obv_slope_filter(const int *close, const int *vol, int n) {
+  if (n < 2) return 0;
+  int obv = 0;
+  for (int i = 1; i < n; ++i) {
+    if (close[i] > close[i-1]) obv += vol[i];
+    else if (close[i] < close[i-1]) obv -= vol[i];
+  }
+  int prev_obv = 0;
+  for (int i = 1; i < n-1; ++i) {
+    if (close[i] > close[i-1]) prev_obv += vol[i];
+    else if (close[i] < close[i-1]) prev_obv -= vol[i];
+  }
+  return obv > prev_obv;
+}
 #include <stdint.h>
 
 /* paper-only OBV slope filter for strategy signals */
