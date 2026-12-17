@@ -1,3 +1,16 @@
+#include "paper_fitness.h"
+
+double profit_factor(double gross_profit, double gross_loss) {
+    return gross_loss > 0.0 ? gross_profit / gross_loss : 0.0;
+}
+
+double max_drawdown_ratio(double peak, double trough) {
+    return peak > 0.0 ? (peak - trough) / peak : 0.0;
+}
+
+double paper_fitness(double pf, double mddr) {
+    return 0.6 * pf + 0.4 * (1.0 - mddr);
+}
 #include <stdint.h>
 
 double paper_fitness(double base, double max_dd) {
