@@ -1,3 +1,10 @@
+float skynet_vec_norm(const float *v, unsigned n) {
+    float s = 0.0f;
+    for (unsigned i = 0; i < n; i++) {
+        s += v[i] * v[i];
+    }
+    return s;
+}
 #include <math.h>
 #include <stddef.h>
 void skynet_vec_norm(double *v, size_t n) {
