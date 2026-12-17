@@ -29,3 +29,14 @@ Host-testable flows require real logic changes in target files, failing tests wi
 ## Skynet Kernel Syscall Interface Contract
 
 The Skynet kernel syscall interface resides in kernel/syscall.c with 340 lines of freestanding C11 code. It supplies entry points for core services across x86-64, aarch64, and riscv64 targets. Supporting files include syscall_journal.c for message logging, bytecode_syscall.c for loop execution, sys_jmmap.c for journaled mapping, sys_journal_timestamp.c for time stamps, and sys_timer.c for hardware timer access. All definitions stay limited to paper or testnet use. No mainnet activity, real wallets, keys, or live orders appear in any path. The contract requires real logic changes validated by failing tests before the update, followed by host gate checks and full CI green status. Evidence consists of test output plus the exact unified diff. Model selection follows the cios-model fallback order of gemini, groq, openrouter, then local. Documentation remains additive only and uses plain ASCII without code fences. Word count and heading rules ensure the section qualifies as usable.
+
+<!-- drafted by the CIOS dev queue (job #14957, model tier large); merged on green CI, reported -->
+## Skynet Kernel Syscall Interface for Journal Hooks
+
+The Skynet kernel provides syscall support for journal hooks through dedicated entry points in the syscall layer. These hooks allow logging of kernel events without direct hardware access. The interface centers on weak symbols that permit optional overrides during linking. Journal operations remain confined to testnet and paper environments as required by project rules.
+
+Kernel journal functions record messages passed from syscall handlers. The syscall journal component exposes a single weak entry that accepts a message string and length value. Callers invoke this path to append entries to the active journal ring. No persistent storage occurs in the base implementation.
+
+Integration occurs via the main syscall table in the kernel core. Dispatch routes journal requests to the registered handler when present. Absence of an override leaves the call as a no-operation. This design supports incremental addition of logging without altering core dispatch logic.
+
+Existing journal code supplies the base logging routine used by higher layers. Syscall wrappers ensure parameter validation before forwarding. All operations stay within freestanding C11 constraints and avoid external dependencies. The interface supports future extension through additional weak symbols while preserving current call counts and return behavior.
