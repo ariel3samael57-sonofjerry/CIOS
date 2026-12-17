@@ -1,3 +1,10 @@
+int regime_filter(double price, double prev_price) {
+    if (prev_price == 0.0) return 0;
+    double roc = (price - prev_price) / prev_price;
+    if (roc > 0.05) return 1;
+    if (roc < -0.05) return -1;
+    return 0;
+}
 #include <stdint.h>
 
 int kraken_monthly_regime_shift(const double *returns, int n) {
