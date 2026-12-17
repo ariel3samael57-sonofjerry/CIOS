@@ -1,3 +1,7 @@
+double cios_fitness(double ret, double turnover) {
+    const double penalty = 0.005 * turnover;
+    return ret - penalty;
+}
 double fitness(double *r, int n, int max_cl) {
   double f = 0; int cl = 0;
   for (int i = 0; i < n; i++) {
