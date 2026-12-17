@@ -1,0 +1,8 @@
+## basic experiment runner
+fn run_experiment(dataset, model_chain) {
+  for model in model_chain {
+    result = cios_model_call(model, dataset)
+    if result { return result }
+  }
+  fallback_local(dataset)
+}
