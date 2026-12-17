@@ -1,3 +1,15 @@
+#include <stdbool.h>
+
+bool seal_journal_hook_test(void) {
+    /* minimal harness: call hook and verify no crash */
+    extern void seal_journal_hook(void);
+    seal_journal_hook();
+    return true;
+}
+
+int main(void) {
+    return seal_journal_hook_test() ? 0 : 1;
+}
 /* SEAL journal hook unit test skeleton */
 /* freestanding C11, no libc */
 
