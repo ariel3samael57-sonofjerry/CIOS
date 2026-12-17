@@ -1,5 +1,11 @@
 #include <stdint.h>
 
+bool multi_tf_ema_aligned(long ema_fast, long ema_mid, long ema_slow) {
+    if (ema_fast > ema_mid && ema_mid > ema_slow) return true;
+    if (ema_fast < ema_mid && ema_mid < ema_slow) return true;
+    return false;
+}
+
 double paper_risk_atr_mult(double atr, double vol) {
     if (vol <= 0.0) return 2.0;
     double m = 1.5 + (atr / vol) * 0.5;
