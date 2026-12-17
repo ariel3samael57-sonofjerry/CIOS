@@ -1,3 +1,8 @@
+#include <stdint.h>
+
+double linalg_det2(double m[2][2]) {
+    return m[0][0] * m[1][1] - m[0][1] * m[1][0];
+}
 double det(double *m, int n) {
   if (n == 1) return m[0];
   if (n == 2) return m[0]*m[3] - m[1]*m[2];
