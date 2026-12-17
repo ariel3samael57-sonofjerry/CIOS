@@ -1,0 +1,7 @@
+## testnet multisig template
+owners: [addr1, addr2, addr3]
+threshold: 2
+chain: testnet
+verify: cios-model fallback gemini groq openrouter local
+no mainnet, no keys, no live
+end
