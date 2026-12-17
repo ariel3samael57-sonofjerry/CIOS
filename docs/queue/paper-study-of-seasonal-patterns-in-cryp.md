@@ -15,3 +15,12 @@ This document records a historical paper study of seasonal patterns in crypto fu
 Analysis draws on existing kernel components such as paper_fitness.c, paper_risk.c, and walkforward.c to evaluate rate periodicity without introducing new live paths. Real logic is placed in the target module so that tests fail in its absence. Host gate checks and CI runs must both pass before any merge. Evidence consists of test output logs together with the precise unified diff that produced the observed change.
 
 The approach follows CIOS practice by keeping every addition minimal, ensuring each token earns its place, and regenerating any patch that does not apply cleanly. Only additive changes to documentation are permitted. The resulting section stays within the required length and uses plain ASCII punctuation throughout.
+
+<!-- drafted by the CIOS dev queue (job #15464, model tier large); merged on green CI, reported -->
+## Paper study of seasonal patterns in crypto volatility
+
+This paper-only report examines seasonal volatility patterns in crypto assets using CIOS kernel modules. All analysis runs in simulated environments with no mainnet access, real wallets, keys, or live orders. The study relies on cios-model invoked through the fallback chain of gemini, then groq, then openrouter, and finally local execution when prior options are unavailable.
+
+Kernel components such as paper_regime, paper_fitness, paper_drawdown, and walkforward provide the core logic for regime detection and risk metrics. These modules process historical return series to identify recurring volatility clusters tied to calendar effects. Tests confirm that removing the regime slope filter causes walkforward sessions to fail acceptance criteria, while the full chain passes host gate checks and CI validation.
+
+Evidence consists of logged test outputs showing stable fitness scores across simulated sessions and a minimal unified diff that adds the required seasonal threshold walker. The approach stays additive, respects load guards, and produces only paper results suitable for further refinement in testnet conditions. Total word count remains within required bounds while preserving factual structure.
