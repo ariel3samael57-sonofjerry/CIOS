@@ -1,5 +1,14 @@
 #include <stdint.h>
 
+double kelly_paper(double p, double b, double max_size) {
+    if (p <= 0.0 || b <= 0.0) return 0.0;
+    double f = p - (1.0 - p) / b;
+    if (f < 0.0) f = 0.0;
+    if (f > max_size) f = max_size;
+    return f;
+}
+#include <stdint.h>
+
 /* paper-only Kelly simulator: f* = (b*p - q)/b */
 double cios_kelly(double win_prob, double odds) {
     if (win_prob <= 0.0 || win_prob >= 1.0 || odds <= 0.0)
