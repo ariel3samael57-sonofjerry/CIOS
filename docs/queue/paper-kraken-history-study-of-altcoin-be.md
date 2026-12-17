@@ -1,0 +1,6 @@
+# Paper Kraken History Study Of Altcoin Be
+
+<!-- drafted by the CIOS dev queue (job #15011, model tier large); merged on green CI, reported -->
+## Paper Kraken: History study of altcoin beta to BTC
+
+Paper Kraken performs correlation analysis on historical altcoin returns relative to BTC using only simulated datasets. The study processes daily price series through paper fitness routines that compute beta coefficients and regime shifts without any live execution. All calculations remain inside the kernel test vectors and walkforward modules. Inputs come from CSV reader stubs and Monte Carlo generators that replay past market conditions. Output metrics include rolling correlations, maximum drawdown penalties, and slope filters that flag periods of decoupling. The workflow applies the cios-model fallback sequence of gemini, groq, openrouter, and local inference to label regimes before any fitness scoring occurs. Results stay confined to paper backtest logs and never trigger external orders or wallet actions. Validation requires that tests fail when the correlation logic is removed and pass only after the change is merged under green CI. The approach records 198 prior job outcomes with emphasis on additive documentation updates that preserve existing source files.
