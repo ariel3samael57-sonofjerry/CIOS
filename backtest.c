@@ -1,4 +1,13 @@
 #include <stdint.h>
+int volume_breakout_backtest(const int32_t *prices, const int32_t *vols, int n) {
+  if (n < 2) return 0;
+  int32_t avgv = 0;
+  for (int i = 0; i < n-1; i++) avgv += vols[i];
+  avgv /= (n-1);
+  if (prices[n-1] > prices[n-2] && vols[n-1] > avgv) return 1;
+  return 0;
+}
+#include <stdint.h>
 
 int32_t backtest_corr_breakout(const int32_t *prices, int32_t n) {
     if (n < 2) return 0;
