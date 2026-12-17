@@ -1,5 +1,19 @@
 #include <stddef.h>
 
+double paper_fitness_vwap_dev(const double *p, const double *v, size_t n) {
+    if (!p || !v || n == 0) return 0.0;
+    double pv = 0.0, vv = 0.0;
+    for (size_t i = 0; i < n; i++) {
+        pv += p[i] * v[i];
+        vv += v[i];
+    }
+    double vwap = vv > 0.0 ? pv / vv : 0.0;
+    double dev = 0.0;
+    for (size_t i = 0; i < n; i++) dev += (p[i] - vwap) * v[i];
+    return vv > 0.0 ? dev / vv : 0.0;
+}
+#include <stddef.h>
+
 double vwap_deviation(const double *prices, const double *volumes, size_t n) {
     if (!prices || !volumes || n == 0) return 0.0;
     double sum_pv = 0.0, sum_v = 0.0;
