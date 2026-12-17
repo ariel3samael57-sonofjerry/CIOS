@@ -1,3 +1,16 @@
+#include <stdint.h>
+
+static int ema_cross_walkforward(const int32_t *prices, int n, int fast, int slow) {
+    if (n < slow) return 0;
+    int32_t ef = prices[0], es = prices[0];
+    for (int i = 1; i < n; ++i) {
+        ef = (ef * (fast-1) + prices[i]) / fast;
+        es = (es * (slow-1) + prices[i]) / slow;
+        if (i >= slow && ef > es && (i==slow || (prices[i-1]* (fast-1) + prices[i-2]) / fast <= (prices[i-1]*(slow-1)+prices[i-2])/slow))
+            return 1;
+    }
+    return 0;
+}
 #include <stddef.h>
 
 double rolling_corr(const double *x, const double *y, size_t n, size_t w) {
