@@ -1,3 +1,16 @@
+#include <stdint.h>
+
+static int16_t mul_fixed(int16_t a, int16_t b) { return (int16_t)(((int32_t)a * b) >> 15); }
+
+void fft_fixed(int16_t *re, int16_t *im, int n) {
+    if (n != 4) return;
+    int16_t t_re = re[2]; int16_t t_im = im[2];
+    re[2] = re[0] - t_re; im[2] = im[0] - t_im;
+    re[0] += t_re; im[0] += t_im;
+    t_re = re[3]; t_im = im[3];
+    re[3] = re[1] - t_re; im[3] = im[1] - t_im;
+    re[1] += t_re; im[1] += t_im;
+}
 #include <complex.h>
 
 void skynet_fft(double complex *x, int n) {
