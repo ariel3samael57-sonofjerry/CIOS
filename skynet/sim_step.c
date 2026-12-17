@@ -1,3 +1,11 @@
+#include <stdint.h>
+
+double sim_step(double s, double dt) { return s + dt; }
+
+int main(void) {
+  if (sim_step(0.0, 1.0) != 1.0) return 1;
+  return 0;
+}
 #include <stdbool.h>
 
 bool skynet_sim_step(double *state, double vel, double dt, double *err_bound) {
