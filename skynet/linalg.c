@@ -1,3 +1,14 @@
+static int invert_2x2(double m[4], double inv[4]) {
+  double det = m[0]*m[3] - m[1]*m[2];
+  if (det == 0.0) return 0;
+  double id = 1.0 / det;
+  inv[0] =  m[3] * id;
+  inv[1] = -m[1] * id;
+  inv[2] = -m[2] * id;
+  inv[3] =  m[0] * id;
+  return 1;
+}
+
 #include <stdint.h>
 
 void skynet_linalg_matmul_fixed(int64_t *restrict c, const int64_t *restrict a, const int64_t *restrict b, int n, int shift) {
