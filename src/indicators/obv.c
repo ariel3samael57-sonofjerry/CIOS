@@ -1,3 +1,9 @@
+/* paper-only OBV; freestanding C11 */
+double cios_obv(double close, double prev_close, double vol, double prev_obv) {
+    if (close > prev_close) return prev_obv + vol;
+    if (close < prev_close) return prev_obv - vol;
+    return prev_obv;
+}
 int obv(const double *close, const double *vol, double *out, int len) {
   if (len <= 0) return 0;
   out[0] = vol[0];
