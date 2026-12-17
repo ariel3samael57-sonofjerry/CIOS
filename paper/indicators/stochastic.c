@@ -1,4 +1,9 @@
 #include <stdint.h>
+static inline double stoch(double close, double low, double high) {
+    if (high == low) return 50.0;
+    return 100.0 * (close - low) / (high - low);
+}
+#include <stdint.h>
 
 static inline uint32_t stoch_osc(uint32_t close, uint32_t low, uint32_t high, uint32_t period) {
     static uint32_t lows[14], highs[14], closes[14];
