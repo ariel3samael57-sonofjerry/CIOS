@@ -122,6 +122,8 @@ class SignalFilter:
         range20 = signal.get("range20") or 0
         if atr_pct < 0.003 or range20 < 0.012:
             return False
+        if atr_pct < 0.003 or range20 < 0.012:
+            return False
         if not self.rvol_gate_enabled:
             return True
 
