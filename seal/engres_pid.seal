@@ -1,0 +1,9 @@
+## ENGRES PID
+pid(kp,ki,kd,dt) {
+  err = target - meas
+  integ += err * dt
+  deriv = (err - prev) / dt
+  out = kp*err + ki*integ + kd*deriv
+  prev = err
+  return out
+}
