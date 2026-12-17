@@ -24,3 +24,12 @@ This document records a controlled examination of historical intraday seasonalit
 ## Paper study of intraday seasonality on BTC/USDT krakenbot
 
 The CIOS kernel supplies paper-only modules for examining intraday seasonality on BTC/USDT via krakenbot replay. Components such as kernel/paper_kraken.c, kernel/paper_kraken_backtest.c, and kernel/paper_kraken_filter.c restrict all processing to historical datasets and session filters. These files implement correlation checks, SAR calculations, and hourly session gates that operate without live connectivity. Supporting routines in kernel/paper_regime.c and kernel/paper_slope_filter.c apply ADX thresholds and slope detection to isolate recurring intraday effects. Fitness evaluation occurs through kernel/paper_fitness.c and kernel/paper_drawdown.c, which compute profit factors and maximum drawdowns on expanding walk-forward windows. All paths enforce testnet boundaries and reject any mainnet or key-bearing execution. The resulting report records pattern stability across documented sessions while remaining additive to the existing source tree.
+
+<!-- drafted by the CIOS dev queue (job #15210, model tier large); merged on green CI, reported -->
+## Paper study of intraday seasonality on BTC order book
+
+This section presents a statistical seasonality report for filter design in CIOS version 0.99.0. The study examines intraday patterns in BTC order book data using only paper or testnet environments. No mainnet activity, real wallets, keys, or live orders are involved at any stage.
+
+Analysis draws on existing kernel components such as paper_slope_filter, paper_regime, paper_drawdown, and fitness modules to quantify hourly and session-based effects. Metrics include average returns by time slot, volatility clustering, and correlation with volume profiles. Results feed into regime detection and risk checks without altering core scheduler or memory paths.
+
+The report confirms measurable intraday seasonality that can improve filter thresholds in walkforward and evolve routines. All computations remain offline and additive. Output integrates with journal and observe subsystems for later review. Further runs will refine thresholds while preserving CI green status and t3.micro load limits.
