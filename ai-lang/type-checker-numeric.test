@@ -1,0 +1,7 @@
+## AI lang numeric literal edge cases
+0x0
+-0
+1e-308
+0x1.2p3
+inf
+nan
