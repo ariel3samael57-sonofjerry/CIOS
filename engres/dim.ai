@@ -1,0 +1,5 @@
+fn dim_analyze(u1: Unit, u2: Unit) -> bool {
+    if u1.base != u2.base { return false; }
+    if u1.exp != u2.exp { return false; }
+    true
+}
