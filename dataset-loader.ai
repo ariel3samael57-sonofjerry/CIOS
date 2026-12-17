@@ -1,0 +1,3 @@
+## dataset loader
+load(path): read csv, return tensors
+fallback: gemini->groq->openrouter->local
