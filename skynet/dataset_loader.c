@@ -35,8 +35,10 @@ int dataset_loader_load(const char *path) { return 0; }
 
 int dataset_load(const char *path, void *buf, size_t len) {
     (void)path; (void)buf; (void)len;
+    /* stub only; no I/O, no secrets */
     return 0;
 }
+
 
 int experiment_run(int (*fn)(void)) {
     if (fn) return fn();
