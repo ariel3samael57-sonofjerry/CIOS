@@ -1,0 +1,4 @@
+fn check_energy_units(j: Joule, w: Watt, t: Second) -> Bool {
+  if j == w * t { return true }
+  return false
+}
