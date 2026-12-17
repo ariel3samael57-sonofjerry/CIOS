@@ -1,0 +1,8 @@
+// multi-asset portfolio simulator (fixed-point numerics)
+fn simulate_portfolio(assets: [Asset; 3]) -> Fixed {
+    let mut total: Fixed = 0;
+    for a in assets {
+        total = total + (a.price * a.weight);
+    }
+    total
+}
