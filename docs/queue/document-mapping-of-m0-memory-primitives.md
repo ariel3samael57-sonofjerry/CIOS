@@ -1,0 +1,6 @@
+# Document Mapping Of M0 Memory Primitives
+
+<!-- drafted by the CIOS dev queue (job #14927, model tier large); merged on green CI, reported -->
+## Document mapping of M0 memory primitives to ENGRES dataset tools
+
+M0 memory primitives in CIOS version 0.99.0 reside in kernel sources under freestanding C11. Files such as kernel/pmm.c, kernel/memory_manager.c, kernel/memory_tracking.c, kernel/heap.c and kernel/slab.c supply frame allocation, linked free lists, tracking structures and cache objects. These map directly to ENGRES dataset tools via the dimensional check in kernel/engres.c. The linkage occurs through the OS language layer that routes allocation calls to ENGRES verification before any dataset operation proceeds. All work remains paper or testnet only. No mainnet activity, real wallets, keys or live orders are permitted. The cios-model runs with fallback chain gemini then groq then openrouter then local. Real logic must exist in the target file. Tests must fail without the mapping change. Host gate plus CI must stay green. Evidence consists of test output and the exact diff that produced the mapping. This approach follows the recorded job outcomes where only test_vectors and select smart-contract kinds reached success.
