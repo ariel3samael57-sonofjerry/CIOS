@@ -1,0 +1,7 @@
+#!/bin/sh
+set -eu
+version="${1:-latest}"
+curl -L "https://github.com/rust-lang/rust-analyzer/releases/download/${version}/rust-analyzer-x86_64-unknown-linux-gnu.gz" \
+  | gunzip > /usr/local/bin/rust-analyzer
+chmod +x /usr/local/bin/rust-analyzer
+echo "rust-analyzer ${version} installed"
