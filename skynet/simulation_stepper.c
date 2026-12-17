@@ -1,3 +1,10 @@
+#include "skynet.h"
+
+void skynet_stepper(double dt, void (*hook)(double)) {
+    if (hook) hook(dt);
+    /* time-step physics stub for paper sim */
+    (void)dt;
+}
 #include <stdint.h>
 
 void simulation_step(double *state, double dt, uint32_t n) {
