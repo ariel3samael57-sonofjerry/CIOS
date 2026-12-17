@@ -1,3 +1,8 @@
+void vec3_cross(const float a[3], const float b[3], float r[3]) {
+    r[0] = a[1]*b[2] - a[2]*b[1];
+    r[1] = a[2]*b[0] - a[0]*b[2];
+    r[2] = a[0]*b[1] - a[1]*b[0];
+}
 static int invert_2x2(double m[4], double inv[4]) {
   double det = m[0]*m[3] - m[1]*m[2];
   if (det == 0.0) return 0;
