@@ -1,0 +1,6 @@
+# Paper Kraken Backtest Summary For Pivot 
+
+<!-- drafted by the CIOS dev queue (job #15002, model tier large); merged on green CI, reported -->
+## Paper Kraken: Backtest summary for pivot point levels
+
+This paper-only report summarizes backtest outcomes for pivot point reversal detection executed inside the CIOS kernel. All runs used the paper kraken backtest module together with walkforward and regime filters drawn from existing kernel sources. Historical price arrays fed the pivot point reversal function to mark potential turning points over fixed lookback windows. Metrics captured included profit factor, maximum drawdown, and regime switch penalties produced by the paper fitness and calmar penalty routines. Sessions stayed confined to testnet data paths with no external network calls or live order routing. The batch walkforward and paper slope filter components supplied additional regime checks before each simulated position was sized by the paper position manager. Results showed positive expectancy only when the adx slope threshold walker confirmed trending conditions. Monte carlo robustness passes and paper drawdown checks validated stability across randomized equity curves. All artifacts remained within the documented paper-only constraints and produced no mainnet activity.
