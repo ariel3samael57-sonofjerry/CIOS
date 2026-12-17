@@ -1,0 +1,5 @@
+fn ode_euler_step(y f64, f fn(f64)->f64, dt f64) f64 { y + f(y)*dt }
+
+test_vectors:
+  ode_euler_step(0.0, fn(x){x}, 0.1) == 0.0
+  ode_euler_step(1.0, fn(x){x}, 0.1) == 1.1
