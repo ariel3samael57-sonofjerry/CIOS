@@ -1,3 +1,8 @@
+int typecheck_numeric(int lit) {
+    if (lit < 0) return -1;
+    if (lit == 0) return 0;
+    return 1;
+}
 int validate_fixedpoint_literal(const char *s) {
     if (!s) return 0;
     while (*s && *s != '.') ++s;
