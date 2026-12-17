@@ -1,0 +1,12 @@
+## AI Lang Solidity Formatter Rules
+
+Use 4-space indent.
+Brace style: same line for functions, new line for structs.
+Max line 100 chars.
+No inline assembly in generated output.
+Prefer explicit visibility.
+Sort modifiers alphabetically.
+Emit SPDX identifier first.
+No unused imports.
+Event names CamelCase.
+Function args one per line if >3.
