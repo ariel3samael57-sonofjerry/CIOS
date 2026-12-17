@@ -1,3 +1,9 @@
+#include <stdint.h>
+
+double regime_fitness(double base, int regime) {
+	if (regime == 0) return base * 0.8;
+	return base * 1.2;
+}
 #include "cios.h"
 
 static double regime_switch_penalty(double prev, double curr, double weight) {
