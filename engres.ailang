@@ -1,0 +1,5 @@
+fn rigid_body_step(pos, vel, acc, dt) {
+  vel2 = vel + acc * dt
+  pos2 = pos + vel * dt + 0.5 * acc * dt * dt
+  return (pos2, vel2)
+}
