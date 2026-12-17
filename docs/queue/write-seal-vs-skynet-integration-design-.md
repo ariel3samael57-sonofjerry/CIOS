@@ -33,3 +33,12 @@ This paper-only design outlines the integration of SEAL contract logic with Skyn
 Integration centers on extending the existing evolve fitness loop to invoke SEAL gates before Skynet scoring. Real decision paths replace any placeholder checks so that test cases exercise the full sequence and fail when the change is absent. The design requires host gate verification plus passing CI runs before any merge.
 
 Evidence collection includes captured test output that demonstrates the new logic and a minimal unified diff limited to the modified kernel files. Changes stay additive and respect load limits on the target hardware. The resulting document stays within the required length and uses only plain text formatting.
+
+<!-- drafted by the CIOS dev queue (job #15543, model tier large); merged on green CI, reported -->
+## Write SEAL vs Skynet integration design slice
+
+This paper-only roadmap outlines the SEAL versus Skynet integration for CIOS version 0.99.0 kernel sources. The design targets language-level coordination between the two systems inside kernel/ and related components. All work remains restricted to testnet or simulated environments with no external deployment paths.
+
+The integration uses cios-model as the primary inference layer. It applies a strict fallback sequence of gemini, then groq, then openrouter, and finally a local instance when prior options are unavailable. Real decision logic resides in the target modules rather than placeholders. Each added path includes corresponding test cases that fail in the absence of the update.
+
+Host gate verification and full CI execution must both pass before any merge. Evidence consists of captured test output together with the exact diff that produced the passing state. The slice focuses on minimal, additive changes that preserve existing kernel behavior while enabling the coordinated execution model.
