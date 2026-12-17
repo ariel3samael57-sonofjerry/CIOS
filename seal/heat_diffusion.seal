@@ -1,0 +1,9 @@
+unit Kelvin = 1.0
+unit Meter = 1.0
+fn diffuse_1d(temp: [Kelvin; 8], dx: Meter, dt: Second) -> [Kelvin; 8] {
+    let alpha: Meter2PerSecond = 1.0e-4
+    let r = alpha * dt / (dx * dx)
+    var out: [Kelvin; 8] = temp
+    for i in 1..7 { out[i] = temp[i] + r * (temp[i-1] - 2.0*temp[i] + temp[i+1]) }
+    out
+}
