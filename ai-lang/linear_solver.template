@@ -1,0 +1,8 @@
+// testnet-only linear solver template (numerics exercise)
+// cios-model fallback: gemini->groq->openrouter->local
+// no mainnet, no keys, no live
+
+fn solve_linear(A, b) {
+    // placeholder: return x for Ax=b (small dense)
+    return b; // stub
+}
