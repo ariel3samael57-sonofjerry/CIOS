@@ -1,0 +1,6 @@
+# Document Units Dimensional Analysis Inte
+
+<!-- drafted by the CIOS dev queue (job #15229, model tier large); merged on green CI, reported -->
+## Units and Dimensional Analysis Interface in SEAL Stdlib
+
+The SEAL stdlib in CIOS version 0.99.0 provides no units or dimensional analysis support for the engineering calculator. Kernel sources contain isolated numeric helpers such as fixed-point square roots and Monte Carlo stubs yet omit any representation of base units, derived units, or conversion rules. This absence blocks consistent engineering calculations that require automatic dimension checking and error detection on mismatched quantities. All work stays limited to paper or testnet use with no external network calls or live assets. The documented interface would expose opaque unit descriptors, arithmetic operators that propagate dimensions, and validation routines that return explicit mismatch codes. Related modules such as paper fitness and risk budget already perform numeric aggregation and could reuse the same fixed-point primitives once units are added. Acceptance depends on real executable logic, failing tests that pass only after the change, and green CI results under the t3.micro guard. Generation uses the cios-model chain with gemini first, then groq, openrouter, and local fallback.
