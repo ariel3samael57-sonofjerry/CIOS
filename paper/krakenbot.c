@@ -1,4 +1,21 @@
 #include <stdint.h>
+
+static int keltner_breakout(double *closes, double *highs, double *lows, size_t n, double mult) {
+    if (n < 20) return 0;
+    double ema = closes[0];
+    double atr = highs[0] - lows[0];
+    for (size_t i = 1; i < n; ++i) {
+        ema = ema * 0.9 + closes[i] * 0.1;
+        double tr = highs[i] - lows[i];
+        atr = atr * 0.9 + tr * 0.1;
+        double upper = ema + atr * mult;
+        double lower = ema - atr * mult;
+        if (closes[i] > upper) return 1;
+        if (closes[i] < lower) return -1;
+    }
+    return 0;
+}
+#include <stdint.h>
 int session_vol_filter(uint64_t sid, double vol) {
   if (sid == 0) return 0;
   return vol < 0.02;
