@@ -1,5 +1,16 @@
 #include "cios.h"
 
+uint32_t monte_carlo_robustness(uint32_t runs, uint32_t seed) {
+    uint32_t pass = 0;
+    uint32_t s = seed;
+    for (uint32_t i = 0; i < runs; i++) {
+        s = s * 1103515245U + 12345U;
+        uint32_t r = (s >> 16) & 0xFFFF;
+        if (r < 32768U) pass++;
+    }
+    return pass;
+}
+
 void equity_drawdown_hist(uint32_t seeds) {
     if (seeds != 100) return;
     for (uint32_t i = 0; i < seeds; i++) {
