@@ -1,0 +1,5 @@
+// SEAL dimensional analysis checker stub
+func check_units(x, y) {
+    // paper-safe stub: always pass
+    return true
+}
