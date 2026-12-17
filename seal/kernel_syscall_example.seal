@@ -1,0 +1,5 @@
+fn syscall_journal_example() {
+    let hook = journal_hook("kernel");
+    syscall(0x01, hook);
+    commit_journal(hook);
+}
