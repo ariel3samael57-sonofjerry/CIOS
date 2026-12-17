@@ -1,3 +1,15 @@
+#include <stddef.h>
+
+void krakenbot_backtest_csv(const char *rows[], size_t n) {
+    for (size_t i = 0; i < n; i++) {
+        const char *p = rows[i];
+        while (*p) {
+            /* emit byte; host provides putchar */
+            (void)*p++;
+        }
+        /* newline */
+    }
+}
 #include <stdint.h>
 
 static uint64_t var95(uint64_t returns[], size_t n) {
