@@ -1,0 +1,8 @@
+fn moments(data: [f64]) -> (f64, f64, f64, f64) {
+    let n = data.len() as f64;
+    let mean = data.iter().sum::<f64>() / n;
+    let var = data.iter().map(|x| (x - mean).powi(2)).sum::<f64>() / n;
+    let skew = data.iter().map(|x| (x - mean).powi(3)).sum::<f64>() / (n * var.powf(1.5));
+    let kurt = data.iter().map(|x| (x - mean).powi(4)).sum::<f64>() / (n * var.powi(2)) - 3.0;
+    (mean, var, skew, kurt)
+}
