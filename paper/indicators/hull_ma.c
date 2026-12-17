@@ -1,3 +1,25 @@
+#include <stddef.h>
+#include <math.h>
+
+static double wma(const double *p, size_t n, int period) {
+    double sum = 0.0, wsum = 0.0;
+    for (int i = 0; i < period && i < (int)n; ++i) {
+        double w = period - i;
+        sum += w * p[n - 1 - i];
+        wsum += w;
+    }
+    return wsum ? sum / wsum : 0.0;
+}
+
+double hull_ma(const double *prices, size_t len, int period) {
+    if (period < 2 || len < (size_t)period) return 0.0;
+    int half = period / 2;
+    int sqrtp = (int)(sqrt((double)period) + 0.5);
+    double w1 = wma(prices, len, half);
+    double w2 = wma(prices, len, period);
+    double tmp[3] = {2.0 * w1 - w2, 2.0 * w1 - w2, 2.0 * w1 - w2};
+    return wma(tmp, 3, sqrtp);
+}
 #include <stdint.h>
 
 static double wma(const double *p, int n, int len) {
