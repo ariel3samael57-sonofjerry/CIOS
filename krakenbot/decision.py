@@ -320,8 +320,12 @@ class EnsembleDecisionEngine:
         weighted_score = 0.0
         for signal in signals:
             weight = self.weights.get(signal.name, 1.0 / len(signals))
+            if signal.name == "volume_confirmation":
+                weight *= 1.15
+            elif signal.name == "momentum":
+                weight *= 0.85
             weighted_score += signal.value * signal.confidence * weight
-        
+
         # Calculate expected edge
         # Expected edge is the weighted score minus fees
         expected_edge = abs(weighted_score) - self.fee_rate
