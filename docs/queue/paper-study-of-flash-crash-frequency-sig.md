@@ -1,0 +1,6 @@
+# Paper Study Of Flash Crash Frequency Sig
+
+<!-- drafted by the CIOS dev queue (job #15502, model tier large); merged on green CI, reported -->
+## Paper study of flash-crash frequency signatures 2024-2026
+
+This historical report reviews frequency signatures of flash crashes drawn from 2024-2026 datasets under paper and testnet constraints only. Processing occurs inside the CIOS 0.99.0 kernel using modules such as cios_monte_carlo for random sampling, paper_fitness for multi-objective scoring, and walkforward routines for regime validation. The cios-model executes with the required fallback chain of gemini followed by groq, openrouter, and local execution when needed. All steps remain additive, respect load limits, and produce outputs only after host gate and CI checks pass. Observed signatures cluster around high-turnover intervals and tail events captured by fitness_drawdown and tail_risk functions. No live systems, wallets, or external orders participate. Test vectors confirm that pattern detection logic fails without the integrated simulation paths. The resulting metrics stay within documented bounds for paper sessions and support further refinement through evolve_diversity adjustments.
