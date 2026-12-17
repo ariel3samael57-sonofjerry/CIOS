@@ -1,4 +1,25 @@
 #include <assert.h>
+#include "../risk/slippage.h"
+
+static void test_sim_slippage_basic(void) {
+    double px = 100.0;
+    double qty = 10.0;
+    double impact = sim_slippage(px, qty, 0.001);
+    assert(impact > 0.0 && impact < 2.0);
+}
+
+static void test_sim_slippage_zero_qty(void) {
+    double px = 100.0;
+    double impact = sim_slippage(px, 0.0, 0.001);
+    assert(impact == 0.0);
+}
+
+int main(void) {
+    test_sim_slippage_basic();
+    test_sim_slippage_zero_qty();
+    return 0;
+}
+#include <assert.h>
 static double slip_const(double p, double v) { return p * 0.001; }
 static double slip_linear(double p, double v) { return p * v * 0.0001; }
 int main(void) {
