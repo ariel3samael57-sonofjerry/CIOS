@@ -175,6 +175,8 @@ def should_trade(regime: str, confidence: float = 0.5,
 def decide_entry(now: Optional[datetime] = None) -> Optional[str]:
     if 12 <= hour_et(now) < 20:
         return None
+    if 12 <= hour_et(now) < 20:
+        return None
     return "proceed"
 
 
