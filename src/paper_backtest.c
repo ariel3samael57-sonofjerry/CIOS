@@ -1,3 +1,10 @@
+#include <stdio.h>
+
+void paper_backtest_summary(double wins, double losses, double gross_profit, double gross_loss) {
+    double expectancy = (wins * gross_profit) - (losses * gross_loss);
+    double profit_factor = gross_loss > 0 ? gross_profit / gross_loss : 0.0;
+    printf("expectancy: %f\nprofit_factor: %f\n", expectancy, profit_factor);
+}
 #include <stddef.h>
 
 double max_drawdown(const double *equity, size_t n) {
