@@ -1,3 +1,11 @@
+fn load_dataset(name: str) -> Dataset {
+    track_experiment(name)
+    fetch(name)
+}
+
+fn track_experiment(id: str) {
+    log("exp", id)
+}
 load_dataset(path):
   open(path) -> data
   parse(data) -> tensors
