@@ -1,5 +1,10 @@
 #include <stddef.h>
 
+void fft_stub(int16_t *in, int16_t *out, int n) {
+    (void)in; (void)out; (void)n;
+    /* basic FFT stub for signal processing */
+}
+
 /* basic FFT stub for signal sims (paper only) */
 void skynet_fft_stub(const double *in, double *out, size_t n)
 {
