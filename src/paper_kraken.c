@@ -1,5 +1,16 @@
 #include <stdint.h>
 
+double kraken_risk_parity(double *vols, int n, double tgt) {
+    if (n <= 0 || tgt <= 0) return 0.0;
+    double inv_sum = 0.0;
+    for (int i = 0; i < n; i++) {
+        if (vols[i] > 0) inv_sum += 1.0 / vols[i];
+    }
+    if (inv_sum <= 0) return 0.0;
+    return tgt / inv_sum;
+}
+#include <stdint.h>
+
 void paper_kraken_synth(uint64_t *buf, size_t n, uint64_t seed) {
     uint64_t s = seed;
     for (size_t i = 0; i < n; i++) {
