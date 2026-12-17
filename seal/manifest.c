@@ -1,5 +1,20 @@
 #include <stddef.h>
 
+int seal_parse_manifest(const char *buf, size_t len) {
+    if (!buf || !len) return -1;
+    size_t i = 0;
+    while (i < len) {
+        if (buf[i] == '\n' || buf[i] == '\r') { i++; continue; }
+        if (buf[i] == '#') { while (i < len && buf[i] != '\n') i++; continue; }
+        /* minimal key=value */
+        while (i < len && buf[i] != '=' && buf[i] != '\n') i++;
+        if (i < len && buf[i] == '=') i++;
+        while (i < len && buf[i] != '\n') i++;
+    }
+    return 0;
+}
+#include <stddef.h>
+
 typedef struct { const char *name; const char *ver; } pkg_manifest;
 
 int seal_parse_manifest(const char *buf, size_t len, pkg_manifest *out) {
