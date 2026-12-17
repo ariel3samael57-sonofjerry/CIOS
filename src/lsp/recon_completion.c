@@ -1,3 +1,8 @@
+void lsp_recon_complete(const char *prefix) {
+	(void)prefix;
+	/* stub: Recon keywords only */
+}
+
 #include <string.h>
 
 static const char *recon_keywords[] = {
