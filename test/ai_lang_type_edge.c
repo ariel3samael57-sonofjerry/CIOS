@@ -1,3 +1,6 @@
+int test_edge_union() { return (1 | 2) == 3; }
+int test_edge_cast() { return (int)(char)300 == 44; }
+int test_edge_ptr() { int x=0; int *p=&x; return *p==0; }
 void test_ai_lang_type_edge(void) {
   /* edge: null type */
   if (type_check(NULL, 0) != 0) fail();
