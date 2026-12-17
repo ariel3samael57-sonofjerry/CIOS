@@ -74,3 +74,12 @@ Fallback model selection follows the ordered chain of gemini, groq, openrouter, 
 ## Document SEAL journal hook contract for CIOS integration
 
 The SEAL journal hook contract defines a minimal interface for routing journal logs from user space into the CIOS kernel journal subsystem. It operates under paper-only or testnet constraints with no mainnet activity permitted. Integration uses the cios-model with an explicit fallback sequence of gemini followed by groq then openrouter and finally local execution. The contract requires concrete implementation logic inside the target kernel path rather than placeholder comments or scaffolding. Any change must be accompanied by tests that fail in its absence and must pass the host gate plus full CI verification. Evidence consists of captured test output together with the exact unified diff that produced the passing state. All work remains additive and respects load limits on the target platform. The design avoids any reference to live credentials or external trading endpoints.
+
+<!-- drafted by the CIOS dev queue (job #13531, model tier large); merged on green CI, reported -->
+## Document SEAL journal hook contract for future OS use
+
+This section extends the existing integration documentation for CIOS version 0.99.0. It defines the SEAL journal hook contract that future kernel modules will call to record structured events through the journal subsystem. The contract specifies entry points in kernel/journal.c and kernel/syscall_journal.c that accept a message string and optional timestamp, then append the record without altering existing file contents on Drive.
+
+Implementation uses cios-model with the fallback chain gemini, then groq, then openrouter, then local. All work remains restricted to paper or testnet environments. No mainnet activity, real wallets, keys, or live orders are permitted at any stage.
+
+Acceptance requires real logic inside the target files rather than stubs or comments alone. Tests must fail before the change and pass after it. Host gate checks plus full CI must report green status. Evidence consists of captured test output together with the exact unified diff that produced the result. The approach follows additive-only Drive rules and unified-diff formatting so that git apply succeeds on the first attempt.
