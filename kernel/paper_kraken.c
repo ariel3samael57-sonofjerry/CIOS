@@ -1,5 +1,11 @@
 #include <stdint.h>
 
+double kraken_fitness(double ret, double dd) {
+    if (dd <= 0.0) return 0.0;
+    return ret / dd;
+}
+#include <stdint.h>
+
     if (realized_profit <= 0) return 0;
     int scaled = (pos_size * scale_pct) / 100;
     if (scaled > pos_size) scaled = pos_size;
