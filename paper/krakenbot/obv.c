@@ -1,3 +1,8 @@
+double obv(double close, double prev_close, double volume, double prev_obv) {
+	if (close > prev_close) return prev_obv + volume;
+	if (close < prev_close) return prev_obv - volume;
+	return prev_obv;
+}
 int obv_compute(const double *close, const double *vol, int n, double *out) {
   if (n <= 0) return 0;
   out[0] = vol[0];
