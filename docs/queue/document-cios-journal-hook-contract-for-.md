@@ -30,3 +30,12 @@ CIOS version 0.99.0 provides journal logging through kernel/journal.c. The funct
 ## CIOS Journal Hook Contract for Engineering Logs
 
 The CIOS kernel provides a journal hook contract through journal.c and related syscall files. The primary entry point is cios_journal_log, which accepts a constant character pointer for message content. This function supports engineering log capture during kernel operation on testnet or paper environments only. A weak attribute declaration in syscall_journal.c allows optional overrides for timestamped entries via sys_journal_timestamp. The contract requires real implementation of logging logic rather than placeholders. Changes must pass host gate checks and CI verification with failing tests present before the update. Evidence consists of test output confirming behavior and a minimal unified diff that applies cleanly. All activity remains restricted to freestanding C11 sources in the kernel directory. No mainnet access or external keys are involved. The design favors additive updates that preserve existing call sites across 155 lines in journal.c and supporting files.
+
+<!-- drafted by the CIOS dev queue (job #14557, model tier large); merged on green CI, reported -->
+## CIOS Journal Hook Contract for SEAL
+
+The journal hook contract defines how SEAL components register and invoke logging callbacks in the CIOS kernel. Hooks attach to journal entries via syscall_journal_log and cios_journal_log, passing a message string and optional timestamp. Registration occurs through a weak symbol that the target overrides with concrete dispatch logic. All operations remain restricted to paper or testnet environments. No mainnet activity, real wallets, keys, or live orders are permitted at any stage.
+
+Implementation uses the cios-model with the ordered fallback chain gemini, groq, openrouter, then local. The contract requires real logic inside the target file rather than stubs or comment placeholders. Tests must fail in the absence of the change and pass once the hook is present. Host gate checks and CI must both report green before merge. Evidence consists of captured test output together with the exact diff that introduced the working implementation.
+
+The interface stays minimal. Callers supply only the required message and length fields. No additional parameters or side effects are introduced. This keeps the contract stable across kernel versions while satisfying the documented acceptance rules.
