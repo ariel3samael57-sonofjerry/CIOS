@@ -1,0 +1,6 @@
+dim speed(d,t) = d / t
+unit meter=1, second=1
+assert speed(10*meter,2*second) == 5*meter/second
+dim force(m,a) = m * a
+assert force(2, speed(4,1)) == 8
+## Dimensional analysis calculator example in AI lang
