@@ -1,0 +1,6 @@
+## testnet deployment checker
+fn check_deployment() {
+  assert_event_log("deploy_start")
+  assert_event_log("deploy_ok")
+  assert_event_log("testnet_ready")
+}
