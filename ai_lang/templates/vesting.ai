@@ -1,0 +1,8 @@
+vesting {
+  beneficiary: address
+  total: u64
+  start: u64
+  duration: u64
+  cliff: u64
+}
+release() -> u64 { /* stub */ }
