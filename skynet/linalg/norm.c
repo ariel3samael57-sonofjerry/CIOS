@@ -1,5 +1,16 @@
 #include <math.h>
 
+double skynet_vector_norm(const double *v, int n) {
+    double s = 0.0;
+    for (int i = 0; i < n; i++) s += v[i] * v[i];
+    return sqrt(s);
+}
+
+int skynet_is_unit(const double *v, int n, double eps) {
+    double nrm = skynet_vector_norm(v, n);
+    return (nrm > 1.0 - eps && nrm < 1.0 + eps);
+}
+
 double skynet_vec_norm(const double *v, int n) {
     double s = 0.0;
     for (int i = 0; i < n; i++) s += v[i] * v[i];
