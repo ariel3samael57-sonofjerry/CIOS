@@ -1,0 +1,8 @@
+## ENGRES PID example
+fn pid(kp: Gain, ki: Gain, kd: Gain, dt: Time) -> Control {
+  let err = measure() - setpoint();
+  integ += err * dt;
+  deriv = (err - prev) / dt;
+  prev = err;
+  kp*err + ki*integ + kd*deriv
+}
