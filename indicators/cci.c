@@ -1,4 +1,25 @@
 double cci(double tp, double sma, double md) {
+#include <stdint.h>
+
+static inline double tp(double h, double l, double c) { return (h + l + c) / 3.0; }
+
+double cci(const double *high, const double *low, const double *close,
+           double *out, size_t n, size_t period) {
+    if (n < period) return 0.0;
+    for (size_t i = period - 1; i < n; ++i) {
+        double sum = 0.0;
+        for (size_t j = 0; j < period; ++j) sum += tp(high[i-j], low[i-j], close[i-j]);
+        double sma = sum / period;
+        double md = 0.0;
+        for (size_t j = 0; j < period; ++j) {
+            double d = tp(high[i-j], low[i-j], close[i-j]) - sma;
+            md += d < 0 ? -d : d;
+        }
+        md /= period;
+        out[i] = md == 0.0 ? 0.0 : (tp(high[i], low[i], close[i]) - sma) / (0.015 * md);
+    }
+    return 1.0;
+}
     if (md == 0.0) return 0.0;
     return (tp - sma) / (0.015 * md);
 }
