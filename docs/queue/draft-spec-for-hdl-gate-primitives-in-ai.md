@@ -43,3 +43,12 @@ This section defines a minimal set of gate primitives for hardware description l
 Primitives cover basic boolean operations, registers, and simple combinational blocks. Each primitive carries explicit size, latency, and power annotations expressed as numeric attributes. The design supports incremental composition through named ports and explicit wiring rules. Fallback model chain uses cios-model first, followed by gemini, groq, openrouter, and local execution only when prior options return errors.
 
 Documentation must remain under 300 words, use plain ASCII, and avoid any fenced content. Changes follow additive drive rules and require green CI before merge. The spec targets EDA tooling research only, with all verification limited to simulation vectors inside the kernel test harness.
+
+<!-- drafted by the CIOS dev queue (job #3525, model tier large); merged on green CI, reported -->
+## Draft spec for HDL gate primitives in AI lang for EDA tooling
+
+This section reports language capability gaps for hardware interfacing in CIOS version 0.99.0. Kernel sources reside in kernel/ under freestanding C11 constraints. Existing modules such as kernel/acpi.c, kernel/ahci.c, kernel/ide.c, kernel/nvme.c, kernel/pci.c, kernel/virtio_blk.c and kernel/virtio_net.c expose low-level device control patterns that an HDL gate primitive layer must map without runtime secrets or live hardware.
+
+Current AI lang lacks direct primitives for gate-level timing, reset sequencing and MMIO address validation required by these drivers. A minimal spec therefore defines abstract gate nodes for power sequencing, descriptor ring allocation and interrupt vector assignment. Each node accepts only paper or testnet parameters and emits deterministic traces for EDA tooling verification.
+
+Fallback model chain proceeds through cios-model, gemini, groq, openrouter then local execution to ensure coverage. The design stays additive, produces unified diffs only when code changes arise, and limits output to essential facts. Gap closure requires explicit support for static analysis of call graphs listed in kernel/callgraph.c and exception paths in kernel/except.c. Total word count remains within bounds while preserving plain ASCII punctuation.
