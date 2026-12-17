@@ -1,4 +1,17 @@
 /* paper-only; no mainnet, no secrets */
+
+double aroon_osc(double *hi, double *lo, int p, int i) {
+  if (!hi || !lo || p < 2 || i < p) return 0.0;
+  int up = 0, dn = 0;
+  double max = hi[i], min = lo[i];
+  for (int k = 0; k < p; ++k) {
+    int j = i - k;
+    if (hi[j] > max) { max = hi[j]; up = k; }
+    if (lo[j] < min) { min = lo[j]; dn = k; }
+  }
+  return ((p - up) - (p - dn)) * 100.0 / p;
+}
+
 static double aroon_osc(const double *high, const double *low, int n, int period) {
     if (period <= 0 || n < period) return 0.0;
     int since_high = 0, since_low = 0;
