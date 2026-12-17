@@ -1,5 +1,15 @@
 #include <stdint.h>
 
+int64_t obv_update(int64_t prev_obv, int64_t close, int64_t prev_close, uint64_t volume) {
+    if (close > prev_close) {
+        return prev_obv + (int64_t)volume;
+    } else if (close < prev_close) {
+        return prev_obv - (int64_t)volume;
+    }
+    return prev_obv;
+}
+#include <stdint.h>
+
 int64_t obv_trend_confirm(const int64_t *closes, const int64_t *volumes, size_t n, int64_t *obv_out) {
     if (n < 2) return 0;
     int64_t obv = 0;
