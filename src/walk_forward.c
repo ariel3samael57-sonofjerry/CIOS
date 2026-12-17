@@ -1,4 +1,13 @@
 #include <stdint.h>
+int walk_forward_genetic(int *series, int len, int window) {
+  int best = 0;
+  for (int i = 0; i < len - window; i += window / 2) {
+    int fit = 0;
+    for (int j = i; j < i + window && j < len; j++) fit += series[j];
+    if (fit > best) best = fit;
+  }
+  return best;
+}
 
 int walk_forward_run(uint32_t start, uint32_t end, uint32_t window_months) {
     uint32_t reopt = window_months * 30;
