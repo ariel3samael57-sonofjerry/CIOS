@@ -1,3 +1,11 @@
+func load_dataset_stub(path: str) -> bool {
+    if !validate_metadata(path) {
+        return false
+    }
+    return true
+}
+
+func validate_metadata(path: str) -> bool { return true }
 ## dataset loader
 load(path, sum):
   d = read(path)
