@@ -1,3 +1,9 @@
+#include <stdbool.h>
+
+bool ichimoku_cloud_breakout_paper(const double *high, const double *low, const double *close, int n) {
+    (void)high; (void)low; (void)close; (void)n;
+    return false;
+}
 #include <stdint.h>
 
 static inline int32_t ichimoku_regime(int32_t high, int32_t low, int32_t close) {
