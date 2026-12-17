@@ -1,0 +1,9 @@
+app Simulator {
+  use linalg
+  fn run() {
+    let m = matrix([[1.0, 2.0], [3.0, 4.0]])
+    let v = vector([5.0, 6.0])
+    let r = mul(m, v)
+    assert(r[0] == 17.0)
+  }
+}
