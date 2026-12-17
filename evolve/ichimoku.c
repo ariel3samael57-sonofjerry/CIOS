@@ -1,3 +1,15 @@
+#include <stddef.h>
+
+int ichimoku_cloud_detect(const double *high, const double *low, const double *close, size_t n, double *span_a, double *span_b) {
+    if (!high || !low || !close || n < 52 || !span_a || !span_b) return 0;
+    double tenkan = (high[n-9] + low[n-9]) / 2.0;
+    double kijun = (high[n-26] + low[n-26]) / 2.0;
+    double senkou_a = (tenkan + kijun) / 2.0;
+    double senkou_b = (high[n-52] + low[n-52]) / 2.0;
+    *span_a = senkou_a;
+    *span_b = senkou_b;
+    return (senkou_a > senkou_b) ? 1 : ((senkou_a < senkou_b) ? -1 : 0);
+}
 #include "evolve.h"
 
 int ichimoku_filter(double tenkan, double kijun, double span_a, double span_b, double close) {
