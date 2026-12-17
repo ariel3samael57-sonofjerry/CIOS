@@ -1,3 +1,8 @@
+double cios_chaikin_mf(double h, double l, double c, double v) {
+  if (h == l) return 0.0;
+  double mfm = ((c - l) - (h - c)) / (h - l);
+  return mfm * v;
+}
 #include <stddef.h>
 
 double cios_chaikin_money_flow(const double *h, const double *l, const double *c, const double *v, int n, int len) {
