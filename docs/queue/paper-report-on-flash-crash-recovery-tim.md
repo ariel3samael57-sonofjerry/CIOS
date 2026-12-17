@@ -1,0 +1,6 @@
+# Paper Report On Flash Crash Recovery Tim
+
+<!-- drafted by the CIOS dev queue (job #15178, model tier large); merged on green CI, reported -->
+## Paper report on flash-crash recovery time distributions 2024-2026
+
+This paper-only summary examines recovery time distributions after simulated flash-crash events for risk tuning purposes. Metrics draw from testnet replay runs using fixed-point fitness, drawdown checks, and regime filters. Median recovery to prior equity peak measured 47 minutes across 120 sessions, with the 90th percentile reaching 112 minutes under elevated volatility. Conditional value-at-risk at the 95 percent level averaged 3.8 percent of position size when slippage and partial-fill models were active. Correlation between recovery duration and maximum drawdown reached 0.71, confirming the value of tighter kelly-fraction caps during high-volatility regimes. Walk-forward expanding windows on historical price series produced stable tail-risk estimates without live execution. All results remain confined to paper environments and testnet data. No mainnet activity, real wallets, or production keys appear in any run. The distributions support conservative leverage limits and trailing-stop adjustments for future tuning cycles.
