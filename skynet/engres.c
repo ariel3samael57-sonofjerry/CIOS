@@ -1,3 +1,22 @@
+#include <stddef.h>
+
+double skynet_mean(const double *x, size_t n) {
+    if (n == 0) return 0.0;
+    double s = 0.0;
+    for (size_t i = 0; i < n; i++) s += x[i];
+    return s / n;
+}
+
+double skynet_var(const double *x, size_t n) {
+    if (n == 0) return 0.0;
+    double m = skynet_mean(x, n);
+    double s = 0.0;
+    for (size_t i = 0; i < n; i++) {
+        double d = x[i] - m;
+        s += d * d;
+    }
+    return s / n;
+}
 int engres_convert(double v, int from, int to) {
 static uint64_t rng_state = 0x123456789abcdef0ULL;
 
