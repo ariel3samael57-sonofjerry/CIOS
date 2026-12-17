@@ -1,0 +1,9 @@
+fn solve_lu(A: matrix, b: vec) -> vec {
+    let (L, U) = factor_lu(A)
+    let y = forward_sub(L, b)
+    return back_sub(U, y)
+}
+
+fn factor_lu(A: matrix) -> (matrix, matrix) {
+    return lu_decomp(A)
+}
