@@ -1,5 +1,15 @@
 #include <stdint.h>
 
+double paper_corr_limit(double corr, double pos, double max_exposure) {
+    if (corr < 0.0) corr = 0.0;
+    if (corr > 1.0) corr = 1.0;
+    double factor = 1.0 - (corr * 0.6);
+    if (factor < 0.3) factor = 0.3;
+    double limit = pos * factor;
+    if (limit > max_exposure) limit = max_exposure;
+    return limit;
+}
+
 uint64_t paper_leverage_cap(uint64_t requested, uint64_t max_lev) {
     if (max_lev == 0 || requested == 0) return 0;
     if (requested > max_lev) return max_lev;
