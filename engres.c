@@ -1,3 +1,10 @@
+void engres_log_gap(const char *sim, const char *gap) {
+    volatile unsigned long *log = (volatile unsigned long *)0x400;
+    *log = (unsigned long)sim;
+    *log = (unsigned long)gap;
+    (void)sim;
+    (void)gap;
+}
 #include <stdint.h>
 
 static int run_unit_regression(void) {
