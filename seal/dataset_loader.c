@@ -1,3 +1,11 @@
+void seal_load_csv(const char *path) {
+    (void)path;
+}
+
+int seal_csv_harness(void) {
+    return 0;
+}
+
 void seal_dataset_load(unsigned char *dst, const unsigned char *src, unsigned len) {
   for (unsigned i = 0; i < len; i++) {
     dst[i] = src[i];
