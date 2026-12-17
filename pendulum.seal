@@ -1,0 +1,14 @@
+## pendulum
+use linalg
+use numerics
+
+fn step(state, dt):
+    theta, omega = state
+    alpha = -sin(theta)
+    return [theta + omega*dt, omega + alpha*dt]
+
+fn simulate(steps):
+    s = [3.14, 0.0]
+    for i in range(steps):
+        s = step(s, 0.01)
+    return s
