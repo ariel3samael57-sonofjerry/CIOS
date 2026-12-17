@@ -1,0 +1,8 @@
+fn and(a: bool, b: bool) -> bool { a && b }
+fn or(a: bool, b: bool) -> bool { a || b }
+fn not(a: bool) -> bool { !a }
+fn xor(a: bool, b: bool) -> bool { a != b }
+fn nand(a: bool, b: bool) -> bool { !and(a, b) }
+fn simulate(gate: str, inputs: [bool]) -> bool {
+  match gate { "and" => and(inputs[0], inputs[1]), _ => false }
+}
