@@ -1,3 +1,8 @@
+## ENGRES experiment result logger
+fn log_result(exp_id, metrics) {
+  journal_hook("engres", exp_id, metrics)
+  return metrics
+}
 module ENGRES
 unit Length : meter
 unit Mass : kilogram
