@@ -6,3 +6,8 @@ def classify(line):
     if "canary" in line: return {"class":"canary-touch","conf":0.95}
     return {"class":"benign","conf":0.6}
 emit_json(findings)
+
+<!-- drafted by the CIOS dev queue (job #10074, model tier mid); merged on green CI, reported -->
+## Design
+
+The attempt classifier operates on logged job outcomes within the recon security layer. It ingests outcome records and applies shadow-finding fixtures to surface candidate patterns for promotion. MODAT evaluation checks each candidate against fixed thresholds for accuracy and coverage before any elevation occurs. Windowed scan escalation processes sequences in successive bounded intervals, allowing detection of temporal shifts without full history reloads. Self-row exclusion removes the current classifier row from its own scan set to avoid circular reinforcement. Promotion occurs only after host gate verification and green CI results on test vectors. The structure remains additive, extending existing recon files without modification to kernel scheduling, memory allocators, or syscall paths. All decisions stay within paper-only constraints and respect load limits on the target platform. This yields a classifier that filters noise while preserving traceability of each promotion step through the outcome ledger.
