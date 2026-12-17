@@ -1,5 +1,18 @@
 #include <stdint.h>
 
+double cmf_paper(const double *h, const double *l, const double *c, const double *v, int n, int period) {
+    if (n < period) return 0.0;
+    double sum_mfv = 0.0, sum_v = 0.0;
+    for (int i = n - period; i < n; i++) {
+        double mfm = ((c[i] - l[i]) - (h[i] - c[i])) / (h[i] - l[i] + 1e-12);
+        double mfv = mfm * v[i];
+        sum_mfv += mfv;
+        sum_v += v[i];
+    }
+    return sum_v > 0.0 ? sum_mfv / sum_v : 0.0;
+}
+#include <stdint.h>
+
 double cios_chaikin_money_flow(const double *high, const double *low,
                                const double *close, const double *vol,
                                int len, int period) {
