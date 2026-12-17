@@ -1,5 +1,10 @@
 #include <stdint.h>
 
+/* fixed-point engineering calculator (Q16.16) */
+int32_t fp_add(int32_t a, int32_t b) { return a + b; }
+int32_t fp_mul(int32_t a, int32_t b) { return (int32_t)(((int64_t)a * b) >> 16); }
+int32_t fp_from_int(int32_t v) { return v << 16; }
+
 void skynet_physics_step(double *pos, double *vel, double dt) {
     *vel += -9.81 * dt;
     *pos += *vel * dt;
