@@ -1,0 +1,5 @@
+fn load_stem_dataset(path: str) -> Dataset {
+    let ds = Dataset::open(path);
+    ds.filter(|r| r.field("domain") in ["math","physics","bio"]);
+    ds
+}
