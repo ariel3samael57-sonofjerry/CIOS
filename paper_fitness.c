@@ -1,4 +1,9 @@
 #include <stdint.h>
+    if (trades < 0) trades = 0;
+    double penalty = 0.001 * trades;
+    return profit - penalty;
+}
+double paper_fitness(double profit, int trades) {
 
 double paper_expectancy(double win_rate, double avg_win, double avg_loss) {
 	return win_rate * avg_win - (1.0 - win_rate) * avg_loss;
