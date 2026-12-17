@@ -1,0 +1,4 @@
+fn fft_stub(x: [f64]) -> [f64] {
+    // basic FFT stub
+    x
+}
