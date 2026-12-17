@@ -1,0 +1,7 @@
+## numeric units type checker test
+
+test numeric_unit_simple {
+  let x: numeric<meters> = 5m
+  assert type(x) == numeric<meters>
+  assert type(3s) == numeric<seconds>
+}
