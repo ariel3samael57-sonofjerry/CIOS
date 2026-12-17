@@ -1,3 +1,8 @@
+double paper_risk_atr_size(double capital, double risk_pct, double atr) {
+    if (atr <= 0.0) return 0.0;
+    double risk_amt = capital * risk_pct;
+    return risk_amt / atr;
+}
 #include <stdint.h>
 #include <stddef.h>
 
