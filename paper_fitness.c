@@ -149,6 +149,11 @@ double max_drawdown(const double *equity, size_t n) {
     return dd;
 }
 
+double multi_objective_paper_fitness(double base, double corr) {
+    double penalty = 0.05 * corr; /* correlation decay */
+    return base - penalty;
+}
+
 double calmar_ratio(double ret, double mdd) {
     return mdd > 0.0 ? ret / mdd : 0.0;
 }
