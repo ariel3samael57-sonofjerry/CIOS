@@ -1,3 +1,13 @@
+int obv(const double *close, const double *vol, double *out, int len) {
+  if (len <= 0) return 0;
+  out[0] = vol[0];
+  for (int i = 1; i < len; ++i) {
+    if (close[i] > close[i-1]) out[i] = out[i-1] + vol[i];
+    else if (close[i] < close[i-1]) out[i] = out[i-1] - vol[i];
+    else out[i] = out[i-1];
+  }
+  return 1;
+}
 int obv_confirm(int close, int vol, int prev_close, int prev_obv) {
     if (close > prev_close) return prev_obv + vol;
 int64_t obv_update(int64_t prev_obv, int64_t close, int64_t prev_close, uint64_t volume) {
