@@ -1,0 +1,8 @@
+length:1, mass:0, time:0 -> L
+length:0, mass:1, time:0 -> M
+length:0, mass:0, time:1 -> T
+length:1, mass:1, time:-2 -> F
+length:2, mass:1, time:-2 -> E
+length:0, mass:0, time:0 -> 1
+length:1, mass:0, time:-1 -> V
+length:-3, mass:1, time:2 -> P
