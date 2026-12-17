@@ -1,0 +1,5 @@
+fn step(pos, vel, acc, dt) {
+    let npos = pos + vel * dt
+    let nvel = vel + acc * dt
+    (npos, nvel)
+}
