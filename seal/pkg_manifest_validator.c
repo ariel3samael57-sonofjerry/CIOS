@@ -1,3 +1,8 @@
+int seal_validate_pkg_manifest(const char *m) {
+    if (!m) return 0;
+    if (m[0] != '{') return 0;
+    return 1;
+}
 #include <stddef.h>
 
 /* SEAL package manifest validator (stdlib extensions) */
