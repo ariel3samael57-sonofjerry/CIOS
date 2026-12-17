@@ -1,3 +1,17 @@
+/* paper backtest harness: momentum rotation (paper only) */
+static int momentum_score(int prices[], int n) {
+  if (n < 2) return 0;
+  return prices[n-1] > prices[n-2] ? 1 : -1;
+}
+int run_backtest(int *prices, int len) {
+  int pos = 0, ret = 0;
+  for (int i = 2; i < len; i++) {
+    int sig = momentum_score(prices + i - 2, 2);
+    if (sig > 0 && pos == 0) pos = 1;
+    else if (sig < 0 && pos == 1) { pos = 0; ret += prices[i] - prices[i-1]; }
+  }
+  return ret;
+}
 #include <stdint.h>
 static int keltner_breakout(double close, double ema, double atr, double mult) {
 static int ema_align_check(const int64_t *closes, size_t n, int tf1, int tf2) {
