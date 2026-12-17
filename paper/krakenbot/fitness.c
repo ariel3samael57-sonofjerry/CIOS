@@ -1,5 +1,10 @@
 double expectancy(double winrate, double avgwin, double avgloss) {
     return (winrate * avgwin) - ((1.0 - winrate) * avgloss);
+double vwap_deviation(double vwap, double price) {
+    if (vwap == 0.0) return 0.0;
+    return (price - vwap) / vwap;
+}
+
 }
 
 double krakenbot_fitness(double *equity, int n, double lambda) {
