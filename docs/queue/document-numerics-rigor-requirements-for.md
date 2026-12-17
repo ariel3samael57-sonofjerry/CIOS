@@ -30,3 +30,10 @@ This section defines engineering standards for numeric logic in CIOS contract ma
 Numeric implementations must contain complete, executable logic inside the target file. Stubs, comment placeholders, or scaffolding changes are rejected. Every change requires tests that fail before the edit and pass after it. Host gate verification plus full CI passage supply the final acceptance evidence. Test output logs and the exact unified diff must accompany each submission. 
 
 Documents and patches stay within 120 to 300 words, begin with a level-two heading, and use only plain ASCII punctuation. No code fences appear. Changes follow additive drive rules and respect the t3.micro load guard. Mid-remote paths are preferred when prior replies produced junk output. A submission is complete only after host gate and test confirmation.
+
+<!-- drafted by the CIOS dev queue (job #15039, model tier large); merged on green CI, reported -->
+## Document numerics rigor requirements for CIOS contracts
+
+CIOS contracts must implement real numeric logic using fixed-point or integer arithmetic for all calculations that affect outcomes. Floating-point operations require explicit bounds checks and rounding mode documentation. Every contract file must contain executable functions that perform the core computation rather than stubs or comments. Tests must exercise those functions and must fail when the implementation is absent or incorrect. 
+
+Paper or testnet execution is required at all times. No mainnet activity, real wallets, keys, or live orders are permitted. The cios-model chain with gemini, groq, openrouter, and local fallback supplies the engineering review. Acceptance occurs only after host gate verification, CI passage, and submission of both test output and the exact unified diff that introduced the logic. Changes must remain minimal, apply cleanly, and avoid any scaffolding. All evidence must demonstrate that the numeric behavior matches the documented specification without external dependencies.
