@@ -1,3 +1,16 @@
+#include <stddef.h>
+
+int ichimoku_cloud_filter(const double *high, const double *low, const double *close,
+                          size_t n, double *span_a, double *span_b) {
+    if (!high || !low || !close || !span_a || !span_b || n < 52) return 0;
+    double tenkan = (high[n-9] + low[n-9]) / 2.0;
+    double kijun = (high[n-26] + low[n-26]) / 2.0;
+    double senkou_a = (tenkan + kijun) / 2.0;
+    double senkou_b = (high[n-52] + low[n-52]) / 2.0;
+    *span_a = senkou_a;
+    *span_b = senkou_b;
+    return (close[n-1] > senkou_a && close[n-1] > senkou_b) ? 1 : 0;
+}
 // paper-only Ichimoku filter for backtests
 static int paper_mode = 1;
 int ichimoku_filter(uint64_t tenkan, uint64_t kijun, uint64_t span_a, uint64_t span_b) {
