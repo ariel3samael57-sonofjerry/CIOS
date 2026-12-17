@@ -1,0 +1,4 @@
+fn timestep_hook(state, dt) {
+  integrate(state, dt)
+  return state
+}
