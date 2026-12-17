@@ -1,0 +1,4 @@
+module SimulationClock
+export fn now() -> u64 { 0 }
+export fn advance(delta: u64) -> u64 { now() + delta }
+export fn reset() { /* sim only */ }
