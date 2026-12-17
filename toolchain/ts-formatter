@@ -1,0 +1,4 @@
+entry:
+  name: typescript-formatter
+  via: cios-toolchain
+  mode: paper-only
