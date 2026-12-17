@@ -1,4 +1,10 @@
 #include <stdint.h>
+static int fixed_add(int a, int b) { return a + b; }
+int main(void) {
+  if (fixed_add(1,2) != 3) return 1;
+  return 0;
+}
+#include <stdint.h>
 
 static int mat_mul_test(void) {
     int32_t a[2][2] = {{1,2},{3,4}};
