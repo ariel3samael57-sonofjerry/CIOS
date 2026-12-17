@@ -1,0 +1,6 @@
+## capacitor stub
+fn visualize(c) {
+  draw(c * 100)
+  sleep(1)
+  visualize(c * 0.9)
+}
