@@ -57,3 +57,12 @@ Fallback model chain proceeds through cios-model, gemini, groq, openrouter then 
 ## Draft spec for HDL gate primitives in AI lang targeting testnet FPGA sim
 
 This paper-only EDA language feature adds basic gate primitives to AI lang for testnet FPGA simulation in CIOS. The design targets freestanding C11 kernel sources and uses cios-model with the fallback chain gemini then groq then openrouter then local. Primitives cover AND OR NOT XOR and basic flip-flops expressed as pure logic without external dependencies. All work stays on testnet or paper paths with no mainnet access no real wallets and no keys. Real logic must appear in the target implementation. Tests must fail without the change and pass after it. Host gate checks plus CI must remain green. Evidence consists of test output logs and the exact unified diff that produced the result. The document stays within 120 to 300 words using plain ASCII punctuation and no code fences. Changes follow additive drive rules and unified diff format that applies cleanly with git apply. Mid-remote paths are preferred when prior replies showed junk-patch patterns.
+
+<!-- drafted by the CIOS dev queue (job #4800, model tier large); merged on green CI, reported -->
+## Draft spec for HDL gate primitives in AI lang (ENGRES)
+
+This section outlines a minimal specification for hardware description language gate primitives integrated into the AI language layer of CIOS version 0.99.0. The design targets freestanding C11 kernel sources under kernel/ and limits all operations to paper or testnet environments. No mainnet activity, real wallets, keys, or live orders are permitted at any stage.
+
+Primitives focus on basic boolean gates such as AND, OR, NOT, and XOR with fixed input widths and deterministic output. Each primitive includes a dimensional check routine modeled after the existing ENGRES implementation to enforce consistent tensor shapes during evaluation. Execution occurs through the cios-model fallback sequence of gemini, groq, openrouter, and local inference only when prior options are unavailable.
+
+All gate evaluations remain additive to existing Drive files and respect t3.micro load limits. Changes are proposed only after CI passes and are expressed as unified diffs that apply cleanly with git apply. The specification avoids any runtime modification of kernel binaries or introduction of new secrets. Test vectors for gate correctness are generated solely from synthetic datasets within the kernel/ directory.
