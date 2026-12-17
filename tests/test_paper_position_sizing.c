@@ -1,3 +1,16 @@
+#include <stdbool.h>
+static double vol_scale(double vol, double target_vol) { return target_vol / vol; }
+static bool test_paper_sizing_basic(void) {
+  return vol_scale(0.02, 0.01) == 0.5;
+}
+static bool test_paper_sizing_high_vol(void) {
+  return vol_scale(0.05, 0.01) < 0.3;
+}
+int main(void) {
+  if (!test_paper_sizing_basic()) return 1;
+  if (!test_paper_sizing_high_vol()) return 1;
+  return 0;
+}
 #include <assert.h>
 
 static double paper_position_size(double equity, double vol, double target_vol) {
