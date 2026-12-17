@@ -1,0 +1,5 @@
+vec_add(a,b) = map2(+,a,b)
+vec_mul(a,b) = map2(*,a,b)
+vec_scale(v,s) = map(*s,v)
+vec_dot(a,b) = reduce(+,vec_mul(a,b))
+vec_norm(v) = sqrt(vec_dot(v,v))
