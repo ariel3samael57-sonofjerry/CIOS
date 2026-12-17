@@ -1,0 +1,5 @@
+# Generate Report On 2025 Flash Crash Reco
+
+<!-- drafted by the CIOS dev queue (job #14894, model tier large); merged on green CI, reported -->
+## Generate report on 2025 flash-crash recovery patterns for paper strategies
+This document describes the historical study of recovery patterns after the 2025 flash crash for paper strategies inside CIOS version 0.99.0. All analysis stays limited to testnet data and recorded logs with no live connections permitted. The cios-model executes the required logic through its defined fallback chain of gemini then groq then openrouter and finally local. Functional code must reside in the target file so that relevant tests fail before the edit and pass after it. Host gate checks plus full CI runs must both complete green before any merge. Evidence consists of the failing and passing test output together with the exact unified diff that added the working implementation. The resulting report draws only from kernel sources such as paper_fitness.c and evolve.c to identify repeatable patterns without introducing new external dependencies.
