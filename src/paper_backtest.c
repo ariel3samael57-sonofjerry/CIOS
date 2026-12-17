@@ -1,4 +1,23 @@
 #include <stdio.h>
+#include <stdint.h>
+
+static double ema(double price, double prev, double alpha) {
+    return alpha * price + (1 - alpha) * prev;
+}
+
+int backtest_dual_ema(const double *prices, int n, int fast_p, int slow_p) {
+    if (n < slow_p) return 0;
+    double alpha_f = 2.0 / (fast_p + 1);
+    double alpha_s = 2.0 / (slow_p + 1);
+    double ef = prices[0], es = prices[0];
+    int count = 0;
+    for (int i = 1; i < n; i++) {
+        ef = ema(prices[i], ef, alpha_f);
+        es = ema(prices[i], es, alpha_s);
+        if (ef > es && (i == 0 || ema(prices[i-1], ef, alpha_f) <= ema(prices[i-1], es, alpha_s))) count++;
+    }
+    return count;
+}
 
 void paper_backtest_summary(double wins, double losses, double gross_profit, double gross_loss) {
     double expectancy = (wins * gross_profit) - (losses * gross_loss);
