@@ -1,3 +1,13 @@
+fn pid_step(e: f64, i: f64, d: f64, kp: f64, ki: f64, kd: f64) -> f64 {
+    kp*e + ki*i + kd*d
+}
+
+fn sim_pid(setpoint: f64, plant: f64) -> f64 {
+    let e = setpoint - plant
+    let i = e * 0.01
+    let d = e - (e * 0.99)
+    pid_step(e, i, d, 1.0, 0.1, 0.05)
+}
 unit error: float
 unit integral: float
 unit derivative: float
