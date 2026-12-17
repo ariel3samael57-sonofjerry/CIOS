@@ -1,6 +1,7 @@
 int cios_load_dataset(const char *path, void *buf, unsigned len) {
     (void)path; (void)buf; (void)len;
     return 0;
+    /* stub only; no-op for paper/testnet tooling */
 }
 #include <stddef.h>
 
