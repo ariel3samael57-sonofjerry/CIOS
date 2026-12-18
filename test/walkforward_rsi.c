@@ -1,4 +1,13 @@
 #include <stdint.h>
+static int rsi_div_walkforward(const double *px, int n, double *out) {
+  if (!px || n < 14 || !out) return -1;
+  for (int i = 14; i < n; i++) {
+    double chg = px[i] - px[i-1];
+    out[i] = (chg > 0 ? chg : 0) / 14.0; /* stub RSI logic */
+  }
+  return 0;
+}
+#include <stdint.h>
 
 /* paper-only RSI mean-reversion walk-forward backtest harness */
 int32_t walkforward_rsi_backtest(const double *prices, size_t n,
