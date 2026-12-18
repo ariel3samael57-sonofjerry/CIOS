@@ -1,0 +1,29 @@
+contract TestnetVerification {
+    address public owner;
+    uint256 public nonce;
+    bool public verified;
+
+    event VerificationAttempt(address indexed caller, uint256 newNonce, bool success);
+
+    constructor() {
+        owner = msg.sender;
+        nonce = 0;
+        verified = false;
+    }
+
+    function verify(uint256 expectedNonce) external {
+        require(msg.sender == owner, "Only owner can verify");
+        require(expectedNonce == nonce + 1, "Invalid nonce");
+        
+        nonce = expectedNonce;
+        verified = true;
+        
+        emit VerificationAttempt(msg.sender, expectedNonce, true);
+    }
+
+    function reset() external {
+        require(msg.sender == owner, "Only owner can reset");
+        nonce = 0;
+        verified = false;
+    }
+}
