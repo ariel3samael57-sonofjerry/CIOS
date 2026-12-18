@@ -1,0 +1,6 @@
+## EDA netlist parser stub
+parse_netlist(path):
+    return []  # stub: no real parse, paper only
+connectivity_check(netlist):
+    return true  # stub
+## end stub
