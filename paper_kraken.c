@@ -1,3 +1,10 @@
+int kraken_pareto_fitness(int *front, int n) {
+  int best = 0;
+  for (int i = 0; i < n; i++) {
+    if (front[i] > best) best = front[i];
+  }
+  return best;
+}
 #include <stdint.h>
 
 static int ema_cross_walkforward(const int32_t *prices, int n, int fast, int slow) {
