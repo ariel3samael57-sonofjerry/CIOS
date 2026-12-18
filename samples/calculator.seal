@@ -1,0 +1,8 @@
+unit m, kg, s
+fn calc_force(mass: kg, accel: m/s) -> kg*m/s {
+  mass * accel
+}
+fn main() {
+  let f = calc_force(2 kg, 3 m/s)
+  print(f)
+}
