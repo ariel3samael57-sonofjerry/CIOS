@@ -1,0 +1,6 @@
+# Draft Minimal Lsp Spec For Ai Lang Type 
+
+<!-- drafted by the CIOS dev queue (job #6448, model tier large); merged on green CI, reported -->
+## Draft minimal LSP spec for AI-lang type checker
+
+This section outlines a minimal Language Server Protocol implementation focused on type checking for AI-lang within the CIOS kernel environment. Work remains restricted to toolchain research on paper or testnet instances only. The checker integrates via cios-model with an explicit fallback sequence of gemini followed by groq, openrouter, and local execution when prior options are unavailable. Real type resolution logic must reside in the target module rather than placeholders or comments. Any modification requires accompanying tests that demonstrate failure in the absence of the update, followed by host gate verification and green CI results. Supporting evidence consists of captured test output together with the precise diff that introduced the functional change. The design keeps the protocol surface small, covering only diagnostics, hover information, and basic completion for core AI-lang constructs. All development follows additive file practices and unified diff formatting that applies cleanly without three-way merges.
