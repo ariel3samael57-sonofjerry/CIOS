@@ -1,0 +1,8 @@
+## PID example
+setpoint = 0.0
+error = setpoint - measured
+integral = integral + error
+derivative = error - last_error
+output = kp*error + ki*integral + kd*derivative
+last_error = error
+return output
