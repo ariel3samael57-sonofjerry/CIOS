@@ -1,3 +1,47 @@
+/* paper_risk.c - Risk module for paper trading experiments
+ *
+ * Provides a maximum drawdown penalty term used in risk-adjusted scoring.
+ * The implementation is freestanding C11, suitable for x86_64/aarch64/riscv64
+ * without reliance on the C standard library.
+ */
+
+/* Compute the maximum drawdown of an equity curve and apply a penalty factor.
+ *
+ * Parameters:
+ *   equity - pointer to an array of equity values (monotonically increasing
+ *            or fluctuating over time). Must contain at least one element.
+ *   n      - number of elements in the equity array.
+ *   factor - penalty multiplier applied to the max drawdown (e.g., 0.5).
+ *
+ * Returns:
+ *   factor * max_drawdown, where max_drawdown is the greatest relative
+ *   decline from a historical peak to a subsequent trough.
+ *
+ * If n is zero, the function returns 0.0.
+ */
+double max_drawdown_penalty(const double *equity, unsigned long n, double factor)
+{
+    if (n == 0 || equity == (void*)0) {
+        return 0.0;
+    }
+
+    double peak = equity[0];
+    double max_dd = 0.0;
+
+    for (unsigned long i = 1; i < n; ++i) {
+        double cur = equity[i];
+        if (cur > peak) {
+            peak = cur;
+        } else if (peak > 0.0) {
+            double dd = (peak - cur) / peak;
+            if (dd > max_dd) {
+                max_dd = dd;
+            }
+        }
+    }
+
+    return factor * max_dd;
+}
 #include <stdint.h>
     if (f < 0.0) f = 0.0;
     if (f > 1.0) f = 1.0;
