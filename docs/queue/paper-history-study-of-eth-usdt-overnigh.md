@@ -1,0 +1,6 @@
+# Paper History Study Of Eth Usdt Overnigh
+
+<!-- drafted by the CIOS dev queue (job #15871, model tier large); merged on green CI, reported -->
+## Paper history study of ETH/USDT overnight gap frequency
+
+This section documents a paper-only examination of overnight gap frequency in the ETH/USDT pair drawn from public historical series. All work remains confined to testnet and simulated environments with no mainnet activity, real wallets, keys, or live orders permitted at any stage. The study employs the cios-model pipeline with an explicit fallback chain of gemini followed by groq, openrouter, and local execution when needed. Public data feeds are processed through existing kernel components such as paper_backtest, paper_risk, and paper_slope_filter to isolate gap statistics without introducing new live paths. Acceptance requires functional logic inside the target module, tests that fail in the absence of the update, and passage through host gate plus CI checks. Evidence consists of recorded test output together with the precise diff that produced the observed change. The approach follows additive documentation rules and keeps all artifacts within the documented paper-only constraints of the CIOS 0.99.0 tree.
