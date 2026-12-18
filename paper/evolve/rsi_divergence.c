@@ -1,3 +1,13 @@
+#include <stdbool.h>
+
+bool rsi_divergence(double *prices, double *rsi, size_t n) {
+    if (n < 3) return false;
+    bool price_low = prices[n-1] < prices[n-2] && prices[n-2] < prices[n-3];
+    bool rsi_high = rsi[n-1] > rsi[n-2] && rsi[n-2] > rsi[n-3];
+    bool price_high = prices[n-1] > prices[n-2] && prices[n-2] > prices[n-3];
+    bool rsi_low = rsi[n-1] < rsi[n-2] && rsi[n-2] < rsi[n-3];
+    return (price_low && rsi_high) || (price_high && rsi_low);
+}
 #include <math.h>
 
 static double rsi_divergence_score(const double *closes, int n) {
