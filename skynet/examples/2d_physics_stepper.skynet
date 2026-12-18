@@ -1,0 +1,9 @@
+## 2D physics stepper
+
+fn step(pos, vel, acc, dt) {
+  use linalg.vec2
+  use units.{meter, second}
+  let a = acc * (dt * dt)
+  let v = vel * dt
+  pos + v + a / 2
+}
