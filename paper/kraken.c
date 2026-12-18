@@ -1,3 +1,13 @@
+#include <stdint.h>
+static int32_t mean_rev_backtest(const int32_t *p, int n, int32_t thresh) {
+  int32_t pos = 0, pnl = 0, entry = 0;
+  for (int i = 1; i < n; ++i) {
+    int32_t z = p[i] - p[i-1];
+    if (pos == 0 && z < -thresh) { entry = p[i]; pos = 1; }
+    else if (pos == 1 && z > thresh) { pnl += p[i] - entry; pos = 0; }
+  }
+  return pnl;
+}
 #include <stddef.h>
 
 void kraken_export_json(const char *summary, size_t len) {
