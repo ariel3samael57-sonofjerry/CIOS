@@ -1,5 +1,21 @@
 #include <stddef.h>
 
+void donchian_channel(const double *high, const double *low, size_t len, size_t period,
+                      double *upper, double *lower, double *middle) {
+    if (len < period || period == 0) return;
+    for (size_t i = period - 1; i < len; ++i) {
+        double max_h = high[i];
+        double min_l = low[i];
+        for (size_t j = 0; j < period; ++j) {
+            if (high[i - j] > max_h) max_h = high[i - j];
+            if (low[i - j] < min_l) min_l = low[i - j];
+        }
+        upper[i] = max_h;
+        lower[i] = min_l;
+        middle[i] = (max_h + min_l) * 0.5;
+    }
+}
+
 void donchian(const double *high, const double *low, size_t n,
               double *upper, double *lower, double *mid, size_t len) {
     if (!high || !low || !upper || !lower || !mid || n == 0 || len < n)
