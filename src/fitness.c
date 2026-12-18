@@ -1,3 +1,28 @@
+#include <stdint.h>
+
+static double max_drawdown(const double *equity, int n) {
+    double peak = 0.0, dd = 0.0, mdd = 0.0;
+    for (int i = 0; i < n; i++) {
+        if (equity[i] > peak) peak = equity[i];
+        dd = peak - equity[i];
+        if (dd > mdd) mdd = dd;
+    }
+    return mdd;
+}
+
+double multi_objective_fitness(const double *rets, int n,
+                               const double *weights, int nw) {
+    if (n <= 0 || nw < 2) return 0.0;
+    double eq = 0.0, fit = 0.0;
+    double *equity = (double *)0; /* caller provides or static */
+    for (int i = 0; i < n; i++) {
+        eq += rets[i];
+        fit += weights[0] * rets[i];
+    }
+    double mdd = max_drawdown(&eq, 1); /* placeholder for curve */
+    fit -= weights[1] * mdd;
+    return fit;
+}
 float fitness(float ret, float dd) {
     return ret - 0.5f * dd;
 }
