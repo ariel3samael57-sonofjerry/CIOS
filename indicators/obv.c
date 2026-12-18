@@ -1,5 +1,17 @@
 #include <stddef.h>
 
+int64_t obv_update(int64_t close, int64_t volume, int64_t prev_obv, int64_t prev_close) {
+    if (close > prev_close) return prev_obv + volume;
+    if (close < prev_close) return prev_obv - volume;
+    return prev_obv;
+}
+
+int obv_divergence(int64_t price_delta, int64_t obv_delta) {
+    if (price_delta > 0 && obv_delta < 0) return 1;
+    if (price_delta < 0 && obv_delta > 0) return -1;
+    return 0;
+}
+
 double obv(const double *close, const double *volume, size_t len) {
     if (len == 0) return 0.0;
     double res = 0.0;
