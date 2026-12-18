@@ -1,3 +1,14 @@
+#include <stddef.h>
+
+double cios_obv(const double *close, const double *vol, size_t n) {
+    if (!close || !vol || n == 0) return 0.0;
+    double obv = 0.0;
+    for (size_t i = 1; i < n; ++i) {
+        if (close[i] > close[i-1]) obv += vol[i];
+        else if (close[i] < close[i-1]) obv -= vol[i];
+    }
+    return obv;
+}
 /* paper-only OBV; freestanding C11 */
 double cios_obv(double close, double prev_close, double vol, double prev_obv) {
 double cios_obv(double close, double prev_close, double volume, double prev_obv) {
