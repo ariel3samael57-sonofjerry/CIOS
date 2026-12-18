@@ -1,3 +1,28 @@
+#include <stdint.h>
+
+static inline int32_t aroon_up(const int32_t *high, int32_t n, int32_t len) {
+    if (n <= 0 || len < n) return 0;
+    int32_t since = 0;
+    int32_t maxv = high[len - n];
+    for (int32_t i = 1; i < n; ++i) {
+        if (high[len - n + i] > maxv) { maxv = high[len - n + i]; since = i; }
+    }
+    return ((n - since) * 100) / n;
+}
+
+static inline int32_t aroon_down(const int32_t *low, int32_t n, int32_t len) {
+    if (n <= 0 || len < n) return 0;
+    int32_t since = 0;
+    int32_t minv = low[len - n];
+    for (int32_t i = 1; i < n; ++i) {
+        if (low[len - n + i] < minv) { minv = low[len - n + i]; since = i; }
+    }
+    return ((n - since) * 100) / n;
+}
+
+int32_t aroon_osc(const int32_t *high, const int32_t *low, int32_t n, int32_t len) {
+    return aroon_up(high, n, len) - aroon_down(low, n, len);
+}
 #include <stddef.h>
 
 void aroon_osc(const double *high, const double *low, size_t len, int period,
