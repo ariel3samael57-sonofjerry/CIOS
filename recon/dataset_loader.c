@@ -1,3 +1,10 @@
+/* dataset loader stub for Recon experiment tooling */
+void *dataset_load(const char *name, unsigned long *len)
+{
+	(void)name;
+	if (len) *len = 0;
+	return 0;
+}
 #include <stdbool.h>
 #include <stddef.h>
 
