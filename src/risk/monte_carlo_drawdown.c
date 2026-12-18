@@ -1,3 +1,18 @@
+#include <stdint.h>
+static uint32_t rng = 0x12345678;
+static uint32_t rand32(void){rng^=rng<<13;rng^=rng>>17;rng^=rng<<5;return rng;}
+double mc_drawdown(double* returns,size_t n,size_t sims){
+  double maxdd=0.0;
+  for(size_t s=0;s<sims;s++){
+    double eq=1.0,peak=1.0,dd=0.0;
+    for(size_t i=0;i<n;i++){
+      eq*=1.0+returns[i% n]*(rand32()&0xffff)/65535.0*0.02-0.01;
+      if(eq>peak)peak=eq;if((peak-eq)>dd)dd=peak-eq;
+    }
+    if(dd>maxdd)maxdd=dd;
+  }
+  return maxdd;
+}
 /* paper-only MC drawdown */
 double cios_mc_drawdown(const double *rets, int n, int iters) {
   double maxdd = 0.0;
