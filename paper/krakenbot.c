@@ -1,5 +1,13 @@
 #include <stdint.h>
 
+static double fib_levels[7] = {0.0, 0.236, 0.382, 0.5, 0.618, 0.786, 1.0};
+
+double paper_support_level(double high, double low, uint8_t level) {
+    if (level > 6) level = 6;
+    double diff = high - low;
+    return high - diff * fib_levels[level];
+}
+
 static uint64_t session_vol = 0;
 
 int krakenbot_paper_filter(uint64_t vol) {
