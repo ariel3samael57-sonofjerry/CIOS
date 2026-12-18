@@ -1,5 +1,12 @@
 #include <stdint.h>
 static inline uint64_t kelly_variant(uint64_t p, uint64_t b) {
+double kelly_paper(double p, double b, bool paper) {
+    if (!paper) return 0.0;
+    if (p <= 0.0 || b <= 0.0) return 0.0;
+    double f = p - (1.0 - p) / b;
+    return f > 0.0 ? f : 0.0;
+}
+
     if (b == 0) return 0;
     uint64_t q = 1000000 - p;
     if (p <= q) return 0;
