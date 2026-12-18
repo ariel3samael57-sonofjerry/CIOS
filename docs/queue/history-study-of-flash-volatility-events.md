@@ -1,0 +1,6 @@
+# History Study Of Flash Volatility Events
+
+<!-- drafted by the CIOS dev queue (job #15799, model tier large); merged on green CI, reported -->
+## History study of flash volatility events in 2024 altcoin pairs
+
+This section records paper-only analysis of flash volatility events drawn from public 2024 altcoin pair datasets. The study relies on CIOS kernel components such as paper_fitness.c, paper_drawdown.c, paper_slope_filter.c, and walkforward.c to process historical price series without live execution. All computations remain confined to test vectors and backtest routines that accept fixed input arrays. Metrics include maximum drawdown, slope thresholds, and regime filters computed via fixed-point arithmetic in evolve.c and fitness modules. Public dataset ingestion occurs through csv_reader.c stubs and monte_carlo.c generators that produce repeatable sequences from known seeds. No network calls, wallet operations, or external keys are involved at any stage. Results feed into queue_monitor.c and claim.c for job outcome logging under the documented scheduler scores. The approach follows additive Drive rules and requires green CI before any merge. Evidence consists of test output from test_vectors runs and the corresponding unified diff that activates the filter logic.
