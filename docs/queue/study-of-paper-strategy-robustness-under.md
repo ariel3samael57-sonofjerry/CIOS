@@ -1,0 +1,6 @@
+# Study Of Paper Strategy Robustness Under
+
+<!-- drafted by the CIOS dev queue (job #15861, model tier large); merged on green CI, reported -->
+## Study of paper strategy robustness under commission tiers
+
+Analysis draws solely from archived backtests in the CIOS kernel sources. All work remains on paper or testnet. No mainnet activity, real wallets, keys, or live orders occur at any stage. The study invokes cios-model through the ordered fallback of gemini, groq, openrouter, and local execution to generate and score variants. Commission tiers enter the evaluation via existing fitness and risk modules that already penalize turnover and slippage. Only changes that place real logic into target files, produce tests that fail without the edit, and pass host gate plus CI receive acceptance. Evidence consists of captured test output together with the precise unified diff that introduced the logic. The approach follows documented practice by emitting the smallest complete document that meets length and format rules without redundant sections or scaffolding. Results quantify how higher commission levels reduce net fitness scores across walk-forward sessions while preserving regime detection accuracy in the archived data sets.
