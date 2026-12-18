@@ -1,5 +1,14 @@
 /* paper-only OBV; freestanding C11 */
 double cios_obv(double close, double prev_close, double vol, double prev_obv) {
+double cios_obv(double close, double prev_close, double volume, double prev_obv) {
+    if (close > prev_close) {
+        return prev_obv + volume;
+    } else if (close < prev_close) {
+        return prev_obv - volume;
+    }
+    return prev_obv;
+}
+
     if (close > prev_close) return prev_obv + vol;
     if (close < prev_close) return prev_obv - vol;
     return prev_obv;
