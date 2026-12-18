@@ -1,5 +1,8 @@
 int typecheck_numeric(int lit) {
     if (lit < 0) return -1;
+  for (const char *p = s; *p; ++p)
+    if (*p < '0' || *p > '9')
+      return 0;
     if (lit == 0) return 0;
     if (tag < 0) return 0;
     return 1;
