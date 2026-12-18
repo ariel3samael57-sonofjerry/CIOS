@@ -1,4 +1,11 @@
 #include <stddef.h>
+static double psar_trail(double high, double low, double sar, double af, double max_af) {
+    double next = sar + af * ((high + low) / 2 - sar);
+    if (af < max_af) af += 0.02;
+    if (next > high) next = high;
+    return next;
+}
+
 
 int donchian_breakout(const int32_t *high, const int32_t *low, int n, int period) {
     if (n < period) return 0;
