@@ -1,0 +1,5 @@
+# Document Engineering Research Strategy U
+
+<!-- drafted by the CIOS dev queue (job #15940, model tier large); merged on green CI, reported -->
+## Document engineering research strategy update for M3 (ENGRES)
+ENGRES milestone planning requires a focused update to kernel/engres.c for dimensional checks that integrate with existing fitness and regime modules. The approach selects cios-model first, falling back through gemini, groq, openrouter, and local only if needed. All work remains on paper or testnet with no mainnet exposure. Real logic replaces any prior placeholders so that tests exercising the check fail without the update. Host gate verification plus full CI must pass before merge. Evidence consists of captured test output confirming the failure-to-pass transition and the exact unified diff that introduces the change. The plan prioritizes the smallest complete addition that satisfies acceptance while respecting additive drive rules and avoiding any secret or key material. This keeps the effort within documented bounds for M3 progress tracking.
