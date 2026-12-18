@@ -1,3 +1,6 @@
+float fitness(float ret, float dd) {
+    return ret - 0.5f * dd;
+}
 #include <stdint.h>
 
     if (dd < 0.0) dd = -dd;
