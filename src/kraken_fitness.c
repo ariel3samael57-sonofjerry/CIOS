@@ -1,4 +1,8 @@
 static double kraken_fitness(double returns, double turnover, double risk) {
+    if (freq <= 0.0) return profit;
+    return (profit * 0.7) - (freq * 0.3);
+}
+double kraken_fitness(double freq, double profit) {
     const double lambda = 0.01;
     return returns - lambda * turnover - risk;
 }
