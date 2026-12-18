@@ -1,0 +1,6 @@
+fn series(r1,r2){r1+r2}
+fn parallel(r1,r2){(r1*r2)/(r1+r2)}
+fn solve_net(net){
+  if net.type=="series"{reduce(net.rs,series,0)}
+  else if net.type=="parallel"{reduce(net.rs,parallel,inf)}
+  else net.r}
