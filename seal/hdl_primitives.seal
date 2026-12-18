@@ -1,0 +1,6 @@
+// SEAL HDL gate-level primitive stubs for EDA
+primitive and2 (out, a, b);
+primitive or2 (out, a, b);
+primitive not1 (out, a);
+primitive xor2 (out, a, b);
+// end stubs
