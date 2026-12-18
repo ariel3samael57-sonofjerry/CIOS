@@ -1,3 +1,9 @@
+fn track(exp: str, ver: str) {
+  log("ENGRES", exp, ver)
+  save_dataset("v" + ver)
+}
+
+fn main() { track("dataset", "1.0") }
 ## ENGRES STEM research kit
 fn csv_load(path) {
   rows = []
