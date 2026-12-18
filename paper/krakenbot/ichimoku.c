@@ -1,5 +1,14 @@
 #include <stdint.h>
 
+int32_t ichimoku_cloud_signal(double tenkan, double kijun, double span_a, double span_b, double price) {
+    double cloud_top = span_a > span_b ? span_a : span_b;
+    double cloud_bot = span_a < span_b ? span_a : span_b;
+    if (price > cloud_top && tenkan > kijun) return 1;
+    if (price < cloud_bot && tenkan < kijun) return -1;
+    return 0;
+}
+#include <stdint.h>
+
 typedef struct { int32_t tenkan, kijun, senkou_a, senkou_b, chikou; } ichimoku_t;
 
 static ichimoku_t ichimoku_calc(const int32_t *high, const int32_t *low, const int32_t *close, size_t n) {
