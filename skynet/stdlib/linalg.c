@@ -1,4 +1,49 @@
 #include <stddef.h>
+#include <stdint.h>
+
+typedef struct {
+    size_t rows;
+    size_t cols;
+    double *data;
+} matrix_t;
+
+int matrix_transpose(const matrix_t *src, matrix_t *dst)
+{
+    if (!src || !dst || !src->data) {
+        return -1;
+    }
+
+    dst->rows = src->cols;
+    dst->cols = src->rows;
+
+    if (src == dst) {
+        double *tmp = (double *)__builtin_alloca(src->rows * src->cols * sizeof(double));
+        if (!tmp) {
+            return -1;
+        }
+        for (size_t i = 0; i < src->rows; i++) {
+            for (size_t j = 0; j < src->cols; j++) {
+                tmp[j * src->rows + i] = src->data[i * src->cols + j];
+            }
+        }
+        for (size_t i = 0; i < src->rows * src->cols; i++) {
+            dst->data[i] = tmp[i];
+        }
+        return 0;
+    }
+
+    if (!dst->data) {
+        return -1;
+    }
+
+    for (size_t i = 0; i < src->rows; i++) {
+        for (size_t j = 0; j < src->cols; j++) {
+            dst->data[j * dst->cols + i] = src->data[i * src->cols + j];
+        }
+    }
+    return 0;
+}
+#include <stddef.h>
 
 double skynet_linalg_matrix_norm_frobenius(const double *m, int rows, int cols) {
     double s = 0.0;
