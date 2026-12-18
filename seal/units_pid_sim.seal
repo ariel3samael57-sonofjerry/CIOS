@@ -1,0 +1,11 @@
+module UnitsPidSim
+  use Dimensional
+  fn simulate(kp: Scalar<m/s>, ki: Scalar<1/s>, kd: Scalar<s>, setpoint: Scalar<m>, dt: Scalar<s>) -> Scalar<m>
+    var error = setpoint
+    var integral: Scalar<m> = 0
+    var derivative: Scalar<m/s> = 0
+    var output: Scalar<m/s^2> = kp * error + ki * integral + kd * derivative
+    integral = integral + error * dt
+    return output * dt
+  end
+end
