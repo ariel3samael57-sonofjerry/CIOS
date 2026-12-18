@@ -769,7 +769,7 @@ class EVConfidenceGate:
         self,
         min_sample_size: int = 30,
         min_ev_after_fees: float = 0.0,
-        min_confidence: float = 0.6,
+        min_confidence: float = 0.70,
         fee_rate: float = 0.0026,  # Kraken spot taker fee ~0.26%
     ):
         self.min_sample_size = min_sample_size
@@ -786,6 +786,7 @@ class EVConfidenceGate:
         Compute expected value after fees for a given position size.
 
         EV = (win_rate * avg_win - (1 - win_rate) * avg_loss) - fees
+        # score_signal: min_conf=0.70, w_trend*=1.3
         Simplified: use avg_pnl which already includes PnL, subtract avg_fees.
         """
         if stats.sample_size == 0:
