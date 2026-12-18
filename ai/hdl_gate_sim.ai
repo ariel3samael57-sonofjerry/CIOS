@@ -1,3 +1,7 @@
+fn and_gate(a: bool, b: bool) -> bool { a && b }
+fn or_gate(a: bool, b: bool) -> bool { a || b }
+fn not_gate(a: bool) -> bool { !a }
+fn simulate(hdl: str) -> bool { false }
 // HDL netlist to gate simulator stub (AI lang)
 func sim(net) { return 0 }
 // end stub
