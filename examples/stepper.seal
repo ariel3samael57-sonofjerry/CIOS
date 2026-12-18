@@ -1,0 +1,18 @@
+// Minimal state-machine stepper example in SEAL
+state Stepper {
+    var step: int = 0;
+    transition next {
+        step = step + 1;
+    }
+    transition reset {
+        step = 0;
+    }
+}
+
+func main() {
+    var s = Stepper();
+    s.next();
+    s.next();
+    s.reset();
+    // final step should be 0
+}
