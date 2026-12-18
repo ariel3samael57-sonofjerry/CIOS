@@ -1,3 +1,22 @@
+#include "krakenbot.h"
+
+static double stoch(double close, double low, double high, int period) {
+    static double lows[14], highs[14], closes[14];
+    static int idx = 0;
+    lows[idx] = low; highs[idx] = high; closes[idx] = close;
+    idx = (idx + 1) % period;
+    double minl = lows[0], maxh = highs[0];
+    for (int i = 1; i < period; i++) {
+        if (lows[i] < minl) minl = lows[i];
+        if (highs[i] > maxh) maxh = highs[i];
+    }
+    if (maxh == minl) return 50.0;
+    return ((close - minl) / (maxh - minl)) * 100.0;
+}
+
+double paper_stochastic(double c, double l, double h) {
+    return stoch(c, l, h, 14);
+}
 #include <stdint.h>
 
 static inline double stoch_k(double close, double ll, double hh) {
