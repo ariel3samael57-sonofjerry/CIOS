@@ -1,0 +1,3 @@
+## dot product
+dot(a,b): sum(a[i]*b[i])
+for STEM linalg kit
