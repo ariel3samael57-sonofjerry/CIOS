@@ -1,0 +1,8 @@
+## ENGRES harness skeleton
+
+step(name, fn) {
+  log("step", name)
+  fn()
+}
+
+dataset(name) { return [] }
