@@ -1,0 +1,6 @@
+fn sparse_matvec(rows: [i64], cols: [i64], vals: [f64], x: [f64], y: [f64], n: i64) {
+  gap_report(n, rows.len());
+  for i in 0..rows.len() {
+    y[rows[i]] += vals[i] * x[cols[i]];
+  }
+}
