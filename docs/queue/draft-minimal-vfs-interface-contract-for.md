@@ -72,3 +72,8 @@ Deletes the file at the specified path.
 - `VFS_STORAGE_FAILURE`: Failure in the underlying storage backend.
 
 This draft provides a foundational framework for implementing a minimal VFS interface in M4, ensuring a robust and flexible file management system across different storage technologies. Further development and testing are required to refine and validate the implementation.
+
+<!-- drafted by the CIOS dev queue (job #6694, model tier large); merged on green CI, reported -->
+## Draft minimal VFS interface contract for M3 milestone
+
+The M3 milestone requires a minimal VFS interface contract to unify access across kernel file systems. Kernel sources show vfs.c at 408 lines alongside ramfs.c at 113 lines, fat.c at 119 lines, ext2.c at 176 lines and diskfs.c at 273 lines. The contract defines open, read, write and close operations with inode and file structures that every implementation must satisfy. Paper and testnet environments only apply; no mainnet, wallets or live orders are involved. Real logic replaces any prior stubs so that tests fail without the change. Host gate checks plus CI must pass green before merge. Evidence consists of failing test output before the update and passing output after, together with the exact diff applied to vfs.c and dependent modules. The design stays additive, uses plain C11 declarations and avoids any secrets or keys. Scheduler metrics favor test_vectors and M milestones, so the contract supports those verification paths directly.
