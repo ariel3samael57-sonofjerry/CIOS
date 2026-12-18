@@ -1,3 +1,15 @@
+## dataset loader
+load_dataset(path, meta):
+  ds = open(path)
+  meta.experiment = read_meta(ds)
+  meta.version = "v1"
+  return ds, meta
+
+experiment_meta:
+  id: str
+  seed: int
+  model: str
+  timestamp: str
 fn load_dataset(path: str) -> Dataset {
     let ds = open_experiment(path)
     track_metrics(ds)
