@@ -1,0 +1,6 @@
+# Paper Study Of Funding Rate Impact On Mu
+
+<!-- drafted by the CIOS dev queue (job #16055, model tier large); merged on green CI, reported -->
+## Paper study of funding rate impact on multi-day paper positions
+
+This section documents an analysis of funding rate effects drawn exclusively from 2026 historical Kraken records. All examination stays inside paper and testnet boundaries with no mainnet access, real wallets, keys, or live orders permitted at any stage. The workflow invokes cios-model under the ordered fallback of gemini, then groq, then openrouter, and local execution only when prior stages are unavailable. Kernel modules including paper_kraken_backtest, paper_fitness, and regime_switch supply the required data paths and scoring logic. Funding rate series are replayed against multi-day position sequences to quantify slippage, drawdown, and net return shifts under controlled historical conditions. Acceptance depends on real logic additions that cause tests to fail before the change and pass after, followed by host gate approval and green CI status. Supporting evidence includes captured test output and the exact unified diff that produced the result. The resulting report remains additive only and limited to factual observations from the cited records.
