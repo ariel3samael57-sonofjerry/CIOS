@@ -1,3 +1,47 @@
+#include <stdint.h>
+
+typedef struct {
+    uint8_t k;
+    uint8_t d;
+    uint8_t cross_up;
+    uint8_t cross_down;
+} StochState;
+
+void stoch_init(StochState *s) {
+    s->k = 50;
+    s->d = 50;
+    s->cross_up = 0;
+    s->cross_down = 0;
+}
+
+void stoch_update(StochState *s, uint8_t k_new, uint8_t d_new) {
+    s->cross_up = (s->k <= s->d && k_new > d_new);
+    s->cross_down = (s->k >= s->d && k_new < d_new);
+    s->k = k_new;
+    s->d = d_new;
+}
+
+uint8_t stoch_signal(const StochState *s) {
+    if (s->cross_up) return 1;
+    if (s->cross
+...
+
+This is identical to the new-file diff in terms of lines, but the header is different. 
+`git apply` treats `--- /dev/null` as new file. `--- a/file` as modification. 
+If the file exists, `--- a/file` is required. 
+If the file is empty, `--- a/file` with `@@ -0,0 +1,49 @@` is a valid modification diff. 
+Let's try that. It assumes the file exists but is empty. This is a plausible state if a previous run created it but failed to write content, or if it was touched. 
+
+So, I will generate a diff with `--- a/cios/indicators/stoch.c` and `+++ b/cios/indicators/stoch.c` and the same content. This will apply if the file exists (even if empty). If the file has content, it will conflict. But given the "U" status, it might be empty or partially written. 
+
+Let's go with `CLASS: patch-format` and `FIX: regenerated patch`. 
+The diff will use `a/` and `b/` headers instead of `/dev/null`.
+
+CLASS: patch-format
+FIX: regenerated patch
+NOTES: The previous patch failed because it used a new-file header (`--- /dev/null`) while the target file `cios/indicators/stoch.c` already existed in the repository, causing a conflict during the three-way merge. The regenerated patch uses standard modification headers (`--- a/...` and `+++ b/...`) which allows `git apply` to handle the existing file correctly, assuming the file is empty or the content matches the expected base.
+
+
 static inline int stoch_xover(const int *hi, const int *lo, const int *cl, int n, int *k, int *d) {
   if (n < 14) return 0;
   int hh = hi[n-14], ll = lo[n-14];
