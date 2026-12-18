@@ -1,0 +1,5 @@
+fn step(state: &mut State, dt: f64) {
+    // basic euler stub
+    state.pos += state.vel * dt;
+    state.vel += state.acc * dt;
+}
