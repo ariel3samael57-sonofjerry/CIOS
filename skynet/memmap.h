@@ -1,0 +1,7 @@
+#ifndef SKY_MEMMAP_H
+#define SKY_MEMMAP_H
+
+#define SKY_MEM_RAM_BASE 0x100000ULL
+#define SKY_MEM_RAM_SIZE 0x2000000ULL
+
+#endif /* SKY_MEMMAP_H */
