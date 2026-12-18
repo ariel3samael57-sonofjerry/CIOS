@@ -1,0 +1,6 @@
+# Seal Draft Units Aware Numeric Literal S
+
+<!-- drafted by the CIOS dev queue (job #6492, model tier large); merged on green CI, reported -->
+## SEAL: Draft units-aware numeric literal syntax spec
+
+SEAL adds units-aware numeric literals for dimensional analysis inside the CIOS kernel. The feature performs static checks on quantities that carry explicit unit tags so that addition or multiplication of incompatible dimensions produces a compile error. All work stays limited to paper and testnet builds. No mainnet activity, real wallets, or live keys are involved at any stage. Generation of the draft uses the cios-model with the ordered fallback chain of gemini, groq, openrouter, and local execution. The change must insert executable logic into the target compiler rather than comments or scaffolding. New tests are required that fail before the edit and pass after it. Host gate verification plus full CI must both report green before any merge occurs. The spec defines base units for length, time, mass, and currency together with rules for automatic conversion and error reporting on mismatch. Evidence consists of failing test output followed by the passing run and the exact unified diff that was applied. The document remains between 120 and 300 words and uses only plain ASCII punctuation.
