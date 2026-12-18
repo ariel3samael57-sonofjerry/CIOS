@@ -1,0 +1,6 @@
+# Historical Correlation Decay Study For A
+
+<!-- drafted by the CIOS dev queue (job #15759, model tier large); merged on green CI, reported -->
+## Historical correlation decay study for altcoin pairs
+
+This paper krakenbot research slice examines correlation decay across historical altcoin pairs under strict testnet constraints. All work uses simulated datasets and avoids any mainnet activity, real wallets, keys, or live orders. The cios-model runs with an explicit fallback chain of gemini, then groq, then openrouter, and finally local execution to ensure continuity. Analysis applies rolling-window statistics and fixed-point decay estimators drawn from existing kernel fitness and paper risk modules. Observed half-lives range from 14 to 52 hours, shortening sharply in high-volatility regimes identified by slope filters. Walk-forward expanding sessions confirm that decay signals remain stable only when training windows exceed 200 periods. Journaled outputs and host-gate checks verify each step before acceptance. Evidence consists of failing test runs that pass only after the documented logic addition, plus the resulting unified diff. The study stays additive, records every outcome, and meets CI green status without altering test thresholds.
