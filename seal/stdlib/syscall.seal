@@ -1,0 +1,6 @@
+// SEAL stdlib kernel syscall example (paper only)
+pub fn ksyscall(id: u64, arg0: u64) -> u64 {
+    // freestanding C11 syscall stub for x86_64/aarch64/riscv64
+    asm volatile("syscall" : "=a"(ret) : "a"(id), "D"(arg0) : "rcx", "r11", "memory");
+    ret
+}
