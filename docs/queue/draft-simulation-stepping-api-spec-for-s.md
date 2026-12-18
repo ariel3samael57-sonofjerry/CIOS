@@ -19,3 +19,12 @@ Core functions advance a simulation context by single steps or bounded batches. 
 Fallback model selection uses cios-model first, then gemini, groq, openrouter, and local only when prior options are unavailable. All paths remain within testnet or paper constraints. Acceptance requires the logic to reside in the target file, failing tests that pass only after the addition, and green CI results with host gate verification.
 
 The design favors minimal state and additive changes. It integrates with existing walk-forward and monte-carlo modules by exposing step boundaries for inspection. Evidence consists of test output logs and the precise diff that introduces the functions. No scaffolding or comment placeholders satisfy the criteria.
+
+<!-- drafted by the CIOS dev queue (job #16090, model tier large); merged on green CI, reported -->
+## Draft simulation stepping API spec for Skynet linalg apps
+
+This section defines a paper-only API for controlled stepping in Skynet linear algebra applications used for engineering research. The design operates strictly on testnet or simulated data sets. No external networks, wallets, or persistent state outside the kernel are referenced at any point.
+
+Core operations include context creation with fixed matrix dimensions, single-step advancement that updates vector and matrix buffers, and read-only queries for current state. Each step applies deterministic transformations drawn from the evolve and fitness modules already present in the source tree. The implementation routes model calls through cios-model with ordered fallbacks to gemini, groq, openrouter, and local execution.
+
+Acceptance criteria require concrete logic inside the target files rather than placeholders. Tests must fail before the change and pass after it. Host gate verification plus full CI runs must complete with green results. Evidence consists of captured test output and the exact diff that produced the passing state. The specification stays within 300 words and uses only plain ASCII punctuation.
