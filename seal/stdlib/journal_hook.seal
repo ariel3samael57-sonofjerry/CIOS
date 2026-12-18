@@ -1,0 +1,6 @@
+// journal hook example (SEAL stdlib)
+func on_journal(entry) {
+  if entry.kind == "test" {
+    log("hook: " + entry.id)
+  }
+}
