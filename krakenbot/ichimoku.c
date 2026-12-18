@@ -1,3 +1,13 @@
+#include <stdint.h>
+static inline int32_t tenkan(const int32_t *h, const int32_t *l, int n) {
+  int32_t hh = h[0], ll = l[0];
+  for (int i = 1; i < n; i++) { if (h[i] > hh) hh = h[i]; if (l[i] < ll) ll = l[i]; }
+  return (hh + ll) / 2;
+}
+static inline int32_t kijun(const int32_t *h, const int32_t *l, int n) { return tenkan(h, l, n); }
+int32_t ichimoku_cloud(int32_t *out, const int32_t *high, const int32_t *low, int len) {
+  if (len < 52) return 0; out[0] = tenkan(high, low, 9); out[1] = kijun(high, low, 26); return 1;
+}
 double ichimoku_tenkan(const double *high, const double *low, int period) {
   double mx = high[0], mn = low[0];
 int ichimoku_signal(double *high, double *low, double *close, int n, double *tenkan, double *kijun) {
