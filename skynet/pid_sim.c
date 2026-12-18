@@ -1,3 +1,15 @@
+typedef struct {
+    double kp, ki, kd;
+    double integral, prev_error;
+} pid_t;
+
+static double pid_update(pid_t *p, double setpoint, double measured, double dt) {
+    double error = setpoint - measured;
+    p->integral += error * dt;
+    double derivative = (error - p->prev_error) / dt;
+    p->prev_error = error;
+    return p->kp * error + p->ki * p->integral + p->kd * derivative;
+}
 #include <stdio.h>
 
 typedef struct { double kp, ki, kd, prev_err, integ; } PID;
