@@ -1,3 +1,9 @@
+/* paper-only CCI indicator; no mainnet, no keys, no live */
+#include <stdint.h>
+static double cci(double tp, double sma, double md) {
+    if (md == 0.0) return 0.0;
+    return (tp - sma) / (0.015 * md);
+}
 /* paper cci indicator */
 static double cci(double *tp, int n, double sma) {
     double md = 0.0;
