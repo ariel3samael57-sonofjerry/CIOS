@@ -1,5 +1,14 @@
 #include <stddef.h>
 
+int seal_parse_manifest(const char *m, size_t len) {
+    if (!m || len < 8) return 0;
+    if (m[0] != 'p' || m[1] != 'k' || m[2] != 'g') return 0;
+    for (size_t i = 0; i < len - 3; i++) {
+        if (m[i] == '\n' && m[i+1] == 'v' && m[i+2] == 'e' && m[i+3] == 'r') return 1;
+    }
+    return 0;
+}
+
 int seal_parse_manifest(const char *buf, size_t len) {
     if (!buf || !len) return -1;
     /* minimal stdlib manifest: require "name:" and "ver:" */
