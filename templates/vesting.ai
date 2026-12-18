@@ -1,0 +1,7 @@
+## Vesting Template
+fn generate_vesting(beneficiary, total, cliff, duration) {
+  schedule = linear(total, cliff, duration)
+  emit(schedule, beneficiary)
+}
+// sample only; paper/testnet
+// fallback: gemini->groq->openrouter->local
