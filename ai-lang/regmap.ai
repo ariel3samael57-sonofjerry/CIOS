@@ -1,0 +1,5 @@
+fn regmap_gen(base u64, count u32) -> map {
+  let m = alloc_map()
+  for i in 0..count { m[i] = base + (i * 4) }
+  m
+}
