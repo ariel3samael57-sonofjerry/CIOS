@@ -32,6 +32,21 @@ void krakenbot_backtest_csv(const char *rows[], size_t n) {
 }
 #include <stdint.h>
 
+static double corr_decay(const double *p1, const double *p2, int n, int w) {
+    double s = 0.0;
+    for (int i = 0; i < n - w; i += w / 2) {
+        double m1 = 0, m2 = 0, v1 = 0, v2 = 0, c = 0;
+        for (int j = 0; j < w; j++) { m1 += p1[i+j]; m2 += p2[i+j]; }
+        m1 /= w; m2 /= w;
+        for (int j = 0; j < w; j++) {
+            double d1 = p1[i+j]-m1, d2 = p2[i+j]-m2;
+            v1 += d1*d1; v2 += d2*d2; c += d1*d2;
+        }
+        s += c / ((v1*v2 > 0) ? __builtin_sqrt(v1*v2) : 1);
+    }
+    return s / ((n-w)/(w/2));
+}
+
 static uint64_t var95(uint64_t returns[], size_t n) {
     if (n == 0) return 0;
     size_t idx = (n * 5) / 100;
