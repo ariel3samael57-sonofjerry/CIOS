@@ -1,3 +1,8 @@
+/* SEAL package manifest validator stub */
+int seal_validate_pkg_manifest(const char *m) {
+    (void)m;
+    return 0;
+}
 int seal_validate_pkg_manifest(const char *m) {
     if (!m) return 0;
     if (m[0] != '{') return 0;
