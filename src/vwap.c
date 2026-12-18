@@ -1,3 +1,30 @@
+/* Volume Weighted Average Price (VWAP) calculator
+ * Freestanding C11 implementation for paper reports.
+ * Computes VWAP given parallel arrays of prices and volumes.
+ * Returns 0.0 if total volume is zero.
+ */
+
+#include <stddef.h>
+
+/* Compute VWAP.
+ * @param prices   Pointer to array of price values.
+ * @param volumes  Pointer to array of volume values.
+ * @param count    Number of elements in each array.
+ * @return VWAP as double; 0.0 if total volume is zero.
+ */
+double vwap(const double *prices, const double *volumes, size_t count)
+{
+    double sum_price_volume = 0.0;
+    double sum_volume = 0.0;
+
+    for (size_t i = 0; i < count; ++i) {
+        sum_price_volume += prices[i] * volumes[i];
+        sum_volume += volumes[i];
+    }
+
+    return (sum_volume != 0.0) ? (sum_price_volume / sum_volume) : 0.0;
+}
+/* End of vwap.c */
 #include <stdint.h>
 	double num = 0.0, den = 0.0;
 	for (size_t i = 0; i < n; ++i) {
