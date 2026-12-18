@@ -1,0 +1,3 @@
+// ENGRES dataset loader stub
+experiment { metadata: "ENGRES v1" }
+load(path) { return null }
