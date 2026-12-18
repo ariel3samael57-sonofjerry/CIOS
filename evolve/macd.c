@@ -1,4 +1,17 @@
 double cios_ema(const double *p, int n, double a) {
+
+static double ema_update(double price, double prev, double alpha) {
+    return alpha * price + (1.0 - alpha) * prev;
+}
+
+double evolve_macd_signal(double macd, double prev_signal) {
+    return ema_update(macd, prev_signal, 0.2);
+}
+
+double evolve_macd_hist(double ema_fast, double ema_slow, double signal) {
+    double macd = ema_fast - ema_slow;
+    return macd - signal;
+}
     double r = p[0];
     for (int i = 1; i < n; i++) r = a * p[i] + (1 - a) * r;
     return r;
