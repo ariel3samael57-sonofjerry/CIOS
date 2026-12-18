@@ -1,5 +1,10 @@
 #include <stddef.h>
 
+bool ichimoku_paper_filter(double close, double span_a, double span_b) {
+    if (close > span_a && close > span_b) return true;
+    return false;
+}
+
 static double avg(const double *p, size_t i, size_t p9, size_t p26) {
     double hi = p[i], lo = p[i];
     for (size_t j = 0; j < p9 && i >= j; ++j) { if (p[i-j] > hi) hi = p[i-j]; if (p[i-j] < lo) lo = p[i-j]; }
