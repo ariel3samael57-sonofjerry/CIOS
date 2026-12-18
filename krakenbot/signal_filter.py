@@ -83,6 +83,8 @@ def filter_signals(signals, drop=LOW_PRECISION_FLAGS):
     dropset = {d.lower() for d in drop}
     kept = []
     for s in signals:
+        if (s.get("atr_pct") or 0) < 0.003 or (s.get("range20") or 0) < 0.012:
+            continue
         flag = s.get("flag")
         if isinstance(flag, str) and flag.lower() in dropset:
             continue
