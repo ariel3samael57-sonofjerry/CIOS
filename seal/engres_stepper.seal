@@ -1,0 +1,6 @@
+fn step2d(pos: vec2, vel: vec2, dt: f32) -> vec2 {
+    let accel = vec2(0.0, -9.81)
+    let v1 = linalg_add(vel, linalg_scale(accel, dt))
+    let p1 = linalg_add(pos, linalg_scale(v1, dt))
+    return p1
+}
