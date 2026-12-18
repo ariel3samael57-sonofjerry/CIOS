@@ -1,3 +1,10 @@
+#include <stdbool.h>
+
+/* paper-only ADX slope guard */
+bool adx_slope_ok(double slope) {
+    const double thresh = 0.25;
+    return slope >= thresh;
+}
 double kraken_risk_maxdd(double eq, double peak, double cap) {
     if (peak <= 0) return eq;
     double dd = (peak - eq) / peak;
