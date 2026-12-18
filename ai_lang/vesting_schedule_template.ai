@@ -1,0 +1,9 @@
+## Vesting Schedule Template (Testnet Only)
+schedule: linear
+start: T0
+cliff: 0
+duration: 365d
+token: TEST
+network: testnet
+no_mainnet: true
+no_keys: true
