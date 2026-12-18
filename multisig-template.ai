@@ -1,0 +1,4 @@
+## testnet multisig
+net: testnet
+sig: 2of3
+fallback: gemini groq openrouter local
