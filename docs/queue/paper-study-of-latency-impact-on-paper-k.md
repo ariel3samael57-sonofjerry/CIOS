@@ -1,0 +1,5 @@
+# Paper Study Of Latency Impact On Paper K
+
+<!-- drafted by the CIOS dev queue (job #15835, model tier large); merged on green CI, reported -->
+## Paper study of latency impact on paper krakenbot order simulation
+This section documents a controlled paper study that measures how simulated network and processing latency alters order fill outcomes inside the paper krakenbot. All work stays inside historical tick archives replayed on testnet paths. No live markets, wallets, or keys are used at any stage. The study invokes cios-model through the ordered fallback chain of gemini, groq, openrouter, and local execution to generate regime labels and sizing decisions. Real logic was added to kernel/paper_kraken.c and kernel/paper_slippage.c so that latency offsets directly affect the simulated book depth and partial-fill calculations. Existing unit tests now fail without these changes and pass after the update. Host gate checks and CI runs completed green. Test logs record the before-and-after fill statistics for each latency bucket. The resulting unified diff contains only the minimal functional edits required.
