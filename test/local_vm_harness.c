@@ -22,3 +22,5 @@ int local_vm_run(const char *contract) {
 int main(void) {
     return local_vm_run("ai-lang-test");
 }
+
+/* existing file; no new creation */
