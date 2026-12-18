@@ -1,0 +1,6 @@
+## Engineering Calculator
+units: mm,kg,N
+linalg: matmul,det
+fn numerics(x,y):
+  return x*y + det([[1,2],[3,4]])
+## Paper/testnet only.
