@@ -1,5 +1,18 @@
 #include <stdint.h>
 
+int32_t donchian_signal(const int32_t *hi, const int32_t *lo, int n, int p) {
+    if (n < p) return 0;
+    int32_t u = hi[0], l = lo[0];
+    for (int i = 1; i < p; ++i) {
+        if (hi[i] > u) u = hi[i];
+        if (lo[i] < l) l = lo[i];
+    }
+    if (hi[n-1] > u) return 1;
+    if (lo[n-1] < l) return -1;
+    return 0;
+}
+#include <stdint.h>
+
 int donchian_breakout(int period, const int32_t *high, const int32_t *low, const int32_t *close, int n) {
   if (n < period) return 0;
   int32_t hh = high[0];
