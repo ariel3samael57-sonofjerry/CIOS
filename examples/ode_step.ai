@@ -1,0 +1,10 @@
+fn ode_euler_step(y: f64, t: f64, dt: f64, f: fn(f64,f64)->f64) -> f64 {
+    y + dt * f(y, t)
+}
+
+fn sim_step() {
+    let y = 1.0;
+    let t = 0.0;
+    let dt = 0.1;
+    let y2 = ode_euler_step(y, t, dt, |y,t| -y);
+}
