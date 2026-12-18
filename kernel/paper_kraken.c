@@ -1,5 +1,17 @@
 #include <stdint.h>
 
+int backtest_multi_tf(const int *closes, size_t n, int tf1, int tf2) {
+    if (!closes || n < 2) return 0;
+    int sig1 = 0, sig2 = 0;
+    for (size_t i = tf1; i < n; i++) {
+        if (closes[i] > closes[i - tf1]) sig1 = 1;
+    }
+    for (size_t i = tf2; i < n; i++) {
+        if (closes[i] > closes[i - tf2]) sig2 = 1;
+    }
+    return sig1 && sig2 ? 1 : 0;
+}
+
 double kraken_fitness(double ret, double dd) {
     if (dd <= 0.0) return 0.0;
     return ret / dd;
