@@ -1,3 +1,15 @@
+#include <stdint.h>
+
+int walk_forward_2026q2(void) {
+    uint32_t folds = 4;
+    uint32_t pass = 0;
+    for (uint32_t i = 0; i < folds; i++) {
+        uint32_t train_end = 202604 + i * 15;
+        uint32_t test_start = train_end + 1;
+        if (test_start <= 202606) pass++;
+    }
+    return (pass == folds) ? 0 : 1;
+}
 // Paper Kraken: Multi-timeframe EMA slope confirmation
 static int ema_slope(int p, int c) { return c > p; }
 
