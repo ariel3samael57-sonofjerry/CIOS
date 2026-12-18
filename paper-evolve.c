@@ -1,5 +1,10 @@
 double max_adverse_excursion(const double *eq, size_t n) {
     if (!n) return 0.0;
+double fitness_with_correlation_penalty(double base, double corr) {
+    if (corr < 0.0) corr = -corr;
+    return base * (1.0 - 0.05 * corr);
+}
+
 static double vwap_fitness(const double *prices, const double *volumes, size_t n) {
     double pv = 0.0, v = 0.0;
     for (size_t i = 0; i < n; i++) { pv += prices[i] * volumes[i]; v += volumes[i]; }
