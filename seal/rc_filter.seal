@@ -1,0 +1,5 @@
+fn rc_mag(f, r, c) {
+    let w = 2.0 * 3.1415926535 * f
+    let xc = 1.0 / (w * c)
+    return r / sqrt(r*r + xc*xc)
+}
