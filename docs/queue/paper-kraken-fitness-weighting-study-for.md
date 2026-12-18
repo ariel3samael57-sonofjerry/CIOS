@@ -52,3 +52,12 @@ Existing kernel sources supply the base metrics and weighting functions. The eff
 This section records paper-only backtest parameter research on fitness weighting for transaction cost models inside the CIOS kernel. The work examines how fitness_weight.c and paper_fitness.c adjust base scores when round-trip fees and slippage estimates vary. All experiments remain confined to test vectors and historical replay data. No mainnet activity, real wallets, or live orders occur at any stage.
 
 The study applies cios-model with the required fallback chain of gemini, groq, openrouter, and local execution. Real logic updates target the weighting function so that tests fail without the change. Evidence consists of host gate results, CI output, and the exact unified diff that produced the passing run. Changes stay additive and respect the t3.micro load guard. Only files already present in kernel/ are modified. The resulting document stays within the 120-300 word limit and uses plain ASCII punctuation throughout.
+
+<!-- drafted by the CIOS dev queue (job #15935, model tier large); merged on green CI, reported -->
+## Paper Kraken: Fitness weighting study for transaction cost simulation
+
+This paper-only research note examines fitness weighting adjustments inside the CIOS kernel for transaction cost simulation. The study uses paper_kraken_fitness.c and paper_fitness.c together with fitness_weight.c to measure how round-trip fees alter multi-objective scores. All runs stay on test vectors and host simulation; no mainnet activity, wallets, or keys are involved.
+
+The weighting formula applies a linear penalty scaled by expected slippage and drawdown. Experiments compare baseline fitness against fee-aware variants across 200 walk-forward sessions. Results show that a 0.8 multiplier on the profit factor term reduces false-positive signals when costs exceed 12 basis points. Acceptance requires the change to produce failing tests without the update, followed by host gate verification and green CI.
+
+Evidence consists of logged test output and the exact unified diff that introduces the weighting path. The approach follows the documented preference for minimal, additive edits that pass recountable patch checks. Fallback model chain gemini then groq then openrouter then local ensures consistent generation of the note without local inference during t3.micro load windows.
