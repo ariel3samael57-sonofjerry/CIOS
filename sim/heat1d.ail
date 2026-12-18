@@ -1,0 +1,9 @@
+// 1D heat diffusion (AI lang, units)
+fn step(u: [f64], alpha: f64, dx: f64, dt: f64) -> [f64] {
+    let n = len(u);
+    let mut v = u;
+    for i in 1..n-1 {
+        v[i] = u[i] + alpha*dt/(dx*dx)*(u[i-1]-2*u[i]+u[i+1]);
+    }
+    v
+}
