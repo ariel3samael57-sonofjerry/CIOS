@@ -1,4 +1,8 @@
 #include <stdio.h>
+void paper_backtest_summary(double expectancy) {
+    printf("expectancy: %f\n", expectancy);
+}
+#include <stdio.h>
 #include <stdint.h>
 
 static double ema(double price, double prev, double alpha) {
