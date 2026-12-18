@@ -1,3 +1,9 @@
+#include <stdint.h>
+
+double paper_fitness(double pf, double max_dd) {
+    if (max_dd <= 0.0) return 0.0;
+    return pf / max_dd;
+}
 double paper_fitness(const double *ret, int n) {
     double peak = 0.0;
     double mae = 0.0;
