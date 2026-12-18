@@ -1,0 +1,10 @@
+# Paper Kraken Study Of Order Book Imbalan
+
+<!-- drafted by the CIOS dev queue (job #16238, model tier large); merged on green CI, reported -->
+## Paper Kraken: Study of order book imbalance signals
+
+This document outlines the paper-only microstructure analysis for order book imbalance signals within the CIOS kernel. The implementation resides in the kernel source tree, specifically targeting the Kraken fitness and risk modules. All operations are strictly confined to paper or testnet environments. No mainnet access, real wallets, live trading, or secret keys are involved. The system uses the cios-model with a defined fallback chain: gemini, then groq, then openrouter, then local inference.
+
+The core logic analyzes synthetic order book data to calculate imbalance ratios. These ratios feed into the fitness evaluation pipeline, where they influence the multi-objective fitness score. The analysis is deterministic and reproducible, using fixed seeds for Monte Carlo simulations. The code avoids stubs and comment-only scaffolding, ensuring real logic is present in the target files. Tests are designed to fail without the specific changes, verifying that the imbalance calculation directly impacts the fitness output.
+
+The host gate and CI pipeline must remain green for any merge. Evidence of success includes test output logs and the unified diff showing the exact changes. The diff must apply cleanly with git apply, avoiding three-way merges when blobs are missing. The implementation respects the t3.micro load guard, preventing local LLM inference from running alongside evolve processes. This ensures system stability and resource efficiency. The study focuses on how order book depth and spread affect signal reliability, providing a foundation for future strategy development. All data is synthetic, ensuring no leakage of real market information. The documentation and code adhere to strict formatting rules, using plain ASCII punctuation and avoiding code fences in this section. The goal is to provide a robust, testable framework for microstructure analysis within the CIOS kernel, maintaining high standards of code quality and security.
