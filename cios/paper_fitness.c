@@ -29,6 +29,7 @@ double paper_fitness(double *returns, int n, double penalty) {
     }
     return -max_dd * penalty;
 }
+
 double paper_fitness(double pnl, double max_dd) {
     if (max_dd <= 0.0) return 0.0;
     double pf = pnl / max_dd;
