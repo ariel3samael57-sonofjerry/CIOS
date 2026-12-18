@@ -1,4 +1,25 @@
 #include <stdint.h>
+
+typedef int64_t fixed_t;
+#define FIXED_SHIFT 16
+
+static inline fixed_t fixed_from_int(int32_t x) { return (fixed_t)x << FIXED_SHIFT; }
+static inline int32_t fixed_to_int(fixed_t x) { return (int32_t)(x >> FIXED_SHIFT); }
+static inline fixed_t fixed_add(fixed_t a, fixed_t b) { return a + b; }
+static inline fixed_t fixed_mul(fixed_t a, fixed_t b) { return (a * b) >> FIXED_SHIFT; }
+
+#ifdef UNIT_TEST
+#include <stdio.h>
+int main(void) {
+    fixed_t a = fixed_from_int(5);
+    fixed_t b = fixed_from_int(3);
+    if (fixed_to_int(fixed_add(a, b)) != 8) return 1;
+    if (fixed_to_int(fixed_mul(a, b)) != 15) return 1;
+    puts("fixed_point: OK");
+    return 0;
+}
+#endif
+#include <stdint.h>
 typedef int64_t fp_t;
 typedef int32_t fixed_t;
 #define FIXED_SHIFT 16
