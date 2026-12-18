@@ -1,5 +1,19 @@
 #include <stdint.h>
 
+typedef struct { uint64_t ts; int64_t price; uint64_t vol; } tick_t;
+
+void gen_2026q4_ticks(tick_t *out, int n) {
+    uint64_t t = 1761955200ULL;
+    int64_t p = 65000;
+    for (int i = 0; i < n; i++) {
+        out[i].ts = t;
+        out[i].price = p;
+        out[i].vol = 1 + (i & 7);
+        t += 60;
+        if ((i & 15) == 0) p += (i & 1) ? 5 : -3;
+    }
+}
+
 double kraken_risk_parity(double *vols, int n, double tgt) {
     if (n <= 0 || tgt <= 0) return 0.0;
     double inv_sum = 0.0;
