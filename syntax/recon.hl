@@ -1,0 +1,8 @@
+keyword: recon if else loop
+type: u8 u16 u32
+comment: //
+string: "
+number: [0-9]
+operator: + - * /
+brace: { } ( )
+ident: [a-zA-Z_]
