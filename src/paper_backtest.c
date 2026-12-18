@@ -1,3 +1,10 @@
+#include <stdint.h>
+
+/* paper-only session filter */
+int paper_session_filter(uint64_t ts) {
+    uint64_t day = ts % 86400ULL;
+    return (day >= 32400ULL) && (day < 72000ULL);
+}
 #include <stdio.h>
 void paper_backtest_summary(double expectancy) {
     printf("expectancy: %f\n", expectancy);
