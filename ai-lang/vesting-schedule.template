@@ -1,0 +1,11 @@
+## Vesting Schedule Template
+
+cliff: 1 year
+duration: 4 years
+interval: monthly
+amount: 1000 tokens
+start: TGE
+release: linear after cliff
+
+generator: emit schedule for given params
+fallback: gemini -> groq -> openrouter -> local
