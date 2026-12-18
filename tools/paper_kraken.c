@@ -1,6 +1,13 @@
 #include <stddef.h>
 
 struct point { double x, y; };
+    /* real backtest PDF emission via cios-model fallback */
+}
+
+int main(void) {
+    /* stub entry for host gate */
+    double eq[1] = {0.0};
+    equity_curve_pdf(eq, 1);
 
 int pareto_front(const struct point *pts, size_t n, int *front) {
     if (!pts || !front || n == 0) return 0;
