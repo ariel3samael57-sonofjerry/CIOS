@@ -1,0 +1,6 @@
+# Cios Dev Bots Port Cios Agent Forex Krak
+
+<!-- drafted by the CIOS dev queue (job #15352, model tier large); merged on green CI, reported -->
+## Design
+
+The cios-agent forex kraken paper port integrates the existing agent runtime with paper-only backtesting modules already present in the kernel tree. The design reuses the TD3 safety generator and walk-forward expanders to drive simulated kraken sessions without live orders or keys. Core logic routes through paper fitness evaluators that apply kelly fractions, drawdown caps, and regime filters derived from historical price series. All position sizing and slippage models remain confined to replay buffers and synthetic order books. The port adds no new drivers or network stacks; it binds to the current vfs and journal interfaces for logging session outcomes. Acceptance requires that test vectors exercising the port fail when the agent entry point is absent, confirming the change supplies real execution paths rather than comments. The approach follows additive drive rules and keeps all activity on testnet equivalents. This yields a minimal, verifiable extension that merges only after CI reports green status on the relevant test kind.
