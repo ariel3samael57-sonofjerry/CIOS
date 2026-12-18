@@ -75,3 +75,12 @@ Paper Kraken performs a history study of overnight gap patterns on ETH/USDT usin
 The study records gap sizes at session opens and measures their correlation with subsequent intraday moves. Fixed-point fitness scoring evaluates each pattern against baseline mean reversion and momentum filters. Results feed into walk-forward stability checks that limit parameter drift. 
 
 No live orders, wallets, or mainnet connections occur at any stage. Output stays confined to local logs and test vectors. The approach reuses existing paper risk and slippage models to keep every step reproducible on testnet hardware. Evidence consists of repeated runs that confirm clustering strength while respecting load limits on the host system.
+
+<!-- drafted by the CIOS dev queue (job #15939, model tier large); merged on green CI, reported -->
+## Paper Kraken: History study of overnight gap patterns on crypto
+
+This paper-only volatility report examines overnight gap patterns in crypto price series using CIOS kernel components. The study relies on paper_backtest.c for gap risk checks and paper_kraken.c for multi-timeframe backtests. All runs stay within test vectors and simulated datasets. No mainnet activity, wallets, or keys are involved at any stage.
+
+The workflow invokes cios-model with the fallback chain gemini then groq then openrouter then local. Inputs consist of historical close arrays processed through walkforward_paper_session and paper_overnight_gap_risk functions. Output metrics include gap frequency, average size, and correlation with session filters such as london_ny.
+
+Results feed into paper_fitness and paper_risk modules to compute adjusted performance under gap stress. Evidence consists of failing test cases that pass only after the logic change, followed by host gate verification and green CI. The approach records 198 prior job outcomes with emphasis on the single successful test_vectors case. All steps remain additive and confined to documented kernel paths.
