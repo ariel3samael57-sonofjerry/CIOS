@@ -1,3 +1,39 @@
+#include "manifest_validator.h"
+
+int validate_manifest(const char *data, size_t len)
+{
+    int has_name = 0;
+    int has_version = 0;
+
+    /* Simple line-by-line scan; works in freestanding C11 without libc. */
+    size_t i = 0;
+    while (i < len) {
+        /* Find end of line */
+        size_t line_start = i;
+        while (i < len && data[i] != '\n' && data[i] != '\r')
+            i++;
+        size_t line_len = i - line_start;
+
+        /* Check prefixes */
+        if (line_len >= 5 && data[line_start] == 'n' && data[line_start+1] == 'a' &&
+            data[line_start+2] == 'm' && data[line_start+3] == 'e' &&
+            data[line_start+4] == ':')
+            has_name = 1;
+        else if (line_len >= 8 && data[line_start] == 'v' && data[line_start+1] == 'e' &&
+                 data[line_start+2] == 'r' && data[line_start+3] == 's' &&
+                 data[line_start+4] == 'i' && data[line_start+5] == 'o' &&
+                 data[line_start+6] == 'n' && data[line_start+7] == ':')
+            has_version = 1;
+
+        /* Skip CRLF */
+        if (i < len && data[i] == '\r')
+            i++;
+        if (i < len && data[i] == '\n')
+            i++;
+    }
+
+    return (has_name && has_version) ? 0 : -1;
+}
 int seal_validate_package_manifest(const char *m) {
   if (!m || !m[0]) return 0;
   if (m[0] != '{' || m[1] != '"') return 0;
