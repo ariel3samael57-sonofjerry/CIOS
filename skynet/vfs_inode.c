@@ -1,5 +1,10 @@
 /* skynet/vfs_inode.c */
 struct vfs_inode {
+	int ino;
+	int mode;
+};
+
+struct vfs_inode {
 	unsigned long i_ino;
 	unsigned long i_size;
 };
