@@ -1,0 +1,11 @@
+fn norm_l2(v: vec<f64>) -> f64 {
+  s: f64 = 0.0
+  for x in v { s += x*x }
+  return sqrt(s)
+}
+
+fn norm_l1(v: vec<f64>) -> f64 {
+  s: f64 = 0.0
+  for x in v { s += abs(x) }
+  return s
+}
