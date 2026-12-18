@@ -1,0 +1,5 @@
+fn sparse_mul(A, B):
+  C = zeros(A.rows, B.cols)
+  for (i,j,v) in A: C[i] += v * B[j]
+  return C
+// basic sparse matmul in AI lang
