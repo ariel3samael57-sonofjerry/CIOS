@@ -1,0 +1,6 @@
+## ENGRES units calculator
+fn convert(v: f64, from: str, to: str) -> f64 {
+    if from == "m" && to == "km" { v / 1000.0 }
+    else if from == "kg" && to == "g" { v * 1000.0 }
+    else { v }
+}
