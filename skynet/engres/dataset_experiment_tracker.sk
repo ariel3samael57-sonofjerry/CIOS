@@ -1,0 +1,5 @@
+fn track_dataset_experiment(id: u64, metric: u32) -> u32 {
+    let mut count: u32 = 0;
+    count = count + 1;
+    if metric > 0 { count } else { 0 }
+}
