@@ -1,3 +1,10 @@
+int seal_validate_package_manifest(const char *m) {
+  if (!m || !m[0]) return 0;
+  if (m[0] != '{' || m[1] != '"') return 0;
+  const char *p = m;
+  while (*p) { if (*p == '}' && p[1] == '\0') return 1; p++; }
+  return 0;
+}
 int seal_validate_manifest(const char *m) {
     if (!m) return 0;
 int seal_validate_manifest(const char *m, size_t len) {
