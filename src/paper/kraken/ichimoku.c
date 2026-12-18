@@ -1,3 +1,15 @@
+#include <stdint.h>
+
+int32_t ichimoku_signal(const int32_t *high, const int32_t *low, const int32_t *close, size_t n) {
+    if (n < 52) return 0;
+    int32_t tenkan = (high[n-9] + low[n-9]) / 2;
+    int32_t kijun = (high[n-26] + low[n-26]) / 2;
+    int32_t span_a = (tenkan + kijun) / 2;
+    int32_t span_b = (high[n-52] + low[n-52]) / 2;
+    if (close[n-1] > span_a && close[n-1] > span_b && tenkan > kijun) return 1;
+    if (close[n-1] < span_a && close[n-1] < span_b && tenkan < kijun) return -1;
+    return 0;
+}
 #include <stdbool.h>
 
 int ichimoku_above_cloud(uint64_t close, uint64_t span_a, uint64_t span_b) {
