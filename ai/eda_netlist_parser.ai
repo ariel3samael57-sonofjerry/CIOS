@@ -1,0 +1,5 @@
+parse_netlist(input):
+  tokens = tokenize(input)
+  nodes = []
+  for t in tokens: nodes.append(build_node(t))
+  return connect(nodes)
