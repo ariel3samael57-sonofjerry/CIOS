@@ -1,0 +1,17 @@
+// RC low-pass filter simulator in SEAL
+// Computes the filtered output y[n] = y[n-1] + α * (x[n] - y[n-1])
+// where α = dt / (rc + dt)
+
+func rc_lowpass(input: []float, dt: float, rc: float) -> []float {
+    var output: []float = []
+    var prev: float = 0.0
+    let alpha: float = dt / (rc + dt)
+    for i in 0..len(input) {
+        let x: float = input[i]
+        let y: float = prev + alpha * (x - prev)
+        output.append(y)
+        prev = y
+    }
+    return output
+}
+```
