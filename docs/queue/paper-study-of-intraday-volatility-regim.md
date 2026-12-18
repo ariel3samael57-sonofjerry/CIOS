@@ -1,0 +1,6 @@
+# Paper Study Of Intraday Volatility Regim
+
+<!-- drafted by the CIOS dev queue (job #16065, model tier large); merged on green CI, reported -->
+## Paper study of intraday volatility regimes on kraken ETH/USDT
+
+Historical clustering analysis of intraday volatility regimes on Kraken ETH/USDT uses only archived price series and testnet fixtures. Kernel modules regime_switch.c and paper_regime.c supply the detection logic that partitions sessions by slope and ADX thresholds. Walkforward routines in walkforward.c and test_walkforward.c expand training windows across the dataset while batch_walkforward.c aggregates session outcomes. Paper fitness functions in paper_fitness.c and fitness_drawdown.c score each regime cluster for profit factor and maximum drawdown. Dataset loading occurs through dataset_loader.c with no external feeds. Model calls follow the ordered fallback of cios-model, gemini, groq, openrouter, then local execution. All steps execute inside the freestanding environment and produce logs via journal.c. Acceptance occurs only after host gate checks and green CI runs confirm that tests fail without the added regime logic. Evidence consists of the resulting test output and the minimal unified diff that introduced the clustering path.
