@@ -1,0 +1,26 @@
+// Basic resistor network solver.
+// Computes equivalent resistance for series or parallel configurations.
+// `mode` must be "series" or "parallel". `values` is an array of positive numbers.
+export fn solve_resistor(mode: str, values: []f64) -> f64 {
+    if mode == "series" {
+        var sum: f64 = 0.0;
+        for v in values {
+            sum = sum + v;
+        }
+        return sum;
+    } else if mode == "parallel" {
+        var inv_sum: f64 = 0.0;
+        for v in values {
+            // Avoid division by zero; assume inputs are valid.
+            inv_sum = inv_sum + 1.0 / v;
+        }
+        // If inv_sum is zero (empty list), return 0 to avoid NaN.
+        if inv_sum == 0.0 {
+            return 0.0;
+        }
+        return 1.0 / inv_sum;
+    } else {
+        // Unsupported mode; return 0 as a safe default.
+        return 0.0;
+    }
+}
