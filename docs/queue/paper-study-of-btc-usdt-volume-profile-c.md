@@ -49,3 +49,12 @@ Model execution follows the ordered fallback chain of cios-model, then gemini, g
 ## Paper study of BTC/USDT volume profile clusters 2025-2026
 
 This section records a historical analysis of BTC/USDT volume profile clusters drawn from 2025-2026 paper datasets. All work stays inside testnet and paper boundaries with no mainnet activity or live elements. The cios-model runs first, then falls back through gemini, groq, openrouter, and local execution when needed. Kernel modules supply the fixed-point arithmetic and walkforward logic required for cluster extraction and regime checks. Paper_vwap, monte_carlo, and walkforward routines execute the calculations on archived snapshots only. Acceptance requires real logic paths inside the target modules, tests that fail without the update, and both host gate and CI reports showing green status. Evidence takes the form of captured test output plus the exact unified diff that produced the change. The resulting document stays between 120 and 300 words and uses only plain ASCII punctuation.
+
+<!-- drafted by the CIOS dev queue (job #15823, model tier large); merged on green CI, reported -->
+## Paper study of BTC/USDT volume profile clusters in 2026-Q4
+
+Historical analysis of BTC/USDT volume profile clusters relies exclusively on archived test data sets. All work remains within paper or testnet boundaries. No mainnet activity, real wallets, keys, or live orders occur at any stage. The study invokes cios-model through the ordered fallback chain of gemini, groq, openrouter, and local execution to ensure continuity when remote endpoints vary.
+
+Kernel sources in kernel/ supply supporting routines such as paper_fitness, paper_drawdown, and walkforward functions. These provide fixed-point metrics and regime filters that operate on replayed price series. The document records acceptance criteria that require executable logic inside the target module, passing host gate checks, and green CI results. Evidence consists of test output logs paired with the precise unified diff that introduced the change.
+
+The analysis isolates cluster boundaries from volume histograms without introducing new runtime dependencies. Results feed into existing evolve and fitness modules for offline review only. All steps follow additive documentation rules and avoid any overwrite of prior Drive entries.
