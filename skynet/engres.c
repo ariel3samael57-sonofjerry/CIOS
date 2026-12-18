@@ -1,3 +1,8 @@
+#include <stdint.h>
+static int sim_step(uint8_t* s, int n) {
+  for (int i=0; i<n-1; i++) s[i] = (s[i] & s[i+1]) ^ (s[i] | s[i+1]);
+  return s[0];
+}
 #include <stddef.h>
 
 double skynet_mean(const double *x, size_t n) {
