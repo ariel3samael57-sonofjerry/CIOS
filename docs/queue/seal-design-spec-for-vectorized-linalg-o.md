@@ -1,0 +1,5 @@
+# Seal Design Spec For Vectorized Linalg O
+
+<!-- drafted by the CIOS dev queue (job #6544, model tier large); merged on green CI, reported -->
+## SEAL: Design spec for vectorized linalg operations
+SEAL provides the language layer for vectorized linear algebra inside CIOS version 0.99.0. The design targets freestanding C11 kernels in the kernel directory while keeping all work on paper or testnet. No mainnet activity, wallets, keys, or live orders are permitted at any stage. Model selection follows the ordered fallback cios-model, gemini, groq, openrouter, then local execution. Real logic must reside in the target files rather than stubs or comments. Tests must fail before the change and pass after, with host gate and CI results recorded as evidence. The specification covers matrix multiplication, vector dot products, and norm calculations expressed as SEAL primitives that compile to kernel routines. Acceptance requires a unified diff that applies cleanly, plus captured test output showing the before-and-after behavior. All planning stays within the documented source constraints and avoids any external dependencies beyond the listed fallback chain.
