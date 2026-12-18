@@ -1,4 +1,9 @@
 #include <stdint.h>
+    if (dd < 0.0) dd = 0.0;
+    if (dd > 1.0) dd = 1.0;
+    return base * (1.0 - 0.25 * dd);
+}
+double fitness_drawdown(double base, double dd) {
 
 double regime_fitness(double base, int regime) {
 	if (regime == 0) return base * 0.8;
