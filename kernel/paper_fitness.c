@@ -1,4 +1,50 @@
 #include <stdint.h>
+#include <stddef.h>
+
+typedef struct {
+    int64_t sum_x;
+    int64_t sum_y;
+    int64_t sum_xy;
+    int64_t sum_x2;
+    size_t n;
+} lr_accum_t;
+
+static inline void lr_accum_init(lr_accum_t *a) {
+    a->sum_x = 0;
+    a->sum_y = 0;
+    a->sum_xy = 0;
+    a->sum_x2 = 0;
+    a->n = 0;
+}
+
+static inline void lr_accum_add(lr_accum_t *a, int64_t x, int64_t y) {
+    a->sum_x += x;
+    a->sum_y += y;
+    a->sum_xy += x * y;
+    a->sum_x2 += x * x;
+    a->n++;
+}
+
+int64_t lr_slope_micro(const lr_accum_t *a) {
+    if (a->n < 2) return 0;
+    int64_t n = (int64_t)a->n;
+    int64_t num = n * a->sum_xy - a->sum_x * a->sum_y;
+    int64_t den = n * a->sum_x2 - a->sum_x * a->sum_x;
+    if (den == 0) return 0;
+    return (num * 1000000) / den;
+}
+
+int paper_fitness_pass(const int64_t *equity_curve, size_t len, int64_t min_slope_micro) {
+    if (len < 2) return 0;
+    lr_accum_t acc;
+    lr_accum_init(&acc);
+    for (size_t i = 0; i < len; i++) {
+        lr_accum_add(&acc, (int64_t)i, equity_curve[i]);
+    }
+    int64_t slope = lr_slope_micro(&acc);
+    return slope >= min_slope_micro;
+}
+#include <stdint.h>
 
 double paper_fitness(double pf, double max_dd) {
     if (max_dd <= 0.0) return 0.0;
