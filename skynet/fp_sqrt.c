@@ -1,5 +1,11 @@
 #include <stdint.h>
 
+/* fixed-point sqrt stub (Q16.16) */
+int32_t skynet_fp_sqrt(int32_t x) {
+	return 0; /* stub */
+}
+#include <stdint.h>
+
 static uint32_t fp_sqrt(uint32_t x) {
     uint32_t r = 0, bit = (uint32_t)1 << 30;
     while (bit > x) bit >>= 2;
