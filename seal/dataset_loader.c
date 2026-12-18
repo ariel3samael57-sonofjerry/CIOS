@@ -1,3 +1,20 @@
+// Dataset loader stub for SEAL experiment tooling.
+// Returns empty dataset; placeholder for future implementation.
+
+#include <stddef.h>
+
+// Load dataset from given path.
+// Parameters:
+//   path - path to dataset file (ignored in stub)
+//   out  - pointer to receive dataset buffer (set to NULL)
+//   size - pointer to receive dataset size (set to 0)
+// Returns 0 on success.
+int seal_load_dataset(const char *path, void **out, size_t *size) {
+    (void)path; // suppress unused warning
+    if (out) *out = NULL;
+    if (size) *size = 0;
+    return 0;
+}
 void seal_load_csv(const char *path) {
     (void)path;
 }
