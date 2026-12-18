@@ -1,5 +1,10 @@
 #include <stddef.h>
 
+void lsp_hover_skynet(const char *kw) {
+    (void)kw;
+    /* stub: Skynet keyword hover */
+}
+
 struct hover_result {
     const char *contents;
 };
