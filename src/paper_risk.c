@@ -1,5 +1,13 @@
 #include <stdint.h>
 
+int paper_risk_max_leverage(uint32_t lev, uint32_t max_lev) {
+    if (lev > max_lev) {
+        return 0;
+    }
+    return 1;
+}
+#include <stdint.h>
+
 /* paper-only Monte-Carlo position sizing */
 uint32_t paper_mc_size(uint32_t equity, uint32_t risk_pct, uint32_t sims) {
     uint64_t sum = 0;
