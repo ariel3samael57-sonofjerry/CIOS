@@ -1,4 +1,9 @@
 #include <stdint.h>
+    if (f < 0.0) f = 0.0;
+    if (f > 1.0) f = 1.0;
+    return cur + (tgt - cur) * f;
+}
+double paper_scale_position(double cur, double tgt, double f) {
 
 int paper_risk_max_dd_duration(double peak, double current, uint32_t bars, uint32_t limit) {
     if (current < peak) {
