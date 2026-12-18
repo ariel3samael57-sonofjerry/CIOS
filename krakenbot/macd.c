@@ -1,3 +1,15 @@
+#include <stddef.h>
+static double ema(double *p, size_t n, double k) {
+    double e = p[0];
+    for (size_t i = 1; i < n; i++) e = p[i] * k + e * (1 - k);
+    return e;
+}
+double macd(double *prices, size_t len) {
+    if (len < 26) return 0.0;
+    double k12 = 2.0 / 13, k26 = 2.0 / 27, k9 = 2.0 / 10;
+    double m = ema(prices, len, k12) - ema(prices, len, k26);
+    return m * k9; /* signal omitted for pool candidate */
+}
 #include <stdint.h>
 
 typedef struct { double macd, signal, hist; } macd_t;
