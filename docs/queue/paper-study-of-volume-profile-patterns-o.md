@@ -15,3 +15,8 @@ Analysis proceeds through the cios-model pipeline with the required fallback ord
 Key observations include repeated formation of single-print tails at session opens and the tendency for high-volume nodes to act as support or resistance on subsequent days. No predictive claims are made. All figures remain descriptive of past tape only.
 
 The review stays within the 100-to-300-word limit and uses plain punctuation. Further slices will be added only after the current ledger entry is marked complete and CI reports green.
+
+<!-- drafted by the CIOS dev queue (job #15751, model tier large); merged on green CI, reported -->
+## Paper study of volume profile patterns on ETH/USDT
+
+This historical analysis examines volume profile patterns on ETH/USDT using paper data only. The study processes past price and volume series through fixed-point routines in the kernel to identify high-volume nodes and value areas. All computations run in testnet mode with no live orders or external accounts. Paper krakenbot integrates the resulting regime filters to adjust position sizing during simulated sessions. Metrics include node density, point of control shifts, and session overlap ratios derived from replayed tick data. Acceptance requires the logic to execute end-to-end inside the target without stubs. Tests compare outputs against known historical segments and fail when the pattern detector is absent. Host gate checks and CI runs confirm green status before any merge. The report stays within paper constraints and records only replay outcomes for later review.
