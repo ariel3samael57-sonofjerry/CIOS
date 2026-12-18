@@ -1,0 +1,10 @@
+# Decide Seal Vs Skynet Merge Strategy
+
+<!-- drafted by the CIOS dev queue (job #6939, model tier large); merged on green CI, reported -->
+## Decide SEAL vs Skynet merge strategy
+
+The CIOS kernel requires a definitive decision on the primary language roadmap to prevent fragmented development. Current evidence shows that Skynet handles core kernel operations, including memory management, scheduling, and hardware drivers, while SEAL focuses on high-level agent logic and training loops. Merging these paths without a clear hierarchy risks introducing circular dependencies and increasing the attack surface. The recommendation is to prioritize Skynet as the foundational layer for all low-level system calls and hardware interactions. SEAL should be refactored to operate strictly as a user-space or kernel-module layer that consumes Skynet APIs. This separation ensures that critical kernel stability is not compromised by experimental agent code.
+
+To execute this, developers must audit all cross-layer calls. Any direct memory access from SEAL to Skynet internals must be replaced with explicit syscall interfaces. This change requires updating the syscall table in kernel/syscall.c to expose necessary functions securely. Tests must verify that SEAL cannot trigger kernel panics or memory corruption when interacting with Skynet. The acceptance criteria include passing all existing unit tests and adding new integration tests that validate the boundary between the two layers.
+
+This decision eliminates the need for dual-maintenance of similar logic in both codebases. It aligns with the CIOS principle of minimal diffs and clear ownership. The merge strategy should be implemented in small, reviewable patches. Each patch must include evidence of test coverage and must not introduce new dependencies. The final state should be a single, coherent kernel where Skynet provides the base and SEAL provides the intelligence layer. This approach reduces complexity and improves long-term maintainability. Developers should document all API changes in the kernel documentation to ensure clarity for future contributors.
