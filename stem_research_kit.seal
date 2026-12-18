@@ -1,0 +1,6 @@
+// STEM research kit calculator (SEAL)
+fn add(x, y) { x + y }
+fn mul(x, y) { x * y }
+fn eval(op, a, b) {
+  if op == "+" { add(a, b) } else { mul(a, b) }
+}
