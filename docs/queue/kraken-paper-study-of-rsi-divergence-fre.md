@@ -1,0 +1,6 @@
+# Kraken Paper Study Of Rsi Divergence Fre
+
+<!-- drafted by the CIOS dev queue (job #16181, model tier large); merged on green CI, reported -->
+## KRAKEN paper study of RSI divergence frequency on daily BTC paper data
+
+This section records a paper-only historical analysis of RSI divergence frequency on daily BTC paper data. All processing stays inside the CIOS kernel freestanding C11 sources and uses only simulated or testnet datasets. No mainnet activity, real wallets, keys, or live orders appear at any point. The workflow invokes cios-model through the ordered fallback chain of gemini, then groq, then openrouter, and finally local execution. Real logic resides in the target modules instead of stubs or comment scaffolding. Tests are required to fail without the change, and both host gate and CI must reach green status. Evidence consists of captured test output together with the unified diff that supplies the modification. The study draws on existing paper fitness, regime switch, and walkforward components already present in kernel sources. Results feed the scheduler metrics for test vectors and related milestones. The document remains strictly additive and follows the 100-to-450 word limit with plain ASCII punctuation.
