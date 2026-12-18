@@ -1,3 +1,19 @@
+#include <assert.h>
+#include <math.h>
+
+static double position_size(double equity, double vol, double target_vol) {
+    if (vol <= 0.0) return 0.0;
+    return equity * (target_vol / vol);
+}
+
+int main(void) {
+    double eq = 100000.0;
+    assert(fabs(position_size(eq, 0.02, 0.01) - 50000.0) < 0.1);
+    assert(fabs(position_size(eq, 0.05, 0.01) - 20000.0) < 0.1);
+    assert(position_size(eq, 0.0, 0.01) == 0.0);
+    assert(position_size(eq, -0.01, 0.01) == 0.0);
+    return 0;
+}
 /* Test suite for paper position sizing under simulated percentage risk limits */
 #include <assert.h>
 /* Assume the simulator provides these interfaces */
