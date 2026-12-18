@@ -1,0 +1,4 @@
+// AI lang Euler integrator (paper sim only)
+app euler_particles {
+  step(p, dt) { p.v += p.a * dt; p.x += p.v * dt; return p }
+}
