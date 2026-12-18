@@ -68,6 +68,10 @@ double multi_objective_fitness(double returns[], double drawdowns[], size_t n) {
     return 0.6 * calmar + 0.4 * sortino;
 }
 
+double fitness_weight(double t, double r, double p) {
+	return 0.5*t + 0.3*r + 0.2*p;
+}
+
 double multi_objective_paper_fitness(double perf, double turnover) {
     const double lambda = 0.1;
     return perf - lambda * turnover;
