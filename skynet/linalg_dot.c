@@ -1,3 +1,9 @@
+double skynet_linalg_dot(const double *a, const double *b, unsigned long n) {
+    double s = 0.0;
+    for (unsigned long i = 0; i < n; ++i)
+        s += a[i] * b[i];
+    return s;
+}
 double cios_dot(const double *a, const double *b, int n) {
     double s = 0.0;
     for (int i = 0; i < n; i++) s += a[i] * b[i];
