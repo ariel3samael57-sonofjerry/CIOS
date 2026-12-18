@@ -1,3 +1,10 @@
+#include <stdint.h>
+
+double calmar_variant(double net_return, double max_dd, uint32_t periods) {
+    if (max_dd <= 0.0 || periods == 0) return 0.0;
+    double ann = net_return * (252.0 / (double)periods);
+    return ann / max_dd;
+}
 double fitness_calmar(double ret, double max_dd) {
     if (max_dd <= 0.0) return 0.0;
     return ret / max_dd;
