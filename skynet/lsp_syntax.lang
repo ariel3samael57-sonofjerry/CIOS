@@ -1,0 +1,5 @@
+LANG {
+  syntax: stub
+  kernel: skynet
+  lsp: true
+}
