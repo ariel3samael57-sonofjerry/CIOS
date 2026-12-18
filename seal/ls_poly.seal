@@ -1,0 +1,12 @@
+fn ls_poly_fit(x: vec, y: vec, deg: u32) -> vec {
+    let n = deg + 1;
+    let mut A = mat_zeros(n, n);
+    let mut b = vec_zeros(n);
+    for i in 0..n {
+        for j in 0..n {
+            A[i][j] = sum_pow(x, i + j);
+        }
+        b[i] = dot_pow(x, y, i);
+    }
+    solve_cholesky(A, b)
+}
