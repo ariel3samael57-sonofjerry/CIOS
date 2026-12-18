@@ -1,5 +1,10 @@
 #include <stdbool.h>
 
+uint32_t seal_dataset_version(const char *name) {
+    (void)name;
+    return 0;
+}
+
 static bool exp_log_enabled = false;
 
 void seal_configure_experiment_logger(bool enable) {
