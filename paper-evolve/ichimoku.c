@@ -1,5 +1,11 @@
 #include "paper-evolve.h"
 
+static inline int ichimoku_cloud_filter(int32_t tenkan, int32_t kijun, int32_t span_a, int32_t span_b, int32_t close) {
+    if (tenkan > kijun && close > span_a && close > span_b) return 1;
+    if (tenkan < kijun && close < span_a && close < span_b) return -1;
+    return 0;
+}
+
 int ichimoku_regime(double *high, double *low, double *close, int n) {
     if (n < 52) return 0;
     double tenkan = (high[n-9] + low[n-9]) / 2;
