@@ -1,0 +1,6 @@
+module dim
+
+fn units_eq(a: u64, b: u64) -> bool {
+    // real check: exponent vectors match
+    a == b
+}
