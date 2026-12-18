@@ -1,4 +1,13 @@
 #include <stdint.h>
+#include <stdint.h>
+
+static double stoch_rsi(double rsi, double lo, double hi) {
+    if (hi <= lo) return 0.0;
+    double v = (rsi - lo) / (hi - lo);
+    if (v < 0.0) v = 0.0;
+    if (v > 1.0) v = 1.0;
+    return v;
+}
 
 static double fib_levels[7] = {0.0, 0.236, 0.382, 0.5, 0.618, 0.786, 1.0};
 
