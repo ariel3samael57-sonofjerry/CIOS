@@ -1,3 +1,15 @@
+#include <stdint.h>
+
+static double pf_weight(double gp, double gl) {
+    if (gl <= 0.0) return (gp > 0.0) ? 1e9 : 0.0;
+    return gp / gl;
+}
+
+double paper_fitness(double* rets, size_t n) {
+    double gp = 0.0, gl = 0.0;
+    for (size_t i = 0; i < n; i++) (rets[i] > 0 ? gp : gl) += rets[i] < 0 ? -rets[i] : rets[i];
+    return pf_weight(gp, gl);
+}
 double fitness(double base, double corr, double lambda) {
     if (lambda < 0.0) lambda = 0.0;
     double pen = lambda * corr * corr;
