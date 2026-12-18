@@ -1,3 +1,7 @@
+void integrate(float *pos, float *vel, float acc, float dt) {
+    *vel += acc * dt;
+    *pos += *vel * dt;
+}
 #include <stdint.h>
 
 double euler_step(double pos, double vel, double acc, double dt) {
