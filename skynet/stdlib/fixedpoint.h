@@ -4,6 +4,16 @@
 #include <stdint.h>
 
 typedef struct {
+    int64_t value;
+    uint8_t scale;
+} fixed_t;
+
+fixed_t fixed_from_int(int64_t v, uint8_t scale);
+int64_t fixed_to_int(fixed_t f);
+
+#include <stdint.h>
+
+typedef struct {
     int64_t v;
     uint32_t unit;
 } fixed_t;
