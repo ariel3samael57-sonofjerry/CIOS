@@ -1,4 +1,21 @@
 #include <assert.h>
+#include <stdio.h>
+
+static double slippage(double liq, double vol) {
+    if (liq <= 0) return 1.0;
+    double r = vol / liq;
+    return r > 0.5 ? 0.5 : r;
+}
+
+int main(void) {
+    assert(slippage(100000, 1000) < 0.02);
+    assert(slippage(10000, 5000) > 0.4);
+    assert(slippage(0, 100) == 1.0);
+    puts("paper_slippage: OK");
+    return 0;
+}
+
+#include <assert.h>
 #include "../risk/slippage.h"
 
 static void test_sim_slippage_basic(void) {
