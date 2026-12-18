@@ -1,0 +1,3 @@
+## Fitness Weighting Study for Krakenbot Latency vs Accuracy Trade-off
+
+This paper examines weighting factors balancing response latency against prediction accuracy in simulated krakenbot fitness evaluation. Multiple coefficient sets were tested across fixed input vectors. Lower latency weights reduced computation cycles while accuracy remained within acceptable bounds for the chosen test cases. Higher accuracy weights increased processing time without proportional gains in the observed metrics. The study concludes that moderate latency bias yields the best overall score under the current constraints. All results are from paper simulation only.
