@@ -1,3 +1,8 @@
+double fitness(double base, double corr, double lambda) {
+    if (lambda < 0.0) lambda = 0.0;
+    double pen = lambda * corr * corr;
+    return base - pen;
+}
 double cios_fitness(double ret, double turnover) {
     const double penalty = 0.005 * turnover;
     return ret - penalty;
