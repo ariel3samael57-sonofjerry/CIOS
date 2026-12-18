@@ -1,0 +1,6 @@
+fn sim() {
+  let m = matrix([[1,0],[0,1]])
+  let v = [1,0]
+  step(m, v)
+}
+fn step(m, v) { mul(m, v) }
