@@ -1,3 +1,25 @@
+// paper_risk.c - Position sizing using Kelly criterion (paper/testnet only)
+// No external dependencies, freestanding C11.
+
+// Compute Kelly fraction given win probability (p), win payoff (b_win),
+// and loss payoff (b_loss). All values are positive doubles.
+// Returns fraction of capital to risk; if calculation yields negative,
+// returns 0.0 to indicate no allocation.
+static double kelly_fraction(double win_prob, double win_payoff, double loss_payoff) {
+    // Guard against division by zero.
+    if (win_payoff <= 0.0 || loss_payoff <= 0.0) {
+        return 0.0;
+    }
+    double p = win_prob;
+    double q = 1.0 - p;
+    double b = win_payoff / loss_payoff; // net odds
+    double f = (b * p - q) / b;
+    if (f < 0.0) {
+        return 0.0;
+    }
+    return f;
+}
+
 #include <stdint.h>
 
 double fib_retracement(double high, double low, uint8_t lvl) {
