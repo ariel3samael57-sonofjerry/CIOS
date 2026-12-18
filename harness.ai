@@ -1,3 +1,11 @@
+fn dataset_harness(stem_data, linalg_ops) {
+  load(stem_data)
+  for op in linalg_ops {
+    run_experiment(op)
+    record_gap(op)
+  }
+  export_results()
+}
 fn verify_testnet_sc(sc) {
   if sc.chain != "testnet" { return false }
   return sc.sig_valid && !sc.has_mainnet_calls
