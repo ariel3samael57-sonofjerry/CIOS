@@ -160,3 +160,5 @@ static uint64_t mc_rand(void) {
 
 void paper_kraken_pareto(void) {
 }
+
+/* ensure exactly one definition; no duplicate symbols */
