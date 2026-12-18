@@ -1,5 +1,15 @@
 #include <stdint.h>
 
+/* paper-only Monte-Carlo position sizing */
+uint32_t paper_mc_size(uint32_t equity, uint32_t risk_pct, uint32_t sims) {
+    uint64_t sum = 0;
+    for (uint32_t i = 0; i < sims; i++) {
+        uint32_t loss = (equity * risk_pct) / 100;
+        sum += loss;
+    }
+    return (uint32_t)(sum / sims);
+}
+
 double paper_sim_max_dd(double equity, double peak, double cap) {
     if (peak <= 0.0) return equity;
     double dd = (peak - equity) / peak;
