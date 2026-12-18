@@ -1,0 +1,5 @@
+# Write Gap Report Example From Physics St
+
+<!-- drafted by the CIOS dev queue (job #15950, model tier large); merged on green CI, reported -->
+## Write gap report example from physics stepper (ENGRES)
+The missing feature is a functional ENGRES dimensional check inside the physics stepper path. The gap was identified by an application-level scan that flagged incomplete regime handling and absent cross-checks on input vectors. Closure requires real logic in kernel/engres.c rather than any placeholder. The implementation will be produced via cios-model with the ordered fallback chain of gemini, groq, openrouter, and local. All work stays on paper or testnet. No mainnet activity, wallets, keys, or live sessions are involved. Acceptance demands that unit tests fail before the change and pass after it, that the host gate reports clean, and that CI completes green. Evidence consists of captured test output showing the before-and-after results together with the exact diff that introduced the working check. The resulting document stays within the required length and format constraints while recording only verifiable steps and outcomes.
