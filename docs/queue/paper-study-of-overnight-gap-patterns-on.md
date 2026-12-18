@@ -101,3 +101,12 @@ This report examines historical overnight gap patterns in futures markets using 
 Key observations include elevated gap incidence after macroeconomic releases and consistent mean-reversion tendencies within the first two hours of the next session. Risk metrics such as conditional value at risk and maximum drawdown are computed exclusively on paper equity curves. The study applies fixed-point arithmetic and portable memory allocators to ensure reproducible results across x86-64, aarch64, and riscv64 targets.
 
 Findings support refined position sizing rules that cap overnight exposure based on historical gap statistics. All outputs are logged via the journal subsystem for later inspection. The work stays within documented CI gates and produces failing tests until the simulation logic is integrated.
+
+<!-- drafted by the CIOS dev queue (job #16117, model tier large); merged on green CI, reported -->
+## Paper study of overnight gap patterns on altcoin pairs
+
+This section outlines a paper-only historical analysis of overnight gap patterns on altcoin pairs within the CIOS 0.99.0 kernel. The work draws on existing modules such as paper_overnight_gap_risk.c, paper_drawdown.c, paper_risk.c and paper_slope_filter.c to examine gap frequency, size distribution and correlation with subsequent session returns. All processing stays on historical datasets with no live execution, wallets or mainnet access permitted.
+
+Analysis proceeds through cios-model with the ordered fallback gemini, groq, openrouter then local. Each step records fitness metrics from paper_fitness.c and regime indicators from paper_regime.c. Real logic additions must pass host gate checks and CI before merge; tests must demonstrate failure on the prior tree. Evidence consists of captured test output plus the minimal unified diff that introduces the required functions.
+
+The study targets 120-300 word documentation updates that remain strictly factual, use plain ASCII and avoid any scaffolding or comment-only changes. Results feed directly into kernel/paper_backtest.c and kernel/walkforward.c for later offline refinement only.
