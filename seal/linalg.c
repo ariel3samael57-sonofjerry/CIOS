@@ -1,3 +1,15 @@
+#include <stddef.h>
+
+double seal_det2(const double m[2][2]) {
+    return m[0][0] * m[1][1] - m[0][1] * m[1][0];
+}
+
+void seal_adj2(const double m[2][2], double out[2][2]) {
+    out[0][0] = m[1][1];
+    out[0][1] = -m[0][1];
+    out[1][0] = -m[1][0];
+    out[1][1] = m[0][0];
+}
 #include <stdint.h>
 
 void seal_linalg_step(double *state, const double *A, int n) {
