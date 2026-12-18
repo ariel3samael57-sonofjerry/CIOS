@@ -1,3 +1,6 @@
+## Paper Kraken: Fitness ablation on volume-weighted indicators
+
+This paper-only harness measures indicator fitness via volume-weighted metrics on synthetic testnet data. No mainnet, keys or live orders. Uses cios-model fallback chain. Ablation removes volume term and records delta in score. Target accepts real logic only. CI gate requires green before merge. Evidence consists of test output plus this diff. All runs respect t3.micro load guard. Drive remains additive.
 ## Paper Kraken intraday seasonality filter backtest
 
 Implements minimal C11 filter for hour-of-day bias on synthetic OHLC.
