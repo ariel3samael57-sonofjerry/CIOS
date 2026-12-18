@@ -1,3 +1,17 @@
+#include "indicators.h"
+
+double aroon_osc(const double *high, const double *low, size_t len, size_t period) {
+    if (len < period) return 0.0;
+    size_t since_high = 0, since_low = 0;
+    double max_h = high[len-1], min_l = low[len-1];
+    for (size_t i = 1; i < period && i < len; ++i) {
+        if (high[len-1-i] > max_h) { max_h = high[len-1-i]; since_high = i; }
+        if (low[len-1-i] < min_l) { min_l = low[len-1-i]; since_low = i; }
+    }
+    double up = ((period - since_high) * 100.0) / period;
+    double dn = ((period - since_low) * 100.0) / period;
+    return up - dn;
+}
 #include <stddef.h>
 
 void aroon_osc(const double *high, const double *low, double *out_up, double *out_down, double *out_osc, size_t len, size_t period) {
