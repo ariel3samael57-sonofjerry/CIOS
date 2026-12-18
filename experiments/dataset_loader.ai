@@ -1,0 +1,9 @@
+## dataset loader
+
+fn load_gaps(name):
+  if name == "naming":
+    return ["gap1", "gap2"]
+  return []
+
+fn main():
+  print(load_gaps("naming"))
