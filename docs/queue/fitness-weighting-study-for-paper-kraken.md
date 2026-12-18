@@ -84,3 +84,12 @@ most picks hardly trade.
 
 Long-only rules in one bearish window; a fixed 26-rule pool; one 60/40
 split per pair; fee only (no slippage). Paper results; no live trading.
+
+<!-- drafted by the CIOS dev queue (job #15839, model tier large); merged on green CI, reported -->
+## Fitness Weighting Study for Paper Krakenbot Using Information Ratio
+
+Multi-objective analysis on archived backtests forms the core of this study for the paper krakenbot. All work stays limited to paper or testnet conditions with no mainnet activity, real wallets, keys, secrets, or live orders. Information ratio provides the weighting lens to combine profit factor, maximum drawdown, and related metrics from kernel sources such as fitness_weight.c and paper_fitness.c.
+
+Archived datasets supply the input for repeated evaluations. Model inference follows the ordered fallback chain of gemini, then groq, then openrouter, then local execution. Real logic updates replace any prior stubs or scaffolding so that tests fail without the exact change. Host gate verification plus green CI status serve as the acceptance gate.
+
+Evidence takes the form of captured test output paired with the minimal unified diff that applies cleanly. Documentation remains additive only. The resulting weightings improve regime-aware selection while preserving the fixed-point fitness calculations already present in evolve.c and related modules. All steps respect load limits and avoid redundant operations.
