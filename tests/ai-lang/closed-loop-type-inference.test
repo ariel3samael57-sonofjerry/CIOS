@@ -1,0 +1,10 @@
+## closed-loop type inference vectors
+
+input: (lambda (x) (+ x 1))
+expect: (fn int -> int)
+
+input: (letrec ((f (lambda (x) (if (= x 0) 1 (* x (f (- x 1))))))) f)
+expect: (fn int -> int)
+
+input: (map (lambda (x) (* x 2)) (list 1 2 3))
+expect: (list int)
