@@ -1,3 +1,8 @@
+module Units
+  type Dim = { m: i32, kg: i32, s: i32 }
+  fn add(a: Dim, b: Dim) -> Dim { if a==b { a } else { panic } }
+  fn mul(a: Dim, b: Dim) -> Dim { {m:a.m+b.m, kg:a.kg+b.kg, s:a.s+b.s} }
+end
 // units-aware calculator demo (SEAL)
 fn calc_units(a: f64, unit: str) -> f64 {
     // placeholder units logic
