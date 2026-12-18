@@ -1,0 +1,12 @@
+fn log_experiment(dataset: str, model: str, metrics: map) {
+    hook = get_logging_hook()
+    if hook {
+        hook.emit("experiment", {
+            "dataset": dataset,
+            "model": model,
+            "metrics": metrics,
+            "ts": now()
+        })
+    }
+    return true
+}
