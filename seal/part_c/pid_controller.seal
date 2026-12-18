@@ -1,0 +1,10 @@
+## Units-aware PID (SEAL part C)
+dim time, mass, length
+fn pid(err: length, dt: time, kp:1, ki:1/time, kd:time) -> force {
+  static i: length*time = 0
+  static d: length/time = 0
+  i = i + err*dt
+  out = kp*err + ki*i + kd*(err-d)/dt
+  d = err
+  out
+}
