@@ -1,5 +1,17 @@
 #include <stdint.h>
 
+int32_t walk_forward_vol_breakout(const int32_t *prices, int32_t n, int32_t lookback, int32_t threshold) {
+    if (n < lookback + 1) return 0;
+    int32_t wins = 0;
+    for (int32_t i = lookback; i < n - 1; i += lookback) {
+        int32_t hi = prices[i - lookback];
+        for (int32_t j = i - lookback + 1; j < i; j++) if (prices[j] > hi) hi = prices[j];
+        if (prices[i] > hi + threshold && prices[i + 1] > prices[i]) wins++;
+    }
+    return wins;
+}
+#include <stdint.h>
+
 static int32_t vol_breakout_backtest(const int32_t *prices, int32_t n, int32_t period, int32_t mult) {
     if (n < period + 1) return 0;
     int32_t sum = 0, sq = 0;
