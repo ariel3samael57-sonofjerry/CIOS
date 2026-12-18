@@ -1,0 +1,6 @@
+## linalg simulation stepping
+fn step(state: Matrix) -> Matrix {
+    linalg.mul(state, linalg.eye(4))
+}
+let s0 = linalg.zeros(4)
+let s1 = step(s0)
