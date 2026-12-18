@@ -1,3 +1,10 @@
+#include <stdint.h>
+
+double fib_retracement(double high, double low, uint8_t lvl) {
+    static const double r[] = {0.0, 0.236, 0.382, 0.5, 0.618, 0.786, 1.0};
+    if (lvl > 6) return 0.0;
+    return high - (high - low) * r[lvl];
+}
 double paper_risk_atr_size(double capital, double risk_pct, double atr) {
     if (atr <= 0.0) return 0.0;
     double risk_amt = capital * risk_pct;
