@@ -1,3 +1,18 @@
+#include <stdio.h>
+#include <string.h>
+
+typedef struct {
+    const char *symbol;
+    const char *type;
+} HoverInfo;
+
+const char *lsp_hover_get(const char *symbol) {
+    if (symbol == NULL) return NULL;
+    if (strcmp(symbol, "main") == 0) return "int main(void)";
+    if (strcmp(symbol, "init") == 0) return "void init(void)";
+    if (strcmp(symbol, "cleanup") == 0) return "void cleanup(void)";
+    return NULL;
+}
 #include <stddef.h>
 
 const char *skynet_lsp_hover(const char *kw) {
