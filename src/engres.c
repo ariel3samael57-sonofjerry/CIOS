@@ -1,3 +1,13 @@
+#include <stddef.h>
+
+int engres_export_netlist(const char *ailang, char *out, size_t len) {
+  if (!ailang || !out || len < 8) return -1;
+  const char *s = "netlist\n";
+  size_t i = 0;
+  while (s[i] && i < len-1) { out[i] = s[i]; i++; }
+  out[i] = 0;
+  return (int)i;
+}
 #include <stdint.h>
 static void matmul_timing(uint64_t *a, uint64_t *b, uint64_t *c, int n) {
 uint32_t engres_log_version(const char *dataset, uint32_t base) {
