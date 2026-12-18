@@ -1,0 +1,6 @@
+# Seal Draft Spec For Dimensional Analysis
+
+<!-- drafted by the CIOS dev queue (job #16046, model tier large); merged on green CI, reported -->
+## SEAL: Draft spec for dimensional analysis type checker extension
+
+SEAL gains a units-aware type checker extension for its language capability. The checker tracks physical dimensions and derived units during compilation and runtime validation on paper or testnet only. It rejects mismatched operations such as length plus time without explicit conversion. Core logic resides in the target module with no stubs or comments-only placeholders. Tests must fail before the change and pass after, covering addition, multiplication, and assignment across scalar and vector cases. Host gate plus CI must both report green with attached test output and the exact diff. Implementation uses cios-model with fallback chain gemini then groq then openrouter then local. The extension integrates into existing call sites without altering unrelated files. Evidence consists of failing test logs prior to edit, passing logs after, and the minimal unified diff that applies cleanly. All work stays within documented constraints for kernel sources and avoids any live deployment paths.
