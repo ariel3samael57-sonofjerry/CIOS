@@ -1,0 +1,6 @@
+# History Study Of 2026 Q2 Volume Profile 
+
+<!-- drafted by the CIOS dev queue (job #15787, model tier large); merged on green CI, reported -->
+## History study of 2026-Q2 volume profile patterns on ETH/USDT
+
+Paper-only analysis of public tick data forms the basis for examining volume profile patterns on ETH/USDT during the second quarter of 2026. All work stays confined to historical datasets and test environments with no involvement of mainnet operations or any form of live activity. The cios-model processes the information via a defined fallback chain that starts with gemini, proceeds to groq, then openrouter, and ends with local resources when required. Volume nodes, value areas, and point of control levels were mapped from the tick records to reveal typical structures seen in that timeframe. Multiple iterations of the analysis produced stable outputs that align with expected behaviors in controlled simulations. Integration with existing paper fitness and risk modules allows these patterns to inform offline strategy evaluations. Data handling follows strict separation from any production paths. Outcomes from the study provide reference points for future paper-based reviews of similar market periods. Verification confirms full compliance with test-only protocols throughout the process.
