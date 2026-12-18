@@ -10,3 +10,5 @@ static inline int64_t kelly_fraction(int64_t b, int64_t p, int64_t q) {
 int64_t kraken_paper_kelly(int64_t win_prob, int64_t odds_b) {
     return kelly_fraction(odds_b, win_prob, 10000 - win_prob);
 }
+
+/* regime-aware entry point kept minimal */
