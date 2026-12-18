@@ -1,0 +1,3 @@
+fn det(m: Matrix) -> f64 {
+  linalg::det(m)
+}
