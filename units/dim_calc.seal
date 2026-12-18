@@ -1,0 +1,8 @@
+## dim calc
+fn mul_units(a, b):
+    return a * b
+fn check_dim(v, u):
+    if v.unit == u: return true
+    return false
+test "mul":
+    assert mul_units(2*m, 3*s) == 6*m*s
