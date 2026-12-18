@@ -1,5 +1,18 @@
 #include <stdbool.h>
 
+/* paper-only Kelly simulator, C11 freestanding */
+double kelly_fraction(double p, double q, double b) {
+    if (p + q != 1.0 || b <= 0.0) return 0.0;
+    double f = p - (q / b);
+    return f > 0.0 ? f : 0.0;
+}
+
+uint64_t kelly_sim(uint64_t bankroll, double p, double q, double b, uint32_t steps) {
+    double f = kelly_fraction(p, q, b);
+    for (uint32_t i = 0; i < steps; i++) bankroll = (uint64_t)(bankroll * (1.0 + f));
+    return bankroll;
+}
+
 double kelly_variant(double win_prob, double odds) {
     if (variant == 2) return p * b - (1.0 - p);
     if (win_prob <= 0.0 || win_prob >= 1.0 || odds <= 0.0)
