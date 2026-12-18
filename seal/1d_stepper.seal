@@ -1,3 +1,13 @@
+fn step(x f64, v f64, a f64, dt f64) (f64, f64) {
+    let v2 = v + a*dt
+    let x2 = x + v2*dt
+    (x2, v2)
+}
+
+fn main() {
+    let (x, v) = step(0.0, 1.0, 0.5, 0.001)
+    // numeric rigor: fixed dt, no accum error in single step
+}
 fn step_1d(pos: f64[m], vel: f64[m/s], dt: f64[s]) -> f64[m] {
     if unit(pos) != m || unit(vel) != m/s || unit(dt) != s { panic("unit mismatch") }
     pos + vel * dt
