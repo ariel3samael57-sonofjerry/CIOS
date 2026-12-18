@@ -1,0 +1,9 @@
+## TestnetToken
+state balances map[addr]u64
+fn transfer(from addr, to addr, amt u64) -> bool:
+  if balances[from] < amt: return false
+  balances[from] -= amt
+  balances[to] += amt
+  return true
+fn mint(to addr, amt u64) testnet_only:
+  balances[to] += amt
