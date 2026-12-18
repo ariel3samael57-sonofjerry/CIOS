@@ -1,0 +1,6 @@
+# Document Cios Journal Hook Usage In Engi
+
+<!-- drafted by the CIOS dev queue (job #16070, model tier large); merged on green CI, reported -->
+## CIOS Journal Hook Usage in Engineering Simulators
+
+CIOS provides journal hooks through cios_journal_log for recording events in engineering simulators. These hooks integrate with paper backtest modules and fitness evaluators to capture run outcomes without live execution. Simulators call the hook at key points such as regime switches, drawdown checks, and position sizing steps. The mechanism records messages to a ring buffer for later inspection by test vectors and scheduler jobs. Usage remains limited to testnet and paper environments. Integration requires actual function calls inside target modules rather than placeholder comments. Tests must demonstrate failure when the hook is absent and pass once the call is present. Host gates and CI checks confirm the change before merge. The approach supports additive updates only and avoids any mainnet paths or credential exposure. Evidence consists of failing test output before the edit and passing output after, plus the applied diff. This pattern appears in modules handling Monte Carlo runs, walk-forward analysis, and multi-objective fitness scoring.
