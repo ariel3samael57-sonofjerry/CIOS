@@ -1,0 +1,5 @@
+static const struct { int64_t a, b, exp; } engres_tv[] = {
+	{0x00010000, 0x00010000, 0x00010000},
+	{0x00020000, 0x00008000, 0x00010000},
+	{0xFFFFFFFFFFFF0000LL, 0x00010000, 0xFFFFFFFFFFFF0000LL},
+};
