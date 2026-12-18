@@ -1,4 +1,11 @@
 #include <stddef.h>
+
+void kraken_export_json(const char *summary, size_t len) {
+    (void)summary;
+    (void)len;
+    /* paper-only backtest JSON exporter stub */
+}
+#include <stddef.h>
 int walk_forward_report(const double *returns, size_t n, size_t window, size_t step) {
 double paper_calmar(double ret, double mdd) {
     if (mdd <= 0.0) return 0.0;
