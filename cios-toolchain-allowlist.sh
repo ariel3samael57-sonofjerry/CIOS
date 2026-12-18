@@ -1,6 +1,16 @@
 #!/bin/sh
 set -e
 allowlist_checksum() {
+verify_checksum() {
+    pkg="$1"
+    sum="$2"
+    if [ "$MODE" != "paper" ] && [ "$MODE" != "testnet" ]; then
+        echo "refused: mainnet disallowed" >&2
+        exit 1
+    fi
+    echo "$sum  $pkg" | sha256sum -c -
+}
+
   case "$1" in
     paper|testnet) sha256sum "$2" | grep -q "$3" || exit 1 ;;
     *) echo "forbidden"; exit 1 ;;
