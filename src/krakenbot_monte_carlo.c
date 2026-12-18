@@ -1,5 +1,18 @@
 #include <stdint.h>
 
+uint64_t kraken_monte_carlo_permutation(uint64_t *returns, size_t n, size_t iters) {
+    uint64_t robust = 0;
+    for (size_t i = 0; i < iters; i++) {
+        uint64_t sum = 0;
+        for (size_t j = 0; j < n; j++) {
+            size_t p = (j * 1103515245U + 12345U) % n;
+            sum += returns[p];
+        }
+        if (sum > 0) robust++;
+    }
+    return robust;
+}
+
 static uint64_t xorshift64(uint64_t *s) {
     uint64_t x = *s;
     x ^= x << 13;
