@@ -1,0 +1,12 @@
+## ENGRES dataset versioning
+
+fn version_dataset(d) {
+  if !d.id { return error("no id") }
+  v = {id: d.id, ts: now(), hash: sha256(d)}
+  store("skynet:engres:" + d.id, v)
+  return v
+}
+
+fn get_version(id) {
+  return load("skynet:engres:" + id)
+}
