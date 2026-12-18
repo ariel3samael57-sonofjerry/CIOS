@@ -1,3 +1,15 @@
+#include <stdint.h>
+
+void seal_linalg_step(double *state, const double *A, int n) {
+    double tmp[16];
+    for (int i = 0; i < n; i++) {
+        tmp[i] = 0.0;
+        for (int j = 0; j < n; j++)
+            tmp[i] += A[i * n + j] * state[j];
+    }
+    for (int i = 0; i < n; i++)
+        state[i] = tmp[i];
+}
 #include <math.h>
 
 typedef struct { float x, y, z; } vec3;
