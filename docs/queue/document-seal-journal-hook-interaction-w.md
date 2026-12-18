@@ -15,3 +15,10 @@ Hooks register through the journal layer to capture structured events from kerne
 Data exchange uses sequence numbers to maintain ordering without duplication. Applications validate targets before submission and reject any request that would trigger external network orders. Error paths return standardized status codes that loggers record for later analysis. This contract ensures reproducible traces while respecting load limits on the host system.
 
 Developers integrate hooks by extending the existing journal ring buffer and confirming that all paths stay within the documented boundaries. Compliance checks occur at registration time and during each event dispatch.
+
+<!-- drafted by the CIOS dev queue (job #15976, model tier large); merged on green CI, reported -->
+## Document SEAL journal hook interaction with kernel syscalls
+
+SEAL journal hooks connect to kernel syscalls through weak symbols and logging paths defined in the source tree. The syscall_journal_log function in syscall_journal.c provides a weak entry that journal.c implements via cios_journal_log. Related files such as sys_journal_timestamp.c and sys_jmmap.c supply timestamp and memory map support for journaled operations. These interfaces remain paper-only or testnet constructs with no mainnet exposure, real wallets, keys, or live orders permitted at any stage.
+
+The interaction occurs when syscall paths invoke journal logging for event recording. No active trading or external network calls are present. Documentation must reference only the listed kernel sources and avoid any scaffolding or stub expansions. Acceptance requires functional logic changes verified by failing tests before the update, followed by host gate checks and green CI results. Evidence consists of test output paired with the exact diff that produced the passing state. All work stays within freestanding C11 constraints for the 0.99.0 kernel.
