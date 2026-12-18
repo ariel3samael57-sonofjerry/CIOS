@@ -1,3 +1,17 @@
+#include <math.h>
+
+static inline double avg(double a, double b) { return (a + b) * 0.5; }
+
+void ichimoku_components(double *tenkan, double *kijun,
+                         double *span_a, double *span_b,
+                         double high9, double low9,
+                         double high26, double low26,
+                         double high52, double low52) {
+    *tenkan = avg(high9, low9);
+    *kijun = avg(high26, low26);
+    *span_a = avg(*tenkan, *kijun);
+    *span_b = avg(high52, low52);
+}
 #include "paper-evolve.h"
 
 static inline int ichimoku_cloud_filter(int32_t tenkan, int32_t kijun, int32_t span_a, int32_t span_b, int32_t close) {
