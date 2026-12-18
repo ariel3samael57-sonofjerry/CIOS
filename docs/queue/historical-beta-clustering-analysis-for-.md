@@ -1,0 +1,6 @@
+# Historical Beta Clustering Analysis For 
+
+<!-- drafted by the CIOS dev queue (job #15919, model tier large); merged on green CI, reported -->
+## Historical beta clustering analysis for paper portfolio construction
+
+This paper-only correlation study supports portfolio construction inside the CIOS kernel using historical returns processed by existing simulation modules. Components such as kernel/paper_fitness.c, kernel/fitness.c, kernel/paper_risk.c and kernel/monte_carlo.c supply the base metrics for beta grouping. Clustering proceeds through fixed-point routines in kernel/fixed_sqrt.c and kernel/fp_sqrt.c to avoid floating-point variance during regime detection. All steps execute strictly within testnet and replay buffers; no external accounts or live feeds are referenced. The cios-model handles input via the ordered fallback chain of gemini, groq, openrouter and local execution. Implementation places executable logic directly in the target file so that tests fail cleanly before the change and pass after. Evidence consists of host gate results plus CI output confirming green status on the updated path. Integration stays additive and respects the documented load limits for t3.micro environments.
