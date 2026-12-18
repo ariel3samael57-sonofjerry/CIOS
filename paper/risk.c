@@ -1,3 +1,21 @@
+#include <stddef.h>
+
+double cios_paper_risk_beta(const double *asset, const double *mkt, size_t n, size_t w) {
+    if (n < w || w < 2) return 0.0;
+    double sum_a = 0.0, sum_m = 0.0, sum_am = 0.0, sum_mm = 0.0;
+    for (size_t i = n - w; i < n; ++i) {
+        sum_a += asset[i];
+        sum_m += mkt[i];
+    }
+    double ma = sum_a / w, mm = sum_m / w;
+    for (size_t i = n - w; i < n; ++i) {
+        double da = asset[i] - ma;
+        double dm = mkt[i] - mm;
+        sum_am += da * dm;
+        sum_mm += dm * dm;
+    }
+    return sum_mm > 0.0 ? sum_am / sum_mm : 0.0;
+}
 #include <stdint.h>
 
 bool multi_tf_ema_aligned(long ema_fast, long ema_mid, long ema_slow) {
