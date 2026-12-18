@@ -1,5 +1,13 @@
 #include <stdint.h>
 
+int paper_risk_max_dd_duration(double peak, double current, uint32_t bars, uint32_t limit) {
+    if (current < peak) {
+        if (bars > limit) return 0;
+    }
+    return 1;
+}
+#include <stdint.h>
+
 int paper_risk_max_leverage(uint32_t lev, uint32_t max_lev) {
     if (lev > max_lev) {
         return 0;
