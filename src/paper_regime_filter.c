@@ -1,3 +1,9 @@
+#include <stdbool.h>
+
+bool paper_regime_adx_slope(float slope, float thresh) {
+    if (slope > thresh) return true;
+    return false;
+}
 #include <stdint.h>
 
 static double ema(double prev, double x, double alpha) {
