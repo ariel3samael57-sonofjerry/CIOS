@@ -13,3 +13,14 @@ Historical analysis of volume-weighted average price patterns on BTC relies on r
 Kernel components supply the required logic. Files such as paper_vwap.c and vwap.c contain the core functions that compute weighted averages from price and volume arrays. Related modules including paper_fitness.c, fitness_drawdown.c, and walkforward.c provide supporting metrics for regime detection and drawdown checks. These implementations contain executable calculations rather than placeholders.
 
 Tests exercise the functions on fixed historical inputs and report failures when the logic is absent. Host gate verification plus CI checks confirm passage only after the changes integrate. Evidence consists of the resulting test logs and the precise unified diff that introduced the active code paths. All work remains additive within the documented constraints of version 0.99.0.
+
+<!-- drafted by the CIOS dev queue (job #16013, model tier large); merged on green CI, reported -->
+## Paper study of volume-weighted average price deviation clusters
+
+This section documents a paper-only extension for krakenbot that examines clusters of deviations from volume-weighted average price. The work stays within testnet boundaries and uses cios-model with the specified fallback chain. All analysis runs on historical replay data without live execution paths.
+
+The study isolates deviation clusters by combining vwap_paper output with slope and regime filters already present in the kernel sources. It records cluster size, duration, and subsequent price reversion statistics across multiple sessions. Metrics include conditional value at risk and maximum drawdown computed on equity curves generated from the same replay engine.
+
+Implementation adds logic that tags each deviation event and groups them when consecutive samples exceed a configurable threshold. The grouping routine feeds directly into existing fitness and risk modules so that cluster statistics influence position sizing decisions during backtests. No new entry points to live order paths are introduced.
+
+Validation requires that tests exercising the cluster detector fail when the new grouping code is removed. Host gate checks and continuous integration must both pass before any merge. Evidence consists of the failing test output prior to the change and the resulting unified diff that supplies the detector logic. The approach keeps all activity within documented paper constraints and avoids any reference to production keys or mainnet endpoints.
