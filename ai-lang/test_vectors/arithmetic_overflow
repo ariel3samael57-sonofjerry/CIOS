@@ -1,0 +1,4 @@
+add 0x7fffffff 1
+sub 0x80000000 1
+mul 0x10000 0x10000
+div 1 0
