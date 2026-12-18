@@ -1,0 +1,4 @@
+fn step_scheduler(t: u64, dt: f64) -> u64 {
+    let steps = (t as f64 / dt) as u64;
+    if steps == 0 { 1 } else { steps }
+}
