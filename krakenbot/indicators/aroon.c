@@ -1,5 +1,20 @@
 #include <stddef.h>
 
+void aroon(const double *high, const double *low, double *up, double *down, size_t n, size_t period) {
+    if (!high || !low || !up || !down || n < period || period == 0) return;
+    for (size_t i = period - 1; i < n; ++i) {
+        size_t since_high = 0, since_low = 0;
+        double max_h = high[i], min_l = low[i];
+        for (size_t j = 0; j < period; ++j) {
+            if (high[i - j] > max_h) { max_h = high[i - j]; since_high = j; }
+            if (low[i - j] < min_l) { min_l = low[i - j]; since_low = j; }
+        }
+        up[i] = ((period - (double)since_high) / period) * 100.0;
+        down[i] = ((period - (double)since_low) / period) * 100.0;
+    }
+}
+#include <stddef.h>
+
 double aroon_osc(double *high, double *low, size_t n, int p) {
   if (!high || !low || n < (size_t)p) return 0.0;
   size_t up = 0, dn = 0;
