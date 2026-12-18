@@ -1,3 +1,10 @@
+fn kalman_fuse(z, x, p, q, r) {
+  p = p + q
+  k = p / (p + r)
+  x = x + k * (z - x)
+  p = (1 - k) * p
+  return (x, p)
+}
 fn kalman_1d(z, x, p, q, r) {
   p = p + q
   k = p / (p + r)
