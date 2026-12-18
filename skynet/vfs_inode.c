@@ -1,3 +1,11 @@
+/* SPDX-License-Identifier: MIT */
+struct vfs_inode {
+	unsigned long i_ino;
+	unsigned long i_size;
+	int i_mode;
+};
+
+static struct vfs_inode vfs_inode_stub;
 /* skynet/vfs_inode.c */
 struct vfs_inode {
 	int ino;
