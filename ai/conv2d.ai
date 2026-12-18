@@ -1,0 +1,8 @@
+## 2D conv kernel
+fn conv2d(in, k, out):
+  for y in 0..h-2:
+    for x in 0..w-2:
+      s = 0
+      for ky in 0..2: for kx in 0..2: s += in[y+ky][x+kx] * k[ky][kx]
+      out[y][x] = s
+  return out
