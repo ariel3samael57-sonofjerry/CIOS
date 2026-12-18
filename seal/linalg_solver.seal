@@ -1,3 +1,14 @@
+func solve_lu(A, b) {
+  n = len(b)
+  for i = 0; i < n; i++ {
+    for j = i+1; j < n; j++ {
+      factor = A[j][i] / A[i][i]
+      for k = i; k < n; k++ { A[j][k] -= factor * A[i][k] }
+      b[j] -= factor * b[i]
+    }
+  }
+  return back_sub(A, b)
+}
 ## linalg sparse solver
 fn solve_sparse(A, b) {
   gap = report_gap(A)
