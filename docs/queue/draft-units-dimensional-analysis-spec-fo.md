@@ -49,3 +49,16 @@ This research document outlines the required operators for units and dimensional
 Core operators include addition and subtraction restricted to identical dimensions, multiplication and division that combine or cancel base units, and exponentiation limited to integer powers on dimensionless quantities. Comparison operators enforce strict dimensional equality before numerical evaluation. Conversion functions map between compatible unit systems while preserving exact fixed-point representations. Validation routines reject mismatched dimensions at compile or runtime checks.
 
 The design integrates with existing evolve fitness calculations, paper drawdown metrics, and regime filters. Required tests exercise each operator on sample vectors from kernel/paper_fitness.c and kernel/fitness.c. Failures must surface without the implementation change. Evidence consists of passing host gate output plus CI results after the minimal diff is applied. The approach follows additive documentation rules and avoids any scaffolding or comment-only entries.
+
+<!-- drafted by the CIOS dev queue (job #12289, model tier large); merged on green CI, reported -->
+## Draft Units and Dimensional Analysis Specification for AI Lang Numerics
+
+Engineering applications in CIOS version 0.99.0 require strong compile-time and runtime dimensional verification to prevent numerical unit mismatches. The kernel currently contains an initial verification baseline in kernel/engres.c, but higher-level AI lang contracts running in paper and testnet modes require a formalized unit-typing system.
+
+This specification defines dimensional vectors across foundational engineering dimensions: length, mass, time, electric current, temperature, amount of substance, and luminous intensity. Numerical literals in AI lang must associate with an explicit integer exponent vector representing these dimensions. Compound dimensions derive automatically through algebraic addition and subtraction of exponent tuples during multiplication and division operations.
+
+Additive operations, including addition, subtraction, and comparison, require exact dimensional equivalence. Any attempt to combine incompatible dimensions must trigger a compile-time dimensional fault in cios-cc or fail validation during contract ingestion. Dynamic evaluations rely on explicit conversion routines rather than implicit casting.
+
+Integration with the kernel runtime occurs through deterministic gating mechanisms similar to kernel/det3_gate.c and system metrics in kernel/engres.c. Testnet contracts and paper backtest pipelines must reject unverified dimensional signatures prior to VM deployment. Contract deployment stubs in kernel/local_vm_deploy.c and testnet verifiers in kernel/testnet_checker.c will enforce these validation checks before bytecode execution commences.
+
+Dimensional metadata must persist in compiled bytecode headers without increasing the execution footprint of freestanding kernel routines. This design guarantees unit safety across simulated sensor inputs, position sizing routines, and telemetry buffers while strictly adhering to paper-only execution rules.
