@@ -1,0 +1,13 @@
+{
+  "description": "Basic dimensional analysis",
+  "tests": [
+    {
+      "expression": "force = mass * acceleration",
+      "expected": "M*L/T^2"
+    },
+    {
+      "expression": "energy = mass * speed^2",
+      "expected": "M*L^2/T^2"
+    }
+  ]
+}
