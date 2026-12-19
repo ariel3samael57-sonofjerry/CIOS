@@ -1,0 +1,50 @@
+seal 1.0;
+
+contract ExperimentLogger {
+    struct Entry {
+        bytes32 name;
+        uint64 timestamp;
+        uint32 run_id;
+        uint32 metric_val;
+    }
+
+    address public owner;
+    uint32 public entry_count;
+    mapping(uint32 => Entry) public entries;
+
+    event Logged(uint32 indexed run_id, bytes32 indexed name, uint32 metric_val);
+
+    constructor() {
+        owner = msg.sender;
+        entry_count = 0;
+    }
+
+    function record_experiment(bytes32 name, uint32 run_id, uint32 metric_val) external returns (bool) {
+        require(msg.sender == owner, "unauthorized");
+        require(name != bytes32(0), "empty name");
+
+        uint32 idx = entry_count;
+        entries[idx] = Entry({
+            name: name,
+            timestamp: block.timestamp,
+            run_id: run_id,
+            metric_val: metric_val
+        });
+
+        entry_count = idx + 1;
+        emit Logged(run_id, name, metric_val);
+        return true;
+    }
+
+    function get_entry(uint32 idx) external view returns (bytes32 name, uint64 ts, uint32 run_id, uint32 metric_val) {
+        require(idx < entry_count, "out of bounds");
+        Entry storage e = entries[idx];
+        return (e.name, e.timestamp, e.run_id, e.metric_val);
+    }
+
+    function transfer_ownership(address new_owner) external {
+        require(msg.sender == owner, "unauthorized");
+        require(new_owner != address(0), "invalid address");
+        owner = new_owner;
+    }
+}
