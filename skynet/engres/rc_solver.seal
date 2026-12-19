@@ -1,0 +1,128 @@
+## RC Circuit Solver with Units Awareness
+## Paper/testnet only. No mainnet, no real wallets, no secrets.
+
+unit Time = second
+unit Voltage = volt
+unit Current = ampere
+unit Resistance = ohm
+unit Capacitance = farad
+unit Charge = coulomb
+
+struct RC_Circuit {
+    R: Resistance
+    C: Capacitance
+    V_source: Voltage
+    V_cap_initial: Voltage
+}
+
+fn time_constant(circuit: RC_Circuit) -> Time {
+    return circuit.R * circuit.C
+}
+
+fn voltage_across_capacitor(circuit: RC_Circuit, t: Time) -> Voltage {
+    let tau: Time = time_constant(circuit)
+    let v_final: Voltage = circuit.V_source
+    let v_initial: Voltage = circuit.V_cap_initial
+    let delta_v: Voltage = v_final - v_initial
+    let exponent: dimensionless = -t / tau
+    return v_initial + delta_v * exp(exponent)
+}
+
+fn current_through_circuit(circuit: RC_Circuit, t: Time) -> Current {
+    let tau: Time = time_constant(circuit)
+    let v_source: Voltage = circuit.V_source
+    let v_cap: Voltage = voltage_across_capacitor(circuit, t)
+    let v_resistor: Voltage = v_source - v_cap
+    return v_resistor / circuit.R
+}
+
+fn charge_on_capacitor(circuit: RC_Circuit, t: Time) -> Charge {
+    let v_cap: Voltage = voltage_across_capacitor(circuit, t)
+    return circuit.C * v_cap
+}
+
+fn energy_stored(circuit: RC_Circuit, t: Time) -> joule {
+    let v_cap: Voltage = voltage_across_capacitor(circuit, t)
+    return 0.5 * circuit.C * v_cap * v_cap
+}
+
+fn step_simulation(circuit: RC_Circuit, dt: Time, steps: u32) -> list<(Time, Voltage, Current, Charge, joule)> {
+    var results: list<(Time, Voltage, Current, Charge, joule)> = []
+    var t: Time = 0 * second
+    for i in 0..steps {
+        let v_cap: Voltage = voltage_across_capacitor(circuit, t)
+        let i_circuit: Current = current_through_circuit(circuit, t)
+        let q: Charge = charge_on_capacitor(circuit, t)
+        let e: joule = energy_stored(circuit, t)
+        results.append((t, v_cap, i_circuit, q, e))
+        t = t + dt
+    }
+    return results
+}
+
+fn solve_rc_charging(R: Resistance, C: Capacitance, V_source: Voltage, dt: Time, steps: u32) -> list<(Time, Voltage, Current, Charge, joule)> {
+    let circuit: RC_Circuit = RC_Circuit {
+        R: R,
+        C: C,
+        V_source: V_source,
+        V_cap_initial: 0 * volt
+    }
+    return step_simulation(circuit, dt, steps)
+}
+
+fn solve_rc_discharging(R: Resistance, C: Capacitance, V_initial: Voltage, dt: Time, steps: u32) -> list<(Time, Voltage, Current, Charge, joule)> {
+    let circuit: RC_Circuit = RC_Circuit {
+        R: R,
+        C: C,
+        V_source: 0 * volt,
+        V_cap_initial: V_initial
+    }
+    return step_simulation(circuit, dt, steps)
+}
+
+test fn test_time_constant_units() {
+    let R: Resistance = 1000 * ohm
+    let C: Capacitance = 1e-6 * farad
+    let circuit: RC_Circuit = RC_Circuit { R: R, C: C, V_source: 5 * volt, V_cap_initial: 0 * volt }
+    let tau: Time = time_constant(circuit)
+    assert(tau == 0.001 * second)
+}
+
+test fn test_charging_voltage_at_tau() {
+    let R: Resistance = 1000 * ohm
+    let C: Capacitance = 1e-6 * farad
+    let V_source: Voltage = 5 * volt
+    let circuit: RC_Circuit = RC_Circuit { R: R, C: C, V_source: V_source, V_cap_initial: 0 * volt }
+    let tau: Time = time_constant(circuit)
+    let v_at_tau: Voltage = voltage_across_capacitor(circuit, tau)
+    assert(abs(v_at_tau - 3.1606 * volt) < 0.01 * volt)
+}
+
+test fn test_discharging_voltage_at_tau() {
+    let R: Resistance = 1000 * ohm
+    let C: Capacitance = 1e-6 * farad
+    let V_initial: Voltage = 5 * volt
+    let circuit: RC_Circuit = RC_Circuit { R: R, C: C, V_source: 0 * volt, V_cap_initial: V_initial }
+    let tau: Time = time_constant(circuit)
+    let v_at_tau: Voltage = voltage_across_capacitor(circuit, tau)
+    assert(abs(v_at_tau - 1.8394 * volt) < 0.01 * volt)
+}
+
+test fn test_current_units() {
+    let R: Resistance = 1000 * ohm
+    let C: Capacitance = 1e-6 * farad
+    let circuit: RC_Circuit = RC_Circuit { R: R, C: C, V_source: 5 * volt, V_cap_initial: 0 * volt }
+    let i_initial: Current = current_through_circuit(circuit, 0 * second)
+    assert(i_initial == 0.005 * ampere)
+}
+
+test fn test_energy_conservation() {
+    let R: Resistance = 1000 * ohm
+    let C: Capacitance = 1e-6 * farad
+    let V_source: Voltage = 5 * volt
+    let circuit: RC_Circuit = RC_Circuit { R: R, C: C, V_source: V_source, V_cap_initial: 0 * volt }
+    let e_final: joule = energy_stored(circuit, 5 * time_constant(circuit))
+    let e_theoretical: joule = 0.5 * C * V_source * V_source
+    assert(abs(e_final - e_theoretical) < 0.001 * joule)
+}
+
