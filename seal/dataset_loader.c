@@ -1,3 +1,55 @@
+/* SEAL dataset loader stub for experiment tracking */
+/* freestanding C11, no libc */
+
+#include <stddef.h>
+#include <stdint.h>
+
+typedef struct {
+    const uint8_t *data;
+    size_t len;
+} seal_dataset_t;
+
+typedef struct {
+    const char *name;
+    seal_dataset_t train;
+    seal_dataset_t test;
+} seal_experiment_t;
+
+/* Load a dataset by name; returns 0 on success, -1 on failure */
+int seal_dataset_load(const char *name, seal_dataset_t *out)
+{
+    (void)name;
+    (void)out;
+    return -1; /* stub: not implemented */
+}
+
+/* Load experiment configuration (train/test split) by name */
+int seal_experiment_load(const char *name, seal_experiment_t *out)
+{
+    (void)name;
+    (void)out;
+    return -1; /* stub: not implemented */
+}
+
+/* Iterate over available dataset names; returns count, fills buf up to max */
+size_t seal_dataset_list(char *buf[], size_t max)
+{
+    (void)buf;
+    (void)max;
+    return 0; /* stub: no datasets registered */
+}
+
+/* Free resources associated with a dataset (no-op in stub) */
+void seal_dataset_free(seal_dataset_t *ds)
+{
+    (void)ds;
+}
+
+/* Free resources associated with an experiment (no-op in stub) */
+void seal_experiment_free(seal_experiment_t *exp)
+{
+    (void)exp;
+}
 // Dataset loader stub for SEAL experiment tooling.
 // Returns empty dataset; placeholder for future implementation.
 
