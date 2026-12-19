@@ -1,0 +1,69 @@
+// RC filter response calculator with dimensional units
+// Paper/testnet only. No mainnet, no real wallets, no secrets.
+
+module rc_filter;
+
+// Physical constants
+const pi: real = 3.141592653589793;
+
+// RC filter parameters
+struct RCFilter {
+    R: resistance;      // ohms
+    C: capacitance;     // farads
+}
+
+// Cutoff frequency: fc = 1 / (2 * pi * R * C)
+fn cutoff_frequency(filter: RCFilter) -> frequency {
+    return 1.0 / (2.0 * pi * filter.R * filter.C);
+}
+
+// Angular cutoff frequency: wc = 1 / (R * C)
+fn angular_cutoff_frequency(filter: RCFilter) -> angular_frequency {
+    return 1.0 / (filter.R * filter.C);
+}
+
+// Magnitude response at frequency f: |H| = 1 / sqrt(1 + (f/fc)^2)
+fn magnitude_response(filter: RCFilter, f: frequency) -> real {
+    let fc = cutoff_frequency(filter);
+    let ratio = f / fc;
+    return 1.0 / sqrt(1.0 + ratio * ratio);
+}
+
+// Magnitude response at angular frequency w: |H| = 1 / sqrt(1 + (w*R*C)^2)
+fn magnitude_response_angular(filter: RCFilter, w: angular_frequency) -> real {
+    let wc = angular_cutoff_frequency(filter);
+    let ratio = w / wc;
+    return 1.0 / sqrt(1.0 + ratio * ratio);
+}
+
+// Phase response at frequency f: phi = -arctan(f/fc) in radians
+fn phase_response(filter: RCFilter, f: frequency) -> angle {
+    let fc = cutoff_frequency(filter);
+    let ratio = f / fc;
+    return -atan(ratio) * radian;
+}
+
+// Phase response at angular frequency w: phi = -arctan(w*R*C) in radians
+fn phase_response_angular(filter: RCFilter, w: angular_frequency) -> angle {
+    let wc = angular_cutoff_frequency(filter);
+    let ratio = w / wc;
+    return -atan(ratio) * radian;
+}
+
+// Time constant: tau = R * C
+fn time_constant(filter: RCFilter) -> time {
+    return filter.R * filter.C;
+}
+
+// Example usage
+fn example() {
+    let filter = RCFilter {
+        R: 1.0 * kiloohm,
+        C: 1.0 * microfarad
+    };
+    let fc = cutoff_frequency(filter);        // ~159.15 Hz
+    let tau = time_constant(filter);          // 1 ms
+    let mag = magnitude_response(filter, 100.0 * hertz);  // ~0.847
+    let phase = phase_response(filter, 100.0 * hertz);    // ~-0.56 rad
+}
+
