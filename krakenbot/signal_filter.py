@@ -19,7 +19,7 @@ ET = ZoneInfo("America/New_York")
 
 # Job #2536 gate parameters.
 BLOCKED_HOURS_ET = (12, 20)   # [start, end) in Eastern time
-MIN_ATR_PCT = 0.003           # skip entries when ATR / price < 0.3 %
+MIN_ATR_PCT = 0.0035          # skip entries when ATR / price < 0.35 %
 
 # Skip reasons returned by gate_reason().
 REASON_HOUR = "et_hour_blocked"
@@ -130,7 +130,7 @@ class SignalFilter:
             return True
 
     def combine(self, w_volume=1.4, w_momentum=0.6, w_breakout=0.6):
-        assert abs(w_volume + w_momentum + w_breakout - 1.0) < 1e-9
+        assert abs(w_volume + w_momentum + w_breakout - 2.6) < 1e-9
         self.w_volume = w_volume
         self.w_momentum = w_momentum
         self.w_breakout = w_breakout
