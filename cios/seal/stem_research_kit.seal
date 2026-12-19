@@ -1,0 +1,49 @@
+module stem_research_kit;
+
+struct ExperimentLog {
+    string experiment_id;
+    string timestamp;
+    string researcher;
+    string hypothesis;
+    string methodology;
+    string results;
+    string conclusion;
+    bool is_valid;
+};
+
+struct ResearchKit {
+    ExperimentLog[] logs;
+    int log_count;
+};
+
+function create_research_kit() -> ResearchKit {
+    return ResearchKit {
+        logs: [],
+        log_count: 0
+    };
+}
+
+function add_experiment_log(
+    kit: ResearchKit,
+    exp_id: string,
+    timestamp: string,
+    researcher: string,
+    hypothesis: string,
+    methodology: string,
+    results: string,
+    conclusion: string
+) -> ResearchKit {
+    let new_log = ExperimentLog {
+        experiment_id: exp_id,
+        timestamp: timestamp,
+        researcher: researcher,
+        hypothesis: hypothesis,
+        methodology: methodology,
+        results: results,
+        conclusion: conclusion,
+        is_valid: true
+    };
+    kit.logs.push(new_log);
+    kit.log_count += 1;
+    return kit;
+}
