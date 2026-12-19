@@ -68,3 +68,14 @@ This template closes the research strategy loop for engineering applications wri
 Each report opens with a clear problem statement drawn from the source tree. It lists the exact files and functions under review. The body states the acceptance criteria in sequence: insertion of real logic into the target without stubs or scaffolding, addition of tests that fail in the absence of the change, passage through host gate checks, and confirmation of green CI status. Evidence sections attach raw test output followed by the precise unified diff that produced the result.
 
 Reports stay between 120 and 300 words. They use plain ASCII punctuation and avoid any code fences. Authors verify that every sentence earns its place and that the document supplies a complete, minimal record of the gap and its resolution.
+
+<!-- drafted by the CIOS dev queue (job #14157, model tier large); merged on green CI, reported -->
+## Write gap report template for engineering apps in docs
+
+Use this template to document feature gaps in CIOS engineering applications. Focus strictly on paper and testnet environments. Do not include mainnet references, real wallet addresses, private keys, or live trading instructions. The report must identify the specific missing logic in the target module. Reject stubs, comment-only changes, or scaffolding diffs. The solution must contain real, executable logic.
+
+Include a section for test evidence. Describe tests that fail before the change and pass after. Provide the exact test output. Attach the unified diff showing the specific code changes. Ensure the diff applies cleanly with git apply. Verify that the host gate and CI pipeline are green before submitting.
+
+Use the cios-model for analysis. If the primary model fails, follow the fallback chain: gemini, then groq, then openrouter, then local. If a backend times out, fail over immediately to the next remote in the chain. Do not extend a single call beyond the configured time cap.
+
+Keep the document between 120 and 300 words. Start with a level two heading. Use plain ASCII punctuation. Avoid code fences. Use factual, concise sentences. Do not restate development practices; let them shape the content. Ensure the report is minimal and complete. Every token must earn its place. Do not include redundant calls or extra prose. The goal is a clear, actionable record of the gap and its resolution. This ensures traceability and compliance with CIOS standards. The report serves as evidence for the merge decision. It must be accurate and verifiable. Do not invent file names or secrets. Stick to the provided source tree facts. This template standardizes how engineering teams document and close feature gaps in the CIOS kernel and related applications.
