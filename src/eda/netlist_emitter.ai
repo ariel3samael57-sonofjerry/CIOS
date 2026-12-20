@@ -1,0 +1,28 @@
+module eda_netlist_emitter;
+
+type GateKind = AND | OR | XOR | NOT | DFF;
+
+struct NetNode {
+    id: u32,
+    name: str,
+}
+
+struct Gate {
+    kind: GateKind,
+    inputs: [u32],
+    output: u32,
+}
+
+struct Netlist {
+    nodes: [NetNode],
+    gates: [Gate],
+}
+
+fn emit_verilog_stub(nl: Netlist) -> str {
+    let mut out: str = "module circuit(\n";
+    out = out + "  input clk,\n";
+    out = out + "  input rst\n";
+    out = out + ");\n";
+    out = out + "endmodule\n";
+    return out;
+}
