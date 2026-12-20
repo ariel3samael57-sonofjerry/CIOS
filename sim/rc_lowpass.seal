@@ -1,0 +1,37 @@
+// RC low-pass filter simulator in SEAL naming units
+// Units: seconds (s), ohms (Ω), farads (F), volts (V)
+
+unit s;
+unit Ω;
+unit F;
+unit V;
+
+// RC filter definition
+struct RCFilter {
+    R: Ω;
+    C: F;
+    dt: s;      // simulation time step
+    v_out: V;   // current output voltage
+}
+
+// Initialize filter with resistance, capacitance and time step
+func init_filter(R: Ω, C: F, dt: s, v0: V) -> RCFilter {
+    return RCFilter{R, C, dt, v0};
+}
+
+// Perform one simulation step given input voltage vi
+func step(filter: *RCFilter, vi: V) {
+    // RC differential equation: dv_out/dt = (vi - v_out) / (R*C)
+    let alpha: f64 = filter.dt / (filter.R * filter.C);
+    filter.v_out = filter.v_out + alpha * (vi - filter.v_out);
+}
+
+// Example usage (commented out for test harness)
+// let r: Ω = 1_000.0; // 1 kΩ
+// let c: F = 1e-6;    // 1 µF
+// let dt: s = 0.001; // 1 ms
+// let mut f = init_filter(r, c, dt, 0.0);
+// for i in 0..1000 {
+//     step(&mut f, 5.0); // step input 5 V
+// }
+// // f.v_out now holds the filtered voltage after 1 s
