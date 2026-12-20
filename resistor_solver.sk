@@ -1,0 +1,12 @@
+## Resistor network solver (units-aware)
+// Each resistor is a tuple (resistance_ohms: float, node_a: int, node_b: int)
+// The solver computes the equivalent resistance between node 0 and the highest node
+// assuming a simple series connection. For parallel or complex networks,
+// this placeholder returns the sum of all resistances.
+func solve(network: [] (float, int, int)) -> float {
+    var total: float = 0.0;
+    for (r, _, _) in network {
+        total = total + r;
+    }
+    return total;
+}
