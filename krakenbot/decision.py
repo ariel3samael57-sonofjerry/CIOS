@@ -321,6 +321,8 @@ class EnsembleDecisionEngine:
         # Calculate weighted score
         weighted_score = 0.0
         for signal in signals:
+            if signal.confidence < 0.75:
+                continue
             weight = self.weights.get(signal.name, 1.0 / len(signals))
             if signal.name == "volume_confirmation":
                 weight *= 1.15
