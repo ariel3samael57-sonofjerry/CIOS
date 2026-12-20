@@ -1,0 +1,22 @@
+// Simple RC circuit simulator using a step input of 1V.
+// R: resistance in ohms, C: capacitance in farads,
+// dt: time step in seconds, steps: number of simulation steps.
+fn rc_step(R: f64, C: f64, dt: f64, steps: usize) -> Vec<f64> {
+    let mut v: f64 = 0.0;
+    let mut out: Vec<f64> = Vec::with_capacity(steps);
+    let alpha: f64 = dt / (R * C);
+    let mut i: usize = 0;
+    while i < steps {
+        v += alpha * (1.0 - v);
+        out.push(v);
+        i += 1;
+    }
+    out
+}
+
+// Convenience wrapper returning the final voltage after simulation.
+fn rc_final_voltage(R: f64, C: f64, dt: f64, steps: usize) -> f64 {
+    let result = rc_step(R, C, dt, steps);
+    *result.last().unwrap_or(&0.0)
+}
+```
