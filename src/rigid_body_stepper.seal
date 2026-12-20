@@ -1,0 +1,66 @@
+// Rigid-body dynamics stepper skeleton in SEAL
+// This file provides a minimal Euler integrator for a rigid body.
+// No external dependencies; suitable for freestanding kernel.
+
+struct Vec3 {
+    float x;
+    float y;
+    float z;
+}
+
+struct Quat {
+    float w;
+    float x;
+    float y;
+    float z;
+}
+
+struct RigidBody {
+    Vec3 position;
+    Quat orientation;
+    Vec3 linear_velocity;
+    Vec3 angular_velocity;
+    float mass;
+    // Inverse inertia tensor in body space (diagonal assumed)
+    Vec3 inv_inertia;
+}
+
+// Helper: quaternion multiplication (q = a * b)
+func quat_mul(a: Quat, b: Quat) -> Quat {
+    return Quat{
+        w: a.w*b.w - a.x*b.x - a.y*b.y - a.z*b.z,
+        x: a.w*b.x + a.x*b.w + a.y*b.z - a.z*b.y,
+        y: a.w*b.y - a.x*b.z + a.y*b.w + a.z*b.x,
+        z: a.w*b.z + a.x*b.y - a.y*b.x + a.z*b.w,
+    };
+}
+
+// Helper: integrate orientation using angular velocity (Euler)
+func integrate_orientation(body: *RigidBody, dt: float) {
+    // Angular velocity as quaternion (0, ω)
+    let omega = Quat{w: 0.0, x: body.angular_velocity.x, y: body.angular_velocity.y, z: body.angular_velocity.z};
+    let dq = quat_mul(omega, body.orientation);
+    body.orientation.w += 0.5 * dt * dq.w;
+    body.orientation.x += 0.5 * dt * dq.x;
+    body.orientation.y += 0.5 * dt * dq.y;
+    body.orientation.z += 0.5 * dt * dq.z;
+    // Normalize quaternion (simple renorm)
+    let norm = sqrt(body.orientation.w*body.orientation.w + body.orientation.x*body.orientation.x + body.orientation.y*body.orientation.y + body.orientation.z*body.orientation.z);
+    body.orientation.w /= norm;
+    body.orientation.x /= norm;
+    body.orientation.y /= norm;
+    body.orientation.z /= norm;
+}
+
+// Main stepper: advances state by dt using simple explicit Euler.
+func step_rigid_body(body: *RigidBody, dt: float) {
+    // Linear integration
+    body.position.x += body.linear_velocity.x * dt;
+    body.position.y += body.linear_velocity.y * dt;
+    body.position.z += body.linear_velocity.z * dt;
+
+    // Orientation integration
+    integrate_orientation(body, dt);
+}
+
+// End of file
