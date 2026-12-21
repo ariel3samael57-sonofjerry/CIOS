@@ -1,0 +1,26 @@
+{
+  "name": "Recon",
+  "file_extensions": [".rn", ".recon"],
+  "patterns": [
+    {
+      "pattern": "//.*",
+      "scope": "comment.line.double-slash.recon"
+    },
+    {
+      "pattern": "\"(?:[^\"\\\\]|\\\\.)*\"",
+      "scope": "string.quoted.double.recon"
+    },
+    {
+      "pattern": "\\b(?:fn|let|if|else|match|return|struct|enum|impl|use|mod|pub|const|static|type|where|async|await|move|ref|mut|break|continue|loop|while|for|in|as|is|not|and|or|true|false|self|Self|super|crate|extern|unsafe|dyn|trait|box|ref|mut|static|const|type|where|async|await)\\b",
+      "scope": "keyword.control.recon"
+    },
+    {
+      "pattern": "\\b\\d+(?:\\.\\d+)?(?:[eE][+-]?\\d+)?\\b",
+      "scope": "constant.numeric.recon"
+    },
+    {
+      "pattern": "\\b[A-Z][A-Za-z0-9_]*\\b",
+      "scope": "entity.name.type.recon"
+    }
+  ]
+}
