@@ -1,0 +1,7 @@
+// Simple ODE Euler stepper in SEAL
+// f(t, y) returns dy/dt
+export fn euler_step(f: fn(t: f64, y: f64) -> f64, y: *mut f64, t: f64, dt: f64) {
+    let dy = f(t, *y);
+    *y = *y + dy * dt;
+}
+
