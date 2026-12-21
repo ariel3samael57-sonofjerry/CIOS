@@ -1,0 +1,14 @@
+name = "Recon"
+file_extensions = ["recon", "rcn"]
+
+[[rules]]
+regex = "^\\s*#.*$"
+scope = "comment.line"
+
+[[rules]]
+regex = "\\b(def|let|fn|if|else|match|return|import|use)\\b"
+scope = "keyword.control"
+
+[[rules]]
+regex = "\"[^\"]*\""
+scope = "string.quoted"
