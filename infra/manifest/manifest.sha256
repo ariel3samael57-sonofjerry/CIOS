@@ -1,5 +1,5 @@
 # CIOS live-tree manifest — STANDARDS.md section 7 / section 16 item 6
-# generated: 2026-12-21T10:47:31-0500
+# generated: 2026-12-21T11:20:50-0500
 # generator: /root/cios/bin/cios-manifest
 # root: /root/cios
 # scope: bin, queue (core files), scheduler, STANDARDS.md, POLICY.md
@@ -7,7 +7,7 @@
 # symlinks: recorded as sha256 of "symlink:<target>" (retargeting is the change)
 # format: <sha256>  <path relative to /root/cios>, sorted by path (LC_ALL=C)
 # signature covers: sha256 of the entry lines below (header lines excluded); tampering with entries breaks it
-# signature: e542f763e16f4c4ed1bcf5852c4734d7c9a3886db0a8debe6767ad170a0dcc5c
+# signature: bb924e8b515d25cbf12afbbac4296b3be478118073b5928e2a43b595a06ce54c
 d62e1c5370d686e59e150bf1996b5697080e798d4aeb96dbbc13bb39bbd4429e  POLICY.md
 39d24910e002227f073199d97dd690504b38fdaa4e15d23c3859d8a76209ec01  STANDARDS.md
 0c9f3182090f6d593cccb3d37cb920015657c46dc587c3ec0c0a722b155bc88e  bin/.gitignore
@@ -371,7 +371,7 @@ e21dbc173f77b7cd9838b6b250d1a3f4f5f21fa3a2bffa02f9571fef7a6bdfc0  bin/ubuntu-hea
 3a99c61100b72149dfa539328d17db754974d2b764f8bfb07eb89598e2b8dbcd  bin/ubuntu-journal-rotate.sh
 def303896a145dc1c75286d5f4d5fa697fd0923fac2742922f9d54b06e250db9  bin/ubuntu-lang-sync.sh
 77f13b7274369966cc4332dbcc7dfa60a989d74609215ba1a4f3ff9fd37b9dab  bin/ubuntu-perf-eval.sh
-2b30061d9999899bd98409b1c5d6394af6776b1b41987423f0c0fa51d80a8183  bin/ubuntu-security-update.sh
+8419d9ba5251a53eba7d08740bc7833c422c0a187fbd7494ba144d19f2b01b8f  bin/ubuntu-security-update.sh
 a47a30357494a15052420da008023fd4e2c5e40d16ccff0c27dc7aa218ab4504  bin/xai-burn-loop.sh
 009f6db101deda1b9d47c00b275165c1a84ca207bfe22f7051c5fc206f8a04ff  bin/xai-burn-pend.py
 ee4d76cf1bfeea35c199fa5864352bcff322d1bd234d7e80e62df300b0c7874d  bin/xai-burn-xai.py
