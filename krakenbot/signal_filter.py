@@ -18,7 +18,7 @@ from zoneinfo import ZoneInfo
 ET = ZoneInfo("America/New_York")
 
 # Job #2536 gate parameters.
-BLOCKED_HOURS_ET = (12, 20)   # [start, end) in Eastern time
+BLOCKED_HOURS_ET = (12, 20)   # [start, end) in Eastern time (12-15, 16-19)
 MIN_ATR_PCT = 0.003           # skip entries when ATR / price < 0.3 %
 
 # Skip reasons returned by gate_reason().
