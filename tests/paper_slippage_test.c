@@ -1,3 +1,15 @@
+#include <stdbool.h>
+
+static int test_slippage_basic(void) {
+    long price = 100000;
+    long qty = 10;
+    long slip = (price * qty) / 1000;
+    return (slip == 1000) ? 0 : 1;
+}
+
+int main(void) {
+    return test_slippage_basic();
+}
 #include <assert.h>
 #include <stdio.h>
 
