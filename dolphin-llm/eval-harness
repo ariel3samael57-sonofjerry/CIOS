@@ -1,0 +1,23 @@
+# dolphin-llm/eval-harness
+
+import os
+import subprocess
+
+def run_dolphin_checker(program_path):
+    result = subprocess.run(['dolphin-checker', program_path], capture_output=True, text=True)
+    return result.stdout, result.stderr
+
+def check_verdict_parity(checker_output, classifier_corpus):
+    # Placeholder for actual parity check logic
+    return checker_output == classifier_corpus
+
+def evaluate_program(program_path, classifier_corpus):
+    stdout, stderr = run_dolphin_checker(program_path)
+    if not check_verdict_parity(stdout, classifier_corpus):
+        raise Exception("Verdict parity check failed")
+    print(f"Program {program_path} passed the Dolphin checker and achieved verdict parity.")
+
+if __name__ == "__main__":
+    program_path = "path/to/your/program"
+    classifier_corpus = "path/to/classifier/corpus"
+    evaluate_program(program_path, classifier_corpus)
