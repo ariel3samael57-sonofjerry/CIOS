@@ -1,3 +1,18 @@
+#include <stddef.h>
+
+double rolling_beta(const double *r, const double *m, size_t n) {
+  if (n < 2) return 0.0;
+  double sum_r = 0, sum_m = 0, sum_rm = 0, sum_mm = 0;
+  for (size_t i = 0; i < n; ++i) {
+    sum_r += r[i];
+    sum_m += m[i];
+    sum_rm += r[i] * m[i];
+    sum_mm += m[i] * m[i];
+  }
+  double cov = (sum_rm - sum_r * sum_m / n) / (n - 1);
+  double var = (sum_mm - sum_m * sum_m / n) / (n - 1);
+  return var != 0 ? cov / var : 0;
+}
 #include <stdint.h>
 double kraken_vol_target(double tgt_vol, double cur_vol, double equity) {
     if (cur_vol <= 0.0) return 0.0;
