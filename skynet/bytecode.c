@@ -1,5 +1,11 @@
 enum {
 	OP_ADD = 0x10,
+static float
+bc_cast_fp(uint64_t v)
+{
+	return (float)v;
+}
+
 	OP_SUB,
 	OP_MUL,
 	OP_DIV,
