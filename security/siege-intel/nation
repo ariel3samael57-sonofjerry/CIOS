@@ -1,0 +1,22 @@
+# Security Siege Intel Nation Sources
+
+This directory contains sensitive nation-level intelligence data used for security purposes. All files in this directory should be treated as classified information and accessed only by authorized personnel.
+
+## Files
+
+- `nation_match.seal`
+- `nation_reduce.seal`
+- `run_match.sh`
+
+These files contain critical data and scripts necessary for the operation of the OTAN matcher system. Any changes to these files should be thoroughly reviewed and approved by the appropriate security team.
+
+## Notes
+
+- **Version Control**: This directory is under version control to ensure that all changes are tracked and can be audited.
+- **Access Control**: Access to this directory and its contents is restricted to authorized personnel only.
+- **Backup**: Regular backups of this directory are taken to prevent data loss in case of accidental deletion or corruption.
+
+For any questions or concerns regarding this directory, please contact the security team at [security@example.com](mailto:security@example.com).
+
+---
+**Important Note**: This document is intended for internal use only and should not be shared outside of the organization. Violations of access controls will result in disciplinary action.
