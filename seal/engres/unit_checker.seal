@@ -1,0 +1,6 @@
+fn check_units(e: Expr) -> bool {
+    // dimensional-analysis stub
+    match e {
+        _ => true,
+    }
+}
