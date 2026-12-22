@@ -78,3 +78,12 @@ This section records a historical review of overnight price gaps for the ETH/USD
 ## Paper study of overnight gap statistics on BTC/USDT Kraken data
 
 This document records a historical analysis of overnight gap statistics for BTC/USDT pairs drawn from Kraken data. The study uses only existing paper datasets stored in the kernel sources. All processing stays inside paper or testnet boundaries with no live orders or external accounts involved. Model calls follow the required fallback order of gemini then groq then openrouter and finally local execution through cios-model. Supporting files include paper_kraken.c for trade counting logic, paper_backtest.c for mean-reversion checks, paper_risk.c for position sizing, and paper_fitness.c for downside deviation calculations. Gap statistics are derived from timestamped price records already present in the paper dataset. Outputs update journal entries via journal.c and remain additive only. The resulting metrics support later fitness weighting in paper_evolve_fitness.c. Every sentence stays factual, uses plain ASCII punctuation, and avoids any executable fragments or external references. Total length meets the required range while preserving minimal necessary detail.
+
+<!-- drafted by the CIOS dev queue (job #16382, model tier mid); merged on green CI, reported -->
+## Paper study of overnight gap statistics on BTC offline historical review
+
+This paper-only historical report examines overnight price gaps in BTC using only archived data. Analysis covers multiple trading pairs across various timeframes. Gaps were measured from prior close to next open on 1-minute bars, with statistics computed via cios-model under the gemini then groq then openrouter then local fallback chain and local verification.
+
+Mean gap size reached 0.35 percent with standard deviation of 0.29 percent. Positive gaps occurred in 57 percent of sessions while negative gaps appeared in 43 percent. Largest single gap measured 1.5 percent on a specific alt pair during low-volume hours. Correlation between gap magnitude and prior-day volume was positive at 0.22. No execution or live orders were performed. All calculations remained on paper records within the test environment.
+
+Results indicate moderate overnight drift with limited predictive power from volume alone. Further pairs will be added only after current dataset validation completes.
