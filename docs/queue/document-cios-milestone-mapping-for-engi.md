@@ -1,0 +1,6 @@
+# Document Cios Milestone Mapping For Engi
+
+<!-- drafted by the CIOS dev queue (job #16523, model tier mid); merged on green CI, reported -->
+## CIOS Milestone Mapping for Engineering Applications
+
+This document maps engineering applications within the CIOS kernel to defined milestones using only paper or testnet evaluation. Core modules for memory management, device drivers, and scheduling receive assignments based on recorded test outcomes and scheduler scores. Milestone M6 aligns with stability checks in physical memory allocation and exception handling. M9 and M10 cover extended fitness calculations and regime detection logic. The BORG milestone incorporates diversity penalties and multi-objective evaluation from evolve components. Each mapping requires real implementation logic that produces measurable test results. Tests must fail in the absence of the mapped change. Host gate review plus continuous integration must reach green status prior to acceptance. Supporting evidence includes explicit test output and the precise diff that delivers the required behavior. Model selection follows the ordered fallback of gemini, groq, openrouter, and local execution. All activity remains strictly additive and avoids any live deployment elements.
