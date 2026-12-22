@@ -1,3 +1,18 @@
+#include <stdint.h>
+
+static uint32_t commission_bps = 0; /* configurable, basis points */
+
+uint64_t krakenbot_apply_commission(uint64_t notional)
+{
+	if (commission_bps == 0)
+		return 0;
+	return (notional * commission_bps) / 10000;
+}
+
+void krakenbot_set_commission(uint32_t bps)
+{
+	commission_bps = bps;
+}
 #include <math.h>
 double vwap_dev_filter(double p, double v, double t) {
   if (v == 0.0) return p;
