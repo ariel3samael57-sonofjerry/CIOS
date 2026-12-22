@@ -1,5 +1,11 @@
 #include "cios.h"
 
+uint32_t evolve_lookback(uint32_t base, uint32_t vol) {
+  if (vol > 100) return base / 2;
+  if (vol < 20) return base * 2;
+  return base;
+}
+
 void pareto_prune(struct pop *p) {
 }
 
