@@ -1,0 +1,10 @@
+fn mean(xs: [f64]) -> f64 {
+    if xs.len == 0 { return 0.0 }
+    let s = 0.0
+    for x in xs { s = s + x }
+    s / xs.len as f64
+}
+
+fn sum(xs: [f64]) -> f64 {
+    let s = 0.0; for x in xs { s = s + x }; s
+}
