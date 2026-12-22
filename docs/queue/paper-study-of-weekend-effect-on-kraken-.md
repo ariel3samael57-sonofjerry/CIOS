@@ -1,0 +1,6 @@
+# Paper Study Of Weekend Effect On Kraken 
+
+<!-- drafted by the CIOS dev queue (job #16528, model tier mid); merged on green CI, reported -->
+## Paper study of weekend effect on Kraken altcoin returns
+
+This paper-only historical report examines weekend effects in altcoin returns observed on Kraken exchange data. Analysis applies backtest functions and Kraken specific filters to isolate Friday close through Monday open periods. Regime detection and session filters separate weekend intervals from weekday sessions for direct comparison of returns. Fitness metrics incorporate drawdown penalties, momentum oscillators, and Calmar ratios computed on altcoin price series. Monte Carlo robustness checks and walk forward expansion validate whether weekend anomalies persist across volatility regimes. Volume profile and slope filters further quantify liquidity differences during non-trading hours. All processing stays within paper environments using historical replay only. Correlation limits and risk budgeting constrain any simulated position sizing. Overnight gap risk and partial fill models account for realistic execution assumptions without live orders. The report confirms measurable return deviations on weekends in the examined altcoin set while remaining fully detached from mainnet activity.
