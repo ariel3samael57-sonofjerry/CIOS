@@ -1,0 +1,8 @@
+fn mc_stepper(samples: u64, dim: u32) -> f64 {
+    let mut sum: f64 = 0.0
+    for _ in 0..samples {
+        let x = rand_uniform(dim)
+        sum += f(x)
+    }
+    sum / (samples as f64)
+}
