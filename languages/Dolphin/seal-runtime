@@ -1,0 +1,6 @@
+# Seal Runtime
+
+<!-- drafted by the CIOS dev queue (job #10461, model tier mid); merged on green CI, reported -->
+## Seal Runtime Design for Dolphin Integration
+
+The CIOS kernel supplies a minimal freestanding C11 base that supports language runtime extensions through its virtual file system, process scheduler, and portable memory manager. Seal runtime design for Dolphin centers on additive integration of classifier and DAFNA style programs under parity gating. This structure reuses the existing heap allocator and syscall layer to host first Dolphin workloads without introducing new file names or altering verified components. Emphasis remains on test vector outcomes and scheduler scores that favor compact, high reliability paths. Changes stay confined to workflow or dependency updates that keep CI green. The approach avoids any mainnet exposure and limits scope to paper or testnet validation only. Design decisions favor the smallest complete set of abstractions drawn from kernel sources such as process control and journal logging. This yields stable bootstrap behavior while respecting load guards on constrained hardware.
