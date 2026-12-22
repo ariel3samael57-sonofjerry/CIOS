@@ -1,4 +1,21 @@
 #include <stddef.h>
+#include <stdint.h>
+
+static inline int32_t aroon_up(const int32_t *high, int n, int period) {
+    int since_high = 0;
+    for (int i = n - period; i < n; i++) if (high[i] > high[n - 1 - since_high]) since_high = n - 1 - i;
+    return ((period - since_high) * 100) / period;
+}
+
+static inline int32_t aroon_down(const int32_t *low, int n, int period) {
+    int since_low = 0;
+    for (int i = n - period; i < n; i++) if (low[i] < low[n - 1 - since_low]) since_low = n - 1 - i;
+    return ((period - since_low) * 100) / period;
+}
+
+int32_t aroon_osc(const int32_t *high, const int32_t *low, int n, int period) {
+    return aroon_up(high, n, period) - aroon_down(low, n, period);
+}
 
 static double aroon_osc(const double *high, const double *low, size_t len, size_t period) {
     if (len < period || period == 0) return 0.0;
