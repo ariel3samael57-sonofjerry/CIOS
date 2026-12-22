@@ -6,3 +6,73 @@ include "net/netns.h"
 include "net/wireguard.h"
 include "net/dga.h"
 include "detect/sensor.h"
+
+struct siege_target {
+    netns_t *ns;
+    wg_tunnel_t *tunnel;
+    dga_state_t *dga;
+    sensor_array_t *sensors;
+    uint64_t start_ns;
+    uint32_t flags;
+};
+
+struct siege_result {
+    uint32_t tests_run;
+    uint32_t tests_passed;
+    uint32_t detections;
+    uint64_t elapsed_ns;
+    int last_error;
+};
+
+fn siege_init(target: *mut siege_target, flags: uint32_t) -> int {
+    target.ns = netns_create("siege-test");
+    if (!target.ns) return -1;
+    target.tunnel = wg_create(target.ns, "wg0");
+    if (!target.tunnel) return -2;
+    target.dga = dga_init(target.ns);
+    if (!target.dga) return -3;
+    target.sensors = sensor_array_create(target.ns, 4);
+    if (!target.sensors) return -4;
+    target.start_ns = timestamp_ns();
+    target.flags = flags;
+    return 0;
+}
+
+fn siege_run(target: *mut siege_target, result: *mut siege_result) -> int {
+    result.tests_run = 0;
+    result.tests_passed = 0;
+    result.detections = 0;
+    result.last_error = 0;
+
+    // Test 1: namespace isolation
+    result.tests_run += 1;
+    if (netns_isolate(target.ns) == 0) result.tests_passed += 1;
+    else result.last_error = -10;
+
+    // Test 2: WireGuard handshake under load
+    result.tests_run += 1;
+    if (wg_handshake_stress(target.tunnel, 1000) == 0) result.tests_passed += 1;
+    else result.last_error = -11;
+
+    // Test 3: DGA domain generation and detection
+    result.tests_run += 1;
+    dga_generate_batch(target.dga, 500);
+    result.detections = sensor_scan(target.sensors, target.dga->domains, 500);
+    if (result.detections > 0) result.tests_passed += 1;
+    else result.last_error = -12;
+
+    // Test 4: Sensor false positive rate
+    result.tests_run += 1;
+    if (sensor_validate_fp_rate(target.sensors, 0.01) == 0) result.tests_passed += 1;
+    else result.last_error = -13;
+
+    result.elapsed_ns = timestamp_ns() - target.start_ns;
+    return (result.tests_passed == result.tests_run) ? 0 : -1;
+}
+
+fn siege_cleanup(target: *mut siege_target) -> void {
+    if (target.sensors) sensor_array_destroy(target.sensors);
+    if (target.dga) dga_destroy(target.dga);
+    if (target.tunnel) wg_destroy(target.tunnel);
+    if (target.ns) netns_destroy(target.ns);
+}
