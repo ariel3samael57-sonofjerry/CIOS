@@ -2,4 +2,5 @@
 sha256(bytes) -> bytes = ffi("sha256")
 hmac_sha256(key, msg) -> bytes = ffi("hmac_sha256")
 ed25519_verify(pub, msg, sig) -> bool = ffi("ed25519_verify")
+# FFI requeue: real dispatch only
 # alg-agility: add kyber/dilithium in v2; keep RFC vectors only in v1
