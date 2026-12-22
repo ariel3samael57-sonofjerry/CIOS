@@ -1,0 +1,166 @@
+// Simple Circuit Simulator in SEAL
+// Demonstrates basic HDL features: modules, signals, processes, simulation
+
+module half_adder (
+    input  bit a,
+    input  bit b,
+    output bit sum,
+    output bit carry
+) {
+    assign sum   = a ^ b;
+    assign carry = a & b;
+}
+
+module full_adder (
+    input  bit a,
+    input  bit b,
+    input  bit cin,
+    output bit sum,
+    output bit cout
+) {
+    bit ha1_sum, ha1_carry, ha2_carry;
+
+    half_adder ha1 (.a(a), .b(b), .sum(ha1_sum), .carry(ha1_carry));
+    half_adder ha2 (.a(ha1_sum), .b(cin), .sum(sum), .carry(ha2_carry));
+    assign cout = ha1_carry | ha2_carry;
+}
+
+module ripple_carry_adder #(
+    parameter int WIDTH = 8
+) (
+    input  bit [WIDTH-1:0] a,
+    input  bit [WIDTH-1:0] b,
+    input  bit             cin,
+    output bit [WIDTH-1:0] sum,
+    output bit             cout
+) {
+    bit [WIDTH:0] carry;
+    assign carry[0] = cin;
+
+    genvar i;
+    generate
+        for (i = 0; i < WIDTH; i++) begin : adder_stage
+            full_adder fa (
+                .a    (a[i]),
+                .b    (b[i]),
+                .cin  (carry[i]),
+                .sum  (sum[i]),
+                .cout (carry[i+1])
+            );
+        end
+    endgenerate
+
+    assign cout = carry[WIDTH];
+}
+
+module alu #(
+    parameter int WIDTH = 8
+) (
+    input  bit [WIDTH-1:0] a,
+    input  bit [WIDTH-1:0] b,
+    input  bit [2:0]       op,
+    output bit [WIDTH-1:0] result,
+    output bit             zero,
+    output bit             carry,
+    output bit             overflow
+) {
+    bit [WIDTH-1:0] add_sub_result;
+    bit             add_sub_carry;
+    bit             add_sub_overflow;
+
+    ripple_carry_adder #(.WIDTH(WIDTH)) rca (
+        .a    (a),
+        .b    (op[0] ? ~b : b),
+        .cin  (op[0]),
+        .sum  (add_sub_result),
+        .cout (add_sub_carry)
+    );
+
+    assign add_sub_overflow = (a[WIDTH-1] == (op[0] ? ~b[WIDTH-1] : b[WIDTH-1])) &&
+                              (add_sub_result[WIDTH-1] != a[WIDTH-1]);
+
+    always_comb begin
+        case (op)
+            3'b000: result = add_sub_result;           // ADD
+            3'b001: result = add_sub_result;           // SUB
+            3'b010: result = a & b;                    // AND
+            3'b011: result = a | b;                    // OR
+            3'b100: result = a ^ b;                    // XOR
+            3'b101: result = ~a;                       // NOT
+            3'b110: result = a << b[2:0];              // SHL
+            3'b111: result = a >> b[2:0];              // SHR
+            default: result = {WIDTH{1'b0}};
+        endcase
+    end
+
+    assign zero      = (result == {WIDTH{1'b0}});
+    assign carry     = (op[2:1] == 2'b00) ? add_sub_carry : 1'b0;
+    assign overflow  = (op[2:1] == 2'b00) ? add_sub_overflow : 1'b0;
+}
+
+module testbench {
+    bit [7:0] a, b;
+    bit [2:0] op;
+    bit [7:0] result;
+    bit       zero, carry, overflow;
+
+    alu #(.WIDTH(8)) dut (
+        .a      (a),
+        .b      (b),
+        .op     (op),
+        .result (result),
+        .zero   (zero),
+        .carry  (carry),
+        .overflow (overflow)
+    );
+
+    initial begin
+        // Test ADD: 5 + 3 = 8
+        a = 8'd5;  b = 8'd3;  op = 3'b000;
+        #10;
+        assert(result == 8'd8);
+
+        // Test SUB: 10 - 4 = 6
+        a = 8'd10; b = 8'd4;  op = 3'b001;
+        #10;
+        assert(result == 8'd6);
+
+        // Test AND: 12 & 10 = 8
+        a = 8'd12; b = 8'd10; op = 3'b010;
+        #10;
+        assert(result == 8'd8);
+
+        // Test OR: 12 | 3 = 15
+        a = 8'd12; b = 8'd3;  op = 3'b011;
+        #10;
+        assert(result == 8'd15);
+
+        // Test XOR: 15 ^ 5 = 10
+        a = 8'd15; b = 8'd5;  op = 3'b100;
+        #10;
+        assert(result == 8'd10);
+
+        // Test NOT: ~5 = 250
+        a = 8'd5;  b = 8'd0;  op = 3'b101;
+        #10;
+        assert(result == 8'd250);
+
+        // Test SHL: 3 << 2 = 12
+        a = 8'd3;  b = 8'd2;  op = 3'b110;
+        #10;
+        assert(result == 8'd12);
+
+        // Test SHR: 16 >> 2 = 4
+        a = 8'd16; b = 8'd2;  op = 3'b111;
+        #10;
+        assert(result == 8'd4);
+
+        // Test zero flag
+        a = 8'd5;  b = 8'd5;  op = 3'b001; // 5 - 5 = 0
+        #10;
+        assert(zero == 1'b1);
+
+        $display("All tests passed!");
+        $finish;
+    end
+}
