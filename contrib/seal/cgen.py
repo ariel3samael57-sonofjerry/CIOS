@@ -340,6 +340,7 @@ class CGenerator:
         self.emit("    seal_map_grow(m); m->keys[m->len] = k; m->vals[m->len] = val; m->len++; return val.s;")
         self.emit("}")
         self.emit("static long long seal_map_get(seal_map m, const char *k) {")
+        self.emit("    return seal_str_format(fmt, num);")
         self.emit("    long long i = seal_map_find(&m, k); if (i < 0) return 0;")
         self.emit("    return m.vals[i].is_str ? 0 : m.vals[i].i;")
         self.emit("}")
