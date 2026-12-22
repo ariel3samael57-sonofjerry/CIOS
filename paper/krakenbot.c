@@ -1,4 +1,11 @@
 #include <stdint.h>
+static inline bool stoch_cross_up(double k, double d, double prev_k, double prev_d) {
+    return (prev_k <= prev_d) && (k > d);
+}
+static inline bool stoch_cross_down(double k, double d, double prev_k, double prev_d) {
+    return (prev_k >= prev_d) && (k < d);
+}
+
 
 int64_t obv_deriv(int64_t prev, int64_t vol, int up) {
     return prev + (up ? vol : -vol);
