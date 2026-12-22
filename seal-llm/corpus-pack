@@ -1,0 +1,46 @@
+#!/bin/bash
+
+# Seal LLM C1 corpus pack script
+
+# Define variables
+BASE_CHECKPOINT="Qwen2.5-Coder-7B"
+DESIGN_DOC_PATH="/root/cios/design/seal_llm_c1_design.md"
+CORPUS_DIR="/root/cios/security/siege/"
+SFT_PACK_DIR="/root/cios/security/siege/sft_packs/"
+
+# Check for CIOS-7B checkpoint availability
+if [ -f "/root/cios/checkpoints/CIOS-7B" ]; then
+    BASE_CHECKPOINT="CIOS-7B"
+fi
+
+# Create corpus manifest
+echo "Corpus Manifest:" > $SFT_PACK_DIR/corpus_manifest.txt
+echo "Base Checkpoint: $BASE_CHECKPOINT" >> $SFT_PACK_DIR/corpus_manifest.txt
+echo "Corpus Directory: $CORPUS_DIR" >> $SFT_PACK_DIR/corpus_manifest.txt
+echo "SFT Pack Directory: $SFT_PACK_DIR" >> $SFT_PACK_DIR/corpus_manifest.txt
+
+# Add Seal programs/tests/docs to corpus
+cp -r $CORPUS_DIR/seal_programs $SFT_PACK_DIR/
+cp -r $CORPUS_DIR/seal_tests $SFT_PACK_DIR/
+cp -r $CORPUS_DIR/seal_docs $SFT_PACK_DIR/
+
+# Add Seal intel dossiers with verdicts
+cp $CORPUS_DIR/seal_intel_dossiers/* $SFT_PACK_DIR/
+
+# Add anomaly-resolution traces
+cp $CORPUS_DIR/anomaly_resolution_traces/* $SFT_PACK_DIR/
+
+# Add registry research traces
+cp $CORPUS_DIR/registry_research_traces/* $SFT_PACK_DIR/
+
+# Add leakage-free splits
+cp $CORPUS_DIR/c2_eval_cases/* $SFT_PACK_DIR/
+
+# Stage pack files
+cp $SFT_PACK_DIR/* /root/cios/staging_area/
+
+# Validate pack files
+/usr/local/bin/validate_pack.sh $SFT_PACK_DIR
+
+# Output validation log
+cat /root/cios/staging_area/validation_log.txt
