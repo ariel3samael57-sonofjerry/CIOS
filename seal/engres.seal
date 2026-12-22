@@ -1,3 +1,158 @@
+// ENGRES: Simple resistor network solver
+// Paper/testnet only. No mainnet, no secrets.
+
+module engres;
+
+// Series resistance: R_total = R1 + R2 + ...
+fn series(resistors: []f64) -> f64 {
+    var sum: f64 = 0.0;
+    for r in resistors {
+        sum += r;
+    }
+    return sum;
+}
+
+// Parallel resistance: 1/R_total = 1/R1 + 1/R2 + ...
+fn parallel(resistors: []f64) -> f64 {
+    var inv_sum: f64 = 0.0;
+    for r in resistors {
+        if r > 0.0 {
+            inv_sum += 1.0 / r;
+        }
+    }
+    if inv_sum > 0.0 {
+        return 1.0 / inv_sum;
+    }
+    return 0.0;
+}
+
+// Voltage divider: V_out = V_in * (R2 / (R1 + R2))
+fn voltage_divider(vin: f64, r1: f64, r2: f64) -> f64 {
+    if r1 + r2 > 0.0 {
+        return vin * (r2 / (r1 + r2));
+    }
+    return 0.0;
+}
+
+// Current divider: I_out = I_in * (R_parallel / (R_branch + R_parallel))
+fn current_divider(iin: f64, r_branch: f64, r_parallel: f64) -> f64 {
+    if r_branch + r_parallel > 0.0 {
+        return iin * (r_parallel / (r_branch + r_parallel));
+    }
+    return 0.0;
+}
+
+// Power dissipation: P = V^2 / R = I^2 * R = V * I
+fn power_from_voltage(v: f64, r: f64) -> f64 {
+    if r > 0.0 {
+        return (v * v) / r;
+    }
+    return 0.0;
+}
+
+fn power_from_current(i: f64, r: f64) -> f64 {
+    return i * i * r;
+}
+
+fn power_from_vi(v: f64, i: f64) -> f64 {
+    return v * i;
+}
+
+// Thevenin equivalent: Vth = Voc, Rth = R_eq with sources nulled
+struct Thevenin {
+    vth: f64,
+    rth: f64,
+}
+
+fn thevenin(voc: f64, r_eq: f64) -> Thevenin {
+    return Thevenin{vth: voc, rth: r_eq};
+}
+
+// Norton equivalent: In = Isc, Rn = Rth
+struct Norton {
+    in: f64,
+    rn: f64,
+}
+
+fn norton(isc: f64, r_eq: f64) -> Norton {
+    return Norton{in: isc, rn: r_eq};
+}
+
+// Convert Thevenin to Norton
+fn thevenin_to_norton(th: Thevenin) -> Norton {
+    if th.rth > 0.0 {
+        return Norton{in: th.vth / th.rth, rn: th.rth};
+    }
+    return Norton{in: 0.0, rn: th.rth};
+}
+
+// Convert Norton to Thevenin
+fn norton_to_thevenin(no: Norton) -> Thevenin {
+    return Thevenin{vth: no.in * no.rn, rth: no.rn};
+}
+
+// Delta-Wye transformation
+struct Delta {
+    rab: f64,
+    rbc: f64,
+    rca: f64,
+}
+
+struct Wye {
+    ra: f64,
+    rb: f64,
+    rc: f64,
+}
+
+fn delta_to_wye(d: Delta) -> Wye {
+    var sum: f64 = d.rab + d.rbc + d.rca;
+    if sum > 0.0 {
+        return Wye{
+            ra: (d.rab * d.rca) / sum,
+            rb: (d.rab * d.rbc) / sum,
+            rc: (d.rbc * d.rca) / sum,
+        };
+    }
+    return Wye{ra: 0.0, rb: 0.0, rc: 0.0};
+}
+
+fn wye_to_delta(w: Wye) -> Delta {
+    var sum: f64 = w.ra * w.rb + w.rb * w.rc + w.rc * w.ra;
+    if sum > 0.0 {
+        return Delta{
+            rab: sum / w.rc,
+            rbc: sum / w.ra,
+            rca: sum / w.rb,
+        };
+    }
+    return Delta{rab: 0.0, rbc: 0.0, rca: 0.0};
+}
+
+// Test harness
+fn test() -> bool {
+    // Series test: 100 + 200 + 300 = 600
+    var s: f64 = series([100.0, 200.0, 300.0]);
+    if s != 600.0 { return false; }
+
+    // Parallel test: 1/(1/100 + 1/200) = 66.666...
+    var p: f64 = parallel([100.0, 200.0]);
+    if p < 66.66 || p > 66.67 { return false; }
+
+    // Voltage divider: 10V * (200/(100+200)) = 6.666...
+    var vd: f64 = voltage_divider(10.0, 100.0, 200.0);
+    if vd < 6.66 || vd > 6.67 { return false; }
+
+    // Delta-Wye round-trip
+    var d: Delta = Delta{rab: 100.0, rbc: 200.0, rca: 300.0};
+    var w: Wye = delta_to_wye(d);
+    var d2: Delta = wye_to_delta(w);
+    if d2.rab < 99.9 || d2.rab > 100.1 { return false; }
+    if d2.rbc < 199.9 || d2.rbc > 200.1 { return false; }
+    if d2.rca < 299.9 || d2.rca > 300.1 { return false; }
+
+    return true;
+}
+
 fn solve_network(nodes: u32, r: f64) -> f64 {
     // units: ohm, A, V; dimensional check
     if r <= 0.0 { return 0.0; }
