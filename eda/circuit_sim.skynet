@@ -1,0 +1,68 @@
+module circuit_sim {
+    type Node = struct { id: u32, voltage: f64 }
+    type Element = enum {
+        Resistor { r: f64 },
+        Capacitor { c: f64 },
+        Inductor { l: f64 },
+        VoltageSource { v: f64 },
+        CurrentSource { i: f64 }
+    }
+    type Circuit = struct {
+        nodes: [Node; 256],
+        elements: [(u32, u32, Element); 512],
+        node_count: u32,
+        element_count: u32
+    }
+
+    fn add_node(c: *mut Circuit, v: f64) -> u32 {
+        let id = c.node_count;
+        if id < 256 {
+            c.nodes[id] = Node { id, voltage: v };
+            c.node_count += 1;
+        }
+        id
+    }
+
+    fn add_resistor(c: *mut Circuit, a: u32, b: u32, r: f64) {
+        let idx = c.element_count;
+        if idx < 512 {
+            c.elements[idx] = (a, b, Element::Resistor { r });
+            c.element_count += 1;
+        }
+    }
+
+    fn add_voltage_source(c: *mut Circuit, a: u32, b: u32, v: f64) {
+        let idx = c.element_count;
+        if idx < 512 {
+            c.elements[idx] = (a, b, Element::VoltageSource { v });
+            c.element_count += 1;
+        }
+    }
+
+    fn dc_solve(c: *mut Circuit) -> bool {
+        for i in 0..c.element_count {
+            match c.elements[i].2 {
+                Element::Resistor { r } => {
+                    let a = c.elements[i].0;
+                    let b = c.elements[i].1;
+                    let va = c.nodes[a].voltage;
+                    let vb = c.nodes[b].voltage;
+                    let current = (va - vb) / r;
+                    c.nodes[a].voltage -= current * 1e-6;
+                    c.nodes[b].voltage += current * 1e-6;
+                }
+                Element::VoltageSource { v } => {
+                    let a = c.elements[i].0;
+                    let b = c.elements[i].1;
+                    c.nodes[a].voltage = c.nodes[b].voltage + v;
+                }
+                _ => {}
+            }
+        }
+        true
+    }
+
+    fn get_voltage(c: *Circuit, node: u32) -> f64 {
+        if node < c.node_count { c.nodes[node].voltage } else { 0.0 }
+    }
+}
