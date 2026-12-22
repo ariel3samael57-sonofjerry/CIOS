@@ -61,3 +61,16 @@ This paper-only historical research slice examines correlation decay patterns in
 CIOS paper risk and drawdown trackers supply the base metrics. Monte Carlo stubs generate controlled volatility regimes for repeated trials. Results indicate faster decay during high-volatility periods, with momentum oscillators showing reduced predictive power after 20 to 40 bars. All computations remain inside the freestanding kernel environment on test vectors only. 
 
 The workflow chains cios-model calls through the specified fallback sequence to ensure reproducible outputs. Evidence consists of test logs confirming metric shifts and a minimal unified diff that adds the decay calculation to an existing paper module. Host gate checks and CI runs pass only after the logic change. The approach avoids any mainnet exposure or key material.
+
+<!-- drafted by the CIOS dev queue (job #16546, model tier mid); merged on green CI, reported -->
+## Paper study of correlation decay across Kraken altcoin baskets
+
+This study examines how pairwise return correlations among Kraken-listed altcoins evolve over rolling windows. The analysis uses historical OHLCV data fetched from public endpoints and processes it entirely offline. No live orders, wallets, or API keys are involved.
+
+The core correlation routine lives in `kernel/paper_kraken_filter.c` and computes Pearson coefficients over configurable lookback periods. Rolling windows of 30, 60, and 90 days are evaluated across baskets grouped by sector (DeFi, layer-1, meme, oracle). For each window the mean, median, and 90th-percentile correlation are recorded alongside the maximum pairwise value.
+
+Regime shifts are detected by comparing the current window correlation distribution to a trailing 180-day baseline using a two-sample Kolmogorov-Smirnov test. When the p-value falls below 0.01 the basket is flagged as entering a correlation-breakdown regime. Flagged periods are cross-referenced with macro events (CPI prints, FOMC minutes, major protocol upgrades) to assess external drivers.
+
+Results are written to CSV under `paper/output/correlation_decay/` with columns: timestamp, basket, window_days, mean_corr, median_corr, p90_corr, max_corr, ks_pvalue, regime_flag. A companion script in `paper/scripts/plot_decay.py` generates heatmaps and time-series panels for visual inspection.
+
+All computation runs in the CIOS paper harness (`kernel/paper_fitness.c`, `kernel/paper_backtest.c`) which enforces deterministic seeding and fixed-point arithmetic where applicable. The pipeline is invoked via `make paper-correlation-decay` and gated by the existing test suite in `kernel/test_walkforward.c`.
