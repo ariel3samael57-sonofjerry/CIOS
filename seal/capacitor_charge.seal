@@ -1,0 +1,4 @@
+fn charge_sim(v0: f64, r: f64, c: f64, t: f64) -> f64 {
+    let tau = r * c;
+    v0 * (1.0 - exp(-t / tau))
+}
