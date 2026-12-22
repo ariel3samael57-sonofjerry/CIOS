@@ -1,0 +1,49 @@
+// Fixed-point matrix multiplication benchmark for Skynet
+// Uses the fixed-point stdlib provided by the kernel.
+// Matrix size is configurable via constants.
+
+import "fixed_point";
+
+const N = 64; // matrix dimension
+
+// Generate a matrix filled with pseudo-random fixed-point values
+func generate_matrix() -> fixed_point[N][N] {
+    var mat: fixed_point[N][N];
+    var seed: u64 = 123456789;
+    for i in 0..N {
+        for j in 0..N {
+            // simple linear congruential generator
+            seed = (seed * 6364136223846793005 + 1);
+            // map to range [-1, 1) in fixed-point
+            let val = ((seed >> 32) as i32) as f64 / 0x80000000;
+            mat[i][j] = fixed_point::from_f64(val);
+        }
+    }
+    return mat;
+}
+
+// Multiply two matrices using fixed-point arithmetic
+func mul(a: fixed_point[N][N], b: fixed_point[N][N]) -> fixed_point[N][N] {
+    var c: fixed_point[N][N];
+    for i in 0..N {
+        for j in 0..N {
+            var sum = fixed_point::zero();
+            for k in 0..N {
+                sum = sum + a[i][k] * b[k][j];
+            }
+            c[i][j] = sum;
+        }
+    }
+    return c;
+}
+
+func main() -> i32 {
+    let a = generate_matrix();
+    let b = generate_matrix();
+    let start = time::now();
+    let _ = mul(a, b);
+    let end = time::now();
+    let elapsed = end - start;
+    console::log("Fixed-point matrix multiplication (", N, "x", N, ") took ", elapsed, " ns");
+    return 0;
+}
