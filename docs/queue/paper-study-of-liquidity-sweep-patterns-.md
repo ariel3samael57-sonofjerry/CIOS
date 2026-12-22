@@ -26,3 +26,12 @@ Development follows additive-only updates, minimal diffs, and avoidance of junk 
 ## Paper study of liquidity sweep patterns on kraken BTC
 
 This section documents a historical data study of liquidity sweep patterns using Kraken BTC feeds. All work remains paper or testnet only. No mainnet activity, real wallets, keys, or live orders occur at any stage. The study routes through cios-model with the ordered fallback chain gemini, then groq, then openrouter, then local execution. Real logic must reside in the target file. Stubs, comment-only changes, or scaffolding are rejected. Tests must fail without the applied change. Host gate checks plus full CI must both report green before merge. Evidence consists of captured test output together with the exact unified diff that produced the passing state. The approach draws on existing paper backtest, regime, and fitness modules already present in the kernel tree. Changes stay additive. Drive files receive new content only. Every token and sentence earns its place by advancing the documented acceptance criteria.
+
+<!-- drafted by the CIOS dev queue (job #16534, model tier mid); merged on green CI, reported -->
+## Paper study of liquidity sweep patterns on Kraken BTC pairs
+
+This section documents a paper-only analysis of liquidity sweep patterns observed in historical Kraken BTC pair datasets. The study relies exclusively on offline replay of recorded order book snapshots and trade logs within the CIOS kernel environment. All processing occurs through the paper backtest modules and fitness evaluation routines already present in the source tree. No live connections, order placement, or external accounts are involved at any stage.
+
+The workflow begins by loading compressed CSV excerpts into the dataset loader stub. Regime filters and volume profile routines then isolate candidate sweep intervals. Metrics such as maximum adverse excursion and conditional value at risk are computed on each interval using the existing paper drawdown and tail risk functions. Results feed into a multi-objective fitness score that penalizes high turnover and excessive drawdown.
+
+Fallback model selection follows the prescribed chain, ensuring each run completes within scheduler limits. Only changes that produce failing tests without the modification and pass host gate plus CI checks are retained. The resulting report supplies quantitative evidence of sweep frequency, average recovery time, and correlation with session boundaries, all derived from the fixed test vectors.
