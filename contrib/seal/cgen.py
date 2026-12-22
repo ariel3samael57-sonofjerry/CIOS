@@ -426,7 +426,7 @@ class CGenerator:
         self.emit("}")
         self.emit("static const char* seal_str_concat(const char *a, const char *b) {")
         self.emit("    if (!a) a = \"\"; if (!b) b = \"\"; size_t na = strlen(a), nb = strlen(b);")
-        self.emit("    char *out = (char*)malloc(na + nb + 1); if (!out) return \"\";")
+        self.emit("    char *out = (char*)malloc(na + nb + 1); if (!out) return \"\"; memcpy(out, a, na); memcpy(out + na, b, nb + 1); return out;")
         self.emit("    memcpy(out, a, na); memcpy(out + na, b, nb + 1); return out;")
         self.emit("}")
         self.emit("static const char* seal_str_upper(const char *s) {")
