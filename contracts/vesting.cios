@@ -1,0 +1,48 @@
+contract Vesting {
+    address public beneficiary;
+    uint256 public totalAmount;
+    uint256 public startTimestamp;
+    uint256 public vestingDuration;
+    uint256 public releasedAmount;
+
+    event Vested(uint256 amount);
+
+    constructor(
+        address _beneficiary,
+        uint256 _totalAmount,
+        uint256 _startTimestamp,
+        uint256 _vestingDuration
+    ) {
+        require(_beneficiary != address(0), "Invalid beneficiary");
+        require(_totalAmount > 0, "Amount must be positive");
+        require(_vestingDuration > 0, "Duration must be positive");
+
+        beneficiary = _beneficiary;
+        totalAmount = _totalAmount;
+        startTimestamp = _startTimestamp;
+        vestingDuration = _vestingDuration;
+    }
+
+    function vestedAmount() public view returns (uint256) {
+        uint256 elapsed = block.timestamp - startTimestamp;
+        if (elapsed >= vestingDuration) {
+            return totalAmount;
+        }
+        return (totalAmount * elapsed) / vestingDuration;
+    }
+
+    function release() public {
+        require(msg.sender == beneficiary, "Only beneficiary can release");
+        require(block.timestamp >= startTimestamp, "Vesting not started");
+
+        uint256 currentVested = vestedAmount();
+        uint256 releasable = currentVested - releasedAmount;
+
+        require(releasable > 0, "No tokens to release");
+
+        releasedAmount = currentVested;
+        emit Vested(releasable);
+
+        payable(beneficiary).transfer(releasable);
+    }
+}
