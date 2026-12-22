@@ -1,0 +1,151 @@
+## Unit-Aware Calculator Prototype
+## AI Language - CIOS Kernel
+
+type Unit = {
+    dim: [i8; 7],  // [L, M, T, I, Θ, N, J]
+    scale: f64,
+}
+
+type Quantity = {
+    value: f64,
+    unit: Unit,
+}
+
+const UNIT_METER: Unit = { dim: [1, 0, 0, 0, 0, 0, 0], scale: 1.0 }
+const UNIT_KILOGRAM: Unit = { dim: [0, 1, 0, 0, 0, 0, 0], scale: 1.0 }
+const UNIT_SECOND: Unit = { dim: [0, 0, 1, 0, 0, 0, 0], scale: 1.0 }
+const UNIT_AMPERE: Unit = { dim: [0, 0, 0, 1, 0, 0, 0], scale: 1.0 }
+const UNIT_KELVIN: Unit = { dim: [0, 0, 0, 0, 1, 0, 0], scale: 1.0 }
+const UNIT_MOLE: Unit = { dim: [0, 0, 0, 0, 0, 1, 0], scale: 1.0 }
+const UNIT_CANDELA: Unit = { dim: [0, 0, 0, 0, 0, 0, 1], scale: 1.0 }
+const UNIT_DIMENSIONLESS: Unit = { dim: [0, 0, 0, 0, 0, 0, 0], scale: 1.0 }
+
+fn unit_mul(a: Unit, b: Unit) -> Unit {
+    Unit {
+        dim: [
+            a.dim[0] + b.dim[0],
+            a.dim[1] + b.dim[1],
+            a.dim[2] + b.dim[2],
+            a.dim[3] + b.dim[3],
+            a.dim[4] + b.dim[4],
+            a.dim[5] + b.dim[5],
+            a.dim[6] + b.dim[6],
+        ],
+        scale: a.scale * b.scale,
+    }
+}
+
+fn unit_div(a: Unit, b: Unit) -> Unit {
+    Unit {
+        dim: [
+            a.dim[0] - b.dim[0],
+            a.dim[1] - b.dim[1],
+            a.dim[2] - b.dim[2],
+            a.dim[3] - b.dim[3],
+            a.dim[4] - b.dim[4],
+            a.dim[5] - b.dim[5],
+            a.dim[6] - b.dim[6],
+        ],
+        scale: a.scale / b.scale,
+    }
+}
+
+fn unit_eq(a: Unit, b: Unit) -> bool {
+    a.dim == b.dim && (a.scale - b.scale).abs() < 1e-12
+}
+
+fn q_add(a: Quantity, b: Quantity) -> Result<Quantity, str> {
+    if !unit_eq(a.unit, b.unit) {
+        return Err("unit mismatch in addition")
+    }
+    Ok(Quantity { value: a.value + b.value, unit: a.unit })
+}
+
+fn q_sub(a: Quantity, b: Quantity) -> Result<Quantity, str> {
+    if !unit_eq(a.unit, b.unit) {
+        return Err("unit mismatch in subtraction")
+    }
+    Ok(Quantity { value: a.value - b.value, unit: a.unit })
+}
+
+fn q_mul(a: Quantity, b: Quantity) -> Quantity {
+    Quantity {
+        value: a.value * b.value,
+        unit: unit_mul(a.unit, b.unit),
+    }
+}
+
+fn q_div(a: Quantity, b: Quantity) -> Quantity {
+    Quantity {
+        value: a.value / b.value,
+        unit: unit_div(a.unit, b.unit),
+    }
+}
+
+fn q_pow(q: Quantity, n: i32) -> Quantity {
+    let mut result = Quantity { value: 1.0, unit: UNIT_DIMENSIONLESS }
+    let mut base = q
+    let mut exp = n.abs()
+    while exp > 0 {
+        if exp & 1 == 1 {
+            result = q_mul(result, base)
+        }
+        base = q_mul(base, base)
+        exp >>= 1
+    }
+    if n < 0 {
+        result = q_div(Quantity { value: 1.0, unit: UNIT_DIMENSIONLESS }, result)
+    }
+    result
+}
+
+fn make_q(value: f64, unit: Unit) -> Quantity {
+    Quantity { value, unit }
+}
+
+fn meter(v: f64) -> Quantity { make_q(v, UNIT_METER) }
+fn kilogram(v: f64) -> Quantity { make_q(v, UNIT_KILOGRAM) }
+fn second(v: f64) -> Quantity { make_q(v, UNIT_SECOND) }
+fn newton(v: f64) -> Quantity {
+    let u = unit_mul(unit_mul(UNIT_KILOGRAM, UNIT_METER), Unit { dim: [0, 0, -2, 0, 0, 0, 0], scale: 1.0 })
+    make_q(v, u)
+}
+fn joule(v: f64) -> Quantity {
+    let u = unit_mul(unit_mul(UNIT_KILOGRAM, Unit { dim: [2, 0, 0, 0, 0, 0, 0], scale: 1.0 }), Unit { dim: [0, 0, -2, 0, 0, 0, 0], scale: 1.0 })
+    make_q(v, u)
+}
+fn watt(v: f64) -> Quantity {
+    let u = unit_div(joule(1.0).unit, UNIT_SECOND)
+    make_q(v, u)
+}
+fn pascal(v: f64) -> Quantity {
+    let u = unit_div(newton(1.0).unit, Unit { dim: [2, 0, 0, 0, 0, 0, 0], scale: 1.0 })
+    make_q(v, u)
+}
+
+fn unit_str(u: Unit) -> str {
+    // Simplified unit string representation
+    if unit_eq(u, UNIT_DIMENSIONLESS) { return "1" }
+    let names = ["m", "kg", "s", "A", "K", "mol", "cd"]
+    let mut parts = []
+    for i in 0..7 {
+        if u.dim[i] != 0 {
+            parts.push(names[i] + (if u.dim[i] != 1 { "^" + u.dim[i].to_string() } else { "" }))
+        }
+    }
+    parts.join("·")
+}
+
+fn q_str(q: Quantity) -> str {
+    q.value.to_string() + " " + unit_str(q.unit)
+}
+
+// Example usage:
+// let force = newton(9.81)
+// let mass = kilogram(1.0)
+// let accel = q_div(force, mass)  // 9.81 m/s²
+// let energy = q_mul(force, meter(1.0))  // 9.81 J
+// let power = q_div(energy, second(1.0))  // 9.81 W
+// print(q_str(accel))
+// print(q_str(energy))
+// print(q_str(power))
