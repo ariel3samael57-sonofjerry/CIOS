@@ -1,5 +1,9 @@
 #include <stdint.h>
 
+int64_t obv_deriv(int64_t prev, int64_t vol, int up) {
+    return prev + (up ? vol : -vol);
+}
+
 static uint32_t commission_bps = 0; /* configurable, basis points */
 
 uint64_t krakenbot_apply_commission(uint64_t notional)
