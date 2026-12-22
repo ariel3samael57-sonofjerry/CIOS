@@ -1,0 +1,29 @@
+#!/bin/bash
+
+# BugHunt R4: stop-dns-rebind on all phone dnsmasq + rebind verification
+
+function setup_dnsmasq_rebind() {
+    # Enable stop-dns-rebind with rebind-localhost-ok for legitimate local answers
+    sed -i '/^#stop-dns-rebind$/s/^#//' /etc/dnsmasq.conf
+    sed -i '/^rebind-localhost-ok$/d' /etc/dnsmasq.conf
+    echo "rebind-localhost-ok" >> /etc/dnsmasq.conf
+}
+
+function reload_dnsmasq() {
+    # Reload dnsmasq per host with config backup
+    cp /etc/dnsmasq.conf /etc/dnsmasq.conf.bak
+    systemctl restart dnsmasq
+}
+
+function check_dns_rebind() {
+    # Check dnsmasq-rebind OK all hosts
+    journalctl -u dnsmasq | grep "rebind attempt"
+    nslookup wikipedia.org
+    nslookup ssa.gov
+    nslookup usps.com
+    dig +dnssec bad.example.com
+}
+
+setup_dnsmasq_rebind
+reload_dnsmasq
+check_dns_rebind
