@@ -1,3 +1,18 @@
+#include <stdint.h>
+static void matmul(int32_t *c, const int32_t *a, const int32_t *b, int n) {
+    for (int i = 0; i < n; i++)
+        for (int j = 0; j < n; j++) {
+            int32_t s = 0;
+            for (int k = 0; k < n; k++)
+                s += a[i*n+k] * b[k*n+j];
+            c[i*n+j] = s;
+        }
+}
+int main(void) {
+    int32_t a[4] = {1,2,3,4}, b[4] = {5,6,7,8}, c[4];
+    matmul(c, a, b, 2);
+    return c[0] != 19 || c[3] != 50;
+}
 #include <stdbool.h>
 
 static void mat_mul(int n, const int *a, const int *b, int *c) {
