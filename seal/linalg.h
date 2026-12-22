@@ -1,5 +1,13 @@
 #ifndef SEAL_LINALG_H
 #define SEAL_LINALG_H
+static inline int seal_dot(const int *a, const int *b, int n) {
+    int s = 0;
+    for (int i = 0; i < n; i++) s += a[i] * b[i];
+    return s;
+}
+#endif
+#ifndef SEAL_LINALG_H
+#define SEAL_LINALG_H
 
 #include <stddef.h>
 
