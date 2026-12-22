@@ -1,0 +1,7 @@
+## Simulation timestep scheduler test harness
+test harness for timestep scheduler
+step 0: init
+step 1: advance
+step N: assert delta
+fallback: gemini groq openrouter local
+accept: real logic only
