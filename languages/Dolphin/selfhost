@@ -1,0 +1,13 @@
+# Dolphin Compiler Front End Self-Host Implementation
+
+// This file contains the implementation of the Dolphin compiler front end,
+// rewritten entirely in Dolphin itself. The goal is to achieve a bootstrap
+// fixpoint where stage-2 and stage-3 of the compiler produce identical results.
+
+// TODO: Add actual implementation code here.
+// For now, this file serves as a placeholder.
+
+// Example function to demonstrate structure:
+void exampleFunction() {
+    // Function body will go here.
+}
