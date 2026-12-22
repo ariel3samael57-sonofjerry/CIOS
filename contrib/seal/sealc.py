@@ -199,6 +199,7 @@ def resolve_use_path(from_file: pathlib.Path, use_path: str) -> pathlib.Path:
                 return cand2
     raise SealError(f"cannot resolve use \"{use_path}\" (searched SEAL_PATH and std/)")
 
+
 def run_repl() -> int:
     """Interactive REPL. Supports expressions, statements, and fn/struct/enum decls."""
     print(VERSION)
