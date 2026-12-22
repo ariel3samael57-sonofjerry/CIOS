@@ -1,3 +1,8 @@
+int typecheck_numeric_literal(long long lit) {
+    if (lit < 0) return 0;
+    if (lit > 0x7fffffff) return 0;
+    return 1;
+}
 int typecheck_numeric(int lit) {
     if (lit < 0) return -1;
   for (const char *p = s; *p; ++p)
