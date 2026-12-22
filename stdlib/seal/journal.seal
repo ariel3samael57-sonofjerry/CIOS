@@ -1,0 +1,43 @@
+// SEAL stdlib: basic journal hook example
+// Freestanding, no libc
+
+type JournalEntry = struct {
+    timestamp: u64,
+    level: u8,
+    module: *const u8,
+    message: *const u8,
+}
+
+type JournalHook = fn(entry: *const JournalEntry) -> void
+
+var journal_hook: JournalHook = null
+
+fn journal_set_hook(hook: JournalHook) -> void {
+    journal_hook = hook
+}
+
+fn journal_log(level: u8, module: *const u8, message: *const u8) -> void {
+    if (journal_hook != null) {
+        var entry: JournalEntry = {
+            .timestamp = arch_timestamp(),
+            .level = level,
+            .module = module,
+            .message = message,
+        }
+        journal_hook(&entry)
+    }
+}
+
+fn journal_info(module: *const u8, message: *const u8) -> void {
+    journal_log(1, module, message)
+}
+
+fn journal_warn(module: *const u8, message: *const u8) -> void {
+    journal_log(2, module, message)
+}
+
+fn journal_error(module: *const u8, message: *const u8) -> void {
+    journal_log(3, module, message)
+}
+
+extern fn arch_timestamp() -> u64
