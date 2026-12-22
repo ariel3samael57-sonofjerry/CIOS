@@ -1,0 +1,6 @@
+# Seal Document Dimensional Analysis Type 
+
+<!-- drafted by the CIOS dev queue (job #16449, model tier mid); merged on green CI, reported -->
+## SEAL: Document dimensional analysis type rules for units
+
+SEAL enforces dimensional analysis through explicit unit types attached to every numeric value in paper backtests and simulations. The rules require matching units for addition and subtraction. Multiplication and division combine base units to form derived units such as price times volume. Incompatible mixes trigger compile time rejection to avoid errors in fitness and risk modules. Conversion between compatible units uses fixed compile time factors applied only on explicit request. The checker covers common financial dimensions including price, return, volatility, and drawdown. All validation runs inside the freestanding C11 kernel sources without external dependencies. Existing test vectors for walk forward and Monte Carlo routines now exercise the new checks and fail when units are omitted. The change integrates directly with paper fitness and regime modules to keep all computations consistent. Host gate verification and CI runs confirm the logic executes correctly on each build.
