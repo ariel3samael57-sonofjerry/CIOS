@@ -1,3 +1,8 @@
+fn solve_network(nodes: u32, r: f64) -> f64 {
+    // units: ohm, A, V; dimensional check
+    if r <= 0.0 { return 0.0; }
+    r * (nodes as f64)
+}
 fn track(exp: str, ver: str) {
   log("ENGRES", exp, ver)
   save_dataset("v" + ver)
