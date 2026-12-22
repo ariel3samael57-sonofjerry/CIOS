@@ -1,0 +1,13 @@
+# Dolphin LLM C3 Corpus Pack
+
+[corpus]
+dolphin-v0-spec.md
+d2-ports-programs.zip
+seal-recon-intel-dossiers.zip
+labeled-verdict-corpus.csv
+dafna-patrol-history.json
+
+[manifest]
+count=63299
+splits=leakage-free
+provenance=internal
