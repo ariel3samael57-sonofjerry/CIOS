@@ -1,3 +1,9 @@
+#include <math.h>
+double vwap_dev_filter(double p, double v, double t) {
+  if (v == 0.0) return p;
+  double d = fabs(p - v) / v;
+  return (d > t) ? 0.0 : p;
+}
 int ichimoku_signal(double* high, double* low, double* close, int n) {
   if (n < 52) return 0;
   double tenkan = (high[n-9] + low[n-9]) / 2;
