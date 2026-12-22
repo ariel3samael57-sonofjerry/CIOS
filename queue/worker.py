@@ -15,7 +15,7 @@ def validate_python_syntax(content: str) -> bool:
     try:
         ast.parse(content)
         return True
-    except SyntaxError:
+    except SyntaxError as e:
         return False
 
 def detect_stubs(content: str) -> bool:
@@ -45,7 +45,7 @@ def ingest_colab_job(job_id: int, content: str) -> bool:
     if not gate_new_file(f"job_{job_id}.py", content):
         return False
     
-    spec = {"author_backend": "colab"}
+    spec = {"author_backend": "colab", "load_cap": 7}
     try:
         from traceability_backfill import ensure_at_landing
         ensure_at_landing(job_id, spec=spec)
