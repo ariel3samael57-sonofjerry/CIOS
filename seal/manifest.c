@@ -1,4 +1,51 @@
 #include <stddef.h>
+#include <stdint.h>
+
+typedef struct {
+    const char *name;
+    const char *version;
+    const char *entry;
+} seal_manifest_t;
+
+int seal_manifest_parse(const char *data, size_t len, seal_manifest_t *out) {
+    if (!data || !out) return -1;
+
+    const char *p = data;
+    const char *end = data + len;
+
+    out->name = 0;
+    out->version = 0;
+    out->entry = 0;
+
+    while (p < end) {
+        while (p < end && (*p == ' ' || *p == '\t' || *p == '\n' || *p == '\r')) p++;
+        if (p >= end) break;
+
+        const char *key = p;
+        while (p < end && *p != ':' && *p != '\n' && *p != '\r') p++;
+        if (p >= end || *p != ':') return -1;
+        size_t klen = p - key;
+        p++;
+
+        while (p < end && (*p == ' ' || *p == '\t')) p++;
+        const char *val = p;
+        while (p < end && *p != '\n' && *p != '\r') p++;
+        size_t vlen = p - val;
+
+        if (klen == 4 && __builtin_memcmp(key, "name", 4) == 0) {
+            out->name = val;
+        } else if (klen == 7 && __builtin_memcmp(key, "version", 7) == 0) {
+            out->version = val;
+        } else if (klen == 5 && __builtin_memcmp(key, "entry", 5) == 0) {
+            out->entry = val;
+        }
+
+        if (p < end && (*p == '\n' || *p == '\r')) p++;
+    }
+
+    return out->name ? 0 : -1;
+}
+#include <stddef.h>
 
 int seal_parse_manifest(const char *buf, size_t len) {
     if (!buf || !len) return -1;
