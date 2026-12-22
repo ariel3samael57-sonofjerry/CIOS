@@ -7,3 +7,4 @@ no auto-promote
 test: shadow week -> proposal names ssh.service benign-rule + residue counts
 format: proposal tests pass
 guard: no module modified (test verified)
+implement: improvement loop propose-only (shadow agreement)
