@@ -1,0 +1,34 @@
+#!/usr/bin/env python3
+
+# dolphin_selfdev.py
+# This script implements the Dolphin self-development loop harness.
+# It uses Seal intel dossiers to drive Dolphin evolution.
+
+import json
+import os
+from datetime import datetime
+
+def load_dossiers():
+    """Load dossiers from siege-intel directory."""
+    dossiers = []
+    dossiers_path = '/root/cios/security/siege-intel/dossiers.jsonl'
+    if os.path.exists(dossiers_path):
+        with open(dossiers_path, 'r') as f:
+            for line in f:
+                dossiers.append(json.loads(line))
+    return dossiers
+
+def propose_new_detection_primitives(dossiers):
+    """Propose new detection primitives based on dossiers."""
+    # Placeholder for actual logic
+    print("Proposing new detection primitives...")
+    return []
+
+def main():
+    """Main function to run the Dolphin self-development loop."""
+    dossiers = load_dossiers()
+    new_primitives = propose_new_detection_primitives(dossiers)
+    print(f"New detection primitives proposed: {len(new_primitives)}")
+
+if __name__ == "__main__":
+    main()
