@@ -1,0 +1,12 @@
+[Unit]
+Description=CIOS OTAN Match
+After=network.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/cios-otan-match
+TimeoutStartSec=300
+Restart=no
+
+[Install]
+WantedBy=multi-user.target
