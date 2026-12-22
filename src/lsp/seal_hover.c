@@ -1,3 +1,10 @@
+#include <string.h>
+const char *seal_hover(const char *kw) {
+  if (!kw) return 0;
+  if (!strcmp(kw,"LANG")) return "SEAL language keyword: defines AI lang block";
+  if (!strcmp(kw,"SKY")) return "SEAL language keyword: Skynet remote target";
+  return 0;
+}
 #include "lsp.h"
 
 int lsp_hover_seal(const char *sym, char *out, int len) {
