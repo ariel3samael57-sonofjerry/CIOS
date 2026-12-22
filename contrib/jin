@@ -1,0 +1,23 @@
+// Jin language design v0 decentralized encryption continuity
+
+// (1) Decentralized Encryption Primitives
+// - Threshold Keys
+// - Shamir/FROST-style Shares
+// - Post-Quantum KEM
+
+// (2) Continuity Vault Semantics
+// - Sealed State
+// - Succession Triggers
+// - Dead-Man Guards Deterministic
+
+// (3) Treason Identification
+// - Evidence Classification
+// - Access-Attempt Attribution Records
+// - Clearance-Registry Violation Proofs
+// - Tamper-Evident Ledger
+
+// (4) Interop
+// - Seal/Recon/Dolphin Logvault Catalog
+
+// (5) Strict Standards Pack
+// - Diagnostics-First
