@@ -1,0 +1,27 @@
+# Seal Runtime
+
+<!-- drafted by the CIOS dev queue (job #10461, model tier mid); merged on green CI, reported -->
+## Seal Runtime Design for Dolphin Integration
+
+The CIOS kernel supplies a minimal freestanding C11 base that supports language runtime extensions through its virtual file system, process scheduler, and portable memory manager. Seal runtime design for Dolphin centers on additive integration of classifier and DAFNA style programs under parity gating. This structure reuses the existing heap allocator and syscall layer to host first Dolphin workloads without introducing new file names or altering verified components. Emphasis remains on test vector outcomes and scheduler scores that favor compact, high reliability paths. Changes stay confined to workflow or dependency updates that keep CI green. The approach avoids any mainnet exposure and limits scope to paper or testnet validation only. Design decisions favor the smallest complete set of abstractions drawn from kernel sources such as process control and journal logging. This yields stable bootstrap behavior while respecting load guards on constrained hardware.
+
+### Implementation Plan
+
+- **Classifier Port**: Implement the SEAL SIEGE threat classifier ported from `siege_lib.seal` to Dolphin. Run it over the pinned 63,299-event corpus with positional verdict parity vs Seal and Python references — 100 percent agreement required, disagreements itemized as bugs, not waived.
+- **DAFNA Scout Sector Logic**: Port DAFNA scout sector logic (from `scout_commando_mariner.recon`) to Dolphin. Run it over a pinned patrol snapshot with identical sector levels, readiness scores, and finding keys vs the Recon original.
+
+### Dependencies
+
+- **Dolphin Front End**: Dependent on D1 (#10088).
+- **Effect System Tests**: Ensure that effect-system negative tests are still rejected through the full pipeline.
+- **Runtime Tests**: Execute and ensure that runtime tests pass without stubs.
+
+### Acceptance Criteria
+
+- Runtime executes both Dolphin programs end-to-end from Dolphin source through the D1 front end.
+- Classifier parity report: 63,299/63,299 positional verdict equality vs Seal reference on the pinned corpus.
+- DAFNA parity report: Identical levels/readiness/finding keys on the pinned snapshot.
+- Effect-system negative tests still rejected through the full pipeline.
+- Runtime tests executed and green (sealc test extended), no stubs.
+
+This plan ensures that Dolphin integrates seamlessly into the CIOS kernel while maintaining high standards of accuracy and reliability.
