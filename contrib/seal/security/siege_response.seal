@@ -1,4 +1,4 @@
-## siege_response: conduct-ban proposer (no apply)
+## siege_response: response proposer (propose-only)
 fn emit_proposal(campaign_verdict, canary_verdict, scan_verdict) {
     if campaign_verdict == "malicious" || canary_verdict == "triggered" {
         expiry = now() + 86400
