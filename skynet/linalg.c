@@ -1,3 +1,46 @@
+#include <skynet/linalg.h>
+#include <math.h>
+
+double vec_norm_l1(const double *v, size_t n)
+{
+    double sum = 0.0;
+    for (size_t i = 0; i < n; i++) {
+        double x = v[i];
+        sum += x >= 0 ? x : -x;
+    }
+    return sum;
+}
+
+double vec_norm_l2(const double *v, size_t n)
+{
+    double sum = 0.0;
+    for (size_t i = 0; i < n; i++) {
+        double x = v[i];
+        sum += x * x;
+    }
+    return sqrt(sum);
+}
+
+double vec_norm_linf(const double *v, size_t n)
+{
+    double max = 0.0;
+    for (size_t i = 0; i < n; i++) {
+        double x = v[i];
+        double ax = x >= 0 ? x : -x;
+        if (ax > max) max = ax;
+    }
+    return max;
+}
+
+void vec_normalize_l2(double *v, size_t n)
+{
+    double norm = vec_norm_l2(v, n);
+    if (norm > 0.0) {
+        for (size_t i = 0; i < n; i++) {
+            v[i] /= norm;
+        }
+    }
+}
 #include <stddef.h>
 
 void skynet_matmul(float *C, const float *A, const float *B, size_t n) {
