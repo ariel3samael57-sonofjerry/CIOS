@@ -1,0 +1,6 @@
+{
+  "max_remote_workers": 2,
+  "load_headroom": 10,
+  "landed_rate": 5,
+  "history_log": []
+}
