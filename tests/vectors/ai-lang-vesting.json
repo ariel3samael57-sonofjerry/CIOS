@@ -1,0 +1,72 @@
+{
+  "version": "1.0",
+  "description": "AI lang vesting template test vectors",
+  "vectors": [
+    {
+      "name": "simple_linear_vesting",
+      "template": "vesting.linear",
+      "params": {
+        "total": "1000000",
+        "start": 1704067200,
+        "duration": 31536000,
+        "cliff": 0
+      },
+      "checkpoints": [
+        { "timestamp": 1704067200, "expected_released": "0" },
+        { "timestamp": 1719705600, "expected_released": "500000" },
+        { "timestamp": 1735689600, "expected_released": "1000000" }
+      ]
+    },
+    {
+      "name": "vesting_with_cliff",
+      "template": "vesting.linear",
+      "params": {
+        "total": "500000",
+        "start": 1704067200,
+        "duration": 31536000,
+        "cliff": 7776000
+      },
+      "checkpoints": [
+        { "timestamp": 1704067200, "expected_released": "0" },
+        { "timestamp": 1711843200, "expected_released": "0" },
+        { "timestamp": 1719705600, "expected_released": "187500" },
+        { "timestamp": 1735689600, "expected_released": "500000" }
+      ]
+    },
+    {
+      "name": "graded_vesting",
+      "template": "vesting.graded",
+      "params": {
+        "total": "1000000",
+        "start": 1704067200,
+        "schedule": [
+          { "at": 1704067200, "amount": "100000" },
+          { "at": 1719705600, "amount": "300000" },
+          { "at": 1735689600, "amount": "600000" }
+        ]
+      },
+      "checkpoints": [
+        { "timestamp": 1704067200, "expected_released": "100000" },
+        { "timestamp": 1711843200, "expected_released": "100000" },
+        { "timestamp": 1719705600, "expected_released": "400000" },
+        { "timestamp": 1735689600, "expected_released": "1000000" }
+      ]
+    },
+    {
+      "name": "reverse_vesting",
+      "template": "vesting.reverse",
+      "params": {
+        "total": "2000000",
+        "start": 1704067200,
+        "duration": 15768000,
+        "trigger": "performance_metric",
+        "threshold": "0.8"
+      },
+      "checkpoints": [
+        { "timestamp": 1704067200, "expected_released": "2000000", "metric": "1.0" },
+        { "timestamp": 1711843200, "expected_released": "1600000", "metric": "0.8" },
+        { "timestamp": 1719705600, "expected_released": "2000000", "metric": "0.5" }
+      ]
+    }
+  ]
+}
