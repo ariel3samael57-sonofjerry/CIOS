@@ -1,5 +1,14 @@
 #include <stdint.h>
     if (dd < 0.0) dd = 0.0;
+static uint32_t risk_parity_weight(uint32_t fitness, uint32_t risk) {
+    if (risk == 0) return fitness;
+    return (fitness * 100) / (risk + 1);
+}
+
+uint32_t paper_evolve_weight(uint32_t base, uint32_t risk) {
+    return risk_parity_weight(base, risk);
+}
+
     if (dd > 1.0) dd = 1.0;
     return base * (1.0 - 0.25 * dd);
 }
