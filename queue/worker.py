@@ -2,6 +2,7 @@ from time import sleep
 import ast
 import re
 
+from typing import Dict, Any
 STUB_PATTERNS = [
     re.compile(r"TODO", re.IGNORECASE),
     re.compile(r"FIXME", re.IGNORECASE),
@@ -14,6 +15,8 @@ STUB_PATTERNS = [
 def validate_python_syntax(content: str) -> bool:
     try:
         ast.parse(content)
+    except SyntaxError as e:
+        print(f"Syntax error: {e}")
         return True
     except SyntaxError as e:
         return False
@@ -24,6 +27,7 @@ def detect_stubs(content: str) -> bool:
             return True
     return False
 
+
 def gate_new_file(path: str, content: str) -> bool:
     if not content or not content.strip():
         return False
@@ -32,6 +36,7 @@ def gate_new_file(path: str, content: str) -> bool:
         if not validate_python_syntax(content):
             return False
         if detect_stubs(content):
+            print("Stubs detected")
             return False
             
     return True
@@ -44,6 +49,7 @@ def backoff_on_zero_jobs(worker_id: int):
 def ingest_colab_job(job_id: int, content: str) -> bool:
     if not gate_new_file(f"job_{job_id}.py", content):
         return False
+    print(f"Ingesting job {job_id} with spec {spec}")
     
     spec = {"author_backend": "colab", "load_cap": 7}
     try:
@@ -51,6 +57,7 @@ def ingest_colab_job(job_id: int, content: str) -> bool:
         ensure_at_landing(job_id, spec=spec)
         return True
     except Exception:
+        return False
         return False
 
     # Log claim denial reason
