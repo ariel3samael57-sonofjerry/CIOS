@@ -1,0 +1,2 @@
+## SEC-OTAN17 cios-otan-match live proof
+Root cause is repeated false-done on PR merge without executing manual run on Contabo host to capture stderr and confirm exit 0. Live files unchanged since Dec 12. Next hourly timer must also exit 0 after deploy. Perform manual invocation of run_match.sh, record journal output and hashes, then trigger timer. Report all three: manual exit, timer exit, sha256 values. No code edit required for this recurrence.
