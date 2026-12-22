@@ -1,0 +1,20 @@
+# Benchmark Suite for Dolphin
+
+This directory contains the benchmark suite for evaluating the performance of the Dolphin interpreter.
+
+## Running Benchmarks
+
+To run the benchmarks, execute the following command:
+
+```sh
+make bench
+
+This will compile and run the benchmarks using the current configuration.
+
+## Results
+
+The results of the benchmarks will be stored in the `results` directory. Each benchmark will have its own subdirectory containing the raw data and summary statistics.
+
+## Contributing
+
+Contributions to this benchmark suite are welcome. To add a new benchmark, simply create a new script in the `scripts` directory and update the `Makefile` to include it.
