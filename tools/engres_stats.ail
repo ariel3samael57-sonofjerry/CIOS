@@ -1,0 +1,6 @@
+func stats(data: list) {
+  n = len(data)
+  mean = sum(data) / n
+  med = data[n/2]
+  return {mean, med, min(data), max(data)}
+}
