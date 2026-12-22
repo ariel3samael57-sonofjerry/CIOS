@@ -1,0 +1,10 @@
+## Dataset Versioning Logger
+
+log_version(dataset, hash, ts):
+    seal.log("ver", dataset, hash, ts)
+    return seal.commit()
+
+example:
+    ds = "train_v1"
+    h = seal.hash(ds)
+    log_version(ds, h, seal.now())
