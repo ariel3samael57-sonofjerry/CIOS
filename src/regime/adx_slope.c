@@ -1,3 +1,11 @@
+#include "regime.h"
+
+int adx_slope_filter(int adx, int prev_adx) {
+    int slope = adx - prev_adx;
+    if (slope > 5 && adx > 25) return 1;
+    if (slope < -5 && adx < 20) return -1;
+    return 0;
+}
 #include <stdint.h>
 
 static int adx_slope_persist(const double *adx, int len, double thresh) {
