@@ -1,0 +1,32 @@
+# campaign_dossier.seal
+
+{
+    "version": "0.1",
+    "description": "SEAL SIEGE intel J-B: campaign dossier full build (all hosts + fingerprint clustering)",
+    "hosts": [
+        {
+            "name": "Contabo",
+            "auth_log_path": "/var/log/auth.log"
+        },
+        {
+            "name": "EC2",
+            "sshd_corpora_path": "/path/to/ec2/sshd_corpora"
+        },
+        {
+            "name": "Kamatera",
+            "sshd_corpora_path": "/path/to/kamatera/sshd_corpora"
+        }
+    ],
+    "fingerprint_clustering": {
+        "ssh_client_strings": true,
+        "ja3_ja4": true,
+        "tcp_quirks": true
+    },
+    "scanner_infra_identification": {
+        "modat": true,
+        "shodan": true,
+        "censys": true,
+        "shadowserver": true
+    },
+    "public_doc_citations": true
+}
