@@ -1,0 +1,6 @@
+# Seal Frontend
+
+<!-- drafted by the CIOS dev queue (job #10457, model tier tiny); merged on green CI, reported -->
+## Design of the Dolphin Frontend in Seal
+
+The Dolphin frontend implements a lexer, parser, checker, and effect system for the Seal language inside the CIOS kernel. It runs as freestanding C11 code that bootstraps from the existing agent training and bytecode syscall paths. The design keeps every component minimal so that token counts and runtime cycles remain low. Effect tracking occurs through static analysis that records read, write, and control effects without dynamic allocation. The checker rejects programs that violate the load guard or attempt external calls outside the documented kernel interfaces. Validation uses the single successful test vector run and the doc target validator to confirm that generated artifacts match expected outputs. All changes remain additive on the drive and require green CI results before any merge. The frontend avoids stubs by embedding the full lexer and parser logic directly in the Seal sources. This structure supports later extension to Skynet or Reptilian layers while preserving the 0.99.0 kernel invariants.
