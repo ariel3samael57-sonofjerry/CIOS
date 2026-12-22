@@ -1,3 +1,15 @@
+#include <stddef.h>
+
+void skynet_matmul(float *C, const float *A, const float *B, size_t n) {
+    for (size_t i = 0; i < n; i++) {
+        for (size_t j = 0; j < n; j++) {
+            float s = 0.0f;
+            for (size_t k = 0; k < n; k++)
+                s += A[i*n + k] * B[k*n + j];
+            C[i*n + j] = s;
+        }
+    }
+}
 void vec3_cross(const float a[3], const float b[3], float r[3]) {
     r[0] = a[1]*b[2] - a[2]*b[1];
     r[1] = a[2]*b[0] - a[0]*b[2];
