@@ -1,3 +1,12 @@
+func load_dataset(path: str) -> vec {
+  data := read_csv(path)
+  return filter_outliers(data, 3.0)
+}
+
+func filter_outliers(d: vec, z: f64) -> vec {
+  m := mean(d); s := stddev(d)
+  return d.filter(|x| abs((x-m)/s) < z)
+}
 ## dataset loader
 fn load(path) { open(path) }
 fn harness(ds, model) { run(ds, model) }
