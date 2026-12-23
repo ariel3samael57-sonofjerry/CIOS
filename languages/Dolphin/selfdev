@@ -32,3 +32,12 @@ def main():
 
 if __name__ == "__main__":
     main()
+
+<!-- drafted by the CIOS dev queue (job #10467, model tier mid); merged on green CI, reported -->
+## Design
+
+The CIOS kernel's design is centered around simplicity and efficiency, leveraging C language features to create a lightweight yet powerful operating system. Key components include a minimalistic scheduler, a basic filesystem interface, and a network stack tailored for embedded systems.
+
+To ensure robustness, the design includes comprehensive unit tests covering all critical paths. These tests are integrated into the CI pipeline, ensuring that any changes break existing functionality before they can be merged. This approach helps maintain the stability and reliability of the CIOS kernel.
+
+The development process follows a continuous integration model, where developers submit their changes for review by peers. Once approved, changes are automatically built and tested on a dedicated host environment. Only when the build passes all gates and tests successfully does the change get merged into the main branch. This ensures that the CIOS kernel remains stable and reliable as it evolves.
