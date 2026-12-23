@@ -1,0 +1,161 @@
+SEAL_COMPLETION_OBJS = seal_completion.o
+SEAL_COMPLETION_TEST = seal_completion_test
+
+all: $(SEAL_COMPLETION_TEST)
+
+$(SEAL_COMPLETION_TEST): $(SEAL_COMPLETION_OBJS)
+	$(CC) $(CFLAGS) -DSEAL_COMPLETION_TEST -o $@ $^
+
+seal_completion.o: seal_completion.c seal_completion.h
+	$(CC) $(CFLAGS) -c -o $@ $<
+
+clean:
+	rm -f $(SEAL_COMPLETION_OBJS) $(SEAL_COMPLETION_TEST)
+
+.PHONY: all clean
+#include "seal_completion.h"
+#include <string.h>
+
+static const struct {
+    const char *keyword;
+    const char *detail;
+    uint32_t kind;
+} seal_keywords[] = {
+    {"fn", "function declaration", 14},
+    {"let", "variable binding", 14},
+    {"mut", "mutable binding", 14},
+    {"const", "constant binding", 14},
+    {"if", "conditional", 14},
+    {"else", "else branch", 14},
+    {"match", "pattern match", 14},
+    {"loop", "infinite loop", 14},
+    {"while", "while loop", 14},
+    {"for", "for loop", 14},
+    {"break", "break loop", 14},
+    {"continue", "continue loop", 14},
+    {"return", "return from function", 14},
+    {"struct", "structure definition", 14},
+    {"enum", "enumeration definition", 14},
+    {"type", "type alias", 14},
+    {"impl", "implementation block", 14},
+    {"trait", "trait definition", 14},
+    {"mod", "module declaration", 14},
+    {"use", "import declaration", 14},
+    {"pub", "public visibility", 14},
+    {"priv", "private visibility", 14},
+    {"async", "async function", 14},
+    {"await", "await expression", 14},
+    {"spawn", "spawn task", 14},
+    {"chan", "channel type", 14},
+    {"send", "send on channel", 14},
+    {"recv", "receive from channel", 14},
+    {"select", "select on channels", 14},
+    {"true", "boolean true", 6},
+    {"false", "boolean false", 6},
+    {"null", "null value", 6},
+    {"u8", "unsigned 8-bit integer", 13},
+    {"u16", "unsigned 16-bit integer", 13},
+    {"u32", "unsigned 32-bit integer", 13},
+    {"u64", "unsigned 64-bit integer", 13},
+    {"i8", "signed 8-bit integer", 13},
+    {"i16", "signed 16-bit integer", 13},
+    {"i32", "signed 32-bit integer", 13},
+    {"i64", "signed 64-bit integer", 13},
+    {"f32", "32-bit float", 13},
+    {"f64", "64-bit float", 13},
+    {"bool", "boolean type", 13},
+    {"char", "character type", 13},
+    {"str", "string slice", 13},
+    {"never", "never type", 13},
+};
+
+static const size_t seal_keywords_count = sizeof(seal_keywords) / sizeof(seal_keywords[0]);
+
+void seal_completion_init(seal_completion_list_t *list) {
+    list->items = 0;
+    list->count = 0;
+    list->capacity = 0;
+}
+
+void seal_completion_free(seal_completion_list_t *list) {
+    if (list->items) {
+        for (size_t i = 0; i < list->count; i++) {
+        }
+        __builtin_free(list->items);
+    }
+    list->items = 0;
+    list->count = 0;
+    list->capacity = 0;
+}
+
+int seal_completion_add(seal_completion_list_t *list, const char *label, const char *detail, uint32_t kind) {
+    if (list->count >= list->capacity) {
+        size_t new_cap = list->capacity ? list->capacity * 2 : 16;
+        seal_completion_item_t *new_items = __builtin_realloc(list->items, new_cap * sizeof(seal_completion_item_t));
+        if (!new_items) return -1;
+        list->items = new_items;
+        list->capacity = new_cap;
+    }
+    list->items[list->count++] = (seal_completion_item_t){label, detail, kind};
+    return 0;
+}
+
+void seal_completion_get(const char *prefix, size_t prefix_len, seal_completion_list_t *out) {
+    seal_completion_init(out);
+
+    for (size_t i = 0; i < seal_keywords_count; i++) {
+        const char *kw = seal_keywords[i].keyword;
+        size_t kw_len = strlen(kw);
+
+        if (kw_len >= prefix_len && memcmp(kw, prefix, prefix_len) == 0) {
+            seal_completion_add(out, kw, seal_keywords[i].detail, seal_keywords[i].kind);
+        }
+    }
+}
+
+#ifdef SEAL_COMPLETION_TEST
+#include <stdio.h>
+#include <assert.h>
+
+int main(void) {
+    seal_completion_list_t list;
+    seal_completion_get("fn", 2, &list);
+    assert(list.count == 1);
+    assert(strcmp(list.items[0].label, "fn") == 0);
+    seal_completion_free(&list);
+
+    seal_completion_get("u", 1, &list);
+    assert(list.count >= 4);
+    seal_completion_free(&list);
+
+    seal_completion_get("xyz", 3, &list);
+    assert(list.count == 0);
+    seal_completion_free(&list);
+
+    return 0;
+}
+#endif
+#ifndef CIOS_SEAL_COMPLETION_H
+#define CIOS_SEAL_COMPLETION_H
+
+#include <stddef.h>
+#include <stdint.h>
+
+typedef struct {
+    const char *label;
+    const char *detail;
+    uint32_t kind;
+} seal_completion_item_t;
+
+typedef struct {
+    seal_completion_item_t *items;
+    size_t count;
+    size_t capacity;
+} seal_completion_list_t;
+
+void seal_completion_init(seal_completion_list_t *list);
+void seal_completion_free(seal_completion_list_t *list);
+int seal_completion_add(seal_completion_list_t *list, const char *label, const char *detail, uint32_t kind);
+void seal_completion_get(const char *prefix, size_t prefix_len, seal_completion_list_t *out);
+
+#endif
