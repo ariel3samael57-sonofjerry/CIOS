@@ -10,6 +10,11 @@ classify_touch(dns_name, fingerprint):
     return {verdict: "canary", fingerprint: fingerprint, ts: now()}
   return {verdict: "unknown"}
 
+classify_credential(token):
+  if token in registry.creds:
+    return {verdict: "canary", ts: now()}
+  return {verdict: "unknown"}
+
 test_roundtrip():
   r = registry
   assert classify_touch(r.dns[0], "fp1").verdict == "canary"
