@@ -1,3 +1,311 @@
+#ifndef SKYNET_HAL_H
+#define SKYNET_HAL_H
+
+#include <stdint.h>
+#include <stddef.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+typedef enum {
+    GPIO_DIR_IN  = 0,
+    GPIO_DIR_OUT = 1,
+} gpio_dir_t;
+
+typedef enum {
+    GPIO_PULL_NONE  = 0,
+    GPIO_PULL_UP    = 1,
+    GPIO_PULL_DOWN  = 2,
+} gpio_pull_t;
+
+typedef enum {
+    GPIO_IRQ_NONE   = 0,
+    GPIO_IRQ_RISING = 1,
+    GPIO_IRQ_FALLING = 2,
+    GPIO_IRQ_BOTH   = 3,
+} gpio_irq_t;
+
+typedef struct gpio_pin {
+    uint32_t port;
+    uint32_t pin;
+} gpio_pin_t;
+
+typedef struct i2c_msg {
+    uint16_t addr;
+    uint16_t flags;
+    uint16_t len;
+    uint8_t *buf;
+} i2c_msg_t;
+
+typedef struct i2c_adapter {
+    uint32_t bus_id;
+    uint32_t freq_hz;
+    void *priv;
+} i2c_adapter_t;
+
+typedef struct gpio_ops {
+    int (*request)(const gpio_pin_t *pin, gpio_dir_t dir, gpio_pull_t pull);
+    void (*release)(const gpio_pin_t *pin);
+    int (*read)(const gpio_pin_t *pin);
+    void (*write)(const gpio_pin_t *pin, int value);
+    int (*set_irq)(const gpio_pin_t *pin, gpio_irq_t trigger, void (*handler)(void *), void *arg);
+    void (*clear_irq)(const gpio_pin_t *pin);
+} gpio_ops_t;
+
+typedef struct i2c_ops {
+    int (*transfer)(const i2c_adapter_t *adap, i2c_msg_t *msgs, uint32_t num);
+    int (*read)(const i2c_adapter_t *adap, uint16_t addr, uint8_t *buf, uint32_t len);
+    int (*write)(const i2c_adapter_t *adap, uint16_t addr, const uint8_t *buf, uint32_t len);
+    int (*write_read)(const i2c_adapter_t *adap, uint16_t addr,
+                      const uint8_t *wbuf, uint32_t wlen,
+                      uint8_t *rbuf, uint32_t rlen);
+} i2c_ops_t;
+
+int gpio_register_ops(const gpio_ops_t *ops);
+int i2c_register_ops(const i2c_ops_t *ops);
+
+int gpio_request(const gpio_pin_t *pin, gpio_dir_t dir, gpio_pull_t pull);
+void gpio_release(const gpio_pin_t *pin);
+int gpio_read(const gpio_pin_t *pin);
+void gpio_write(const gpio_pin_t *pin, int value);
+int gpio_set_irq(const gpio_pin_t *pin, gpio_irq_t trigger, void (*handler)(void *), void *arg);
+void gpio_clear_irq(const gpio_pin_t *pin);
+
+int i2c_transfer(const i2c_adapter_t *adap, i2c_msg_t *msgs, uint32_t num);
+int i2c_read(const i2c_adapter_t *adap, uint16_t addr, uint8_t *buf, uint32_t len);
+int i2c_write(const i2c_adapter_t *adap, uint16_t addr, const uint8_t *buf, uint32_t len);
+int i2c_write_read(const i2c_adapter_t *adap, uint16_t addr,
+                   const uint8_t *wbuf, uint32_t wlen,
+                   uint8_t *rbuf, uint32_t rlen);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif
+--- a/dev/null
+++ b/kernel/hal.c
+#include <skynet/hal.h>
+
+static const gpio_ops_t *g_gpio_ops = NULL;
+static const i2c_ops_t *g_i2c_ops = NULL;
+
+int gpio_register_ops(const gpio_ops_t *ops)
+{
+    if (!ops || !ops->request || !ops->release || !ops->read || !ops->write)
+        return -1;
+    g_gpio_ops = ops;
+    return 0;
+}
+
+int i2c_register_ops(const i2c_ops_t *ops)
+{
+    if (!ops || !ops->transfer)
+        return -1;
+    g_i2c_ops = ops;
+    return 0;
+}
+
+int gpio_request(const gpio_pin_t *pin, gpio_dir_t dir, gpio_pull_t pull)
+{
+    if (!g_gpio_ops || !pin)
+        return -1;
+    return g_gpio_ops->request(pin, dir, pull);
+}
+
+void gpio_release(const gpio_pin_t *pin)
+{
+    if (g_gpio_ops && pin)
+        g_gpio_ops->release(pin);
+}
+
+int gpio_read(const gpio_pin_t *pin)
+{
+    if (!g_gpio_ops || !pin)
+        return -1;
+    return g_gpio_ops->read(pin);
+}
+
+void gpio_write(const gpio_pin_t *pin, int value)
+{
+    if (g_gpio_ops && pin)
+        g_gpio_ops->write(pin, value);
+}
+
+int gpio_set_irq(const gpio_pin_t *pin, gpio_irq_t trigger, void (*handler)(void *), void *arg)
+{
+    if (!g_gpio_ops || !pin)
+        return -1;
+    if (g_gpio_ops->set_irq)
+        return g_gpio_ops->set_irq(pin, trigger, handler, arg);
+    return -1;
+}
+
+void gpio_clear_irq(const gpio_pin_t *pin)
+{
+    if (g_gpio_ops && pin && g_gpio_ops->clear_irq)
+        g_gpio_ops->clear_irq(pin);
+}
+
+int i2c_transfer(const i2c_adapter_t *adap, i2c_msg_t *msgs, uint32_t num)
+{
+    if (!g_i2c_ops || !adap || !msgs || num == 0)
+        return -1;
+    return g_i2c_ops->transfer(adap, msgs, num);
+}
+
+int i2c_read(const i2c_adapter_t *adap, uint16_t addr, uint8_t *buf, uint32_t len)
+{
+    if (!g_i2c_ops || !adap || !buf || len == 0)
+        return -1;
+    if (g_i2c_ops->read)
+        return g_i2c_ops->read(adap, addr, buf, len);
+    i2c_msg_t msg = { .addr = addr, .flags = 1, .len = len, .buf = buf };
+    return g_i2c_ops->transfer(adap, &msg, 1);
+}
+
+int i2c_write(const i2c_adapter_t *adap, uint16_t addr, const uint8_t *buf, uint32_t len)
+{
+    if (!g_i2c_ops || !adap || !buf || len == 0)
+        return -1;
+    if (g_i2c_ops->write)
+        return g_i2c_ops->write(adap, addr, buf, len);
+    i2c_msg_t msg = { .addr = addr, .flags = 0, .len = len, .buf = (uint8_t *)buf };
+    return g_i2c_ops->transfer(adap, &msg, 1);
+}
+
+int i2c_write_read(const i2c_adapter_t *adap, uint16_t addr,
+                   const uint8_t *wbuf, uint32_t wlen,
+                   uint8_t *rbuf, uint32_t rlen)
+{
+    if (!g_i2c_ops || !adap || !wbuf || !rbuf || wlen == 0 || rlen == 0)
+        return -1;
+    if (g_i2c_ops->write_read)
+        return g_i2c_ops->write_read(adap, addr, wbuf, wlen, rbuf, rlen);
+    i2c_msg_t msgs[2] = {
+        { .addr = addr, .flags = 0, .len = wlen, .buf = (uint8_t *)wbuf },
+        { .addr = addr, .flags = 1, .len = rlen, .buf = rbuf },
+    };
+    return g_i2c_ops->transfer(adap, msgs, 2);
+}
+--- a/dev/null
+++ b/kernel/arch/gpio_dummy.c
+#include <skynet/hal.h>
+
+static int dummy_gpio_request(const gpio_pin_t *pin, gpio_dir_t dir, gpio_pull_t pull)
+{
+    (void)pin; (void)dir; (void)pull;
+    return 0;
+}
+
+static void dummy_gpio_release(const gpio_pin_t *pin)
+{
+    (void)pin;
+}
+
+static int dummy_gpio_read(const gpio_pin_t *pin)
+{
+    (void)pin;
+    return 0;
+}
+
+static void dummy_gpio_write(const gpio_pin_t *pin, int value)
+{
+    (void)pin; (void)value;
+}
+
+const gpio_ops_t gpio_dummy_ops = {
+    .request = dummy_gpio_request,
+    .release = dummy_gpio_release,
+    .read    = dummy_gpio_read,
+    .write   = dummy_gpio_write,
+    .set_irq = NULL,
+    .clear_irq = NULL,
+};
+--- a/dev/null
+++ b/kernel/arch/i2c_dummy.c
+#include <skynet/hal.h>
+
+static int dummy_i2c_transfer(const i2c_adapter_t *adap, i2c_msg_t *msgs, uint32_t num)
+{
+    (void)adap; (void)msgs; (void)num;
+    return -1;
+}
+
+const i2c_ops_t i2c_dummy_ops = {
+    .transfer = dummy_i2c_transfer,
+    .read     = NULL,
+    .write    = NULL,
+    .write_read = NULL,
+};
+--- a/dev/null
+++ b/tests/hal_test.c
+#include <skynet/hal.h>
+#include <assert.h>
+
+static int test_gpio_request_called = 0;
+static int test_gpio_release_called = 0;
+static int test_gpio_read_val = 0;
+static int test_gpio_write_val = 0;
+static gpio_pin_t test_last_pin;
+
+static int test_gpio_request(const gpio_pin_t *pin, gpio_dir_t dir, gpio_pull_t pull)
+{
+    (void)dir; (void)pull;
+    test_gpio_request_called = 1;
+    test_last_pin = *pin;
+    return 0;
+}
+
+static void test_gpio_release(const gpio_pin_t *pin)
+{
+    test_gpio_release_called = 1;
+    test_last_pin = *pin;
+}
+
+static int test_gpio_read(const gpio_pin_t *pin)
+{
+    test_last_pin = *pin;
+    return test_gpio_read_val;
+}
+
+static void test_gpio_write(const gpio_pin_t *pin, int value)
+{
+    test_last_pin = *pin;
+    test_gpio_write_val = value;
+}
+
+static const gpio_ops_t test_gpio_ops = {
+    .request = test_gpio_request,
+    .release = test_gpio_release,
+    .read    = test_gpio_read,
+    .write   = test_gpio_write,
+    .set_irq = NULL,
+    .clear_irq = NULL,
+};
+
+int main(void)
+{
+    gpio_pin_t pin = { .port = 0, .pin = 5 };
+
+    assert(gpio_register_ops(&test_gpio_ops) == 0);
+
+    assert(gpio_request(&pin, GPIO_DIR_OUT, GPIO_PULL_NONE) == 0);
+    assert(test_gpio_request_called == 1);
+    assert(test_last_pin.port == 0 && test_last_pin.pin == 5);
+
+    gpio_write(&pin, 1);
+    assert(test_gpio_write_val == 1);
+
+    test_gpio_read_val = 1;
+    assert(gpio_read(&pin) == 1);
+
+    gpio_release(&pin);
+    assert(test_gpio_release_called == 1);
+
+    return 0;
+}
 SEAL_COMPLETION_OBJS = seal_completion.o
 SEAL_COMPLETION_TEST = seal_completion_test
 
