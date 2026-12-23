@@ -1,0 +1,107 @@
+## AI Lang Gate Primitives
+## Basic HDL gate definitions for EDA gate simulator
+## Paper/testnet only. No secrets.
+
+primitive NOT {
+    input: 1
+    output: 1
+    truth_table: "01"
+    delay_ps: 50
+}
+
+primitive AND {
+    input: 2
+    output: 1
+    truth_table: "0001"
+    delay_ps: 80
+}
+
+primitive OR {
+    input: 2
+    output: 1
+    truth_table: "0111"
+    delay_ps: 80
+}
+
+primitive XOR {
+    input: 2
+    output: 1
+    truth_table: "0110"
+    delay_ps: 120
+}
+
+primitive NAND {
+    input: 2
+    output: 1
+    truth_table: "1110"
+    delay_ps: 60
+}
+
+primitive NOR {
+    input: 2
+    output: 1
+    truth_table: "1000"
+    delay_ps: 60
+}
+
+primitive XNOR {
+    input: 2
+    output: 1
+    truth_table: "1001"
+    delay_ps: 140
+}
+
+primitive BUF {
+    input: 1
+    output: 1
+    truth_table: "01"
+    delay_ps: 30
+}
+
+primitive MUX2 {
+    input: 3
+    output: 1
+    truth_table: "00010111"
+    delay_ps: 150
+}
+
+primitive TRI {
+    input: 2
+    output: 1
+    truth_table: "0z01zz11"
+    delay_ps: 40
+}
+
+primitive DFF {
+    input: 2
+    output: 2
+    truth_table: "sequential"
+    delay_ps: 200
+    setup_ps: 50
+    hold_ps: 20
+}
+
+primitive LATCH {
+    input: 2
+    output: 2
+    truth_table: "level_sensitive"
+    delay_ps: 150
+    setup_ps: 40
+    hold_ps: 15
+}
+
+## Multi-input variants
+primitive AND3 { input: 3 output: 1 truth_table: "00000001" delay_ps: 100 }
+primitive AND4 { input: 4 output: 1 truth_table: "0000000000000001" delay_ps: 120 }
+primitive OR3  { input: 3 output: 1 truth_table: "01111111" delay_ps: 100 }
+primitive OR4  { input: 4 output: 1 truth_table: "0111111111111111" delay_ps: 120 }
+primitive NAND3 { input: 3 output: 1 truth_table: "11111110" delay_ps: 80 }
+primitive NAND4 { input: 4 output: 1 truth_table: "1111111111111110" delay_ps: 90 }
+primitive NOR3  { input: 3 output: 1 truth_table: "10000000" delay_ps: 80 }
+primitive NOR4  { input: 4 output: 1 truth_table: "1000000000000000" delay_ps: 90 }
+primitive XOR3  { input: 3 output: 1 truth_table: "01101001" delay_ps: 180 }
+primitive XOR4  { input: 4 output: 1 truth_table: "0110100110010110" delay_ps: 220 }
+
+## Constant drivers
+primitive VCC { input: 0 output: 1 truth_table: "1" delay_ps: 0 }
+primitive GND { input: 0 output: 1 truth_table: "0" delay_ps: 0 }
