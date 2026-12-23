@@ -1,3 +1,29 @@
+#include <stddef.h>
+#include <stdint.h>
+
+typedef struct {
+    uint64_t tag;
+    const void *data;
+    size_t len;
+} skynet_vec_t;
+
+int skynet_dot_f32(const skynet_vec_t *a, const skynet_vec_t *b, float *out)
+{
+    if (!a || !b || !out) return -1;
+    if (a->tag != 0x4633 || b->tag != 0x4633) return -2;
+    if (a->len != b->len) return -3;
+
+    const float *pa = (const float *)a->data;
+    const float *pb = (const float *)b->data;
+    size_t n = a->len / sizeof(float);
+
+    float sum = 0.0f;
+    for (size_t i = 0; i < n; i++) {
+        sum += pa[i] * pb[i];
+    }
+    *out = sum;
+    return 0;
+}
 #include <skynet/linalg.h>
 #include <math.h>
 
