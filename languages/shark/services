@@ -1,0 +1,36 @@
+// languages/shark/services
+
+package services
+
+import (
+	"context"
+	"fmt"
+	"log"
+)
+
+type CaseService struct {
+	// Fields can be added here
+}
+
+func NewCaseService() *CaseService {
+	return &CaseService{}
+}
+
+func (cs *CaseService) IntakeCases(ctx context.Context, cases []string) error {
+	for _, c := range cases {
+		fmt.Println("Intaking case:", c)
+	}
+	return nil
+}
+
+func (cs *CaseService) ResolveCases(ctx context.Context, cases []string) error {
+	for _, c := range cases {
+		fmt.Println("Resolving case:", c)
+	}
+	return nil
+}
+
+func (cs *CaseService) WatchNationalCases(ctx context.Context) error {
+	log.Println("Watching national cases")
+	return nil
+}
