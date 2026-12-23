@@ -1,0 +1,7 @@
+# Intel Eval
+
+<!-- drafted by the CIOS dev queue (job #10473, model tier tiny); merged on green CI, reported -->
+## Mistakes Ledger (2026-12-23 ET)
+
+- (ledger:junk-patch:2026-12-23) class `junk-patch` seen 25 time(s) in the last 24h. A usable document must start with a '## ' heading, stay in 100-450 words, use plain ASCII punctuation, and avoid code fences. Prefer a mid remote over a rushed easy/local path when the last reply was junk.
+- (ledger:timeout:2026-12-23) class `timeout` seen 34 time(s) in the last 24h. If a backend times out, fail over to the next remote in the chain rather than lengthening a single call past the configured cap.
