@@ -1,0 +1,12 @@
+# Selfhost
+
+<!-- drafted by the CIOS dev queue (job #10465, model tier mid); merged on green CI, reported -->
+## Dolphin Self-Hosting Design
+
+The Dolphin compiler front end is rewritten in Dolphin itself, targeting a bootstrap fixpoint where the compiler can build its own source tree. The front end comprises a lexer, recursive-descent parser, AST definition, and a minimal type checker for the Dolphin language subset used in the compiler. All stages operate on arena-allocated nodes to avoid runtime allocation dependencies during bootstrap.
+
+The bootstrap proceeds in three stages. Stage 0 compiles the Dolphin front end using the existing C-hosted compiler (cios-cc). Stage 1 recompiles the same front end using the Stage 0 artifact. Stage 2 recompiles again using Stage 1. The fixpoint is reached when Stage 1 and Stage 2 produce bitwise-identical binaries. A manifest records the hash of each stage output; divergence triggers a rebuild from Stage 0.
+
+The self-hosted front end emits a stable intermediate representation consumed by the existing backend (code generation, register allocation, emission). No backend changes are required for bootstrap. The front end avoids language features not yet implemented in the self-hosted subset: no generics, no closures, no runtime reflection. Error reporting uses source spans mapped back to original files via a line-table embedded in the AST.
+
+Tests consist of a corpus of Dolphin source files (including the front end itself) compiled through all three stages. The test harness verifies Stage 1 == Stage 2 binary equality and that the Stage 2 compiler can rebuild the corpus. CI runs the bootstrap on x86-64 and aarch64; both must reach fixpoint.
