@@ -1,0 +1,61 @@
+## AI Lang Vesting Template - Testnet Example
+## Paper/testnet only. No mainnet, no real wallets, no secrets.
+
+vesting_template TestnetVesting {
+    beneficiary: address
+    start_time: u64
+    cliff_duration: u64
+    vesting_duration: u64
+    total_amount: u128
+    claimed_amount: u128 = 0
+    revoked: bool = false
+
+    constructor(beneficiary_: address, start_: u64, cliff_: u64, duration_: u64, amount_: u128) {
+        require(beneficiary_ != address(0), "zero beneficiary")
+        require(duration_ > cliff_, "duration must exceed cliff")
+        require(amount_ > 0, "zero amount")
+        beneficiary = beneficiary_
+        start_time = start_
+        cliff_duration = cliff_
+        vesting_duration = duration_
+        total_amount = amount_
+    }
+
+    function vested_amount(now: u64) -> u128 {
+        if now < start_time + cliff_duration {
+            return 0
+        }
+        if now >= start_time + vesting_duration {
+            return total_amount
+        }
+        let elapsed = now - start_time - cliff_duration
+        let vesting_period = vesting_duration - cliff_duration
+        return (total_amount * elapsed) / vesting_period
+    }
+
+    function claim(now: u64) -> u128 {
+        require(!revoked, "vesting revoked")
+        require(msg.sender == beneficiary, "not beneficiary")
+        let vested = vested_amount(now)
+        let claimable = vested - claimed_amount
+        require(claimable > 0, "nothing to claim")
+        claimed_amount = vested
+        transfer(beneficiary, claimable)
+        return claimable
+    }
+
+    function revoke() {
+        require(msg.sender == beneficiary, "only beneficiary")
+        revoked = true
+        let remaining = total_amount - claimed_amount
+        if remaining > 0 {
+            transfer(beneficiary, remaining)
+        }
+    }
+}
+
+## Testnet deployment example (parameters for local VM verification):
+## start_time = block.timestamp + 3600 (1 hour from now)
+## cliff_duration = 86400 (1 day)
+## vesting_duration = 2592000 (30 days)
+## total_amount = 1000000 (1M test tokens)
