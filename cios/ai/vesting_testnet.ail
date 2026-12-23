@@ -1,0 +1,26 @@
+// CIOS AI Lang: Testnet Token Vesting Template
+// Paper/Testnet only. No mainnet, no real wallets, no keys.
+
+const VESTING_PERIOD_DAYS = 365;
+const CLIFF_DAYS = 30;
+const TOKEN_SYMBOL = "CIOS_TEST";
+
+struct VestingSchedule {
+    uint64_t start_block;
+    uint64_t cliff_block;
+    uint64_t end_block;
+    uint256 total_tokens;
+    uint256 vested_tokens;
+}
+
+fn calculate_vested_amount(schedule: VestingSchedule, current_block: uint64_t) -> uint256 {
+    if current_block < schedule.cliff_block {
+        return 0;
+    }
+    if current_block >= schedule.end_block {
+        return schedule.total_tokens;
+    }
+    let elapsed = current_block - schedule.cliff_block;
+    let total_span = schedule.end_block - schedule.cliff_block;
+    return (schedule.total_tokens * elapsed) / total_span;
+}
