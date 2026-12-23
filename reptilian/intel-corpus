@@ -1,0 +1,12 @@
+# Intel Corpus
+
+<!-- drafted by the CIOS dev queue (job #10471, model tier mid); merged on green CI, reported -->
+## Design
+
+The Reptilian intel corpus ingestion system operates as a deterministic, stateless pipeline designed for high-throughput data processing without local model training. The architecture separates data acquisition from evaluation logic to ensure strict isolation between raw intelligence streams and analytical probes. Ingestion begins with the Seal component, which validates incoming corpus slices against predefined schema constraints and cryptographic integrity checks. This initial gate prevents malformed or corrupted data from entering the system, ensuring that only verified artifacts proceed to the next stage.
+
+Once validated, the Recon component processes these slices by extracting relevant features and mapping them to the existing knowledge base. This phase focuses on structural alignment rather than semantic interpretation, allowing the system to maintain a consistent internal representation of external intelligence. The design prioritizes idempotency, meaning that reprocessing the same corpus slice yields identical results, which is critical for reproducible evaluations and audit trails.
+
+Evaluation probes are executed against the ingested data to measure coverage and relevance metrics. These probes are lightweight and non-invasive, designed to run in parallel without blocking the main ingestion thread. The system does not perform any model training or weight updates during this phase, adhering to the paper-only constraint. Instead, it generates a set of diagnostic scores that indicate the quality and utility of the new data relative to the current corpus state.
+
+Error handling is centralized and non-retryable for data integrity issues. If a slice fails validation, it is quarantined and logged for manual review, preventing silent data loss or corruption. The entire pipeline is optimized for low latency, with memory usage bounded by the size of the largest expected corpus slice. This design ensures that the system remains stable and predictable under varying load conditions, providing a reliable foundation for future analytical extensions.
