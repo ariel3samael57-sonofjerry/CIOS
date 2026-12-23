@@ -1,0 +1,39 @@
+// Minimal units-aware type checker example in SEAL
+// Demonstrates compile-time unit checking for physical quantities
+
+type Length = unit<meter>
+type Time = unit<second>
+type Mass = unit<kilogram>
+type Velocity = unit<meter/second>
+type Acceleration = unit<meter/second^2>
+type Force = unit<kilogram*meter/second^2>
+
+fn add_length(a: Length, b: Length) -> Length {
+    return a + b
+}
+
+fn divide_length_time(len: Length, t: Time) -> Velocity {
+    return len / t
+}
+
+fn multiply_mass_accel(m: Mass, a: Acceleration) -> Force {
+    return m * a
+}
+
+fn main() -> i32 {
+    let distance: Length = 100<meter>
+    let duration: Time = 10<second>
+    let mass: Mass = 5<kilogram>
+
+    let speed: Velocity = divide_length_time(distance, duration)
+    let accel: Acceleration = divide_length_time(speed, duration)
+    let force: Force = multiply_mass_accel(mass, accel)
+
+    // This would be a compile-time error:
+    // let invalid = distance + duration  // Error: Length + Time
+
+    // This would be a compile-time error:
+    // let wrong: Velocity = mass  // Error: Mass != Velocity
+
+    return 0
+}
