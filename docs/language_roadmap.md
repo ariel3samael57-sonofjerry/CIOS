@@ -294,6 +294,7 @@ summary has a **Smart contracts** progress line (done, left, weeks remaining).
 ## Auto-expanded
 
 Changelog:
+- 2026-12-22 (2026-W52): accepted 62 item(s). From /root/cios/out/roadmap_proposals/2026-W52.md.
 - 2026-12-21 (2026-W52): accepted 62 item(s). From /root/cios/out/roadmap_proposals/2026-W52.md.
 - 2026-12-18 (2026-W51): accepted 56 item(s). From /root/cios/out/roadmap_proposals/2026-W51.md.
 - 2026-12-18 (2026-W51): accepted 23 item(s). From /root/cios/out/roadmap_proposals/2026-W51.md.
@@ -14294,3 +14295,67 @@ Changelog:
 - **Implement paper‑only adaptive learning rate for evolve genetic algorithm** (Now, KRAKEN, code): Adjusts mutation strength based on recent fitness improvement.
 - **Add paper‑only Kelly‑fractional Kelly blend optimizer** (Now, KRAKEN, code): Mixes full Kelly with conservative fraction for robustness.
 - **Create paper‑** (Next, LANG, doc):
+
+### 2026-W52
+- **Add Keltner Channel indicator to Kraken‑bot paper pipeline** (Now, KRAKEN, code): Simple band calculation using ATR, paper‑only.
+- **Implement paper‑only Monte‑Carlo drawdown simulation for Kraken strategies** (Now, KRAKEN, test): Runs on testnet data, no live orders.
+- **Create configurable position‑sizing rule set (fixed‑fraction, Kelly, volatility‑scaled) for paper Kraken bot** (Now, KRAKEN, code): Exposes a JSON schema for backtest configuration.
+- **Add paper‑only Sharpe‑ratio heat‑map visualizer to Kraken‑bot reports** (Now, KRAKEN, toolchain): Generates PNGs from backtest CSVs.
+- **Write unit‑test suite for Kraken‑bot indicator chaining logic** (Now, KRAKEN, test): Covers SMA‑EMA‑RSI combos on synthetic data.
+- **Document paper‑only walk‑forward backtest methodology for Kraken‑bot** (Now, KRAKEN, doc): One‑page markdown guide.
+- **Add paper‑only volatility‑adjusted stop‑loss module to Kraken‑bot engine** (Now, KRAKEN, code): Uses rolling std‑dev, safe for testnet.
+- **Implement paper‑only multi‑objective fitness weighting UI (CLI) for Kraken evolve** (Now, KRAKEN, code): Allows toggling Sharpe vs Sortino vs Max‑Drawdown.
+- **Generate automated PDF summary of Kraken backtest runs (paper‑only)** (Now, KRAKEN, toolchain): Uses LaTeX template, runs on CI.
+- **Add paper‑only MACD indicator to Kraken‑bot library** (Now, KRAKEN, code): Standard fast/slow/signal parameters.
+- **Create regression test for Kraken‑bot risk‑limit enforcement under extreme price spikes** (Now, KRAKEN, test): Synthetic spike data, no external calls.
+- **Add paper‑only rolling beta calculation against BTC benchmark for Kraken strategies** (Now, KRAKEN, code): Uses linear regression on rolling windows.
+- **Implement paper‑only trade‑frequency penalty term in Kraken fitness function** (Now, KRAKEN, code): Encourages lower turnover, safe for backtest.
+- **Write documentation for Kraken‑bot paper data ingestion format (CSV/Parquet)** (Now, KRAKEN, doc): Clarifies column naming and time‑zone handling.
+- **Add paper‑only Heikin‑Ashi candle generator to Kraken‑bot preprocessing** (Now, KRAKEN, code): Purely deterministic transformation.
+- **Implement paper‑only risk‑adjusted position‑sizing based on Kelly with fractional cap** (Now, KRAKEN, code): Caps Kelly fraction at 25 % for stability.
+- **Add unit tests for Kraken‑bot regime‑filter edge cases (EMA slope flips)** (Now, KRAKEN, test): Covers crossing from uptrend to downtrend.
+- **Create paper‑only CSV exporter for Kraken‑bot trade‑log with metadata tags** (Now, KRAKEN, toolchain): Enables downstream analysis without network calls.
+- **Add paper‑only ATR‑based position‑sizing multiplier to Kraken risk module** (Now, KRAKEN, code): Scales size by recent volatility.
+- **Write a short research note on correlation decay in crypto pairs (paper‑only)** (Now, KRAKEN, doc): Uses historical data already in repo.
+- **Implement paper** (Next, LANG, doc):
+- **Add Kalman‑filter based price estimator to Kraken‑bot pipeline** (Now, KRAKEN, code): Paper‑only estimator, unit‑tested against synthetic data.
+- **Implement walk‑forward hyper‑parameter grid search for Kraken‑bot fitness** (Now, KRAKEN, test): Generates CSV of metric combos for offline analysis.
+- **Add Kelly‑fraction position sizing with volatility scaling to Kraken‑bot risk module** (Now, KRAKEN, code): Paper‑only, no live order execution.
+- **Create PDF report generator for Kraken‑bot backtest summaries (paper‑only)** (Now, KRAKEN, toolchain): Uses LaTeX‑lite on the test server, no external services.
+- **Add a “drawdown‑heatmap” visualisation to Kraken‑bot results viewer** (Now, KRAKEN, doc): Markdown + embedded SVG, safe for paper repo.
+- **Implement multi‑objective fitness weighting (Sharpe vs Sortino vs Calmar) in Kraken‑bot evolution engine** (Now, KRAKEN, code): Configurable via JSON, exercised only in backtests.
+- **Add a synthetic order‑slippage model based on market depth curves to Kraken‑bot simulator** (Now, KRAKEN, code): Purely deterministic, no external data feeds.
+- **Write a research note on the impact of weekend liquidity gaps on BTC/USDT backtest results** (Now, KRAKEN, doc): Paper‑only analysis, no live data fetching.
+- **Extend Kraken‑bot indicator library with Ichimoku Cloud components** (Now, KRAKEN, code): Unit‑tests against known Ichimoku patterns.
+- **Add configurable risk‑budget allocation per asset class to Kraken‑bot paper engine** (Now, KRAKEN, code): Paper‑only, stored in strategy JSON.
+- **Implement dimensional‑analysis type system for physical‑units in AI‑lang compiler** (Next, ENGRES, code): Enables compile‑time unit checking, testnet‑safe.
+- **Add linear‑algebra matrix‑exponential primitive to SEAL stdlib** (Next, ENGRES, code): Backed by unit tests, no external libs.
+- **Design and document a “units‑of‑measure” DSL extension for Skynet scripts** (Next, ENGRES, doc): Paper spec, includes grammar and example snippets.
+- **Implement a simple physics integrator (Euler & RK4) in Skynet for simulation workloads** (Next, ENGRES, code): Tested with pendulum and projectile examples.
+- **Add a compile‑time dimensional‑consistency checker to AI‑lang type system** (Next, ENGRES, test): Generates failing cases for mismatched units.
+- **Create a benchmark suite for SIMD‑style vector ops in SEAL (paper‑only)** (Next, ENGRES, test): Runs on T4 batch, reports cycles per operation.
+- **Document the API surface for hardware‑timer peripherals in Skynet OS (M1)** (Next, M1, doc): Pure design doc, no kernel changes.
+- **Add a mock GPIO driver stub to Skynet kernel for unit testing hardware‑interfacing code** (Next, M1, code): No real hardware, uses in‑memory simulation.
+- **Implement a basic HDL netlist parser in AI‑lang for paper‑only synthesis studies** (Next, ENGRES, code): Generates abstract syntax tree, no downstream toolchain.
+- **Add a unit‑test harness for SEAL’s fixed‑point arithmetic library** (Next, LANG, test): Covers overflow, rounding, and scaling edge cases.
+- **Write a design doc for a “linear‑resource” type** (Next, LANG, doc):
+- **Add rolling Calmar ratio to Kraken‑bot fitness report** (Now, KRAKEN, code): Compute Calmar ratio over backtest period for paper evaluation.
+- **Implement paper‑only Monte‑Carlo VaR estimator for Kraken‑bot risk module** (Now, KRAKEN, code): Simulate portfolio returns to produce 95 % VaR without live orders.
+- **Add paper‑only Ichimoku Cloud indicator to Kraken‑bot library** (Now, KRAKEN, code): Provide cloud bands for strategy research on historical data.
+- **Create walk‑forward hyper‑parameter sweep script for Kraken‑bot evolver** (Now, KRAKEN, test): Automate grid search across rolling windows on paper data.
+- **Write documentation for Kraken‑bot paper backtest result interpretation** (Now, KRAKEN, doc): Explain metrics, charts, and statistical significance for researchers.
+- **Add paper‑only Kelly‑fraction position sizing calculator to Kraken‑bot utils** (Now, KRAKEN, code): Compute optimal fraction based on win probability and payoff ratio.
+- **Implement paper‑only adaptive volatility filter using ATR percentile thresholds** (Now, KRAKEN, code): Dynamically adjust risk limits based on recent volatility spikes.
+- **Generate PDF summary of Kraken‑bot backtest runs (paper‑only)** (Now, KRAKEN, toolchain): Use LaTeX template to produce printable reports for offline review.
+- **Implement paper‑only drawdown recovery time metric for Kraken‑bot fitness** (Now, KRAKEN, code): Measure average bars to recover 50 % of peak drawdown.
+- **Add paper‑only Sharpe‑to‑Sortino ratio composite score to Kraken‑bot evaluator** (Now, KRAKEN, code): Blend risk‑adjusted returns for multi‑objective optimization.
+- **Add paper‑only time‑weighted return calculator to Kraken‑bot analytics** (Now, KRAKEN, code): Support TWR for period‑spanning backtests.
+- **Implement paper‑only regime‑switching state machine using dual‑EMA and ADX signals** (Now, KRAKEN, code): Provide modular regime filter for strategy evolution experiments.
+- **Add paper‑only statistical significance test (bootstrap) for backtest performance differences** (Now, KRAKEN, test): Compute p‑values between two strategy result sets.
+- **Document best‑practice guide for paper‑only Kraken‑bot data preprocessing** (Now, KRAKEN, doc): Outline cleaning, resampling, and missing‑value handling steps.
+- **Add paper‑only multi‑timeframe synchronization utility for Kraken‑bot inputs** (Now, KRAKEN, code): Align 1‑min, 5‑min, and daily series for indicator calculations.
+- **Implement paper‑only risk‑adjusted position limit based on Kelly‑fraction variance** (Now, KRAKEN, code): Cap exposure when Kelly estimate variance exceeds threshold.
+- **Add paper‑only heat‑map of strategy fitness across rolling windows** (Now, KRAKEN, toolchain): Auto‑generate PNG grid for quick visual analysis.
+- **Write research note on impact of weekend gaps on Kraken‑bot backtest fidelity** (Now, KRAKEN, doc): Summarize findings and propose data‑handling adjustments.
+- **Add paper‑only exponential decay weighting to fitness aggregation** (Now, KRAKEN, code): Prioritize recent performance in multi‑objective scoring.
+- **Implement paper‑only stochastic oscillator indicator for Kraken‑bot library** (Now, K, doc):
