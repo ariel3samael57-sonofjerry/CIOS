@@ -1,0 +1,6 @@
+# Eval Harness
+
+<!-- drafted by the CIOS dev queue (job #10481, model tier tiny); merged on green CI, reported -->
+## Write doc section: design
+
+The design of the Dolphin LLM eval-harness should ensure real logic in the target and fail tests without the change. The host gate and CI green acceptance criteria must be met. The design should follow CIOS development practices as outlined in the knowledge/dev-practices.md. A Mistakes ledger should be updated to avoid reusing code, scaffolding diffs, and unnecessary code.
