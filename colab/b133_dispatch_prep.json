@@ -1,0 +1,28 @@
+{
+  "batch": "b133",
+  "account_required": "dizzydad38",
+  "account_forbidden": "ariel3samael57@gmail.com",
+  "target_zip": "/root/cios/colab/continuous-coder-batch-b133.zip",
+  "sha256_verify_cmd": "sha256sum -c /root/cios/colab/continuous-coder-batch-b133.zip.sha256",
+  "jobs": [
+    9075,
+    9103,
+    9113,
+    9442,
+    9454,
+    9466,
+    9474,
+    9486,
+    9516,
+    9536,
+    9550,
+    10697
+  ],
+  "qwen_rebench": {
+    "model": "Qwen/Qwen2.5-Coder-7B-Instruct",
+    "enable_thinking": false,
+    "smoke_test_subset_size": 5,
+    "full_eval_total": 420,
+    "prior_invalid_run_notes": "Prior 4/420 result invalidated due to thinking-on truncation artifacts."
+  }
+}
