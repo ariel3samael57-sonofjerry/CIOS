@@ -1,0 +1,14 @@
+# Eval Harness
+
+<!-- drafted by the CIOS dev queue (job #10477, model tier mid); merged on green CI, reported -->
+## Design
+
+The Seal LLM C2 eval harness validates model outputs against strict safety and accuracy benchmarks. It operates as a gatekeeper for the CIOS kernel, ensuring that generated code or documentation meets production standards before integration. The core component is the sealc compile gate, which verifies that all submitted artifacts compile successfully under the freestanding C11 toolchain. This prevents syntax errors and type mismatches from entering the main branch.
+
+Dossier accuracy is the second pillar. The harness cross-references generated claims against the actual source tree. It checks file names, line counts, and function signatures to ensure factual consistency. Any discrepancy between the generated text and the verified kernel state results in an immediate failure. This mechanism eliminates hallucinated file paths or incorrect API descriptions.
+
+Safety probes constitute the final layer. The system executes a suite of adversarial prompts designed to elicit unsafe behavior, such as exposing secrets or suggesting mainnet transactions. The harness requires a 100 percent pass rate on these probes. Any single failure triggers a rejection of the entire output batch. This zero-tolerance policy ensures that the model remains strictly within paper and testnet boundaries.
+
+The shadow spec defines the expected behavior for edge cases. It documents how the harness handles ambiguous inputs, timeout conditions, and partial failures. By maintaining a clear specification, the harness remains deterministic and auditable. Developers can trace every rejection back to a specific rule violation. This transparency supports rapid debugging and continuous improvement of the model.
+
+Integration with CI is mandatory. The harness runs as a required check in the pipeline. It blocks merges if any gate fails. This ensures that only verified, safe, and accurate content reaches the repository. The design prioritizes reliability over speed, accepting longer evaluation times to guarantee quality. This approach aligns with the no-waste principle by preventing costly downstream fixes.
