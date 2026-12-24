@@ -1,0 +1,10 @@
+# Recon Llm Design
+
+<!-- drafted by the CIOS dev queue (job #10489, model tier mid); merged on green CI, reported -->
+## Design
+
+The Recon LLM R1 module integrates a specialized language model into the CIOS kernel to automate procedure execution and scouting tasks. The architecture relies on a curated corpus of kernel logs, job outcomes, and system events to train the model on CIOS-specific operational patterns. This corpus is processed through a Low-Rank Adaptation (LoRA) supervised fine-tuning pipeline, which injects domain-specific knowledge without altering the base model weights. The resulting adapter enables the kernel to interpret complex system states and generate actionable directives for automated maintenance and reconnaissance.
+
+The design prioritizes minimal overhead to respect the t3.micro load guard. Inference runs asynchronously, ensuring that local LLM operations do not compete with the evolve process for CPU cycles. The module exposes a strict interface for the kernel scheduler, allowing it to query the model for procedure automation decisions. These decisions are validated against the existing risk and fitness metrics before execution. The system maintains a strict separation between the learning component and the core kernel logic, ensuring that any model failure does not compromise system stability.
+
+Implementation requires a dedicated data pipeline to ingest and clean the training corpus. The LoRA training process is optimized for low memory usage, fitting within the constraints of the target hardware. The final artifact is a compact adapter file that the kernel loads at boot. This approach allows for rapid iteration on the model's capabilities while keeping the core kernel codebase stable. The design supports future expansion to more complex scouting tasks by simply updating the adapter weights, without requiring changes to the kernel's C11 source code. This modular structure ensures that the Recon LLM remains a non-intrusive, high-value addition to the CIOS operating system.
