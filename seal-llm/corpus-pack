@@ -1,0 +1,12 @@
+# Corpus Pack
+
+<!-- drafted by the CIOS dev queue (job #10475, model tier mid); merged on green CI, reported -->
+## Design
+
+The Seal LLM C1 pack defines the architectural blueprint for a specialized language model tailored to CIOS kernel development. This design document specifies the corpus composition, data formatting standards, and the structural requirements for the Low-Rank Adaptation (LoRA) Supervised Fine-Tuning (SFT) dataset. The primary objective is to create a high-fidelity training environment that enforces strict adherence to CIOS development practices, such as minimal diffs, token honesty, and freestanding C11 compliance.
+
+The corpus pack consists of curated examples of valid kernel patches, documentation sections, and test outputs. Each example is structured to demonstrate correct behavior, including proper unified diff formatting and successful CI gate passage. The design explicitly excludes stubs, comment-only changes, and scaffolding code. Instead, it focuses on real logic implementations that pass host gates and CI checks. This ensures the model learns to produce functional, verifiable code rather than superficial modifications.
+
+The LoRA SFT pack is designed to be self-contained, containing only the necessary data and configuration files for fine-tuning. It does not include training scripts or execution logic, adhering to the "pack only" constraint. The data format uses plain ASCII punctuation and avoids code fences in documentation sections to maintain consistency with CIOS documentation standards. Each entry in the pack includes metadata linking the input prompt to the expected output, facilitating supervised learning.
+
+This design supports the goal of reducing junk patches and timeouts by training the model to prioritize quality over quantity. The model learns to diagnose failures before retrying and to select the smallest complete solution. By embedding these practices into the training data, the Seal LLM C1 pack aims to improve the success rate of automated kernel development tasks. The architecture is modular, allowing for future expansion with additional corpus types or adaptation strategies without altering the core pack structure. This approach ensures scalability and maintainability while maintaining strict adherence to CIOS operational constraints.
