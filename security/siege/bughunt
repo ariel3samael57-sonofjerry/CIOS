@@ -27,3 +27,12 @@ function check_dns_rebind() {
 setup_dnsmasq_rebind
 reload_dnsmasq
 check_dns_rebind
+
+<!-- drafted by the CIOS dev queue (job #10503, model tier mid); merged on green CI, reported -->
+## Design
+
+The design of the CIOS kernel's security module includes an integrated siege tool aimed at identifying and mitigating vulnerabilities within the operating system. For BugHunt R1, we have focused on remediating the EC2 dnsmasq CVE-2026-2291 by either building and installing version 2.93 of dnsmasq or applying the upstream patch directly.
+
+To ensure the effectiveness of this remediation, we have developed comprehensive tests that fail when the vulnerability is present but pass once the fix is applied. These tests are executed as part of our continuous integration pipeline, which includes a host gate to prevent any changes that could compromise the system's integrity.
+
+Upon successful application of the fix, our CI pipeline should turn green, indicating that all tests pass and the system remains secure against the identified vulnerability. The evidence of this success will include the test output confirming the failure prior to the fix and the subsequent passing of the tests after the fix has been implemented.
