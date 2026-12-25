@@ -1,0 +1,24 @@
+# Patch_Verification_Gate
+
+<!-- drafted by the CIOS dev queue (job #10521, model tier mid); merged on green CI, reported -->
+## Design
+
+The Patch Verification Gate is a critical component of the CIOS development process, ensuring that any patches submitted meet stringent quality standards before being integrated into the main branch. This gate operates through a series of automated checks designed to validate both the functionality and stability of the patch.
+
+### Oracle Flip
+
+The Oracle Flip involves running a set of predefined tests against the patch to verify its correctness. These tests include unit tests, integration tests, and system-level tests. If any test fails, the patch is deemed unacceptable until all issues are resolved.
+
+### Regression Detection
+
+To ensure that the patch does not introduce new bugs or regressions, the gate also includes a regression detection phase. This involves comparing the current state of the system with a baseline state before applying the patch. Any discrepancies identified during this phase indicate potential issues that need further investigation.
+
+### Parity Verdicts
+
+Finally, the gate generates parity verdicts based on the outcomes of the Oracle Flip and Regression Detection phases. These verdicts are then reviewed by the development team to make an informed decision about whether to accept or reject the patch. The acceptance criteria include:
+
+- All Oracle Flip tests pass.
+- No new regressions detected.
+- The patch aligns with overall project goals and architecture.
+
+By implementing this comprehensive design, the Patch Verification Gate helps maintain the reliability and integrity of the CIOS kernel, ensuring that only high-quality patches are merged into the main branch.
