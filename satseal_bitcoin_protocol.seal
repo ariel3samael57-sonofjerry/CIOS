@@ -1,0 +1,43 @@
+// SATSEAL Phase 0: protocol spec v0.1 in Seal contract profile
+
+// Escrow contract template
+contract Escrow {
+    address provider;
+    address client;
+    uint amount;
+
+    constructor(address _provider, address _client, uint _amount) {
+        provider = _provider;
+        client = _client;
+        amount = _amount;
+    }
+
+    function release() public {
+        if (msg.sender == provider) {
+            transfer(client, amount);
+        } else if (msg.sender == client) {
+            transfer(provider, amount);
+        }
+    }
+
+    function transfer(address to, uint value) private {
+        // Transfer logic here
+    }
+}
+
+// Provider bond contract template
+contract ProviderBond {
+    address provider;
+    uint bondAmount;
+
+    constructor(address _provider, uint _bondAmount) {
+        provider = _provider;
+        bondAmount = _bondAmount;
+    }
+
+    function withdraw() public {
+        if (msg.sender == provider) {
+            transfer(msg.sender, bondAmount);
+        }
+    }
+}
