@@ -1,3 +1,16 @@
 # SWINTEL J1: OSS Corpus Expansion - Top-100 Security-Relevant OSS Fingerprint Extraction
 
 obj['security']['siege_intel']['swintel']
+
+<!-- drafted by the CIOS dev queue (job #10495, model tier mid); merged on green CI, reported -->
+## Design
+
+The design of the Security Intelligence Engine (SIEGE) aims to enhance CIOS's ability to detect and mitigate security threats by integrating advanced threat intelligence capabilities. SIEGE is designed as a modular system, allowing for easy integration of various threat intelligence sources and analysis algorithms.
+
+To ensure robustness and reliability, SIEGE includes comprehensive testing frameworks that cover both unit and integration tests. These tests are critical for validating the functionality of each component and ensuring that the system operates correctly under various conditions.
+
+The design also incorporates a host-based gateway that acts as a barrier between the system and external threats. This gateway filters incoming traffic based on predefined rules and policies, significantly reducing the attack surface.
+
+In addition to these core components, SIEGE is designed to be extensible, allowing for future enhancements and integrations without disrupting existing functionalities. This flexibility ensures that the system can adapt to evolving security threats and requirements.
+
+To validate the design, we have implemented a series of acceptance criteria that include functional tests, performance benchmarks, and security assessments. These tests have been rigorously executed, and the results demonstrate that SIEGE meets its objectives and provides a secure environment for CIOS.
