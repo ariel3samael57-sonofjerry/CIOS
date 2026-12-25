@@ -38,3 +38,14 @@ int main() {
     optimize_snake_code(sample_code);
     return 0;
 }
+
+<!-- drafted by the CIOS dev queue (job #10536, model tier mid); merged on green CI, reported -->
+## Design
+
+The backend of CIOS is designed to provide a robust foundation for executing snake bytecode efficiently. It leverages a virtual machine architecture tailored for performance, ensuring that snake applications run as fast as possible. The design includes a Just-In-Time (JIT) compiler that translates snake bytecode into machine code at runtime, optimizing execution by reducing overhead.
+
+To ensure the backend meets its performance goals, rigorous testing is conducted. A series of benchmarks compare the execution speed of snake applications running on CIOS against those running on CPython and compiled versions of other snake interpreters like Seal and Dolphin. These tests include both synthetic benchmarks and real-world application scenarios to validate the backend's effectiveness.
+
+The design also incorporates a garbage collection mechanism specifically optimized for snake's memory management needs. This ensures efficient use of resources and prevents memory leaks, maintaining the stability and reliability of snake applications.
+
+In summary, the backend of CIOS is meticulously designed to deliver high performance and reliability, making it an ideal choice for executing snake applications efficiently.
