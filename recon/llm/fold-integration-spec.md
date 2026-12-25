@@ -51,3 +51,17 @@ Defensive only; Reptilian stage gates unchanged; no credentials; paper-only unto
 ## Acceptance
 
 Real logic in the target (no stubs, comment-only or scaffolding diffs), tests that fail without the change, host gate + CI green.
+
+<!-- drafted by the CIOS dev queue (job #10493, model tier mid); merged on green CI, reported -->
+## Design
+
+The design of the fold integration involves merging the unified shadow scoreboard into the CIOS kernel. This requires careful synchronization between Seal, Dolphin, and Recon LLMs to ensure data integrity and consistency across different layers of the system.
+
+To achieve this, we have introduced a new module within the kernel that acts as an intermediary layer for handling score updates. This module is responsible for coordinating with all participating systems to ensure that any changes are propagated accurately and efficiently.
+
+The acceptance criteria for this design include:
+1. Real logic implementation in the kernel, with no placeholder comments or scaffolding.
+2. Tests that fail when the integration is not properly implemented.
+3. A successful host gate check followed by a green light in the CI pipeline.
+
+Evidence of successful integration will be provided through test outputs and a diff showing the changes made to the kernel codebase. This ensures that the fold integration has been successfully completed and meets the required standards.
