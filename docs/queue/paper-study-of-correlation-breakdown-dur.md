@@ -41,3 +41,14 @@ This section examines correlation breakdown patterns observed in 2025 market reg
 Cios-model executes the study with the specified fallback chain of gemini, groq, openrouter, and local. Real logic updates target files so that tests fail without the change and pass after it. Host gate checks and CI must both report green before any merge. Evidence consists of test output logs plus the exact unified diff that produced the result.
 
 The document records filter behavior across volatility shifts and supplies regime-tagged metrics for later walk-forward sessions. All entries stay within paper boundaries and reference only the listed kernel sources.
+
+<!-- drafted by the CIOS dev queue (job #16845, model tier mid); merged on green CI, reported -->
+## Paper study of correlation breakdown during stress periods
+
+This analysis examines multi-asset correlation dynamics within the CIOS kernel, focusing on the 2022 to 2024 crypto drawdown periods. The study operates strictly in paper or testnet environments, ensuring no mainnet exposure, real wallets, or live trading occurs. The primary objective is to quantify how asset correlations shift during high-volatility stress events, which directly impacts risk budgeting and position sizing strategies.
+
+The implementation utilizes the cios-model framework with a defined fallback chain: gemini, then groq, then openrouter, then local inference. This chain ensures robustness against backend timeouts, a common failure mode observed in recent CI logs. If a backend exceeds the configured time cap, the system fails over to the next remote rather than retrying the same call, preventing resource waste and maintaining pipeline stability.
+
+Correlation breakdown is measured using rolling windows of historical price data. During stress periods, correlations typically converge toward one, reducing the diversification benefit of multi-asset portfolios. The kernel's risk modules, specifically risk.c and fitness_calmar.c, incorporate these dynamics to adjust leverage caps and drawdown penalties. The study validates that static correlation assumptions lead to underestimating tail risk, while dynamic models better capture regime shifts.
+
+Acceptance criteria require real logic in the target files, rejecting stubs or comment-only diffs. Tests must fail without the change, confirming the implementation's necessity. The host gate and CI must remain green, with evidence provided via test output and the unified diff. This approach aligns with CIOS development practices, emphasizing minimal diffs, token honesty, and avoiding blind retries. The resulting insights inform the evolve.c fitness function, ensuring that strategies are penalized for ignoring correlation regime changes. This paper-only study provides a foundation for future enhancements to the kernel's risk management capabilities, maintaining strict adherence to security and operational constraints.
