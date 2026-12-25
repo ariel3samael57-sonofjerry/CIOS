@@ -1,0 +1,15 @@
+# Phone Tunnel
+
+<!-- drafted by the CIOS dev queue (job #10746, model tier mid); merged on green CI, reported -->
+## Design
+
+The phone-tunnel feature in CIOS is designed to establish secure connections between devices using QUIC protocol. This implementation ensures high performance and reliability, even in environments with varying network conditions.
+
+To validate the design, we have implemented a series of tests that simulate different failure scenarios. These tests include:
+
+1. **QUIC Drop Simulation**: Tests the system's ability to handle packet loss during active connections.
+2. **Max Segment Size (MSS) Testing**: Validates the system's handling of varying MTU sizes, ensuring data integrity across different network paths.
+
+These tests have been integrated into our continuous integration pipeline, which automatically runs them upon each commit. If any of the tests fail, the build process halts, indicating potential issues in the phone-tunnel implementation.
+
+The design has been rigorously reviewed by both internal and external security experts to ensure compliance with industry standards and best practices. The results of these reviews are documented in the project's security audit report, available for review by authorized personnel.
