@@ -1,0 +1,16 @@
+## CIOS-GPU-4 Simulation-first + FPGA Prototype Path (gem5/Verilator)
+
+Date: 2026-12-25
+
+Prior Art Sources:
+1. NVIDIA Tensor Core Architecture (2017-2024): https://developer.nvidia.com/tensor-cores
+2. AMD CDNA Matrix Cores (2020-2024): https://www.amd.com/en/products/processors/server/epyc.html
+3. Intel AMX Extensions (2021-2024): https://www.intel.com/content/www/us/en/developer/articles/technical/intel-advanced-matrix-extensions.html
+4. RISC-V V Matrix Extension (2023-2024): https://github.com/riscv/riscv-v
+5. OpenCL/SYCL Dataflow Models (2015-2024): https://www.khronos.org/opencl/
+
+Novelty Matrix:
+- SIMT Execution: Known (NVIDIA/AMD)
+- Tensor Core Math: Known (NVIDIA/Intel)
+- RISC-V Vector Base: Known (RISC-V Foundation)
+- CIOS Specific Mechanism: Potentially Novel (Requires Falsification)
