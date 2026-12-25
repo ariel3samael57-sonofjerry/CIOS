@@ -41,3 +41,37 @@ int main(int argc, char *argv[]) {
     fclose(file);
     return 0;
 }
+
+<!-- drafted by the CIOS dev queue (job #10532, model tier mid); merged on green CI, reported -->
+## Design
+
+The design of the `patchverify` tool is centered around ensuring the integrity and correctness of patches applied to the CIOS kernel. This tool operates as part of a broader suite of security measures designed to protect against unauthorized modifications and potential vulnerabilities.
+
+### Key Features
+
+1. **Streaming Verification**: The `patchverify` tool uses a streaming approach to verify patches in real-time, allowing for immediate detection of any discrepancies or malicious content.
+2. **Parity Gate**: It integrates with an Oracle system to perform a parity check, ensuring that the patched version matches expected outcomes. This helps in validating the authenticity and reliability of the patches.
+3. **Host Gate**: Before applying any patch, the tool checks the host environment to ensure it meets the necessary requirements and configurations. This prevents the application of incompatible or potentially harmful patches.
+
+### Implementation Details
+
+The implementation of `patchverify` involves several key components:
+
+1. **Patch Parsing**: The tool parses the incoming patch data to extract relevant metadata and content.
+2. **Real-Time Verification**: Using cryptographic hashes and digital signatures, the tool verifies each segment of the patch in real-time.
+3. **Oracle Integration**: The tool communicates with an Oracle system to fetch expected results and compare them with the actual verification outputs.
+4. **Error Handling**: Robust error handling mechanisms are in place to manage any issues during the verification process, ensuring that the system remains stable even in the face of unexpected inputs.
+
+### Testing Strategy
+
+To validate the effectiveness of `patchverify`, a series of tests are conducted:
+
+1. **Unit Tests**: These tests focus on individual functions within the `patchverify` tool to ensure they operate correctly under various conditions.
+2. **Integration Tests**: These tests simulate the interaction between `patchverify` and other systems, such as the Oracle, to ensure seamless operation.
+3. **End-to-End Tests**: These tests apply simulated patches to the CIOS kernel and verify that the system behaves as expected after the patch is applied.
+
+### Deployment
+
+The deployment of `patchverify` is managed through a continuous integration pipeline. Changes to the tool are reviewed by the development team and tested thoroughly before being merged into the main branch. Once merged, the changes are automatically deployed to production environments, where they undergo further validation through real-world usage scenarios.
+
+By implementing `patchverify` with these features and testing strategies, we aim to provide a robust and secure mechanism for verifying patches in the CIOS kernel, thereby enhancing its overall stability and reliability.
