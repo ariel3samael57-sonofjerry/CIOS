@@ -1,0 +1,26 @@
+# Cios Scheduler
+
+<!-- drafted by the CIOS dev queue (job #10572, model tier mid); merged on green CI, reported -->
+## Design
+
+The CIOS scheduler is designed as a lightweight, preemptive multitasking kernel component. It manages CPU time among multiple processes, ensuring efficient resource utilization. The scheduler operates within the CIOS kernel framework, leveraging its core services for process management and synchronization.
+
+### Key Components
+
+- **Process Queue**: Maintains a list of runnable processes, prioritized based on their scheduling policy.
+- **Timer Interrupt Handler**: Triggers context switches at predefined intervals, allowing processes to yield control.
+- **Preemption Mechanism**: Ensures that higher-priority processes can interrupt lower-priority ones, maintaining responsiveness.
+
+### Implementation Details
+
+The scheduler uses a simple round-robin algorithm for process scheduling. Each process is assigned a quantum, after which it yields control back to the scheduler. This approach ensures fairness and prevents any single process from monopolizing the CPU.
+
+### Testing Strategy
+
+To validate the scheduler's functionality, we employ unit tests and integration tests. The unit tests focus on individual components like the process queue and timer handling. Integration tests simulate various scenarios, such as multiple processes running concurrently and priority changes.
+
+### Hygiene and Gating
+
+The scheduler undergoes rigorous testing to ensure reliability. Host gating is implemented using EC2 instances for automated testing environments. Kamatera virtual machines provide additional redundancy and scalability. These setups help identify and fix issues early in the development cycle.
+
+By adhering to these design principles and testing strategies, the CIOS scheduler aims to deliver a robust, efficient, and reliable multitasking solution.
