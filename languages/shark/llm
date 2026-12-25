@@ -39,3 +39,30 @@ void trainSharkLLM() {
 void evaluateSharkLLM() {
     printf("Evaluating Shark LLM...\n");
 }
+
+<!-- drafted by the CIOS dev queue (job #10554, model tier mid); merged on green CI, reported -->
+## Design Overview
+
+The Shark LLM design is centered around a lightweight, efficient, and scalable architecture tailored for embedded systems. It leverages a combination of neural network layers and optimized data structures to ensure minimal resource usage while maintaining high performance.
+
+### Key Components
+
+1. **Neural Network Layers**: The core of Shark LLM consists of several neural network layers designed to handle various tasks such as natural language understanding, generation, and classification. These layers are implemented using C for maximum efficiency and compatibility with the CIOS kernel.
+
+2. **Data Structures**: To manage memory efficiently, Shark LLM uses custom data structures that minimize overhead and improve access times. These structures are specifically optimized for the constraints of embedded environments.
+
+3. **Optimization Techniques**: Various optimization techniques are employed to enhance the performance of the LLM. This includes algorithmic optimizations, parallel processing, and hardware acceleration where applicable.
+
+### Architecture
+
+The architecture of Shark LLM follows a modular design approach, allowing for easy integration and expansion. Each component is designed to work seamlessly with others, ensuring a cohesive and robust system.
+
+### Testing
+
+To validate the design, extensive testing is conducted using both unit tests and integration tests. These tests cover various scenarios to ensure the LLM performs correctly under different conditions. The test suite is continuously updated to reflect changes in the design and to maintain high reliability.
+
+### Evaluation Harness
+
+A shadow-first evaluation harness is used to simulate real-world scenarios and evaluate the performance of the LLM. This harness allows developers to test the LLM's capabilities in a controlled environment before deploying it in production.
+
+By following this design, Shark LLM aims to provide a powerful and efficient solution for natural language processing tasks within the constraints of an embedded system.
