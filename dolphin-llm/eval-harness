@@ -21,3 +21,34 @@ if __name__ == "__main__":
     program_path = "path/to/your/program"
     classifier_corpus = "path/to/classifier/corpus"
     evaluate_program(program_path, classifier_corpus)
+
+<!-- drafted by the CIOS dev queue (job #10481, model tier mid); merged on green CI, reported -->
+## Design
+
+The design of the eval-harness is centered around ensuring the reliability and correctness of the CIOS kernel through rigorous testing. The harness includes a series of acceptance criteria that must be met before the implementation can proceed.
+
+### Key Components
+
+1. **Dolphin Checker**: This component performs static analysis to ensure that the kernel adheres to the specified design patterns and coding standards. It checks for potential bugs, security vulnerabilities, and performance issues.
+
+2. **Parity Gate**: This gate ensures that the implementation meets the requirements set by the Dolphin LLM C4 guidelines. It compares the actual implementation against the proposed design to verify consistency.
+
+3. **Construct Proposal Quality**: This evaluates the quality of the design proposal based on factors such as clarity, completeness, and adherence to best practices.
+
+4. **Safety Probes**: These are automated tests designed to detect any unsafe operations or conditions within the kernel. They include unit tests, integration tests, and stress tests.
+
+### Implementation Steps
+
+1. **Static Analysis**: Run the Dolphin Checker on the kernel code to identify any design violations or potential issues.
+2. **Comparison Against Proposal**: Use the Parity Gate to compare the actual implementation with the proposed design.
+3. **Quality Evaluation**: Assess the Construct Proposal Quality to ensure that the design proposal is well-documented and meets the required standards.
+4. **Safety Testing**: Execute the Safety Probes to validate the kernel's safety and reliability.
+
+### Acceptance Criteria
+
+- The Dolphin Checker must pass without any reported errors.
+- The Parity Gate must confirm that the implementation matches the proposed design.
+- The Construct Proposal Quality evaluation must indicate high-quality design documentation.
+- All Safety Probes must pass without any failures.
+
+By following these steps and meeting all the acceptance criteria, the eval-harness ensures that the CIOS kernel is thoroughly tested and ready for deployment.
