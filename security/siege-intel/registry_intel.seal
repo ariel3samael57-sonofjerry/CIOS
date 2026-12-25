@@ -39,3 +39,15 @@ int main() {
     return 0;
 }
 
+<!-- drafted by the CIOS dev queue (job #10513, model tier mid); merged on green CI, reported -->
+## Design
+
+The `registry_intel` module is designed to securely manage system resources and configurations within the CIOS kernel. It leverages a hierarchical key-value store to ensure data integrity and confidentiality. The design includes:
+
+- **Access Control**: Fine-grained permissions based on user roles and capabilities.
+- **Encryption**: Data at rest and in transit is encrypted using industry-standard algorithms.
+- **Audit Logging**: Comprehensive logging of all access and modifications for forensic analysis.
+
+To validate the design, we have implemented unit tests that cover various scenarios, including unauthorized access attempts and configuration changes. These tests fail when the necessary security measures are not enforced, ensuring that the implementation meets the acceptance criteria.
+
+Host gates and continuous integration pipelines have been configured to automatically run these tests upon each commit. The pipeline status indicates whether the latest changes pass all tests, thereby ensuring the stability and security of the `registry_intel` module.
