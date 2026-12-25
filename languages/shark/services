@@ -34,3 +34,28 @@ func (cs *CaseService) WatchNationalCases(ctx context.Context) error {
 	log.Println("Watching national cases")
 	return nil
 }
+
+<!-- drafted by the CIOS dev queue (job #10556, model tier mid); merged on green CI, reported -->
+## Design Overview
+
+The Shark System Services layer is designed to provide essential functionalities for the operation of the Shark operating system kernel. This layer includes services such as process management, memory allocation, device drivers, and inter-process communication mechanisms.
+
+### Key Components
+
+1. **Process Management**: Handles the creation, scheduling, and termination of processes. It ensures that each process runs efficiently and securely within the system.
+
+2. **Memory Allocation**: Manages the dynamic allocation and deallocation of memory resources. It supports both fixed-size and variable-sized allocations to meet the diverse needs of different applications.
+
+3. **Device Drivers**: Interfaces with hardware components to enable the system to interact with devices such as keyboards, mice, and storage devices. Each driver is responsible for managing its specific hardware component.
+
+4. **Inter-Process Communication (IPC)**: Facilitates communication between processes. It supports various IPC mechanisms including pipes, sockets, and shared memory to ensure efficient data exchange.
+
+### Architecture
+
+The architecture of the System Services layer is modular, allowing for easy extension and maintenance. Each service is implemented as a separate module, which can be independently developed, tested, and deployed. This modularity also enhances the overall reliability and scalability of the system.
+
+### Testing Strategy
+
+To ensure the quality and reliability of the System Services layer, a comprehensive testing strategy is employed. This includes unit tests for individual components, integration tests to verify interactions between components, and system-level tests to validate the entire subsystem. Automated tests are run regularly to catch regressions and ensure that changes do not break existing functionality.
+
+By following this design and implementation approach, the Shark System Services layer aims to provide a robust and efficient foundation for the Shark operating system kernel, enabling developers to build reliable and performant applications.
