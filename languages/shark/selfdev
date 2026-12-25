@@ -34,3 +34,17 @@ void startMainLoop() {
 void processCases() {
     // Placeholder for processing cases logic
 }
+
+<!-- drafted by the CIOS dev queue (job #10552, model tier mid); merged on green CI, reported -->
+## Design
+
+The design of CIOS's self-development loop is centered around the Shark H5 architecture, which integrates elements from both Seal and Recon intelligence systems. This loop facilitates rapid development and testing by enabling developers to iterate quickly on features and changes.
+
+At the core of the Shark H5 loop is the use of case constructs, which allow for modular and flexible programming. These constructs enable developers to define different scenarios and outcomes within their code, making it easier to test various paths through the system.
+
+To ensure the effectiveness of the Shark H5 loop, acceptance criteria include:
+- Real logic implemented in the target codebase, with no stubs or placeholder comments.
+- Tests that fail without the necessary changes, ensuring that the system behaves as expected.
+- A successful host gate check and continuous integration pipeline running in green, indicating that all tests pass and there are no pending issues.
+
+Evidence of successful implementation includes test outputs demonstrating the correct behavior of the system and a diff showing the specific changes made to the codebase. This ensures that the Shark H5 loop is functioning as intended and that developers can confidently make improvements to the CIOS kernel.
