@@ -84,3 +84,14 @@ strict_mode ::= 'enable_strict_mode';
 diagnostics_first ::= 'run_diagnostics';
 
 This specification provides a comprehensive overview of the Snake language, covering its core features and how they contribute to robust stream processing and verification.
+
+<!-- drafted by the CIOS dev queue (job #10528, model tier mid); merged on green CI, reported -->
+## Design
+
+The design of Snake OS focuses on simplicity and efficiency, leveraging C's capabilities to create a lightweight kernel. The core components include a scheduler, memory manager, and device drivers. To ensure reliability, Snake OS incorporates a comprehensive testing framework that includes unit tests, integration tests, and end-to-end tests.
+
+One key feature is the inventory re-verification process, which ensures that all resources are correctly accounted for at runtime. This is crucial for maintaining system stability and preventing resource leaks. Additionally, Snake OS has been finalized with a specification that defines its behavior in terms of stream semantics and oracle types, ensuring predictable and consistent operation across different environments.
+
+To validate the design, we have implemented a series of tests that fail when the core functionality is missing or incorrect. These tests have been integrated into our continuous integration pipeline, which runs automatically on every commit. The pipeline includes both host gates and automated tests that run on multiple platforms to ensure compatibility and performance.
+
+As part of the acceptance criteria, we require evidence of successful test outputs and diffs showing the changes made to the codebase. This ensures that the implementation meets the design specifications and that any issues are resolved before proceeding to further development.
