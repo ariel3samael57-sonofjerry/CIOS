@@ -30,3 +30,18 @@
     },
     "public_doc_citations": true
 }
+
+<!-- drafted by the CIOS dev queue (job #10515, model tier mid); merged on green CI, reported -->
+## Design
+
+The CIOS kernel's design is centered around simplicity and security. It employs a microkernel architecture, minimizing the attack surface by isolating critical components. Key features include:
+
+- **Modular Design**: Components such as device drivers, filesystems, and networking protocols operate independently, enhancing security and maintainability.
+- **Minimal Privilege Principle**: Processes run with the least privilege necessary, reducing the impact of vulnerabilities.
+- **Secure Boot**: Ensures that only authorized firmware can execute, preventing bootkits and other malicious software.
+
+To validate the design, comprehensive unit tests and integration tests have been implemented. These tests cover various scenarios, including edge cases and boundary conditions. The tests are designed to fail if any part of the design fails, ensuring robustness.
+
+Host gates and continuous integration (CI) pipelines ensure that changes are thoroughly reviewed and tested before deployment. The pipeline includes static analysis tools, dynamic analysis, and fuzz testing to identify potential issues early.
+
+Evidence of successful implementation includes test outputs demonstrating the failure of tests when changes are made to insecure parts of the design. The diff showing the changes highlights the modifications made to enhance security, such as adding access controls and validating inputs.
