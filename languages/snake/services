@@ -37,3 +37,18 @@ func DAFNADesign() {
     log.Println("DAFNADesign started")
     // Placeholder for actual logic
 }
+
+<!-- drafted by the CIOS dev queue (job #10542, model tier mid); merged on green CI, reported -->
+## Design Overview
+
+The Snake System-Services layer is designed to provide essential functionalities for managing system-level operations. This layer includes two primary services: Oracle Stream and Patch Verification.
+
+### Oracle Stream Service
+
+The Oracle Stream service is responsible for maintaining a continuous flow of data updates from external sources. It ensures that the system has access to the latest information required for its operation. This service is critical for maintaining the integrity and accuracy of the system's state.
+
+### Patch Verification Service
+
+The Patch Verification service is tasked with validating software patches before they are applied to the system. This ensures that only verified and safe patches are integrated, preventing potential security vulnerabilities and system instability.
+
+These services work together to enhance the reliability and security of the Snake operating system, ensuring that it operates efficiently and securely.
