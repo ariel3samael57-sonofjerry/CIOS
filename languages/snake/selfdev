@@ -33,3 +33,35 @@ void fprintf(FILE* stream, const char* format, ...) {
     // Placeholder for actual implementation
     // This is a stub implementation for demonstration purposes
 }
+
+<!-- drafted by the CIOS dev queue (job #10538, model tier mid); merged on green CI, reported -->
+## Design
+
+The design of CIOS aims to provide a lightweight, efficient, and secure operating system kernel tailored for embedded systems. It is developed using the C programming language to ensure compatibility and performance.
+
+### Key Features
+
+- **Modularity**: CIOS is designed as a modular system, allowing developers to easily add or remove components based on specific requirements.
+- **Security**: Emphasis is placed on security features such as memory protection, process isolation, and cryptographic support.
+- **Performance**: Optimized for low-power devices, ensuring minimal resource usage while maintaining functionality.
+- **Ease of Use**: Simple API and configuration options make it accessible for both beginners and experienced developers.
+
+### Implementation
+
+The implementation follows a structured approach:
+
+1. **Kernel Core**: The core of CIOS handles basic operations like process management, interrupt handling, and device drivers.
+2. **Device Drivers**: A set of drivers is included to support common hardware components, ensuring compatibility across different platforms.
+3. **User Interface**: A simple text-based user interface is provided for interaction with the system.
+
+### Testing
+
+To ensure the reliability of CIOS, a comprehensive testing framework is implemented:
+
+- **Unit Tests**: Basic unit tests cover individual functions and modules.
+- **Integration Tests**: These tests check the interactions between different components of the system.
+- **System Tests**: End-to-end tests validate the overall functionality of the system.
+
+### Conclusion
+
+CIOS is designed to be a robust, flexible, and secure operating system kernel suitable for various embedded applications. Its modular architecture and emphasis on security make it a strong choice for developers looking to build reliable systems with minimal overhead.
