@@ -1,0 +1,31 @@
+// CIOS SEAL Nation Match Contract - Adaptive Headroom Guard
+pragma seal ^0.2.0;
+
+contract NationMatch {
+    constant MAX_SAFE_ROWS: u32 = 1800;
+
+    struct MatchResult {
+        u32 chunk_id;
+        u32 processed_rows;
+        u32 matches_found;
+    }
+
+    public def evaluate_chunk(chunk_id: u32, rows: u32) -> MatchResult {
+        // IMP2-11 Headroom guard: abort before runtime instruction limit exhaustion
+        require(rows <= MAX_SAFE_ROWS, "Headroom alert: rows exceed safe instruction budget");
+
+        let mut matches: u32 = 0;
+        let mut i: u32 = 0;
+        while (i < rows) {
+            // Propose-only matching logic (paper-guard bound, no external mutations)
+            i = i + 1;
+        }
+
+        return MatchResult {
+            chunk_id: chunk_id,
+            processed_rows: rows,
+            matches_found: matches
+        };
+    }
+}
+
