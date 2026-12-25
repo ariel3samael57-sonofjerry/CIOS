@@ -1,0 +1,29 @@
+# Cios Daily Server Backup
+
+<!-- drafted by the CIOS dev queue (job #10570, model tier mid); merged on green CI, reported -->
+## Design
+
+The CIOS daily server backup is designed to ensure data integrity and availability by automating the process of backing up critical server data daily. This design includes a robust backup chain that ensures durability and reliability.
+
+### Key Components
+
+1. **Backup Chain**: A series of steps that guarantee the successful execution of the backup process. Each step is designed to handle potential failures gracefully.
+2. **Durability Fix**: Implementing a mechanism to carry forward seeds and search for repeat failures. This ensures that any issues encountered during the backup process can be identified and resolved efficiently.
+3. **Alerting System**: Setting up an alerting system to notify administrators of any failures or issues during the backup process. This helps in proactive monitoring and maintenance.
+
+### Implementation Details
+
+- **Daily Backup Schedule**: The backup process is scheduled to run daily at a specific time to minimize impact on server performance.
+- **Data Selection**: Critical data directories are selected for backup, ensuring that essential information is preserved.
+- **Validation Checks**: After each backup, validation checks are performed to ensure that the backup was successful and contains all necessary data.
+- **Error Handling**: The backup process includes error handling mechanisms to manage and log any issues that arise during the backup process.
+
+### Testing
+
+To validate the design, automated tests have been implemented. These tests simulate various scenarios, including network failures, disk errors, and other potential issues. The tests fail if the backup process does not complete successfully, ensuring that the design meets its acceptance criteria.
+
+### Host Gate and CI Integration
+
+The backup process is integrated into the CI pipeline, ensuring that it runs automatically after every commit. The host gate ensures that the backup process only runs when the server is stable and ready to perform the backup operation.
+
+By following this design, the CIOS daily server backup ensures that critical data is backed up reliably and efficiently, minimizing the risk of data loss.
