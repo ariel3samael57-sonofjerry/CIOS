@@ -1,0 +1,15 @@
+# Flaw_Oracle_Harness
+
+<!-- drafted by the CIOS dev queue (job #10519, model tier mid); merged on green CI, reported -->
+## Design
+
+The Flaw Oracle Harness is a critical component of the CIOS kernel designed to identify and validate security flaws within *nix OS components. This harness operates by executing predefined Dolphin programs that simulate potential vulnerabilities. Upon execution, the harness captures the output and compares it against expected results.
+
+To ensure the effectiveness of the Flaw Oracle Harness, rigorous testing is conducted. Initially, tests are run with known flawed configurations to verify that the harness correctly identifies and reports these issues. Subsequently, the harness undergoes integration into the CI pipeline, where it runs automatically with each commit to catch any regressions or new flaws introduced during development.
+
+The acceptance criteria for the Flaw Oracle Harness include:
+1. Real logic implementation in the target codebase, devoid of stubs or placeholder comments.
+2. Tests that fail when executed without the necessary changes to fix identified flaws.
+3. Successful passage through both host gates and continuous integration processes, ensuring the harness remains robust and reliable.
+
+Evidence of successful implementation includes test outputs demonstrating the harness's ability to detect flaws and the corresponding diffs showcasing the modifications made to the target codebase to address these issues.
