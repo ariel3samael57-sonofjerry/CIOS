@@ -40,3 +40,33 @@ double SnakeLLM::evaluate(const std::string& input) {
     // Evaluation logic here
     return 0.0;
 }
+
+<!-- drafted by the CIOS dev queue (job #10540, model tier mid); merged on green CI, reported -->
+## Design Overview
+
+The Snake LLM design is centered around a lightweight, efficient language model tailored for embedded systems. It leverages a transformer architecture with a focus on minimal resource usage while maintaining reasonable performance. The design includes a modular structure that allows for easy customization and extension.
+
+### Key Components
+
+1. **Transformer Core**: A compact version of the transformer model, optimized for low memory footprint.
+2. **Embedding Layer**: Handles the conversion between input text and internal representations.
+3. **Attention Mechanism**: Efficiently computes context-aware embeddings by focusing on relevant parts of the input sequence.
+4. **Feed-Forward Network**: Adds non-linearity to the model, enabling complex relationships to be learned.
+5. **Output Layer**: Transforms the final hidden states into logits, which can be used for classification tasks.
+
+### Corpus and Training
+
+The training process involves two phases:
+1. **Shadow First**: A smaller dataset is used to quickly iterate and validate the design without significant computational resources.
+2. **Training After Adam Sees Design**: Once the design is validated, a larger dataset is used for more thorough training, ensuring better generalization.
+
+This approach ensures that the model is both efficient and effective, making it suitable for deployment on resource-constrained devices.
+
+### Evaluation Harness
+
+To evaluate the model's performance, a dedicated harness is developed. This harness includes:
+- **Unit Tests**: Verify individual components work as expected.
+- **Integration Tests**: Ensure different parts of the model interact correctly.
+- **Performance Benchmarks**: Measure the model's efficiency and accuracy on various tasks.
+
+By following this design and evaluation strategy, the Snake LLM aims to provide a robust and efficient solution for natural language processing tasks on embedded systems.
