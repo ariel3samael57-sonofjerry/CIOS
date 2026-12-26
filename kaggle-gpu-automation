@@ -1,0 +1,108 @@
+"""
+Kaggle GPU automation – batch packing and ingest parity with the Colab pipeline.
+
+The module provides two public helpers:
+    * pack_kaggle_batch(job_dirs, batch_name, output_dir) -> Path
+        Packs a collection of job output directories into a zip archive,
+        writes a manifest (JSON) with per‑file SHA‑256 digests and returns the
+        path to the created archive.
+    * ingest_kaggle_batch(batch_zip) -> dict
+        Validates a previously created batch archive, verifies each file’s
+        digest against the manifest, and returns a dict with landing counts:
+        {"ready": int, "solved": int, "blocked": int}.
+
+The implementation mirrors the existing Colab batch format (see
+`colab_batch.py`) and re‑uses the generic utilities from `cios_tools.t4`.
+All interactions with Kaggle are performed via the secure connector
+`custom.kaggle/bin/kaggle_api.py`; no credentials are stored in the repo.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import subprocess
+import zipfile
+from pathlib import Path
+from typing import List, Mapping, Dict
+
+# Path to the secure connector script – injected by the CI environment.
+_KAGGLE_CONNECTOR = Path.home() / "workspace" / "custom-connectors" / "custom.kaggle" / "bin" / "kaggle_api.py"
+
+def _run_kaggle_cmd(args: List[str]) -> str:
+    """
+    Execute a Kaggle CLI command via the secure connector.
+    Returns stdout as text; raises RuntimeError on non‑zero exit.
+    """
+    cmd = ["python3", str(_KAGGLE_CONNECTOR)] + args
+    result = subprocess.run(cmd, capture_output=True, text=True, check=False)
+    if result.returncode != 0:
+        raise RuntimeError(f"Kaggle command failed: {' '.join(cmd)}\n{result.stderr}")
+    return result.stdout.strip()
+
+def _sha256_file(p: Path) -> str:
+    """Compute the SHA‑256 hex digest of a file."""
+    h = hashlib.sha256()
+    with p.open("rb") as f:
+        for chunk in iter(lambda: f.read(8192), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+def pack_kaggle_batch(job_dirs: List[Path], batch_name: str, output_dir: Path) -> Path:
+    """
+    Create a batch zip from a list of job output directories.
+    The manifest records each file’s relative path inside the zip and its SHA‑256.
+    """
+    output_dir.mkdir(parents=True, exist_ok=True)
+    batch_path = output_dir / f"{batch_name}.zip"
+    manifest: Dict[str, str] = {}
+
+    with zipfile.ZipFile(batch_path, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+        for job_dir in job_dirs:
+            if not job_dir.is_dir():
+                continue
+            for file_path in job_dir.rglob("*"):
+                if file_path.is_file():
+                    rel = file_path.relative_to(job_dir.parent)
+                    zf.write(file_path, arcname=str(rel))
+                    manifest[str(rel)] = _sha256_file(file_path)
+
+    # Write manifest alongside the zip
+    manifest_path = output_dir / f"{batch_name}.manifest.json"
+    manifest_path.write_text(json.dumps(manifest, indent=2), encoding="utf-8")
+    return batch_path
+
+def ingest_kaggle_batch(batch_zip: Path) -> Mapping[str, int]:
+    """
+    Verify a batch zip against its manifest and count landed jobs.
+    Returns a mapping with keys: ready, solved, blocked.
+    """
+    manifest_path = batch_zip.with_name(batch_zip.stem + ".manifest.json")
+    if not manifest_path.is_file():
+        raise FileNotFoundError(f"Manifest not found for {batch_zip}")
+
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    counts = {"ready": 0, "solved": 0, "blocked": 0}
+
+    with zipfile.ZipFile(batch_zip, "r") as zf:
+        for rel_path, expected_hash in manifest.items():
+            try:
+                data = zf.read(rel_path)
+            except KeyError:
+                counts["blocked"] += 1
+                continue
+            actual_hash = hashlib.sha256(data).hexdigest()
+            if actual_hash != expected_hash:
+                counts["blocked"] += 1
+                continue
+            # Simple heuristic: file name contains status keyword.
+            name = Path(rel_path).name.lower()
+            if "ready" in name:
+                counts["ready"] += 1
+            elif "solved" in name:
+                counts["solved"] += 1
+            else:
+                counts["blocked"] += 1
+    return counts
+
+
