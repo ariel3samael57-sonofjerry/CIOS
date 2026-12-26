@@ -1,0 +1,8 @@
+module Engres
+  fn step(state: RigidBody, dt: f64) -> RigidBody
+    requires dim(state.pos) == 3
+    ensures dim(result.pos) == 3
+  {
+    state
+  }
+end
