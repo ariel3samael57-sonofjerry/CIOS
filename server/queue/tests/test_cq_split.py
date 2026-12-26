@@ -102,6 +102,10 @@ class SplitTests(unittest.TestCase):
         self.assertEqual(self.cq.get(self.c, pid)["state"], "split")
         self.c.execute("UPDATE jobs SET state='ready-for-pr' WHERE id=?", (impl,))
         self.cq.rollup(self.c)
+        # Proof-gated rollup (live cq): ready-for-pr never closes a parent.
+        self.assertEqual(self.cq.get(self.c, pid)["state"], "split")
+        self.c.execute("UPDATE jobs SET state='done' WHERE id=?", (impl,))
+        self.cq.rollup(self.c)
         self.assertEqual(self.cq.get(self.c, pid)["state"], "done")
 
     def test_rollup_doc_parent_still_needs_all_done(self):
