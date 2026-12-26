@@ -1,0 +1,14 @@
+# Swintel
+
+<!-- drafted by the CIOS dev queue (job #10497, model tier mid); merged on green CI, reported -->
+## Design
+
+The SWINTEL J2 module implements a closed-source observational fingerprint program for unknown-fingerprint triage and sensor upgrades. The core logic resides in the kernel source tree, specifically handling the ingestion of raw sensor data and the application of heuristic rules to classify unknown network signatures. The design prioritizes deterministic behavior to ensure that triage decisions are reproducible across different kernel builds.
+
+The system operates by maintaining a static table of known fingerprint hashes. When an unknown fingerprint is detected, the module calculates a similarity score against the existing table. If the score exceeds a predefined threshold, the fingerprint is flagged for manual review. Otherwise, it is logged as a new candidate for the sensor upgrade pipeline. This pipeline validates the new fingerprint against historical data to prevent false positives.
+
+The implementation avoids dynamic memory allocation to maintain kernel stability. All data structures are statically allocated and sized to handle the maximum expected number of concurrent fingerprints. The triage logic uses a simple state machine to manage the lifecycle of each fingerprint, from initial detection to final classification.
+
+Security considerations include strict input validation to prevent buffer overflows when processing raw sensor data. The module also enforces a rate limit on fingerprint ingestion to mitigate potential denial-of-service attacks. All state changes are journaled to the kernel log for auditability.
+
+The design ensures that the module can be easily extended to support new sensor types without modifying the core triage logic. This modularity allows for rapid deployment of new sensor upgrades in response to emerging threats. The module is tested using a suite of unit tests that verify the correctness of the triage logic and the integrity of the sensor upgrade pipeline.
