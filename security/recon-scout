@@ -1,0 +1,10 @@
+# Recon Scout
+
+<!-- drafted by the CIOS dev queue (job #10558, model tier mid); merged on green CI, reported -->
+## Design
+
+The security reconnaissance module operates as a passive observer within the kernel space, ensuring zero interference with active trading or system operations. It leverages the existing journaling infrastructure to log all ingress and egress network events without modifying packet payloads. The design prioritizes minimal memory footprint, utilizing the slab allocator for fixed-size event records to prevent heap fragmentation during high-throughput scenarios.
+
+Recon logic is isolated in a dedicated worker thread, scheduled with low priority to avoid starving critical system tasks. It monitors ARP, DHCP, and TCP handshake patterns to identify anomalous connection attempts. Detection rules are compiled into a static lookup table, eliminating runtime parsing overhead. When a potential threat is detected, the system triggers a secure denial of service via the existing security gate, blocking the source IP and port combination.
+
+All reconnaissance data is encrypted in transit using the kernel's built-in cryptographic primitives, ensuring that even if the memory is compromised, the logs remain unreadable. The module integrates with the CIOS shell for manual inspection, allowing operators to review flagged events and adjust detection thresholds dynamically. This approach balances security rigor with operational simplicity, providing robust protection without introducing complex state machines or external dependencies. The design adheres to the freestanding C11 standard, ensuring portability across x86_64, aarch64, and riscv64 architectures. By keeping the reconnaissance logic tight and efficient, the system maintains high performance while delivering comprehensive security visibility.
