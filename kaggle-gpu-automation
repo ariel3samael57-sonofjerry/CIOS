@@ -20,6 +20,12 @@ Preflight Gate:
     * preflight_kaggle_gpu() -> dict
         Validates account identity (arielsam), phone verification, GPU quota,
         and batch state. Returns {"status": "STAGE"|"HOLD", "reason": str}.
+
+Dispatch Loop:
+    * dispatch_kaggle_cycle() -> dict
+        Executes the Muse-side dispatch loop: preflight gate, kernel push,
+        poll status, download output, and ingest handoff. Includes kill switch
+        and per-cycle cap. Returns {"status": "LANDED"|"BLOCKED", "details": dict}.
 """
 
 from __future__ import annotations
@@ -29,6 +35,7 @@ import json
 import subprocess
 import zipfile
 from pathlib import Path
+from typing import List, Mapping, Dict, Optional
 from typing import List, Mapping, Dict
 
 # Path to the secure connector script – injected by the CI environment.
@@ -38,6 +45,10 @@ _KAGGLE_CONNECTOR = Path.home() / "workspace" / "custom-connectors" / "custom.ka
 _EXPECTED_ACCOUNT = "arielsam"
 # Minimum GPU hours required to proceed
 _MIN_GPU_HOURS = 5.0
+# Kill switch flag file
+_KILL_SWITCH_FILE = Path.home() / "workspace" / "cios" / "kaggle_kill_switch"
+# Per-cycle maximum operations
+_MAX_CYCLE_OPS = 10
 
 def _run_kaggle_cmd(args: List[str]) -> str:
     """
@@ -91,6 +102,60 @@ def preflight_kaggle_gpu() -> Dict[str, str]:
 
     except RuntimeError as e:
         return {"status": "HOLD", "reason": f"Preflight error: {str(e)}"}
+
+def dispatch_kaggle_cycle(kernel_slug: str, output_dir: Path) -> Dict[str, object]:
+    """
+    Execute one dispatch cycle for a Kaggle kernel.
+    1. Check kill switch
+    2. Preflight gate
+    3. Push kernel
+    4. Poll status
+    5. Download output
+    6. Ingest handoff
+    Returns {"status": "LANDED"|"BLOCKED", "details": dict}
+    """
+    # 1. Kill switch check
+    if _KILL_SWITCH_FILE.exists():
+        return {"status": "BLOCKED", "details": {"reason": "Kill switch active"}}
+
+    # 2. Preflight gate
+    preflight = preflight_kaggle_gpu()
+    if preflight["status"] != "STAGE":
+        return {"status": "BLOCKED", "details": {"reason": preflight["reason"], "stage": "preflight"}}
+
+    ops_count = 0
+    try:
+        # 3. Push kernel
+        if ops_count >= _MAX_CYCLE_OPS:
+            return {"status": "BLOCKED", "details": {"reason": "Cycle cap exceeded", "stage": "push"}}
+        ops_count += 1
+        _run_kaggle_cmd(["kernels", "push", kernel_slug])
+
+        # 4. Poll status
+        if ops_count >= _MAX_CYCLE_OPS:
+            return {"status": "BLOCKED", "details": {"reason": "Cycle cap exceeded", "stage": "poll"}}
+        ops_count += 1
+        status_out = _run_kaggle_cmd(["kernels", "status", kernel_slug])
+        if "complete" not in status_out.lower():
+            return {"status": "BLOCKED", "details": {"reason": f"Kernel not complete: {status_out}", "stage": "poll"}}
+
+        # 5. Download output
+        if ops_count >= _MAX_CYCLE_OPS:
+            return {"status": "BLOCKED", "details": {"reason": "Cycle cap exceeded", "stage": "download"}}
+        ops_count += 1
+        output_path = output_dir / f"{kernel_slug}_output.zip"
+        _run_kaggle_cmd(["kernels", "download", kernel_slug, "-o", str(output_path)])
+
+        # 6. Ingest handoff
+        if ops_count >= _MAX_CYCLE_OPS:
+            return {"status": "BLOCKED", "details": {"reason": "Cycle cap exceeded", "stage": "ingest"}}
+        ops_count += 1
+        counts = ingest_kaggle_batch(output_path)
+
+        return {"status": "LANDED", "details": {"counts": counts, "ops": ops_count}}
+
+    except RuntimeError as e:
+        return {"status": "BLOCKED", "details": {"reason": str(e), "stage": "dispatch"}}
 
 def _sha256_file(p: Path) -> str:
     """Compute the SHA‑256 hex digest of a file."""
