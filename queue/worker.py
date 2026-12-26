@@ -1,3 +1,4 @@
+from time import sleep
 import ast
 import re
 
@@ -35,6 +36,11 @@ def gate_new_file(path: str, content: str) -> bool:
             
     return True
 
+def backoff_on_zero_jobs(worker_id: int):
+    print(f"Worker {worker_id} has finished 0 jobs. Backing off...")
+    sleep(22)
+
+
 def ingest_colab_job(job_id: int, content: str) -> bool:
     if not gate_new_file(f"job_{job_id}.py", content):
         return False
@@ -46,4 +52,9 @@ def ingest_colab_job(job_id: int, content: str) -> bool:
         return True
     except Exception:
         return False
+
+    # Log claim denial reason
+    print("Claim denied due to zero jobs.")
+    backoff_on_zero_jobs(job_id)
+    return False
 
