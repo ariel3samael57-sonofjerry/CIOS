@@ -36,7 +36,7 @@ TIERS = ("tiny", "mid", "large")
 KINDS = {"code", "doc", "test", "smart-contract", "build", "kbot-selfdev", "test_vectors",
          "design", "eval", "feature", "header", "ops", "parent", "port", "research",
          "toolchain", "training"}
-DEFAULT_ACCEPTANCE = ("Acceptance: real logic in the target (no stubs, comment-only or scaffolding "
+DEFAULT_ACCEPTANCE = ("Acceptance: real logic in the target (no empty, comment-only or scaffolding "
                       "diffs), tests that fail without the change, host gate + CI green.")
 DEFAULT_EVIDENCE = "Evidence: test output and the diff showing the change."
 CREATE_WORDS = re.compile(r"\b(create|creates|new|add|adds|write|writes|build|builds|introduce|scaffold|draft)\b", re.I)
@@ -49,7 +49,7 @@ SECRET_PATH_RE = re.compile(r"(^|/)(\.env[^/]*|id_rsa[^/]*|.*\.pem|.*wallet.*|.*
 # Live trees under /root/cios whose repo home is server/<tree>/... (audit F1/F4).
 LIVE_PREFIXES = ("queue", "bin", "security", "forexbot", "krakenbot",
                  "botlib", "scheduler", "systemd")
-# Bare prefixes that are only shadow-stub trees in the repo, so a bare target
+# Bare prefixes that are only shadow trees in the repo, so a bare target
 # under them means the live tree. forexbot/ and krakenbot/ are NOT here: they
 # are real repo trees, so bare targets under them stay as written; only an
 # explicitly live-prefixed form (/root/cios/forexbot/...) maps to server/.
