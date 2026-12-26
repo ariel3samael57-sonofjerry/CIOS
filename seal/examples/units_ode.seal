@@ -1,0 +1,8 @@
+## units-aware ODE stepper (physics toy)
+fn step(y: f64, dy: f64, dt: f64, unit: str) -> (f64, f64) {
+    let k1 = dy * dt
+    let k2 = (dy + k1/2) * dt
+    (y + k2, dy)
+}
+// example: position with meter unit
+let (pos, vel) = step(0.0, 9.81, 0.01, "m/s^2")
