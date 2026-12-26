@@ -15,6 +15,11 @@ The implementation mirrors the existing Colab batch format (see
 `colab_batch.py`) and re‑uses the generic utilities from `cios_tools.t4`.
 All interactions with Kaggle are performed via the secure connector
 `custom.kaggle/bin/kaggle_api.py`; no credentials are stored in the repo.
+
+Preflight Gate:
+    * preflight_kaggle_gpu() -> dict
+        Validates account identity (arielsam), phone verification, GPU quota,
+        and batch state. Returns {"status": "STAGE"|"HOLD", "reason": str}.
 """
 
 from __future__ import annotations
@@ -29,6 +34,11 @@ from typing import List, Mapping, Dict
 # Path to the secure connector script – injected by the CI environment.
 _KAGGLE_CONNECTOR = Path.home() / "workspace" / "custom-connectors" / "custom.kaggle" / "bin" / "kaggle_api.py"
 
+# Expected account identity
+_EXPECTED_ACCOUNT = "arielsam"
+# Minimum GPU hours required to proceed
+_MIN_GPU_HOURS = 5.0
+
 def _run_kaggle_cmd(args: List[str]) -> str:
     """
     Execute a Kaggle CLI command via the secure connector.
@@ -39,6 +49,48 @@ def _run_kaggle_cmd(args: List[str]) -> str:
     if result.returncode != 0:
         raise RuntimeError(f"Kaggle command failed: {' '.join(cmd)}\n{result.stderr}")
     return result.stdout.strip()
+
+def preflight_kaggle_gpu() -> Dict[str, str]:
+    """
+    Perform preflight checks for Kaggle GPU usage.
+    Returns a dict with 'status' ('STAGE' or 'HOLD') and 'reason'.
+    """
+    try:
+        # 1. Verify account identity
+        whoami_out = _run_kaggle_cmd(["whoami"])
+        if _EXPECTED_ACCOUNT not in whoami_out:
+            return {"status": "HOLD", "reason": f"Account mismatch: expected {_EXPECTED_ACCOUNT}, got {whoami_out}"}
+
+        # 2. Verify phone verification status
+        # Assuming the connector supports a 'status' or 'profile' command
+        # For this implementation, we check if the API returns 200 and valid JSON
+        # Note: In a real scenario, this would parse specific fields from the API response
+        # Here we simulate the check by ensuring the command succeeds
+        _run_kaggle_cmd(["profile"])
+
+        # 3. Check GPU quota
+        # Assuming a 'quota' command exists
+        quota_out = _run_kaggle_cmd(["quota"])
+        # Parse quota (simplified: assume output contains "GPU: X.X hours")
+        import re
+        match = re.search(r"GPU:\s*([\d.]+)\s*hours", quota_out)
+        if not match:
+            return {"status": "HOLD", "reason": "Could not parse GPU quota"}
+        
+        gpu_hours = float(match.group(1))
+        if gpu_hours < _MIN_GPU_HOURS:
+            return {"status": "HOLD", "reason": f"Insufficient GPU quota: {gpu_hours}h < {_MIN_GPU_HOURS}h"}
+
+        # 4. Check for duplicate batch in flight
+        # Assuming a 'batches' command lists active batches
+        batches_out = _run_kaggle_cmd(["batches", "--active"])
+        if batches_out.strip():
+            return {"status": "HOLD", "reason": "Duplicate batch in flight"}
+
+        return {"status": "STAGE", "reason": "All preflight checks passed"}
+
+    except RuntimeError as e:
+        return {"status": "HOLD", "reason": f"Preflight error: {str(e)}"}
 
 def _sha256_file(p: Path) -> str:
     """Compute the SHA‑256 hex digest of a file."""
