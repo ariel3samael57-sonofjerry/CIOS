@@ -1,0 +1,53 @@
+#!/usr/bin/env bash
+
+# cios-hourly-digest: Verify hourly Telegram digest posting correctness.
+#
+# Expected log file location (adjust as needed)
+LOG_FILE="/var/log/telegram_digest.log"
+
+# Ensure log file exists
+if [[ ! -f "$LOG_FILE" ]]; then
+    echo "Error: Log file $LOG_FILE not found."
+    exit 1
+fi
+
+# Extract the last two digest entries (separated by a blank line)
+mapfile -t entries < <(awk -v RS='' '1' "$LOG_FILE" | tail -n 2)
+
+if (( ${#entries[@]} < 2 )); then
+    echo "Error: Not enough digest entries to verify."
+    exit 1
+fi
+
+# Function to check for required sections
+check_section() {
+    local entry="$1"
+    local label="$2"
+    if ! grep -q "^$label:" <<<"$entry"; then
+        echo "Error: Missing $label section."
+        return 1
+    fi
+    return 0
+}
+
+# Verify each entry
+for entry in "${entries[@]}"; do
+    # Check timestamp format (ISO8601 hour)
+    if ! grep -qE '^Timestamp: [0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:' <<<"$entry"; then
+        echo "Error: Invalid or missing Timestamp."
+        exit 1
+    fi
+    # Required sections
+    check_section "$entry" "Collab" || exit 1
+    check_section "$entry" "Watchdog" || exit 1
+done
+
+# Ensure no duplicate EC2 postings between the two entries
+ec2_counts=$(printf "%s\n" "${entries[0]}" "${entries[1]}" | grep -c "EC2")
+if (( ec2_counts > 1 )); then
+    echo "Error: Duplicate EC2 postings detected."
+    exit 1
+fi
+
+echo "Hourly Telegram digest verification passed."
+exit 0
