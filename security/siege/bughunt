@@ -1,0 +1,12 @@
+# Bughunt
+
+<!-- drafted by the CIOS dev queue (job #10509, model tier mid); merged on green CI, reported -->
+## Design
+
+The security siege and bug hunt module operates as a continuous advisory monitor integrated into the kernel build pipeline. It validates changelog evidence against known vulnerability classes, issuing exposure alerts when discrepancies arise. The system does not rely on static analysis alone; it cross-references runtime telemetry from the journal subsystem with expected behavioral baselines. When a deviation is detected, the monitor flags the specific commit range for immediate review. This approach ensures that security regressions are caught before they reach the main branch.
+
+The design prioritizes minimal overhead to respect the t3.micro load guard. Monitoring tasks run in a low-priority kernel thread, yielding to critical system operations. The advisory engine uses a deterministic state machine to process alerts, avoiding non-deterministic behavior that could complicate debugging. Each alert includes a severity score and a recommended mitigation path, derived from historical incident data.
+
+Integration with the CI system is mandatory. No merge is permitted if the security monitor reports unresolved high-severity alerts. The monitor outputs a structured report that CI parsers can ingest, enabling automated blocking of unsafe commits. This gate ensures that only code with verified security properties advances through the pipeline.
+
+The module also supports manual override for emergency patches, requiring explicit sign-off from two maintainers. This balance between automation and human oversight prevents both false positives from blocking critical fixes and false negatives from slipping through. The design remains extensible, allowing new vulnerability classes to be added without modifying the core monitoring logic. All components are written in freestanding C11, ensuring compatibility with the kernel environment.
