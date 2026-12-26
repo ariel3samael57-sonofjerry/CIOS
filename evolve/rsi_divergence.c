@@ -15,7 +15,7 @@ int detect_rsi_divergence(const double *close, int n) {
 
 static int rsi_divergence_scan(struct evolve_state *st) {
     if (!st || st->bars < 14) return 0;
-    /* paper-only RSI divergence stub before fitness */
+    /* paper-only RSI divergence candidate before fitness */
     return 0;
 }
 

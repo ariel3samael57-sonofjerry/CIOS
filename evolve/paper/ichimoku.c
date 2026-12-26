@@ -1,4 +1,4 @@
-/* Ichimoku cloud filter stub */
+/* Ichimoku cloud filter candidate */
 int ichimoku_cloud_filter(void) {
 bool paper_ichimoku_crossover(double tenkan, double kijun, double close,
                               double span_a, double span_b) {

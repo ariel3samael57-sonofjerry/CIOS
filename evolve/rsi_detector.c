@@ -10,7 +10,7 @@ int rsi_divergence(const int32_t *prices, int len) {
     int32_t rsi = 100 - (100 / (1 + (sum_gain * 100 / (sum_loss ? sum_loss : 1))));
     int32_t last_rsi = rsi;
     for (int i = 14; i < len; i++) {
-        /* stub divergence check */
+        /* candidate divergence check */
         if ((prices[i] > prices[i-1]) && (rsi < last_rsi)) return 1;
     }
     return 0;

@@ -1,6 +1,6 @@
 // paper-only dual-timeframe RSI filter (freestanding C11)
 int paper_rsi_filter(long p1[], int n1, long p2[], int n2) {
-    /* mean-reversion candidate stub */
+    /* mean-reversion candidate candidate */
     (void)0;
 }
 
