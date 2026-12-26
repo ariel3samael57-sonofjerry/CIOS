@@ -1,3 +1,20 @@
+## CIOS-GPU-2 Architecture Specification
+
+Date: 2026-12-25
+
+### 1. Compute Units
+- Dynamic Dataflow Reconfiguration: Falsify by comparing latency to static dataflow.
+- Self-Healing Compute Units: Falsify by injecting faults and measuring recovery time.
+
+### 2. Memory Hierarchy
+- Zero-Copy Memory Hierarchy: Falsify by measuring bandwidth overhead vs standard DMA.
+- SRAM/HBM/near-memory layout for LLM inference/training assist.
+
+### 3. Interconnect/NoC
+- Custom NoC for queue coding and threat detection (Seal/Recon/OTAN).
+
+### 4. Scheduling Model
+- Measurably different from SIMT baseline; avoids NVIDIA/AMD/Intel cloning.
 ## CIOS-GPU-1 Prior-Art and Novelty Map
 
 Date: 2026-12-25
