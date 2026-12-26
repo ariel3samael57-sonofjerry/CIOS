@@ -269,9 +269,15 @@ jobs:
     # defect that broke build.yml twice: PR #4770 and PR #4981 each
     # prepended a second workflow header). PyYAML safe_load silently
     # keeps the last duplicate, so use a loader that raises instead.
+    # Also runs the enforced anti-stub gate (#16970/#17086): stub,
+    # placeholder or comment-only impl diffs fail; protected
+    # contrib/seal + contrib/dolphin diffs need >=50 substantive
+    # added lines and an accompanying test change.
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
@@ -304,3 +310,13 @@ jobs:
                   bad = 1
           sys.exit(bad)
           PY
+      - name: Anti-stub gate (PR diff)
+        if: github.event_name == 'pull_request'
+        run: |
+          python3 tools/anti_stub_gate.py \
+            --base "${{ github.event.pull_request.base.sha }}" \
+            --head "${{ github.sha }}"
+      - name: Anti-stub gate unit tests
+        run: |
+          python3 -m pip install pytest
+          python3 -m pytest tests/test_anti_stub_gate.py -q
