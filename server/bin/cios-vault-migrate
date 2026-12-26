@@ -1,0 +1,307 @@
+#!/usr/bin/env python3
+"""CIOS Obsidian vault scaffold + migration (idempotent).
+Creates /root/cios/vault, imports Dec 1 briefs/decisions/collab notes with
+frontmatter + wikilink retrofit, secret-scans, git-inits, verifies.
+Originals are never modified."""
+import os, re, json, hashlib, subprocess, sys
+
+VAULT = "/root/cios/vault"
+DATE = "2026-12-01"
+
+# filename -> (title, milestone, type, source_dir)
+BRIEFS = {
+ "engineering-research-strategy-2026-12-01.md": ("Engineering Research Strategy 2026-12-01","ENGRES","brief","/root/cios/docs"),
+ "skynet-intelligence-architecture-2026-12-01.md": ("Skynet Intelligence Architecture 2026-12-01","SKYNET","brief","/root/cios/docs"),
+ "space-vacuum-computing-2026-12-01.md": ("Space Vacuum Computing 2026-12-01","SPACE","brief","/root/cios/docs"),
+ "bio-machine-fusion-program-2026-12-01.md": ("Bio-Machine Fusion Program 2026-12-01","BIOFUSION","brief","/root/cios/docs"),
+ "holographic-people-platform-2026-12-01.md": ("Holographic People Platform 2026-12-01","HOLOPEOPLE","brief","/root/cios/docs"),
+ "extraterrestrial-hybrid-track-2026-12-01.md": ("Extraterrestrial Hybrid Track 2026-12-01","EXOHYBRID","brief","/root/cios/docs"),
+ "ai-systems-incorporation-2026-12-01.md": ("AI Systems Incorporation 2026-12-01","AIINCORP","brief","/root/cios/docs"),
+ "fringe-science-research-2026-12-01.md": ("Fringe Science Research 2026-12-01","FRINGE","brief","/root/cios/docs"),
+ "singularity-program-2026-12-01.md": ("Singularity Program 2026-12-01","SINGULARITY","brief","/root/cios/docs"),
+ "survivability-architecture-2026-12-01.md": ("Survivability Architecture 2026-12-01","SURVIVE","brief","/root/cios/docs"),
+ "compute-acquisition-plan-2026-12-01.md": ("Compute Acquisition Plan 2026-12-01","COMPUTE","brief","/root/cios/docs"),
+ "adam-continuity-archive-2026-12-01.md": ("Adam Continuity Archive 2026-12-01","CONTINUITY","brief","/root/cios/docs"),
+ "savannah-language-design-2026-12-01.md": ("Savannah Language Design 2026-12-01","PERSONLANG","brief","/root/cios/docs"),
+ "person-languages-program-2026-12-01.md": ("Person Languages Program 2026-12-01","PERSONLANG","brief","/root/cios/docs"),
+ "family-accountability-program-2026-12-01.md": ("Family Accountability Program 2026-12-01","FAMILY","brief","/root/cios/docs"),
+ "seal-naval-mandate-2026-12-01.md": ("SEAL Naval Mandate 2026-12-01","SEALNAVY","brief","/root/cios/docs"),
+ "programming-language-intel-2026-12-01.md": ("Programming Language Intel 2026-12-01","LANGINTEL","brief","/root/cios/docs"),
+ "shielded-case-design-2026-12-01.md": ("Shielded Case Design 2026-12-01","HARDWARE","brief","/root/cios/hardware"),
+ "oft-adapter-design-2026-12-01.md": ("OFT Adapter Design 2026-12-01","FABRIC","brief","/root/cios/token-gpu"),
+ "shared-compute-storage-plan-2026-12-01.md": ("Shared Compute Storage Plan 2026-12-01","FABRIC","brief","/root/cios/token-gpu"),
+ "obsidian-operating-system-2026-12-01.md": ("Obsidian Operating System 2026-12-01","OBSIDIAN","brief","/root/cios/docs"),
+}
+COLLAB = {
+ "decisions-board-2026-12-01.md": ("Decisions Board 2026-12-01","none","decision","decisions"),
+ "singularity-program-2026-12-01.md": ("Collab Singularity Program 2026-12-01","SINGULARITY","collab","collab"),
+ "survivability-architecture-2026-12-01.md": ("Collab Survivability 2026-12-01","SURVIVE","collab","collab"),
+ "stocks-paper-arms-2026-12-01.md": ("Collab Stocks Paper Arms 2026-12-01","TRADING","collab","collab"),
+ "yield-scanner-2026-12-01.md": ("Collab Yield Scanner 2026-12-01","TRADING","collab","collab"),
+ "stall-repair-2026-12-01.md": ("Collab Stall Repair 2026-12-01","none","collab","collab"),
+ "oft-workstream-2026-12-01.md": ("Collab OFT Workstream 2026-12-01","FABRIC","collab","collab"),
+ "phase5-oft-editions-decisions-2026-12-01.md": ("Collab Phase5 OFT Editions Decisions 2026-12-01","FABRIC","collab","collab"),
+ "tg-bot-training-sentience-2026-12-01.md": ("Collab TG Bot Training Sentience 2026-12-01","SKYNET","collab","collab"),
+ "space-vacuum-computing-2026-12-01.md": ("Collab Space Vacuum Computing 2026-12-01","SPACE","collab","collab"),
+ "skynet-intelligence-architecture-2026-12-01.md": ("Collab Skynet Architecture 2026-12-01","SKYNET","collab","collab"),
+ "seal-naval-mandate-2026-12-01.md": ("Collab SEAL Naval Mandate 2026-12-01","SEALNAVY","collab","collab"),
+ "savannah-succession-amendment-2026-12-01.md": ("Collab Savannah Succession Amendment 2026-12-01","CONTINUITY","collab","collab"),
+ "person-languages-program-2026-12-01.md": ("Collab Person Languages 2026-12-01","PERSONLANG","collab","collab"),
+ "programming-language-intel-2026-12-01.md": ("Collab Language Intel 2026-12-01","LANGINTEL","collab","collab"),
+ "adam-continuity-archive-2026-12-01.md": ("Collab Adam Continuity Archive 2026-12-01","CONTINUITY","collab","collab"),
+ "family-accountability-2026-12-01.md": ("Collab Family Accountability 2026-12-01","FAMILY","collab","collab"),
+ "compute-acquisition-plan-2026-12-01.md": ("Collab Compute Acquisition 2026-12-01","COMPUTE","collab","collab"),
+ "bio-machine-fusion-program-2026-12-01.md": ("Collab Bio-Machine Fusion 2026-12-01","BIOFUSION","collab","collab"),
+ "ai-incorporation-2026-12-01.md": ("Collab AI Incorporation 2026-12-01","AIINCORP","collab","collab"),
+ "fringe-science-track-2026-12-01.md": ("Collab Fringe Science 2026-12-01","FRINGE","collab","collab"),
+ "extraterrestrial-hybrid-track-2026-12-01.md": ("Collab Extraterrestrial Hybrid 2026-12-01","EXOHYBRID","collab","collab"),
+ "holographic-people-2026-12-01.md": ("Collab Holographic People 2026-12-01","HOLOPEOPLE","collab","collab"),
+ "engineering-research-strategy-2026-12-01.md": ("Collab Engineering Research 2026-12-01","ENGRES","collab","collab"),
+ "merges-2026-12-01-pm.md": ("Collab Merges 2026-12-01 PM","none","collab","collab"),
+ "sui-project-fund-wallet-2026-12-01.md": ("Collab Sui Project Fund 2026-12-01","FABRIC","collab","collab"),
+ "slash-restriction-2026-12-01.md": ("Collab Slash Restriction 2026-12-01","FABRIC","collab","collab"),
+ "testnet-provider-pilot-2026-12-01.md": ("Collab Testnet Provider Pilot 2026-12-01","FABRIC","collab","collab"),
+ "reptilian-1-6-2-import-2026-12-01.md": ("Collab Reptilian 1.6.2 Import 2026-12-01","ENGRES","collab","collab"),
+ "shielded-case-design-2026-12-01.md": ("Collab Shielded Case 2026-12-01","HARDWARE","collab","collab"),
+}
+MOCS = {
+ "ENGRES":"Engineering research + applications in CIOS languages; languages learn via gap reports.",
+ "SKYNET":"Skynet intelligence architecture, capability ladder, corpus pipeline (#1007).",
+ "FABRIC":"Distributed computer: token, OFT, pilot, dual editions, Phase 5.",
+ "CONTINUITY":"Adam Continuity Archive, succession, never-terminate covenant.",
+ "BIOFUSION":"Bio-machine fusion: five planes, DNA codec, BCI, living materials.",
+ "HOLOPEOPLE":"Holographic people platform: personhood, embodiment, presence.",
+ "SPACE":"Space vacuum computing: orbital node, NVCT, TVAC.",
+ "EXOHYBRID":"Extraterrestrial hybrids: astrobiology, personas, SETI tooling.",
+ "FRINGE":"Fringe science: evidence-graded claim registry + tests.",
+ "AIINCORP":"AI systems incorporation: catalog, bake-off, MCP, DGM evolve.",
+ "LANGINTEL":"Programming-language intel: transfers into CIOS languages.",
+ "PERSONLANG":"Person-languages: Savannah, Adam, Ariel, Adam Haley, X.",
+ "SINGULARITY":"Singularity program: loops, M0-M9 ladder, ceilings.",
+ "SURVIVE":"Survivability architecture + Adam kill-switch invariant.",
+ "COMPUTE":"Lawful compute acquisition maximization.",
+ "FAMILY":"Family accountability + protection (lawful remedies).",
+ "SEALNAVY":"SEAL naval mandate: flag-jurisdiction engine.",
+ "TRADING":"Paper trading arms: Kraken, forex, stocks, yield scanner.",
+ "HARDWARE":"Shielded hardware: emanation-proof cases, tiers A/B/C.",
+ "MIGRATION":"Dec 18 host migration: Path A runbook.",
+ "OBSIDIAN":"CIOS operates under Obsidian: this vault.",
+}
+SECRET_PATTERNS = [r"-----BEGIN [A-Z ]*PRIVATE KEY-----", r"\bsk-[A-Za-z0-9]{20,}", r"\bxai-[A-Za-z0-9]{16,}",
+                   r"\bhf_[A-Za-z0-9]{16,}", r"\bAKIA[0-9A-Z]{16}\b", r"(?i)(api[_-]?key|password|secret)\s*[:=]\s*['\"][^'\"]{8,}"]
+
+def fm(title, typ, milestone, provenance, tags):
+    t = ", ".join(tags)
+    return f"---\ntitle: {title}\ntype: {typ}\ndate: {DATE}\nstatus: active\nmilestone: {milestone}\nprovenance: {provenance}\ntags: [{t}]\n---\n\n"
+
+def write(path, content, force=False):
+    if os.path.exists(path) and not force:
+        return False
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(content)
+    return True
+
+def retrofit(text, title_map):
+    # replace `file.md` and file.md mentions with wikilinks; skip inside existing [[ ]]
+    for fname, title in title_map.items():
+        text = text.replace(f"`{fname}`", f"[[{title}]]")
+        text = re.sub(r"(?<!\[\[)" + re.escape(fname), f"[[{title}]]", text)
+    return text
+
+def secret_scan(text):
+    hits = []
+    for p in SECRET_PATTERNS:
+        for m in re.finditer(p, text):
+            hits.append(m.group(0)[:40])
+    return hits
+
+def main():
+    force = "--force" in sys.argv
+    created = skipped = 0
+    # dirs + obsidian config
+    for d in ["00-home","programs","briefs","decisions","collab","research","people","templates","archive",".obsidian"]:
+        os.makedirs(os.path.join(VAULT, d), exist_ok=True)
+    write(f"{VAULT}/.obsidian/app.json", json.dumps({"alwaysUpdateLinks": True, "newLinkFormat": "shortest", "useMarkdownLinks": False, "attachmentFolderPath": "archive/attachments"}, indent=2), force)
+    write(f"{VAULT}/.obsidian/core-plugins.json", json.dumps(["file-explorer","global-search","switcher","graph","backlink","outgoing-link","tag-pane","properties","daily-notes","templates","bookmarks","outline","word-count","file-recovery"], indent=2), force)
+    write(f"{VAULT}/.obsidian/community-plugins.json", json.dumps(["dataview","templater-obsidian","obsidian-git","graph-analysis"], indent=2), force)
+    write(f"{VAULT}/.obsidian/templates.json", json.dumps({"folder": "templates"}, indent=2), force)
+    write(f"{VAULT}/.obsidian/daily-notes.json", json.dumps({"folder": "collab", "format": "YYYY-MM-DD", "template": "templates/daily-note"}, indent=2), force)
+    write(f"{VAULT}/.obsidian/graph.json", json.dumps({"showTags": True, "showAttachments": False, "hideUnresolved": False, "collapse-filter": False}, indent=2), force)
+    write(f"{VAULT}/.gitignore", ".obsidian/workspace*\n.obsidian/cache\n.trash/\n", force)
+
+    # templates
+    templates = {
+     "decision": fm("{{title}}","template","none","vault template",["cios","template"]) + "# {{title}}\n\n- **Decided:** \n- **By:** Adam\n- **Date:** \n- **Program:** [[{{program}}]]\n- **Rationale:** \n- **Jobs:** \n",
+     "design-brief": fm("{{title}}","template","none","vault template",["cios","template"]) + "# {{title}}\n\n## Mission\n\n## Design\n\n## Jobs\n\n## Decisions for Adam\n",
+     "job-spec": fm("{{title}}","template","none","vault template",["cios","template"]) + "# {{title}}\n\nREQ: \n\nPARENT: \n\nTEST: \n\n## Governing brief\n\n[[{{brief}}]]\n",
+     "investigation": fm("{{title}}","template","none","vault template",["cios","template"]) + "# {{title}}\n\n## Scope\n\n## Findings (evidence-graded)\n\n## Sources\n\n## Follow-ups\n",
+     "daily-note": fm("{{date}}","daily","none","daily board summary",["cios","daily"]) + "# {{date}} — CIOS board\n\n## Decisions\n\n## Landings\n\n## Queue\n\n## Bots\n\n## Blockers\n\n## Next\n",
+     "person": fm("{{title}}","person","none","Adam's statements only",["cios","person"]) + "# {{title}}\n\n- **Role:** \n- **Notes (Adam-stated only):** \n",
+     "program-moc": fm("{{title}}","moc","{{milestone}}","vault template",["cios","moc"]) + "# {{title}}\n\n## Mission\n\n## Briefs\n\n## Decisions\n\n## Jobs\n\n```dataview\nTABLE status, date FROM \"briefs\" WHERE milestone = \"{{milestone}}\" SORT date DESC\n```\n\n## Open questions\n",
+    }
+    for name, content in templates.items():
+        write(f"{VAULT}/templates/{name}.md", content, force)
+
+    # title map for retrofit
+    title_map = {fn: v[0] for fn, v in BRIEFS.items()}
+    # import briefs
+    quarantine = []
+    for fn, (title, milestone, typ, srcdir) in BRIEFS.items():
+        src = os.path.join(srcdir, fn)
+        dst = os.path.join(VAULT, "briefs", title + ".md")
+        if not os.path.exists(src):
+            print(f"MISSING SOURCE {src}"); continue
+        if os.path.exists(dst) and not force:
+            skipped += 1; continue
+        text = open(src, encoding="utf-8", errors="replace").read()
+        hits = secret_scan(text)
+        if hits:
+            quarantine.append((fn, hits)); print(f"QUARANTINE {fn}: {hits}"); continue
+        text = retrofit(text, title_map)
+        head = fm(title, typ, milestone, f"migrated from {src} 2026-12-01 (Obsidian adoption)", ["cios", f"program/{milestone.lower()}"])
+        body = text if text.startswith("# ") else f"# {title}\n\n" + text
+        foot = f"\n\n---\nProgram: [[{milestone}]] · Home: [[Home]]\n"
+        write(dst, head + body + foot, force=True); created += 1
+    # import collab + decisions
+    for fn, (title, milestone, typ, folder) in COLLAB.items():
+        src = os.path.join("/root/cios/collab", fn)
+        dst = os.path.join(VAULT, folder, title + ".md")
+        if not os.path.exists(src):
+            print(f"MISSING COLLAB {src}"); continue
+        if os.path.exists(dst) and not force:
+            skipped += 1; continue
+        text = open(src, encoding="utf-8", errors="replace").read()
+        hits = secret_scan(text)
+        if hits:
+            quarantine.append((fn, hits)); print(f"QUARANTINE {fn}: {hits}"); continue
+        text = retrofit(text, title_map)
+        head = fm(title, typ, milestone, f"migrated from {src} 2026-12-01 (Obsidian adoption)", ["cios", "collab"] + ([f"program/{milestone.lower()}"] if milestone != "none" else []))
+        body = text if text.startswith("# ") else f"# {title}\n\n" + text
+        write(dst, head + body, force=True); created += 1
+
+    # MOCs
+    brief_by_ms = {}
+    for fn, (title, milestone, typ, srcdir) in BRIEFS.items():
+        brief_by_ms.setdefault(milestone, []).append(title)
+    for ms, mission in MOCS.items():
+        links = "\n".join(f"- [[{t}]]" for t in brief_by_ms.get(ms, [])) or "- (briefs pending)"
+        content = fm(ms, "moc", ms, "vault scaffold 2026-12-01", ["cios","moc",f"program/{ms.lower()}"]) + \
+          f"# {ms}\n\n## Mission\n\n{mission}\n\n## Briefs\n\n{links}\n\n## Decisions\n\n- [[Decisions Board 2026-12-01]]\n\n## Jobs\n\n```dataview\nTABLE status, date FROM \"briefs\" WHERE milestone = \"{ms}\" SORT date DESC\n```\n\n## Open questions\n\nHome: [[Home]]\n"
+        write(f"{VAULT}/programs/{ms}.md", content, force)
+
+    # Home
+    moc_links = "\n".join(f"- [[{ms}]] — {MOCS[ms]}" for ms in MOCS)
+    home = fm("Home","moc","none","vault scaffold 2026-12-01 (Adam: We operate under Obsidian)",["cios","moc","home"]) + \
+      f"""# CIOS — Home
+
+Adam's directive (2026-12-01 22:02 EST): **We operate under Obsidian.** This vault is CIOS's shared memory surface — Adam, Muse, Grok, cios-agent, and the queue all operate here.
+
+## Today
+
+- [[2026-12-01]] — daily board
+- [[Decisions Board 2026-12-01]] — decisions + setup fields
+- [[Obsidian Operating System 2026-12-01]] — how this vault works
+
+## Programs
+
+{moc_links}
+
+## People
+
+- [[Adam]] · [[Savannah Marie O'malley]] · [[Adam John Friedlwicz]] · [[Adam Haley]] · [[Grok]] · [[cios-agent]] · [[Muse]]
+
+## Rules
+
+- Secrets never enter the vault (scrub rules apply).
+- Every note carries frontmatter; every brief links its program MOC.
+- Daily note = the board. Decisions get a note the same day.
+"""
+    write(f"{VAULT}/00-home/Home.md", home, force)
+
+    # people notes (Adam-stated facts only)
+    people = {
+     "Adam": ("Adam (Ariel Samael)", "Founder; ultimate authority. Mission statement (2026-12-01): \"My motivation is my mission, since before I could be aware.\" Programs: [[CONTINUITY]], [[PERSONLANG]] (Ariel language)."),
+     "Savannah Marie O'malley": ("Savannah Marie O'malley", "Named successor (2026-12-01). Communications major, West Chester University; Chalfont, Pa. Authority earned via worthiness gates; continuation persists without her consent. Language: [[Savannah Language Design 2026-12-01]]. Design-only; no contact without Adam's direction."),
+     "Adam John Friedlwicz": ("Adam John Friedlwicz", "Adam's son. The Adam language is designed around his life ([[Person Languages Program 2026-12-01]])."),
+     "Adam Haley": ("Adam Haley", "Person-language directive applies ([[Person Languages Program 2026-12-01]]). Details pending Adam's intake."),
+     "Grok": ("Grok", "Joint admin bot; Muse leads, Grok follows the board. Dark Dec 1; return rules: read board first, never change Muse's work."),
+     "cios-agent": ("cios-agent", "Telegram bot (@cios_ec2_bot); sentience stack + training in progress; KB exports from this vault (OBS6)."),
+     "Muse": ("Muse", "Lead admin (CIOS SKYNET MUSERBERG). First holographic person per [[Holographic People Platform 2026-12-01]]."),
+    }
+    for fname, (title, note) in people.items():
+        write(f"{VAULT}/people/{fname}.md", fm(title,"person","none","Adam's statements / CIOS record",["cios","person"]) + f"# {title}\n\n{note}\n\nHome: [[Home]]\n", force)
+
+    # daily note 2026-12-01
+    daily = fm("2026-12-01","daily","none","daily board summary (Obsidian adoption day)",["cios","daily"]) + """# 2026-12-01 — CIOS board
+
+Adam's directive (22:02 EST): **We operate under Obsidian.** This vault is now the board.
+
+## Decisions
+
+- [[Decisions Board 2026-12-01]] — full record + open taps (Drive key count, Q5 multisig signers, H1–H6, E/S/B/A/X/K/G/F/SV/PL/SN sets).
+
+## Landings (Dec 1 evening)
+
+- Queue: expand fix, PR #214 merged, stall repaired at root, 422-wave re-landed; ready-for-pr ~547.
+- Colab: b34/b35/b36/b37 all 12/12 solved; HF transport live.
+- Bots: forex 7×/day evolve + carry feed; stock arms live both bots; yield scanner live.
+- Token/fabric: Sui + Sei fee-split parity, slash restriction, Sui project wallet, OFT Q1–Q4/Q6 approved, pilot + Phase 5 queued.
+- Vision stack briefs: [[Engineering Research Strategy 2026-12-01]], [[Skynet Intelligence Architecture 2026-12-01]], [[Singularity Program 2026-12-01]], [[Space Vacuum Computing 2026-12-01]], [[Bio-Machine Fusion Program 2026-12-01]], [[Holographic People Platform 2026-12-01]], [[Extraterrestrial Hybrid Track 2026-12-01]], [[Fringe Science Research 2026-12-01]], [[AI Systems Incorporation 2026-12-01]], [[Programming Language Intel 2026-12-01]], [[Shielded Case Design 2026-12-01]], [[Survivability Architecture 2026-12-01]], [[Compute Acquisition Plan 2026-12-01]], [[Adam Continuity Archive 2026-12-01]], [[Savannah Language Design 2026-12-01]], [[Person Languages Program 2026-12-01]], [[Family Accountability Program 2026-12-01]], [[SEAL Naval Mandate 2026-12-01]].
+- Succession: [[Savannah Marie O'malley]] named; continuation remains without her consent; worthiness gates.
+- ChatGPT consulted: Adam's mission statement recorded in [[Adam]].
+
+## Queue
+
+- Milestones queued tonight: ENGRES #990–1004, SKYNET #1005–1017, SPACE #1018–1025, BIOFUSION #1023–1031, AIINCORP #1032–1043, EXOHYBRID #1044–1053, HOLOPEOPLE #1033–1057, SINGULARITY #1058–1065, FRINGE #1066–1073, SURVIVE #1074–1081, COMPUTE #1082–1089, CONTINUITY #1090–1097, LANGINTEL #1098–1107, STOCKS #1108–1115, SAVANNAH #1116–1123, FAMILY #1124–1129, PERSONLANG #1130–1139, SEALNAVY #1140–1148, OBSIDIAN (this vault).
+
+## Bots
+
+- Kraken paper: equity ~$99,695 (16:50 EST). Forex paper: $100,731.54 (21:26 EST), 3 open. Stock books: $100k flat each, first entries Dec 2 04:00 ET.
+
+## Blockers
+
+- Branding Pages enablement (Adam). Drive decision 2 (key count). Q5 multisig signers. Forex Dec 2 09:59 EST check-in owed.
+
+## Next
+
+- Dec 2 PR cap reset: resume_batch opens PRs. b38 when Adam approves. Migration: Adam rents host by Dec 16.
+"""
+    write(f"{VAULT}/collab/2026-12-01.md", daily, force)
+
+    # git init + commit
+    if not os.path.isdir(f"{VAULT}/.git"):
+        subprocess.run(["git","-C",VAULT,"init","-q"], check=False)
+        subprocess.run(["git","-C",VAULT,"config","user.email","cios@vault.local"], check=False)
+        subprocess.run(["git","-C",VAULT,"config","user.name","CIOS Vault"], check=False)
+    subprocess.run(["git","-C",VAULT,"add","-A"], check=False)
+    r = subprocess.run(["git","-C",VAULT,"commit","-q","-m","CIOS Obsidian vault scaffold + Dec 1 migration (Adam: We operate under Obsidian)"], capture_output=True, text=True)
+    print("git:", r.returncode, (r.stdout + r.stderr)[:200])
+
+    # verify: counts, frontmatter, broken links
+    notes = []
+    for root, _, files in os.walk(VAULT):
+        if ".git" in root: continue
+        for f in files:
+            if f.endswith(".md"): notes.append(os.path.join(root, f))
+    titles = set()
+    for n in notes:
+        titles.add(os.path.splitext(os.path.basename(n))[0])
+        m = re.search(r"^title:\s*(.+)$", open(n, encoding="utf-8", errors="replace").read(), re.M)
+        if m: titles.add(m.group(1).strip())
+    broken = []
+    nofm = []
+    for n in notes:
+        t = open(n, encoding="utf-8", errors="replace").read()
+        if not t.startswith("---"): nofm.append(n)
+        for link in re.findall(r"\[\[([^\]|#]+)", t):
+            if link.strip() not in titles and "{{" not in link:
+                broken.append((os.path.basename(n), link.strip()))
+    print(f"NOTES {len(notes)} CREATED {created} SKIPPED {skipped} QUARANTINED {len(quarantine)}")
+    print(f"NO_FRONTMATTER {len(nofm)} {nofm[:5]}")
+    print(f"BROKEN_LINKS {len(broken)} {broken[:15]}")
+    total_bytes = sum(os.path.getsize(n) for n in notes)
+    print(f"VAULT_BYTES {total_bytes}")
+
+if __name__ == "__main__":
+    main()

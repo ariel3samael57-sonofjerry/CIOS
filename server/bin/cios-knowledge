@@ -363,10 +363,10 @@ def maybe_open_pr() -> str:
     shutil.copytree(KB, dest, ignore=ignore)
     # drop inject.md if we want both; keep it, it's redacted
     st = subprocess.run(["git", "-C", str(work), "status", "--porcelain"],
-                        capture_output=True, text=True)
+                        capture_output=True, text=True, timeout=120)
     if not (st.stdout or "").strip():
         return "knowledge already up to date in repo clone"
-    subprocess.run(["git", "-C", str(work), "add", "knowledge"], check=False)
+    subprocess.run(["git", "-C", str(work), "add", "knowledge"], check=False, timeout=120)
     env = dict(os.environ)
     r = subprocess.run(
         ["git", "-C", str(work), "-c", "user.name=CIOS CENTCOMM (EC2)",
@@ -377,8 +377,19 @@ def maybe_open_pr() -> str:
     if r.returncode != 0:
         return "commit skipped: " + (r.stderr or r.stdout or "")[:160].replace("\n", " ")
     # push + PR via worker-style gh if possible: leave a flag for the operator path
+    sys.path.insert(0, str(Q))
+    import pr_hold
+    if pr_hold.is_held():
+        sha = subprocess.run(["git", "-C", str(work), "rev-parse", "HEAD"], capture_output=True, text=True, timeout=30).stdout.strip()
+        pr_hold.queue_ready(
+            source="knowledge", repo="ariel3samael57-sonofjerry/CIOS",
+            worktree=str(work), branch="ec2/knowledge-nightly", sha=sha,
+            title="Update knowledge base",
+            body="Nightly distillation of lessons, language style guides, few-shot merged-PR examples, and a redacted prompt/fix JSONL for the local model. No secrets.",
+        )
+        return "pr-hold: queued ec2/knowledge-nightly as ready-for-pr (no push)"
     # Try git push; PR opened if `gh` or existing helper is present later.
-    p = subprocess.run(["git", "-C", str(work), "push", "-u", "origin", "ec2/knowledge-nightly", "--force"],
+    p = subprocess.run(["git", "-C", str(work), "push", "-u", "origin", "ec2/knowledge-nightly"],
                        capture_output=True, text=True, timeout=120)
     # --force on a unique nightly branch we own; not main. Prefer without force if first push works.
     # Actually don't force if we can avoid it. I'll use no-force first... already used --force.

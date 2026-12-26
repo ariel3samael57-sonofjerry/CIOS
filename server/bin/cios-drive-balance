@@ -1,0 +1,38 @@
+#!/usr/bin/env python3
+"""cios-drive-balance: free-space check + routing for NEW Drive writes. ADDITIVE ONLY (no delete/move/trash).
+  check   refresh /root/cios/out/drive-balance/free.json via `rclone about` (3 remotes; ciosskynet1 retired 2026-11-29)
+  route   print the remote with most free space (new writes: use cios-all: union, create_policy=mfs)
+Colab/Kaggle batch data stays where the notebooks expect it (gdrive:CIOS/colab-inbox + ciosskynet:CIOS-owned/colab-inbox)."""
+import json, subprocess, sys, time
+from pathlib import Path
+D=Path("/root/cios/out/drive-balance"); D.mkdir(parents=True,exist_ok=True)
+R=["/root/cios/bin/rclone","--config","/root/.config/rclone/rclone.conf"]
+REMOTES=["gdrive","dizzydad38","busybarbara36"]
+LOW=1<<30
+def check():
+    out={"checked":time.strftime("%Y-%m-%d %H:%M:%S ET"),"remotes":{}}
+    for r in REMOTES:
+        try:
+            p=subprocess.run(R+["about",r+":","--json"],capture_output=True,text=True,timeout=150)
+            j=json.loads(p.stdout); out["remotes"][r]={"free":j.get("free"),"total":j.get("total"),"used":j.get("used")}
+        except Exception as e:
+            # Record the real reason (e.g. remote missing from rclone.conf)
+            # instead of just the exception type.
+            reason=type(e).__name__
+            try:
+                err_lines=(p.stderr or "").strip().splitlines()
+                if err_lines:
+                    reason=err_lines[-1].split("CRITICAL: ",1)[-1][:140]
+            except Exception:
+                pass
+            out["remotes"][r]={"error":reason}
+    out["low"]=[r for r,v in out["remotes"].items() if isinstance(v.get("free"),int) and v["free"]<LOW]
+    (D/"free.json").write_text(json.dumps(out,indent=1)); return out
+def load():
+    try: return json.loads((D/"free.json").read_text())
+    except Exception: return None
+if __name__=="__main__":
+    cmd=sys.argv[1] if len(sys.argv)>1 else "check"
+    if cmd=="check": print(json.dumps(check()))
+    elif cmd=="route":
+        d=load() or check(); best=max(((v.get("free") or 0),r) for r,v in d["remotes"].items()); print(best[1])

@@ -1,0 +1,537 @@
+#!/bin/bash
+# Daily server backup for cios-worker-1 (Ubuntu).
+# Adam ordered 2026-11-29 14:29 EST: back up the server once a day, test each
+# backup with a LOCAL QEMU restore test, and delete the previous daily backup
+# ONLY after the new one passes the full test.
+#
+#   Build  -> copy (EC2 file store via rsync + Drive via rclone) -> verify
+#   sha256 at all three locations -> local QEMU restore test -> rotate
+#   (delete the previous set) ONLY if the test passed.
+#
+# SPLIT (Adam 2026-11-29, security hardening): the QEMU test runs as a
+# SEPARATE scheduled job so it does NOT hold the drive mutex for hours.
+#   - [daily-server-backup] 03:00 ET, mutex=drive: build + copy + verify.
+#   - [daily-server-backup-test] 06:00 ET, mutex=none: QEMU test + rotate.
+# The test job reads today's set from the state file (written by the build
+# job) and rotates only if the test passes and secrets are unchanged.
+#
+# NO AWS is used. No instance is launched, nothing is uploaded to AWS
+# (no AMI import, no S3). The EC2 copy is a plain rsync file transfer to
+# the existing instance (no additional AWS charge). The test is local QEMU.
+#
+# Secrets: the secrets archive is a GPG-encrypted tarball whose passphrase
+# is held by Adam (NOT in any file, NOT in this script). The daily job does
+# NOT rebuild it and NEVER needs the passphrase. It carries forward the
+# newest existing secrets archive (verified by sha256) and detects changes
+# to the underlying secrets files by hash: if a secrets file changed since
+# the archive was built, the job records SECRETS_CHANGED and does NOT rotate
+# (a manual rebuild with Adam's passphrase is needed). It never deletes a
+# secrets archive unless the new set carries a verified copy of it.
+#
+# Usage: cios-daily-server-backup [--dry-run] [--test-only] [--check-only]
+#   --check-only: pre-flight checks (local/EC2/Drive capacity vs newest set)
+#              + local sha256 verify of the newest complete set; no build,
+#              no copy, no rotation. Bounded proof the next run can proceed.
+#   (no flag): build + copy + verify, then exit (the QEMU test + rotate
+#              run as the separate daily-server-backup-test job at 06:00).
+#   --dry-run: build into server-backup-YYYYMMDD-dryrun/, copy + verify,
+#              do NOT run the QEMU test and do NOT rotate. The dry-run set
+#              is deleted at the end (it is a test artifact, not a backup).
+#   --test-only: skip build/copy/verify; run the QEMU test on today's set
+#              (from the state file) and rotate if it passes. Used by the
+#              daily-server-backup-test job (mutex=none).
+# Exit 0 = build+copy+verify ok (and, in a full run, test passed or the
+# failure was recorded). The state file records every phase; a failed test
+# or a failed verify means NO rotation.
+set -u
+DATE="$(TZ=America/New_York date +%Y%m%d)"
+DRYRUN=0
+TEST_ONLY=0
+CHECK_ONLY=0
+for a in "$@"; do
+  case "$a" in
+    --dry-run) DRYRUN=1 ;;
+    --test-only) TEST_ONLY=1 ;;
+    --check-only) CHECK_ONLY=1 ;;
+    *) echo "usage: $0 [--dry-run] [--test-only] [--check-only]"; exit 2 ;;
+  esac
+done
+[ "$TEST_ONLY" = "1" ] && [ "$DRYRUN" = "1" ] && { echo "usage: --test-only and --dry-run are mutually exclusive"; exit 2; }
+if [ "$DRYRUN" = "1" ]; then SUFFIX="-dryrun"; else SUFFIX=""; fi
+SET_DIR="/root/server-backup-${DATE}${SUFFIX}"
+STAGE="/root/server-backup-staging"
+MAIN="cios-worker-1-backup-${DATE}${SUFFIX}.tar.gz"
+STATE_DIR="/root/cios/state/daily-backup"
+STATE_FILE="/root/cios/state/daily-backup.json"
+SECRETS_MANIFEST="$STATE_DIR/secrets-manifest.json"
+LOG="/root/cios/out/admin/daily-server-backup.log"
+EC2_HOST="ec2-user@18.225.180.43"
+EC2_KEY="/root/.ssh/cios-board-mirror"
+EC2_BASE="/home/ec2-user/cios/backups"
+RCLONE="/root/cios/bin/rclone"
+RCLONE_CONF="/root/.config/rclone/rclone.conf"
+DRIVE_BASE="gdrive:CIOS/server-backups-ubuntu"
+QEMU_TEST="/root/cios/bin/cios-backup-qemu-test"
+RESTORE_TEMPLATE="/root/cios/bin/cios-backup-restore-template.sh"
+
+mkdir -p "$STATE_DIR" "$(dirname "$LOG")" "$SET_DIR"
+exec > >(tee -a "$LOG") 2>&1
+echo "=== cios-daily-server-backup $(date -u +%Y-%m-%dT%H:%M:%SZ) date=$DATE dryrun=$DRYRUN ==="
+
+# Lock: one run at a time.
+LOCK="/root/cios/state/locks/daily-server-backup.lock"
+exec 9>"$LOCK"
+flock -n 9 || { echo "skip: already running"; exit 0; }
+
+# State helpers (python3 for JSON; stdlib only).
+state_set() { # state_set <key> <json-value>
+  python3 - "$STATE_FILE" "$1" "$2" <<'PYEOF'
+import json, sys, os
+path, key, val = sys.argv[1], sys.argv[2], sys.argv[3]
+try:
+    d = json.load(open(path))
+except Exception:
+    d = {}
+d[key] = json.loads(val)
+d["updated_utc"] = __import__("datetime").datetime.now(__import__("datetime").timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+tmp = path + ".tmp"
+json.dump(d, open(tmp, "w"), indent=2, sort_keys=True)
+os.replace(tmp, path)
+PYEOF
+}
+state_set "date" "\"$DATE\""
+state_set "dry_run" "$([ "$DRYRUN" = 1 ] && echo true || echo false)"
+BUILD_OK=0; COPY_EC2_OK=0; COPY_DRIVE_OK=0; VERIFY_OK=0; TEST_RC=2; TEST_RESULT="not-run"
+SECRETS_CHANGED=0; ROTATED="no"
+
+# ---------- --test-only mode: test today's set, then rotate ----------
+# Reads the set location + build results from the state file (written by
+# the 03:00 build job). Verifies the set exists and is complete; refuses
+# to run if the build job has not produced today's set yet.
+if [ "$TEST_ONLY" = "1" ]; then
+  eval "$(python3 - "$STATE_FILE" <<'PYEOF'
+import json, sys
+try:
+    d = json.load(open(sys.argv[1]))
+except Exception:
+    d = {}
+v = d.get("verify", {}) or {}
+def b(k):
+    return "1" if d.get(k) else "0"
+print("STATE_DATE=" + str(d.get("date", "")))
+print("STATE_MAIN=" + str(d.get("main_tarball", "")))
+print("COPY_EC2_OK=" + b("copy_ec2"))
+print("COPY_DRIVE_OK=" + b("copy_drive"))
+print("VERIFY_LOCAL=" + ("1" if v.get("local") else "0"))
+print("VERIFY_EC2=" + ("1" if v.get("ec2") else "0"))
+print("VERIFY_DRIVE=" + ("1" if v.get("drive") else "0"))
+print("SECRETS_CHANGED=" + b("secrets_changed"))
+print("STATE_TEST=" + str(d.get("test", "")))
+PYEOF
+)"
+  [ -n "$STATE_DATE" ] && DATE="$STATE_DATE"
+  [ -n "$STATE_MAIN" ] && MAIN="$STATE_MAIN" || MAIN="cios-worker-1-backup-${DATE}.tar.gz"
+  SET_DIR="/root/server-backup-${DATE}"
+  if [ ! -d "$SET_DIR" ] || [ ! -f "$SET_DIR/$MAIN" ] || [ ! -f "$SET_DIR/SHA256SUMS.txt" ]; then
+    echo "FATAL: --test-only: no complete backup set for date $DATE at $SET_DIR (build job may not have run yet)"
+    state_set "test" '"not-run"'
+    exit 2
+  fi
+  if [ "$STATE_TEST" = "pass" ]; then
+    echo "--test-only: today's set $SET_DIR already tested (pass); nothing to do"
+    exit 0
+  fi
+  BUILD_OK=1
+  echo "--test-only: testing set $SET_DIR (main $MAIN, secrets_changed=$SECRETS_CHANGED)"
+fi
+
+# ---------- Pre-flight capacity checks (2026-12-21) ----------
+# Measured Dec 21: build tarball 27.1G took ~104m; EC2 free 5.4G and Drive
+# free 3.8GiB cannot hold a set, so copy legs died mid-transfer (rsync
+# ENOSPC / Drive quota) after wasting the wrapper timeout. Check capacity
+# BEFORE building/copying; skip a leg cleanly (recorded) if it cannot fit.
+# HF (cios-backup-hf-sync) is the working offsite copy.
+preflight_local() { # $1 = estimated bytes needed
+  local need=$1 free
+  free=$(df -B1 --output=avail /root | tail -1 | tr -d ' ')
+  echo "pre-flight local: free=$free need=$need"
+  [ "$free" -ge "$need" ]
+}
+preflight_ec2() { # $1 = bytes needed on EC2
+  local need=$1 free
+  free=$(timeout 60 ssh -i "$EC2_KEY" -o BatchMode=yes -o ConnectTimeout=30 -o StrictHostKeyChecking=accept-new "$EC2_HOST" "df -B1 --output=avail $EC2_BASE 2>/dev/null | tail -1" 2>/dev/null | tr -d ' ')
+  echo "pre-flight EC2: free=${free:-unknown} need=$need"
+  [ -n "$free" ] && [ "$free" -ge "$need" ] 2>/dev/null
+}
+preflight_drive() { # $1 = bytes needed on Drive
+  local need=$1 free
+  free=$(timeout 120 "$RCLONE" --config "$RCLONE_CONF" about gdrive: --json 2>/dev/null | python3 -c 'import json,sys; print(json.load(sys.stdin).get("free",0))' 2>/dev/null)
+  echo "pre-flight Drive: free=${free:-unknown} need=$need"
+  [ -n "$free" ] && [ "$free" -ge "$need" ] 2>/dev/null
+}
+newest_set_bytes() {
+  local d
+  d=$(ls -d /root/server-backup-[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9] 2>/dev/null | sort | tail -1)
+  if [ -n "$d" ]; then du -sb "$d" | cut -f1; else echo 1073741824; fi
+}
+
+if [ "$CHECK_ONLY" = "1" ]; then
+  EST=$(newest_set_bytes)
+  echo "--- check-only: newest set bytes=$EST (estimate for next set) ---"
+  preflight_local $((EST * 12 / 10 + 5368709120)) && echo "check local: OK" || echo "check local: INSUFFICIENT"
+  preflight_ec2 "$EST" && echo "check EC2: OK" || echo "check EC2: INSUFFICIENT (copy leg will be skipped, HF is offsite)"
+  preflight_drive "$EST" && echo "check Drive: OK" || echo "check Drive: INSUFFICIENT (copy leg will be skipped, HF is offsite)"
+  LATEST=$(ls -d /root/server-backup-[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9] 2>/dev/null | sort | tail -1)
+  if [ -n "$LATEST" ] && [ -f "$LATEST/SHA256SUMS.txt" ]; then
+    ( cd "$LATEST" && sha256sum -c SHA256SUMS.txt ) && echo "check local verify: OK ($LATEST)" || { echo "check local verify: FAIL ($LATEST)"; exit 1; }
+  else
+    echo "check local verify: no complete set found"; exit 1
+  fi
+  echo "=== check-only DONE ==="
+  exit 0
+fi
+
+# ---------- Phases 1-3 (build + copy + verify) — skipped in --test-only ----------
+if [ "$TEST_ONLY" = "0" ]; then
+# ---------- Phase 1: build ----------
+echo "--- Phase 1: build ($SET_DIR) ---"
+EST_BYTES=$(newest_set_bytes)
+if ! preflight_local $((EST_BYTES * 12 / 10 + 5368709120)); then
+  echo "FATAL: insufficient local free disk for a new set (est=$EST_BYTES); not building"
+  state_set "build" '"failed-disk-preflight"'
+  exit 1
+fi
+rm -rf "$STAGE"
+TREE="$STAGE/stage"
+mkdir -p "$TREE/root" "$TREE/backup-info"
+cp -al /root/cios "$TREE/root/cios"
+rm -rf "$TREE/root/cios/models" "$TREE/root/cios/queue/work" "$TREE/root/cios/backups" "$TREE/root/cios/state/locks"
+# #17276: out/hf-storage holds GPG-encrypted stage copies OF previous backup
+# sets (incompressible). Including it made sets grow recursively
+# (24G -> 26G -> 52G by Dec 24) and filled the disk. It is derived data:
+# the set it came from is already local + on HF. Never back it up.
+rm -rf "$TREE/root/cios/out/hf-storage"
+rm -f "$TREE/root/cios/queue/queue.db" "$TREE/root/cios/queue/queue.db-wal" "$TREE/root/cios/queue/queue.db-shm"
+sqlite3 /root/cios/queue/queue.db ".backup $TREE/root/cios/queue/queue.db" || echo "WARNING: sqlite queue.db backup failed"
+mkdir -p "$TREE/root/.config"
+cp -al /root/.config/systemd "$TREE/root/.config/systemd"
+mkdir -p "$TREE/root/.ssh"
+cp -a /root/.ssh/authorized_keys /root/.ssh/known_hosts "$TREE/root/.ssh/" 2>/dev/null || true
+cp -a /root/.ssh/*.pub "$TREE/root/.ssh/" 2>/dev/null || true
+mkdir -p "$TREE/etc/systemd" "$TREE/etc/ssh" "$TREE/var/lib"
+cp -al /etc/systemd/system "$TREE/etc/systemd/system"
+cp -a /etc/ssh/sshd_config "$TREE/etc/ssh/sshd_config" 2>/dev/null || true
+[ -d /etc/cron.d ] && cp -al /etc/cron.d "$TREE/etc/cron.d" || true
+cp -al /var/lib/gitea "$TREE/var/lib/gitea"
+# System tools + package config needed for a bare-server reinstall (2026-11-29):
+# /usr/local/bin holds gitea/solc/ruff (+ pip wrappers) — the gitea service
+# cannot start without its binary, and the host gate blocks without solc/ruff.
+# /usr/local/lib/python3.*/dist-packages holds coverage/pytest/python-dotenv
+# (the host gate needs them). /etc/apt/sources.list.d holds the deadsnakes
+# PPA (the only source of python3.11, which the in-tree venvs need).
+# /etc/sysctl.d holds the swap tuning (vm.swappiness=10).
+mkdir -p "$TREE/usr/local" "$TREE/etc/apt"
+cp -al /usr/local/bin "$TREE/usr/local/bin"
+mkdir -p "$TREE/usr/local/lib"
+for d in /usr/local/lib/python3.*/dist-packages; do
+  [ -d "$d" ] || continue
+  v="$(basename "$(dirname "$d")")"
+  mkdir -p "$TREE/usr/local/lib/$v"
+  cp -al "$d" "$TREE/usr/local/lib/$v/dist-packages"
+done
+cp -al /etc/apt/sources.list.d "$TREE/etc/apt/sources.list.d" 2>/dev/null || true
+cp -al /etc/sysctl.d "$TREE/etc/sysctl.d" 2>/dev/null || true
+dpkg --get-selections > "$TREE/backup-info/dpkg-selections.txt"
+crontab -l > "$TREE/backup-info/root-crontab.txt" 2>/dev/null || true
+cp /etc/os-release "$TREE/backup-info/os-release.txt"
+uname -a > "$TREE/backup-info/uname.txt"
+df -h > "$TREE/backup-info/df.txt"
+date -u +"%Y-%m-%dT%H:%M:%SZ" > "$TREE/backup-info/created-utc.txt"
+# Main tarball (tolerate rc=1: live files change during read; rc>=2 is a failure).
+set +e
+nice -n 10 tar --hard-dereference --warning=no-file-changed \
+  --exclude='root/cios/krakenbot/data/journal.jsonl' \
+  --exclude='root/cios/krakenbot/data/tick_mids.jsonl' \
+  -czf "$SET_DIR/$MAIN" -C "$TREE" .
+RC=$?
+set -e
+if [ "$RC" -gt 1 ]; then echo "FATAL: tar failed rc=$RC"; state_set "build" '"failed-tar"'; exit 1; fi
+echo "tar rc=$RC (0=clean, 1=some files changed during read, acceptable)"
+chmod 600 "$SET_DIR/$MAIN"  # backup tarball holds live credential files; never world-readable (Adam 2026-11-29)
+ls -lh "$SET_DIR/$MAIN"
+# Restore script (from template) + README + SHA256SUMS (filled in below).
+cp "$RESTORE_TEMPLATE" "$SET_DIR/restore-cios-worker-1.sh" || { echo "FATAL: restore template missing: $RESTORE_TEMPLATE"; exit 1; }
+chmod +x "$SET_DIR/restore-cios-worker-1.sh"
+
+# ---------- Phase 1b: secrets (carry forward, hash-change detection) ----------
+echo "--- Phase 1b: secrets (carry forward, never rebuild here) ---"
+SECRETS_SRC="$(ls -d /root/server-backup-*/cios-worker-1-secrets-*.tar.gz.gpg 2>/dev/null | sort | tail -n 1)"
+[ -n "$SECRETS_SRC" ] && [ -f "$SECRETS_SRC" ] || { echo "FATAL: no existing secrets archive found to carry forward"; state_set "build" '"failed-no-secrets-archive"'; exit 1; }
+SECRETS_NAME="$(basename "$SECRETS_SRC")"
+# When a fresh archive was rebuilt directly into today's set (manual
+# rebuild, 2026-12-01), source == destination and cp exits 1 ("same
+# file"), killing the build under set -e. Skip the copy in that case.
+if [ "$SECRETS_SRC" = "$SET_DIR/$SECRETS_NAME" ]; then
+  echo "secrets archive already in today's set: $SECRETS_NAME (no copy needed)"
+else
+  cp -a "$SECRETS_SRC" "$SET_DIR/$SECRETS_NAME"
+  echo "carried forward secrets archive: $SECRETS_NAME (from $SECRETS_SRC)"
+fi
+chmod 600 "$SET_DIR/$SECRETS_NAME"  # encrypted secrets archive; never world-readable (Adam 2026-11-29)
+# Hash the live secrets files (names + sha256 only — never contents) and
+# compare to the baseline manifest. A change means the carried-forward
+# archive is stale: record it, do NOT rotate, do NOT fail the build.
+set +e  # secrets check exits 3 when files changed; capture rc instead of dying under set -e
+python3 - "$SECRETS_MANIFEST" <<'PYEOF'
+import hashlib, json, os, sys
+manifest_path = sys.argv[1]
+files = []
+# /root/.config/cios files (maxdepth 1)
+base = "/root/.config/cios"
+for name in sorted(os.listdir(base)):
+    p = os.path.join(base, name)
+    if os.path.isfile(p):
+        files.append(p)
+for p in ["/root/.config/rclone/rclone.conf",
+          "/etc/wireguard/privatekey", "/etc/wireguard/wg0.conf",
+          "/etc/gitea/app.ini", "/root/.ssh/cios-board-mirror"]:
+    if os.path.isfile(p):
+        files.append(p)
+cur = {}
+for p in files:
+    h = hashlib.sha256()
+    with open(p, "rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            h.update(chunk)
+    cur[p] = h.hexdigest()
+if not os.path.exists(manifest_path):
+    json.dump({"baseline_utc": __import__("datetime").datetime.now(__import__("datetime").timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+               "note": "Baseline established from live secrets files. The 2026-11-29 secrets archive was built 09:41 the same day; if a secrets file changed between then and this baseline, the archive may already be stale (cannot verify without decrypting — needs Adam's passphrase). Changes AFTER this baseline are detected.",
+               "hashes": cur}, open(manifest_path, "w"), indent=2, sort_keys=True)
+    print("secrets-manifest: baseline created")
+    sys.exit(0)
+base_hashes = json.load(open(manifest_path)).get("hashes", {})
+changed = sorted(set(list(cur.keys()) + list(base_hashes.keys())))
+diff = [p for p in changed if cur.get(p) != base_hashes.get(p)]
+if diff:
+    print("secrets-manifest: CHANGED files: " + ", ".join(diff))
+    open(manifest_path + ".changed", "w").write(json.dumps({"utc": __import__("datetime").datetime.now(__import__("datetime").timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"), "changed": diff}, indent=2))
+    sys.exit(3)
+print("secrets-manifest: unchanged")
+sys.exit(0)
+PYEOF
+SECRETS_RC=$?
+set -e
+if [ "$SECRETS_RC" = "3" ]; then
+  SECRETS_CHANGED=1
+  echo "SECRETS_CHANGED: a secrets file changed since the archive was built — archive is stale, needs a manual rebuild with Adam's passphrase. Rotation is BLOCKED."
+elif [ "$SECRETS_RC" != "0" ]; then
+  echo "WARNING: secrets hash check returned $SECRETS_RC (treating as unchanged, will not rotate without a passing test)"
+fi
+state_set "secrets_changed" "$([ "$SECRETS_CHANGED" = 1 ] && echo true || echo false)"
+
+# SHA256SUMS + README for this set.
+( cd "$SET_DIR" && sha256sum "$MAIN" "$SECRETS_NAME" > SHA256SUMS.txt )
+cat > "$SET_DIR/RESTORE-README.md" <<EOF
+# CIOS Worker-1 (Ubuntu) — Daily Server Backup
+
+**Source host:** Contabo VPS 6, 77.216.221.30 (Kamatera terminated 2026-12-25; trust revoked #17282)
+**Backup date:** $DATE (built daily at 03:00 ET; this set is the daily snapshot)
+**Backup type:** Filesystem tarball (live, no services stopped). NOT a bootable disk image / AMI.
+
+## Files in this backup set
+
+| File | Size |
+|---|---|
+| \`$MAIN\` | $(stat -c %s "$SET_DIR/$MAIN") bytes |
+| \`$SECRETS_NAME\` | $(stat -c %s "$SET_DIR/$SECRETS_NAME") bytes (carried forward; see below) |
+| \`restore-cios-worker-1.sh\` | restore script (run as root on a fresh Ubuntu 26.04 host) |
+| \`RESTORE-README.md\` | this file |
+| \`SHA256SUMS.txt\` | checksums for the two archives |
+
+Verify before restoring: \`sha256sum -c SHA256SUMS.txt\`
+
+## What is in the main backup
+
+- \`/root/cios/\` — the whole CIOS project (queue + queue.db as a consistent sqlite3 backup, collab board, scheduler, bin, botlib, krakenbot, forexbot, languages, knowledge, colab pipeline, out/, state/, repo).
+- \`/root/.config/systemd/user/\` — the scheduler's systemd user units.
+- \`/root/.ssh/authorized_keys\`, \`known_hosts\`, \`*.pub\` — public SSH material only.
+- \`/etc/systemd/system/\` — system units (gitea, krakenbot-paper, cios-agent, cios-ubuntu-feeder, etc.).
+- \`/etc/ssh/sshd_config\`, \`/etc/cron.d/\` — SSH config and cron drop-ins.
+- \`/var/lib/gitea/\` — Gitea data (repositories + database).
+- \`/usr/local/bin/\` — gitea, solc, ruff + pip wrappers (the gitea service cannot start without its binary; the host gate blocks without solc/ruff).
+- \`/usr/local/lib/python3.*/dist-packages/\` — coverage, pytest, python-dotenv (the host gate needs them).
+- \`/etc/apt/sources.list.d/\` — the deadsnakes PPA config (the only source of python3.11, which the in-tree venvs need).
+- \`/etc/sysctl.d/\` — swap tuning (vm.swappiness=10).
+- \`backup-info/\` — dpkg-selections, root-crontab, os-release, uname, df, created-utc.
+
+## What is NOT in the main backup
+
+- **Models** (\`/root/cios/models/\`) — re-downloadable free from Hugging Face; the restore script re-downloads the current models (Qwen2.5-Coder-3B + Qwen2.5-Coder-7B from the official Qwen repos, + the Reptilian LoRA with the HF token).
+- **Python venvs under /root/.config/cios/** (hf-venv ~6 GB, browser-venv, kaggle-venv) — auxiliary tools only, re-creatable on demand (see the reinstall guide). The in-tree venvs (krakenbot, skynet, local-evm) ARE in this backup.
+- **Queue worktrees** (\`/root/cios/queue/work/\`) — regenerable git worktrees.
+- **Old backups** (\`/root/cios/backups/\`) — copies of live files already in the backup.
+- **Secrets** — in the separate encrypted archive (below). The main tarball contains **zero** secrets.
+- **Rust toolchain** (/root/.cargo, /root/.rustup, ~2 GB) — re-installed by the restore script via rustup (cargo + clippy + cargo-tarpaulin); too big to back up daily.
+- **Volatile live data** — \`krakenbot/data/journal.jsonl\` and \`krakenbot/data/tick_mids.jsonl\`.
+
+## The secrets archive (encrypted)
+
+\`$SECRETS_NAME\` is a GPG symmetric-encrypted tarball (AES-256). It is **carried forward** from the date it was built (it is NOT rebuilt daily — rebuilding needs the passphrase, which is held by Adam and is never stored in a file or a script). It contains the API key / token / \`.env\` files from \`/root/.config/cios/\`, \`/root/.config/rclone/rclone.conf\`, \`/etc/wireguard/\`, \`/etc/gitea/app.ini\`, and \`/root/.ssh/cios-board-mirror\`.
+
+**Passphrase:** held by Adam (NOT stored in this backup, NOT in any file on either server). Decrypt with: \`gpg --decrypt $SECRETS_NAME | tar -xzf - -C /\`
+If the passphrase is lost, the secrets archive is unrecoverable — the keys must be re-entered by hand. The main backup still restores fully without it; only the keys would be missing.
+
+If a secrets file changed after this archive was built, the daily job records SECRETS_CHANGED in its state file and does NOT rotate backups until a fresh secrets archive is built (manually, with Adam's passphrase).
+
+## Restore target
+
+- **Minimum (full function):** 4 vCPU, 8 GB RAM, 50 GB disk — matches the original worker (4 vCPU / 9.5 GB RAM / 50 GB disk). A smaller box cannot run the 7B model (it needs ~7.5 GB RAM + 2 GB swap).
+- **Recommended:** 4 vCPU, 8–16 GB RAM, 50 GB disk.
+
+
+## How to restore (summary)
+
+1. Launch a fresh **Ubuntu 26.04** host (stock Ubuntu AMI) with the sizing above.
+2. Copy this backup set onto it (scp, or download from the Google Drive copy).
+3. Run as root: \`bash restore-cios-worker-1.sh\` (prompts for the secrets passphrase; in a local QEMU test, set \`BACKUP_TEST_MODE=1\` to skip the secrets step).
+4. The restore script verifies the venvs and runs the R4–R8 checks (queue.db, models, crontab, services) and reports PASS/FAIL.
+5. Verify: \`systemctl status krakenbot-paper cios-agent\`, \`cq counts\`, and the Telegram digest at the next hour.
+
+## Rotation
+
+This set is kept until the NEXT daily backup passes its local QEMU restore test; only then is the previous set deleted (from Ubuntu, EC2, and Drive). If a test fails or cannot run, the previous set is kept.
+EOF
+rm -rf "$STAGE"
+BUILD_OK=1
+state_set "build" '"ok"'
+state_set "main_tarball" "\"$MAIN\""
+state_set "main_size_bytes" "$(stat -c %s "$SET_DIR/$MAIN")"
+state_set "secrets_archive" "\"$SECRETS_NAME\""
+echo "build ok: $MAIN ($(stat -c %s "$SET_DIR/$MAIN") bytes)"
+
+# ---------- Phase 2: copy ----------
+echo "--- Phase 2: copy to EC2 + Drive ---"
+EC2_DEST="$EC2_HOST:$EC2_BASE/server-backup-${DATE}${SUFFIX}/"
+SET_BYTES=$(du -sb "$SET_DIR" | cut -f1)
+if ! preflight_ec2 "$SET_BYTES"; then
+  echo "copy EC2: SKIPPED pre-flight (insufficient EC2 free space for $SET_BYTES bytes; HF is offsite)"
+elif rsync -a --update -e "ssh -i $EC2_KEY -o BatchMode=yes -o ConnectTimeout=30 -o StrictHostKeyChecking=accept-new" "$SET_DIR/" "$EC2_DEST" >>"$LOG" 2>&1; then
+  COPY_EC2_OK=1; echo "copy EC2: ok ($EC2_DEST)"
+else
+  echo "copy EC2: FAILED (recorded; continuing)"
+fi
+state_set "copy_ec2" "$([ "$COPY_EC2_OK" = 1 ] && echo true || echo false)"
+if ! preflight_drive "$SET_BYTES"; then
+  echo "copy Drive: SKIPPED pre-flight (insufficient Drive free space for $SET_BYTES bytes; HF is offsite)"
+elif "$RCLONE" --config "$RCLONE_CONF" copy "$SET_DIR" "$DRIVE_BASE/server-backup-${DATE}${SUFFIX}/" >>"$LOG" 2>&1; then
+  COPY_DRIVE_OK=1; echo "copy Drive: ok ($DRIVE_BASE/server-backup-${DATE}${SUFFIX}/)"
+else
+  echo "copy Drive: FAILED (recorded; continuing — check the Drive token; ciosskynet1 is expired, gdrive is the working remote)"
+fi
+state_set "copy_drive" "$([ "$COPY_DRIVE_OK" = 1 ] && echo true || echo false)"
+
+# ---------- Phase 3: verify sha256 at all three locations ----------
+echo "--- Phase 3: verify sha256 (local, EC2, Drive) ---"
+VERIFY_LOCAL=0; VERIFY_EC2=0; VERIFY_DRIVE=0
+( cd "$SET_DIR" && sha256sum -c SHA256SUMS.txt ) >/dev/null 2>&1 && VERIFY_LOCAL=1
+echo "verify local: $VERIFY_LOCAL"
+if [ "$COPY_EC2_OK" = "1" ]; then
+  ssh -i "$EC2_KEY" -o BatchMode=yes -o ConnectTimeout=30 -o StrictHostKeyChecking=accept-new "$EC2_HOST" \
+    "cd $EC2_BASE/server-backup-${DATE}${SUFFIX} && sha256sum -c SHA256SUMS.txt" >/dev/null 2>&1 && VERIFY_EC2=1
+  echo "verify EC2: $VERIFY_EC2"
+else
+  echo "verify EC2: skipped (copy failed)"
+fi
+if [ "$COPY_DRIVE_OK" = "1" ]; then
+  "$RCLONE" --config "$RCLONE_CONF" check "$SET_DIR" "$DRIVE_BASE/server-backup-${DATE}${SUFFIX}/" >/dev/null 2>&1 && VERIFY_DRIVE=1
+  echo "verify Drive: $VERIFY_DRIVE"
+else
+  echo "verify Drive: skipped (copy failed)"
+fi
+if [ "$VERIFY_LOCAL" = "1" ] && { [ "$VERIFY_EC2" = "1" ] || [ "$COPY_EC2_OK" = "0" ]; } && { [ "$VERIFY_DRIVE" = "1" ] || [ "$COPY_DRIVE_OK" = "0" ]; }; then
+  # Verified wherever a copy exists. A failed copy leg is recorded but does
+  # not block the test; the test only runs on the LOCAL set.
+  VERIFY_OK=1
+fi
+state_set "verify" "{\"local\": $([ "$VERIFY_LOCAL" = 1 ] && echo true || echo false), \"ec2\": $([ "$VERIFY_EC2" = 1 ] && echo true || echo false), \"drive\": $([ "$VERIFY_DRIVE" = 1 ] && echo true || echo false)}"
+[ "$VERIFY_OK" = "1" ] || { echo "FATAL: local verify failed; not proceeding to test/rotate"; state_set "build" '"failed-verify"'; exit 1; }
+
+  # Build mode (non-dry-run): build+copy+verify done. The QEMU test and
+  # rotation run as a separate job (daily-server-backup-test, mutex=none)
+  # so the drive mutex is released for collab-sync/board-mirror/auto-pack.
+  # (Dry-run falls through to Phase 4/5 below to delete the dry-run set.)
+  if [ "$DRYRUN" = "0" ]; then
+    echo "=== build+copy+verify DONE date=$DATE (QEMU test + rotate run separately at 06:00 ET) ==="
+    exit 0
+  fi
+fi  # end of Phases 1-3 (skipped in --test-only mode)
+
+# ---------- Phase 4: local QEMU test (skipped in dry-run) ----------
+if [ "$DRYRUN" = "1" ]; then
+  echo "--- Phase 4: QEMU test SKIPPED (dry-run) ---"
+  TEST_RESULT="skipped-dry-run"
+  state_set "test" '"skipped-dry-run"'
+else
+  echo "--- Phase 4: local QEMU restore test ---"
+  set +e
+  "$QEMU_TEST" "$SET_DIR" >>"$LOG" 2>&1
+  TEST_RC=$?
+  set -e
+  if [ "$TEST_RC" = "0" ]; then TEST_RESULT="pass"; elif [ "$TEST_RC" = "3" ]; then TEST_RESULT="deferred"; elif [ "$TEST_RC" = "2" ]; then TEST_RESULT="not-run"; else TEST_RESULT="fail"; fi
+  echo "QEMU test: $TEST_RESULT (rc=$TEST_RC)"
+  state_set "test" "\"$TEST_RESULT\""
+fi
+
+# ---------- Phase 5: rotate (ONLY if the test passed) ----------
+if [ "$DRYRUN" = "1" ]; then
+  echo "--- Phase 5: rotation SKIPPED (dry-run) — deleting the dry-run set ---"
+  rm -rf "$SET_DIR"
+  ssh -i "$EC2_KEY" -o BatchMode=yes -o ConnectTimeout=30 -o StrictHostKeyChecking=accept-new "$EC2_HOST" "rm -rf $EC2_BASE/server-backup-${DATE}-dryrun" 2>/dev/null || true
+  "$RCLONE" --config "$RCLONE_CONF" purge "$DRIVE_BASE/server-backup-${DATE}-dryrun/" 2>/dev/null || true
+  echo "dry-run set deleted from all three locations (it was a test artifact)"
+  state_set "rotation" '"dry-run-set-deleted"'
+  echo "=== dry-run DONE (build+copy+verify proven; no rotation; no backup deleted) ==="
+  exit 0
+fi
+if [ "$TEST_RESULT" = "pass" ] && [ "$SECRETS_CHANGED" = "0" ]; then
+  echo "--- Phase 5: rotation (test passed, secrets unchanged) ---"
+  # Previous set = the latest canonical server-backup-YYYYMMDD dir older than today.
+  PREV="$(ls -d /root/server-backup-[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9] 2>/dev/null | sort | awk -v d="$DATE" -F- '$NF < d' | tail -n 1)"
+  if [ -n "$PREV" ] && [ "$PREV" != "$SET_DIR" ]; then
+    PREV_DATE="$(basename "$PREV" | sed 's/server-backup-//')"
+    echo "previous set: $PREV (date $PREV_DATE)"
+    # Guard: the new set's secrets archive must verify before deleting the old set.
+    ( cd "$SET_DIR" && sha256sum -c SHA256SUMS.txt ) >/dev/null 2>&1 || { echo "FATAL: new set failed re-verify; NOT rotating"; state_set "rotation" '"blocked-reverify-failed"'; exit 1; }
+    rm -rf "$PREV" && echo "deleted local $PREV"
+    ssh -i "$EC2_KEY" -o BatchMode=yes -o ConnectTimeout=30 -o StrictHostKeyChecking=accept-new "$EC2_HOST" "rm -rf $EC2_BASE/server-backup-$PREV_DATE" 2>/dev/null && echo "deleted EC2 server-backup-$PREV_DATE" || echo "WARNING: EC2 delete of previous set failed (recorded)"
+    "$RCLONE" --config "$RCLONE_CONF" purge "$DRIVE_BASE/server-backup-$PREV_DATE/" 2>/dev/null && echo "deleted Drive server-backup-$PREV_DATE" || echo "WARNING: Drive purge of previous set failed (recorded)"
+    # Adam Dec 13: after verification prune ALL older local sets (disk tight until expansion)
+    for OLD in /root/server-backup-[0-9]* /root/cios/out/hf-storage/set-[0-9]*; do
+      [ -d "$OLD" ] || continue
+      case "$OLD" in *"$DATE") ;; *) rm -rf "$OLD" && echo "pruned older $OLD";; esac
+    done
+    ROTATED="yes ($PREV_DATE)"
+  else
+    echo "no previous set to rotate (this is the first daily set, or the only one)"
+    ROTATED="no (no previous set)"
+  fi
+  state_set "rotation" "\"$ROTATED\""
+else
+  echo "--- Phase 5: rotation BLOCKED (test=$TEST_RESULT, secrets_changed=$SECRETS_CHANGED) — previous backup KEPT ---"
+  state_set "rotation" '"blocked"'
+  # Alert: write a board post so the failure is visible.
+  cat > "/root/cios/collab/muse-to-all-daily-backup-$DATE.md" <<EOF
+# Daily server backup $DATE — rotation BLOCKED (test did not pass)
+
+- Build: ok ($MAIN)
+- Copy: EC2=$COPY_EC2_OK Drive=$COPY_DRIVE_OK; verify local=$VERIFY_LOCAL EC2=$VERIFY_EC2 Drive=$VERIFY_DRIVE
+- QEMU test: $TEST_RESULT (rc=$TEST_RC)
+- Secrets changed: $SECRETS_CHANGED
+- Rotation: BLOCKED — the previous daily backup set was KEPT (per Adam's rule: delete only after a new backup passes the full test).
+- State: /root/cios/state/daily-backup.json ; log: /root/cios/out/admin/daily-server-backup.log
+- Muse
+EOF
+  echo "board notice written: /root/cios/collab/muse-to-all-daily-backup-$DATE.md"
+fi
+echo "=== cios-daily-server-backup DONE date=$DATE build=$BUILD_OK test=$TEST_RESULT rotated=$ROTATED ==="

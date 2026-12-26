@@ -1,0 +1,8 @@
+[Unit]
+Description=CIOS PR status reconciliation DB vs GitHub (job 17281, audit F6)
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 /root/cios/queue/pr_hold.py --reconcile --threshold 50
+TimeoutStartSec=900

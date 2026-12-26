@@ -1,0 +1,13 @@
+[Unit]
+Description=CIOS government IP ban (nft table inet cios_govban)
+After=network-pre.target ufw.service
+Wants=network-pre.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/sbin/nft -f /root/cios/security/cios-govban.nft
+ExecStop=/usr/sbin/nft delete table inet cios_govban
+
+[Install]
+WantedBy=multi-user.target

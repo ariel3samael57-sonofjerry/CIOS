@@ -1,0 +1,9 @@
+# SEAL SIEGE software-intel signature PROPOSALS - gated, not auto-deployed
+alert tls any any -> any any (msg:"SEAL-SWINTEL zgrab2 JA3"; ja3.hash; content:"7c1e207beb00684bbbe144f1b0abe1d5"; sid:9100001; rev:1;)
+alert http any any -> any any (msg:"SEAL-SWINTEL zgrab UA"; http.user_agent; content:"zgrab"; sid:9100002; rev:1;)
+alert http any any -> any any (msg:"SEAL-SWINTEL Vite fs traversal"; http.uri; content:"/@fs/"; sid:9100003; rev:1;)
+alert http any any -> any any (msg:"SEAL-SWINTEL git config probe"; http.uri; content:"/.git/config"; sid:9100004; rev:1;)
+alert tcp any any -> any 3389 (msg:"SEAL-SWINTEL RDP X224 probe"; content:"|03 00 00 13 0e e0|"; sid:9100005; rev:1;)
+alert tcp any any -> any 23 (msg:"SEAL-SWINTEL telnet IAC DO ECHO"; content:"|ff fd 01|"; sid:9100006; rev:1;)
+alert tcp any any -> any any (msg:"SEAL-SWINTEL WebLogic T3"; content:"t3 12.1.2"; sid:9100007; rev:1;)
+alert http any any -> any any (msg:"SEAL-SWINTEL Xpanse UA"; http.user_agent; content:"Cortex-Xpanse"; sid:9100008; rev:1;)

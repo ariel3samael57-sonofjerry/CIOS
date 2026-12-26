@@ -1,0 +1,6 @@
+[Unit]
+Description=CIOS gov-ban Tor exit refresh
+After=network-online.target cios-govban.service
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 /root/cios/security/torvpn_refresh.py --tor --sec-dir /root/cios/security

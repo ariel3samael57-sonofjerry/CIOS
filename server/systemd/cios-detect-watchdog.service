@@ -1,0 +1,5 @@
+[Unit]
+Description=CIOS detect timer watchdog (self-heal manual stops)
+[Service]
+Type=oneshot
+ExecStart=/bin/bash /root/cios/security/detect/detect-timer-watchdog.sh

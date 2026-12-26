@@ -1,0 +1,20 @@
+// DIMENSION CORE PQC library tests — verdict controls.
+use "pqc_lib.seal";
+
+fn main() -> Unit {
+    assert_eq(ssh_kex_verdict(1, 1, 0), "hybrid-partial|sntrup761-hybrid-preferred-mlkem-pending-openssh");
+    assert_eq(ssh_kex_verdict(0, 0, 0), "classical-exposed|no-pq-kex");
+    assert_eq(ssh_kex_verdict(1, 1, 1), "hybrid-partial|mlkem-available-not-yet-pinned");
+    assert_eq(ssh_cipher_verdict(1, 1, 1), "hybrid-partial|aes128-present-prune-for-grover-margin");
+    assert_eq(ssh_cipher_verdict(0, 1, 0), "pq-ready|chacha20-poly1305");
+    assert_eq(wireguard_verdict(0, 4), "classical-exposed|x25519-only-hndl");
+    assert_eq(wireguard_verdict(4, 4), "hybrid-partial|psk-on-all-peers-rosenpass-next");
+    assert_eq(wireguard_verdict(2, 4), "classical-exposed|psk-partial-hndl");
+    assert_eq(tls_verdict(1, 1, 1, 1), "hybrid-partial|mlkem-library-hybrid-group-available-cert-classical");
+    assert_eq(backup_verdict(4096, 1), "classical-exposed|rsa-key-transport-hndl-stored-ciphertext");
+    assert_eq(dnssec_verdict(1, 1), "hybrid-partial|validation-on-root-classical-ecosystem");
+    assert_eq(dnssec_verdict(0, 1), "classical-exposed|validation-off");
+    assert_eq(score_of("pq-ready|x"), 2);
+    assert_eq(score_of("classical-exposed|x"), 0);
+    print("pqc_lib tests: all passed");
+}

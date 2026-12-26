@@ -1,0 +1,41 @@
+#!/bin/bash
+# Enable, disable, or show Grok-owned cios-scheduler timers.
+# Does not touch Muse Phase 1 timers, evolve, watchdog, or start-paper.
+set -euo pipefail
+JOBS=(dev-cycle queue-scores queue-planner daily-summary nightly-sync
+      self-improve postmortem report-drive research self-dev
+      self-dev-watch intel-web intel-macro)
+TIMERS=()
+for j in "${JOBS[@]}"; do
+  TIMERS+=("cios-${j}.timer")
+done
+
+usage() {
+  echo "usage: cios-grok-timers status|enable|disable|start|stop|list" >&2
+  exit 2
+}
+
+[ "${1:-}" = "" ] && usage
+cmd="$1"
+
+case "$cmd" in
+  status|list)
+    systemctl --user list-timers --all --no-pager "${TIMERS[@]}" cios-grok.target 2>/dev/null || \
+      systemctl --user list-timers --all --no-pager | grep -E 'cios-(dev-cycle|queue-scores|queue-planner|daily-summary|nightly-sync|self-improve|postmortem|report-drive|research|self-dev|self-dev-watch|intel-web|intel-macro)' || true
+    echo
+    systemctl --user is-enabled cios-grok.target 2>/dev/null || true
+    systemctl --user is-active cios-grok.target 2>/dev/null || true
+    ;;
+  enable|start)
+    systemctl --user enable --now "${TIMERS[@]}"
+    systemctl --user enable --now cios-grok.target
+    systemctl --user list-timers --all --no-pager | grep -E 'cios-' || true
+    ;;
+  disable|stop)
+    # stop/disable only Grok timers + target; leave Muse Phase 1 alone
+    systemctl --user disable --now "${TIMERS[@]}" cios-grok.target
+    ;;
+  *)
+    usage
+    ;;
+esac

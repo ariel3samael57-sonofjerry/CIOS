@@ -1,0 +1,10 @@
+[Unit]
+Description=CIOS System Service Report weekly deep report Sundays 08:00 ET
+
+[Timer]
+OnCalendar=Sun *-*-* 08:00:00 America/New_York
+Persistent=true
+Unit=cios-system-report-weekly.service
+
+[Install]
+WantedBy=timers.target

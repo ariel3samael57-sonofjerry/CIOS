@@ -1,0 +1,51 @@
+// SEAL SIEGE verdict phase: events + scan-src list -> JSONL verdicts + summary.
+// Usage: sealc run siege_verdicts.seal <events> <scan-srcs>
+fn main() -> Unit {
+    let sf = file_open(args_get(1), "r");
+    let mut scan_srcs = map_new();
+    let mut sc = file_read(sf, 1048576);
+    let slines = str_split(sc, "\n");
+    for sl in slines {
+        if str_len(sl) > 0 {
+            let sp = str_split(sl, "|");
+            map_set(scan_srcs, sp[0], 1);
+        }
+    }
+    file_close(sf);
+    let f = file_open(args_get(0), "r");
+    let mut counts = map_new();
+    let mut total = 0;
+    let mut scan_count = 0;
+    let mut carry = "";
+    let mut done = 0;
+    while done == 0 {
+        let chunk = file_read(f, 65536);
+        if str_len(chunk) == 0 { done = 1; }
+        let lines = str_split(carry + chunk, "\n");
+        let n = len(lines);
+        let mut i = 0;
+        while i < n {
+            let line = lines[i];
+            let mut last = 0;
+            if i == n - 1 { last = 1; }
+            if last == 1 { if done == 0 { carry = line; } }
+            if last == 0 || done == 1 {
+                if str_len(line) > 0 {
+                    total = total + 1;
+                    let p = str_split(line, "|");
+                    let mut cls = p[0];
+                    if cls == "fingerprint-probe" || cls == "auth-probe" {
+                        if map_has(scan_srcs, p[1]) { cls = "scan"; scan_count = scan_count + 1; }
+                    }
+                    if map_has(counts, cls) { map_set(counts, cls, map_get(counts, cls) + 1); } else { map_set(counts, cls, 1); }
+                    print("{\"class\":\"" + cls + "\",\"src\":\"" + p[1] + "\",\"dst\":\"" + p[2] + "\",\"dpt\":\"" + p[3] + "\",\"hash\":" + p[4] + "}");
+                }
+            }
+            i = i + 1;
+        }
+    }
+    file_close(f);
+    print("SUMMARY total=" + str_format("{}", total) + " scan=" + str_format("{}", scan_count));
+    let ckeys = map_keys(counts);
+    for k in ckeys { print("COUNT " + k + "=" + str_format("{}", map_get(counts, k))); }
+}

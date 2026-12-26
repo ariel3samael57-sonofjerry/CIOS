@@ -1,0 +1,9 @@
+[Unit]
+Description=CIOS phone MSS clamp
+After=network.target
+[Service]
+Type=oneshot
+ExecStart=/usr/sbin/nft -f /root/cios/security/cios-mss.nft
+RemainAfterExit=yes
+[Install]
+WantedBy=multi-user.target

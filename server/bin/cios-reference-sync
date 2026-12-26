@@ -1,0 +1,135 @@
+#!/usr/bin/env bash
+# Keep the queue REFERENCE repo's local main fast-forwarded to GitHub main.
+#
+# Why: each queue job gets `git clone --local` of this repo and checks out
+# main, so a stale local main strands merged fixes (2026-12-01: the skynet
+# ERC20 test fix merged as PR #162, but job clones kept failing the host
+# gate because local main never moved).
+#
+# Safety: never discards local work, never executes repo code (hooks
+# disabled on every git call).
+#   - A dirty tracked file whose content already equals origin/main's
+#     version may be reset to HEAD before the fast-forward (its content
+#     survives in origin/main; nothing unique is lost).
+#   - Any other dirty path intersecting the incoming diff blocks the
+#     update: log + deduped Telegram alert, exit nonzero, change nothing.
+#   - Defers while a cargo/rustc build is running inside the tree.
+set -euo pipefail
+
+REPO=/root/cios/queue/work/CIOS
+LOG=/root/cios/out/reference-sync.log
+GIT=(git -c core.hooksPath=/dev/null -C "$REPO")
+mkdir -p "$(dirname "$LOG")"
+
+ts() { date '+%Y-%m-%d %H:%M:%S %Z'; }
+log() { echo "$(ts) reference-sync: $*" >> "$LOG"; }
+alert() { /root/cios/bin/tg-notify --kind alert --dedupe "reference-sync:$1" "reference-sync: $2" >/dev/null 2>&1 || true; }
+
+if ! "${GIT[@]}" fetch --quiet origin 2>>"$LOG"; then
+  log "fetch failed; will retry next tick"
+  exit 1
+fi
+
+before=$("${GIT[@]}" rev-parse main)
+after=$("${GIT[@]}" rev-parse origin/main)
+if [ "$before" = "$after" ]; then
+  log "up to date at ${before:0:7}"
+  exit 0
+fi
+
+branch=$("${GIT[@]}" branch --show-current)
+if [ "$branch" != "main" ]; then
+  log "blocked: HEAD on '$branch' not main (local ${before:0:7}, origin ${after:0:7})"
+  alert "branch-$branch-$after" "reference repo HEAD is on $branch, not main; local main ${before:0:7} stale vs origin ${after:0:7}. Needs a manual look."
+  exit 1
+fi
+
+if ! "${GIT[@]}" merge-base --is-ancestor main origin/main; then
+  log "blocked: local main ${before:0:7} not an ancestor of origin/main ${after:0:7} (diverged)"
+  alert "diverged-$before-$after" "reference main ${before:0:7} diverged from origin ${after:0:7}; not fast-forwardable. Needs a manual look."
+  exit 1
+fi
+
+# Defer while a build runs inside the tree: files must not move under it.
+for pid in $(pgrep -f 'cargo|rustc' 2>/dev/null || true); do
+  cwd=$(readlink "/proc/$pid/cwd" 2>/dev/null || true)
+  case "$cwd" in
+    "$REPO"*)
+      log "deferred: build active in reference tree (pid $pid); local ${before:0:7}, origin ${after:0:7}"
+      exit 0
+      ;;
+  esac
+done
+
+incoming=$("${GIT[@]}" diff --name-only main..origin/main)
+porcelain=$("${GIT[@]}" status --porcelain)
+dirty_tracked=$(printf '%s\n' "$porcelain" | grep -v '^??' | cut -c4- || true)
+untracked=$(printf '%s\n' "$porcelain" | grep '^??' | cut -c4- || true)
+
+in_incoming() { printf '%s\n' "$incoming" | grep -Fxq -- "$1"; }
+
+blocking=""
+resettable=""
+while IFS= read -r p; do
+  [ -n "$p" ] || continue
+  p=${p#\"}; p=${p%\"}
+  case "$p" in
+    *" -> "*)
+      blocking="$blocking $p(rename)"
+      continue
+      ;;
+  esac
+  in_incoming "$p" || continue
+  if "${GIT[@]}" diff --quiet origin/main -- "$p"; then
+    resettable="$resettable $p"
+  else
+    blocking="$blocking $p"
+  fi
+done <<EOF
+$dirty_tracked
+EOF
+
+while IFS= read -r u; do
+  [ -n "$u" ] || continue
+  u=${u#\"}; u=${u%\"}
+  if in_incoming "$u"; then
+    blocking="$blocking $u(untracked)"
+    continue
+  fi
+  case "$u" in
+    */)
+      if printf '%s\n' "$incoming" | grep -Fq -- "$u"; then
+        blocking="$blocking $u(untracked-dir)"
+      fi
+      ;;
+  esac
+done <<EOF
+$untracked
+EOF
+
+if [ -n "$blocking" ]; then
+  log "blocked: local ${before:0:7}, origin ${after:0:7}; dirty paths intersect incoming diff:$blocking"
+  sig=$(printf '%s' "$blocking-$after" | md5sum | cut -c1-12)
+  alert "blocked-$sig" "reference main ${before:0:7} stale vs origin ${after:0:7}; fast-forward blocked by uncommitted changes:$blocking. Retrying every 30 min; job clones keep using the stale main until this clears."
+  exit 1
+fi
+
+for p in $resettable; do
+  "${GIT[@]}" checkout HEAD -- "$p"
+  log "reset $p to HEAD (working copy already matched origin/main; content preserved there)"
+done
+
+if ! "${GIT[@]}" merge --ff-only --quiet origin/main 2>>"$LOG"; then
+  log "blocked: ff-only merge refused (local ${before:0:7}, origin ${after:0:7})"
+  alert "merge-refused-$before-$after" "reference-sync ff merge refused: local ${before:0:7}, origin ${after:0:7}. Needs a manual look."
+  exit 1
+fi
+
+now=$("${GIT[@]}" rev-parse main)
+if [ "$now" != "$after" ]; then
+  log "error: main is $now after merge, expected $after"
+  alert "mismatch-$now-$after" "reference-sync: main is ${now:0:7} after merge, expected ${after:0:7}. Needs a manual look."
+  exit 1
+fi
+
+log "updated main ${before:0:7} -> ${after:0:7}"

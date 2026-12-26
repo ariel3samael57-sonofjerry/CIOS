@@ -1,0 +1,200 @@
+#!/bin/bash
+# On-demand local LLM CLI for the CIOS Ubuntu worker.
+# Starts llama-cli only for this prompt, then exits. Never a resident server.
+# Usage: llm [-n TOKENS] [-c CTX] [-t THREADS] [prompt...]
+#        llm -f FILE
+#        echo prompt | llm
+set -euo pipefail
+
+LLAMA_DIR="${CIOS_LLAMA_DIR:-/root/cios/opt/llama.cpp}"
+MODEL="${CIOS_LLM_MODEL:-/root/cios/models/qwen2.5-coder-3b-instruct-q4_k_m.gguf}"
+LLAMA_CLI="${LLAMA_DIR}/llama-cli"
+
+N_PREDICT=256
+CTX=8192
+THREADS=4
+PROMPT_FILE=""
+SYSTEM_PROMPT="You are a concise, careful coding assistant. Prefer correct, complete answers over long ones."
+
+usage() {
+  echo "Usage: llm [-n tokens] [-c ctx] [-t threads] [-s system] [prompt...]" >&2
+  echo "       llm -f FILE" >&2
+  echo "       echo prompt | llm" >&2
+  exit 2
+}
+
+while [ $# -gt 0 ]; do
+  case "$1" in
+    -n) N_PREDICT="${2:-}"; shift 2 ;;
+    -c) CTX="${2:-}"; shift 2 ;;
+    -t) THREADS="${2:-}"; shift 2 ;;
+    -s) SYSTEM_PROMPT="${2:-}"; shift 2 ;;
+    -f) PROMPT_FILE="${2:-}"; shift 2 ;;
+    -h|--help) usage ;;
+    --) shift; break ;;
+    -*) usage ;;
+    *) break ;;
+  esac
+done
+
+if [ ! -x "$LLAMA_CLI" ]; then
+  echo "llm: llama-cli not found at $LLAMA_CLI" >&2
+  exit 1
+fi
+if [ ! -f "$MODEL" ]; then
+  # Hybrid routing (2026-11-29): the 7B lives on Hugging Face; fetch it on demand.
+  if [ "$MODEL" = "/root/cios/models/qwen2.5-coder-7b-instruct-q4_k_m.gguf" ]; then
+    echo "llm: 7B model not on disk; fetching from Hugging Face..." >&2
+    "${CIOS_FETCH_MODEL:-/root/cios/bin/fetch-model}" "$(basename "$MODEL")" || exit 1
+  else
+    echo "llm: model not found at $MODEL" >&2
+    exit 1
+  fi
+fi
+
+# Cap context and threads so this worker is not overwhelmed.
+if [ "$CTX" -gt 8192 ]; then CTX=8192; fi
+if [ "$THREADS" -gt 2 ]; then THREADS=2; fi
+if [ "$N_PREDICT" -gt 1024 ]; then N_PREDICT=1024; fi
+
+TMPDIR_LLM="$(mktemp -d /tmp/llm.XXXXXX)"
+cleanup() { rm -rf "$TMPDIR_LLM"; }
+trap cleanup EXIT
+
+PROMPT_PATH="$TMPDIR_LLM/prompt.txt"
+if [ -n "$PROMPT_FILE" ]; then
+  cat "$PROMPT_FILE" > "$PROMPT_PATH"
+elif [ $# -gt 0 ]; then
+  printf '%s\n' "$*" > "$PROMPT_PATH"
+else
+  cat > "$PROMPT_PATH"
+fi
+
+if [ ! -s "$PROMPT_PATH" ]; then
+  echo "llm: empty prompt" >&2
+  exit 1
+fi
+
+# Admission control (#17275, 2026-12-26): one large local model at a
+# time under a 6GB total RSS budget. Mellum/stage6b (CIOS-7B critical
+# path) wins; lane local (last-resort backend) sheds with exit 75 so
+# cios-model fails over, instead of co-residing into swap thrash that
+# endangers the phone WireGuard tunnel. Checked before the lock wait
+# (fast shed) and again after it (state may change while queued).
+# Operator bypass: CIOS_LLM_ADMISSION=off (manual use only).
+admission_check() {
+  if [ "${CIOS_LLM_ADMISSION:-on}" = "off" ]; then
+    echo "llm: admission control OFF by env override" >&2
+    return 0
+  fi
+  python3 "${CIOS_LLM_ADMISSION_BIN:-/root/cios/bin/cios-llm-admission}" --model "$MODEL"
+}
+if ! admission_check; then
+  exit 75
+fi
+
+# Serialize local inference: at most one llama-cli at a time.
+# Without this, the dev-cycle, priority cycle and mesh can each spawn
+# their own llama-cli and saturate all 4 cores, which makes the load
+# guard skip cycles. The lock is released when this process exits.
+LLM_LOCK="/tmp/llm.lock"
+exec 9>"$LLM_LOCK"
+# Bounded wait (2026-12-21 deep-scan): max-1 local inference; on timeout exit
+# 75 (EX_TEMPFAIL) so cios-model raises ProviderError and the lane chain fails
+# over instead of hanging behind a long local run.
+if ! flock -w "${CIOS_LLM_LOCK_WAIT:-120}" 9; then
+  echo "llm: local model busy (lock wait exceeded); backend unavailable" >&2
+  exit 75
+fi
+
+if ! admission_check; then
+  exit 75
+fi
+
+# OOM order (#17275): lane local dies first, never bots/tunnel/Mellum.
+echo 500 > /proc/$$/oom_score_adj 2>/dev/null || true
+
+export LD_LIBRARY_PATH="${LLAMA_DIR}${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+
+# nice/ionice: stay below the paper bot and other light jobs.
+# --simple-io / --color off: better subprocess behavior, no color codes.
+# --single-turn: one reply, then exit. Never a resident server.
+# Small batch sizes keep peak RSS down.
+set +e
+nice -n 15 ionice -c 2 -n 7 "$LLAMA_CLI" \
+  --model "$MODEL" \
+  --file "$PROMPT_PATH" \
+  --system-prompt "$SYSTEM_PROMPT" \
+  --single-turn \
+  --simple-io \
+  --color off \
+  --no-display-prompt \
+  --log-disable \
+  --no-warmup \
+  --predict "$N_PREDICT" \
+  --ctx-size "$CTX" \
+  --threads "$THREADS" \
+  --threads-batch "$THREADS" \
+  --batch-size 128 \
+  --ubatch-size 64 \
+  --n-gpu-layers 0 \
+  --temp 0.7 \
+  --seed 1 \
+  >"$TMPDIR_LLM/llama.out" 2>"$TMPDIR_LLM/llama.err"
+status=$?
+set -e
+
+if [ "$status" -ne 0 ]; then
+  tail -n 20 "$TMPDIR_LLM/llama.err" >&2
+  exit "$status"
+fi
+
+# llama-cli still prints a TUI banner and echoes the prompt. Keep only the reply.
+python3 - "$PROMPT_PATH" "$TMPDIR_LLM/llama.out" << 'PY'
+import re, sys
+from pathlib import Path
+prompt = Path(sys.argv[1]).read_text(encoding="utf-8", errors="replace").strip()
+raw = Path(sys.argv[2]).read_bytes()
+# Drop CR / spinner leftovers and non-text control chars except newline/tab.
+text = raw.decode("utf-8", errors="replace").replace("\r", "")
+text = re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]", "", text)
+lines = text.splitlines()
+start = 0
+needle = "> " + prompt.splitlines()[0]
+for i, line in enumerate(lines):
+    if line.startswith("> ") and (line[2:].strip() == prompt.splitlines()[0] or line.startswith(needle)):
+        start = i + 1
+        # If the prompt was wrapped across lines, skip subsequent prompt lines.
+        rest = prompt.splitlines()[1:]
+        for extra in rest:
+            if start < len(lines) and lines[start].strip() == extra.strip():
+                start += 1
+extracted = []
+for line in lines[start:]:
+    if re.match(r"^\[ Prompt:", line) or line.strip() == "Exiting..." or line.startswith("build      :"):
+        break
+    extracted.append(line)
+reply = "\n".join(extracted).strip()
+if not reply:
+    # Fallback: last non-banner paragraph
+    body = []
+    for line in lines:
+        if line.startswith("build      :") or line.startswith("available commands") or line.startswith("Loading model"):
+            continue
+        if re.match(r"^\[ Prompt:", line) or line.strip() == "Exiting...":
+            continue
+        if line.startswith("model      :") or line.startswith("ftype      :") or line.startswith("modalities :") or line.startswith("using custom"):
+            continue
+        if line.startswith("  /"):
+            continue
+        if line.startswith("> "):
+            body = []
+            continue
+        body.append(line)
+    reply = "\n".join(body).strip()
+sys.stdout.write(reply)
+if reply:
+    sys.stdout.write("\n")
+PY
+
+exit 0

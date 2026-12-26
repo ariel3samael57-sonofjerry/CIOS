@@ -1,0 +1,644 @@
+#!/usr/bin/env python3
+"""Hourly CIOS digest on Ubuntu. Posts ONE human-readable Telegram message.
+
+Gathers data directly (queue.db, health snapshot, model-usage.json, load/disk).
+Does not read or print the Telegram token; /root/cios/bin/tg-notify loads
+~/.config/cios/telegram.env itself. Omit the collab-board section (that dir
+lives on EC2). Paper bot status comes from the EC2 health copy, not a local
+pgrep — the paper bot stays on EC2.
+
+Usage:
+  cios-hourly-digest           # build and post
+  cios-hourly-digest --dry-run # print the message, do not post
+  cios-hourly-digest --force-full # post the full report even if a snapshot exists
+
+Delta behavior (Adam, 2026-11-29): the first post of the day is the full
+report; later posts the same day include only sections whose values changed
+since the last post, plus Health (server stats), which always posts. The last
+posted values live in state/hourly-digest-last.json. A section only counts as
+changed when its real data changed — the volatile "as of ..." timestamp on
+Kraken/Forex is ignored for the comparison.
+"""
+from __future__ import annotations
+
+import argparse
+import configparser
+import json
+import os
+import re
+import sqlite3
+import subprocess
+import sys
+from datetime import datetime
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+ET = ZoneInfo("America/New_York")
+CIOS = Path(os.environ.get("CIOS") or "/root/cios")
+HOME = Path(os.environ.get("HOME") or "/root")
+TG_NOTIFY = CIOS / "bin" / "tg-notify"
+QUEUE_DB = CIOS / "queue" / "queue.db"
+USAGE_JSON = CIOS / "state" / "model-usage.json"
+CONFIG_INI = CIOS / "queue" / "config.ini"
+HEALTH_TXT = CIOS / "state" / "health.txt"
+HEALTH_JSON = CIOS / "state" / "health.json"
+HEALTH_META = CIOS / "state" / "health-meta.json"
+LANG_META = CIOS / "out" / "lang-sync" / "current.meta"
+STATE_FILE = CIOS / "state" / "hourly-digest-last.json"
+LOCK = CIOS / "state" / "locks" / "hourly-digest.lock"
+
+QUEUE_STATES = (
+    "pending",
+    "running",
+    "ready-for-pr",
+    "failed",
+    "blocked-needs-bigger-model",
+    "done",
+    "split",
+)
+
+
+def now_et() -> datetime:
+    return datetime.now(ET)
+
+
+def ts() -> str:
+    return now_et().strftime("%Y-%m-%d %H:%M ET")
+
+
+def queue_counts() -> dict[str, int]:
+    counts = {k: 0 for k in QUEUE_STATES}
+    counts["blocked"] = 0
+    counts["total"] = 0
+    if not QUEUE_DB.is_file():
+        return counts
+    try:
+        con = sqlite3.connect(f"file:{QUEUE_DB}?mode=ro", uri=True, timeout=30)
+        try:
+            for state, n in con.execute("SELECT state, COUNT(*) FROM jobs GROUP BY state"):
+                counts["total"] += int(n)
+                if state in counts:
+                    counts[state] = int(n)
+                if state and str(state).startswith("blocked"):
+                    counts["blocked"] += int(n)
+        finally:
+            con.close()
+    except Exception:
+        pass
+    return counts
+
+
+def fmt_queue(q: dict[str, int]) -> str:
+    bits = []
+    for key, label in (
+        ("pending", "pending"),
+        ("running", "running"),
+        ("ready-for-pr", "ready-for-PR"),
+        ("blocked", "blocked"),
+        ("failed", "failed"),
+        ("done", "done"),
+        ("split", "split"),
+    ):
+        if q.get(key):
+            bits.append(f"{q[key]} {label}")
+    if not bits:
+        bits.append("empty or unread")
+    return f"{q.get('total', 0)} jobs · " + " · ".join(bits)
+
+
+def paper_status() -> str:
+    """Live Ubuntu paper Krakenbot (krakenbot-paper.service + paper-stats.json). Fix 2026-11-28."""
+    stats_path = CIOS / "state" / "krakenbot-paper-stats.json"
+    try:
+        act = subprocess.run(["systemctl", "is-active", "krakenbot-paper.service"],
+                             capture_output=True, text=True, timeout=5).stdout.strip() or "unknown"
+    except Exception:
+        act = "unknown"
+    try:
+        d = json.loads(stats_path.read_text())
+        eq = float(d.get("equity") or 0)
+        start = float(d.get("start_cash") or 0)
+        pnl = eq - start if start else float(d.get("pnl_vs_start") or 0)
+        tr = int(d.get("trades") or 0)
+        wr = float(d.get("win_rate") or 0) * 100
+        op = len(d.get("open_positions") or [])
+        taken = str(d.get("taken") or "?")[-11:-3] if d.get("taken") else "?"
+        return (f"paper (Ubuntu) {act} · equity ${eq:,.0f} ({pnl:+,.2f}) · {tr} trades · "
+                f"win {wr:.0f}% · {op} open · as of {taken} ET")
+    except Exception:
+        return f"paper (Ubuntu) {act} · stats unreadable"
+
+
+def forex_status() -> str:
+    """Live Ubuntu paper Forex bot (forexbot-paper-stats.json). No service unit; runs on schedule."""
+    stats_path = CIOS / "state" / "forexbot-paper-stats.json"
+    try:
+        d = json.loads(stats_path.read_text())
+        eq = float(d.get("equity") or 0)
+        start = float(d.get("start_cash") or 0)
+        pnl = eq - start if start else float(d.get("pnl_vs_start") or 0)
+        tr = int(d.get("trades") or 0)
+        wr = float(d.get("win_rate") or 0)
+        if wr <= 1:
+            wr *= 100
+        op = len(d.get("open_positions") or [])
+        taken_raw = str(d.get("taken") or "")
+        try:
+            dt = datetime.fromisoformat(taken_raw.replace("Z", "+00:00")).astimezone(ET)
+            taken = dt.strftime("%H:%M")
+        except Exception:
+            taken = taken_raw[-11:-3] if taken_raw else "?"
+        # Peak equity + per-position unrealized (2026-12-02): the give-back
+        # from peak is the number Adam asked to see every digest.
+        peak = float(d.get("peak_equity") or eq)
+        dd = eq - peak
+        pos_bits = []
+        for pos in (d.get("open_positions") or []):
+            try:
+                pos_bits.append(f"{pos.get('pair')} {float(pos.get('unrealized') or 0):+,.0f}")
+            except Exception:
+                continue
+        pos_txt = " (" + ", ".join(pos_bits) + ")" if pos_bits else ""
+        realized = float(d.get("realized") or 0)
+        # Trailing profit lock state (2026-12-02, Ariel: live in paper once proven).
+        lock = "lock OFF"
+        try:
+            fx = CIOS / "forexbot" / "state"
+            scfg = json.loads((fx / "strategy.json").read_text())
+            tm = float(scfg.get("atr_trail_mult") or 0)
+            if tm > 0:
+                lock = f"lock ON {tm:g}x/{float(scfg.get('atr_trail_arm_mult') or 0):g}x ATR"
+                en = scfg.get("atr_trail_enabled_at")
+                if en:
+                    et = datetime.fromisoformat(str(en).replace("Z", "+00:00")).astimezone(ET)
+                    lock += f" since {et.strftime('%m-%d %H:%M')} ET"
+            else:
+                g = json.loads((fx / "lock-proof-gate.json").read_text())
+                lock += f" (proof {int(g.get('streak') or 0)}/2)"
+        except Exception:
+            pass
+        return (f"paper (Ubuntu) schedule-run · equity ${eq:,.0f} ({pnl:+,.2f}) · "
+                f"peak ${peak:,.0f} ({dd:+,.0f} from peak) · realized {realized:+,.0f} · {tr} trades · "
+                f"win {wr:.0f}% · {op} open{pos_txt} · {lock} · as of {taken} ET")
+    except Exception:
+        return "paper (Ubuntu) schedule-run · stats unreadable"
+
+
+def kraken_stocks_status() -> str:
+    """Live Ubuntu paper Kraken stock book (krakenbot-stocks.service)."""
+    stats_path = CIOS / "state" / "krakenbot-stocks-stats.json"
+    try:
+        act = subprocess.run(["systemctl", "is-active", "krakenbot-stocks.service"],
+                             capture_output=True, text=True, timeout=5).stdout.strip() or "unknown"
+    except Exception:
+        act = "unknown"
+    try:
+        d = json.loads(stats_path.read_text())
+        eq = float(d.get("equity") or 0)
+        start = float(d.get("start_cash") or 0)
+        pnl = eq - start if start else float(d.get("pnl_vs_start") or 0)
+        tr = int(d.get("trades") or 0)
+        wr = float(d.get("win_rate") or 0) * 100
+        op = len(d.get("open_positions") or [])
+        return (f"stocks paper (Ubuntu) {act} · equity ${eq:,.0f} ({pnl:+,.2f}) · {tr} trades · "
+                f"win {wr:.0f}% · {op} open")
+    except Exception:
+        return f"stocks paper (Ubuntu) {act} · stats unreadable"
+
+
+def forex_stocks_status() -> str:
+    """Live Ubuntu paper Forex stock book (forexbot-stocks-stats.json, schedule-run)."""
+    stats_path = CIOS / "state" / "forexbot-stocks-stats.json"
+    try:
+        d = json.loads(stats_path.read_text())
+        eq = float(d.get("equity") or 0)
+        start = float(d.get("start_cash") or 0)
+        pnl = eq - start if start else float(d.get("pnl_vs_start") or 0)
+        tr = int(d.get("trades") or 0)
+        wr = float(d.get("win_rate") or 0) * 100
+        op = len(d.get("open_positions") or [])
+        taken_raw = str(d.get("taken") or "")
+        try:
+            dt = datetime.fromisoformat(taken_raw.replace("Z", "+00:00")).astimezone(ET)
+            taken = dt.strftime("%H:%M")
+        except Exception:
+            taken = taken_raw[-11:-3] if taken_raw else "?"
+        return (f"stocks paper (Ubuntu) schedule-run · equity ${eq:,.0f} ({pnl:+,.2f}) · {tr} trades · "
+                f"win {wr:.0f}% · {op} open · as of {taken} ET")
+    except Exception:
+        return "stocks paper (Ubuntu) schedule-run · stats unreadable"
+
+
+def t4_line() -> str:
+    try:
+        k = json.loads((CIOS / "state" / "kaggle-t4.json").read_text()).get("active") or {}
+        kag = f"Kaggle {k.get('status','?')} ({len(k.get('job_ids') or [])} jobs)"
+    except Exception:
+        kag = "Kaggle ?"
+    try:
+        zips = sorted((CIOS / "state" / "colab-staging").glob("continuous-coder-batch-b*.zip"),
+                      key=lambda x: x.stat().st_mtime)
+        col = "Colab latest " + zips[-1].name.replace("continuous-coder-batch-", "").replace(".zip", "") if zips else "Colab none"
+    except Exception:
+        col = "Colab ?"
+    extra = ""
+    try:
+        alert = CIOS / "state" / "feeder" / "kaggle-queued-alert.json"
+        if alert.is_file():
+            a = json.loads(alert.read_text())
+            hrs = a.get("hours_queued") or "?"
+            extra = f" · STILL QUEUED {hrs}h (not cancelled)"
+    except Exception:
+        extra = ""
+    # live marker progress for the CURRENT batch (new-format markers ingested-colab-job-<jid>-r<retry>)
+    try:
+        import zipfile
+        st = CIOS / "state" / "feeder"
+        latest = zips[-1] if zips else None
+        if latest is not None:
+            with zipfile.ZipFile(latest) as zf:
+                man = json.loads(zf.read("manifest.json"))
+            jids = [str(j) for j in (man.get("job_ids") or [])]
+            got = 0
+            for jid in jids:
+                if list(st.glob(f"ingested-colab-job-{jid}-r*")):
+                    got += 1
+            if jids:
+                col = col + f" ingested {got}/{len(jids)}"
+                if got == len(jids):
+                    col = col + " INGESTED"
+    except Exception:
+        pass
+    # last completed batch landing (rotation file, updated by the ingest hook)
+    try:
+        import re as _re
+        _rot = (CIOS / "colab" / "COLAB-ROTATION.md").read_text(errors="replace")
+        _m = _re.search(r"Last completed:\s*(b\d+).*?\((\d+)/(\d+) landed ready-for-pr", _rot)
+        if _m:
+            col = col + f" · last {_m.group(1)} landed {_m.group(2)}/{_m.group(3)} ready-for-pr"
+    except Exception:
+        pass
+    return kag + extra + " · " + col
+
+
+def drive_line() -> str:
+    try:
+        d = json.loads((CIOS / "out" / "drive-balance" / "free.json").read_text())
+        bits = []
+        for r, short in (("gdrive", "main"), ("dizzydad38", "dizzy"), ("busybarbara36", "barbara")):
+            f = (d["remotes"].get(r) or {}).get("free")
+            bits.append(f"{short} {f / 2**30:.1f}G" if isinstance(f, int) else f"{short} ?")
+        warn = (" · LOW: " + ",".join(d.get("low") or [])) if d.get("low") else ""
+        return "Drive free: " + " · ".join(bits) + warn
+    except Exception:
+        return "Drive free: not checked yet"
+
+
+def backend_lines() -> list[str]:
+    caps: dict[str, str] = {}
+    if CONFIG_INI.is_file():
+        try:
+            cfg = configparser.ConfigParser()
+            cfg.read(CONFIG_INI)
+            for key, val in (cfg["model"] if "model" in cfg else {}).items():
+                if key.endswith("_daily_cap"):
+                    caps[key[: -len("_daily_cap")]] = val
+        except Exception:
+            pass
+    usage: dict = {}
+    if USAGE_JSON.is_file():
+        try:
+            usage = json.loads(USAGE_JSON.read_text())
+        except Exception:
+            usage = {}
+    names = [
+        "gemini", "groq", "cloudflare", "electronhub",
+        "openrouter", "pollinations", "speka", "xai",
+    ]
+    lines = []
+    for name in names:
+        rec = usage.get(name)
+        if not isinstance(rec, dict):
+            continue
+        count = rec.get("count")
+        cap = caps.get(name)
+        if count is None and cap is None:
+            continue
+        if cap is not None:
+            lines.append(f"{name} {count if count is not None else '?'}/{cap}")
+        else:
+            lines.append(f"{name} {count}")
+    return lines or ["no usage data"]
+
+
+def language_line() -> str:
+    # Prefer the Ubuntu lang-sync status (canonical since the move to Ubuntu);
+    # the old EC2 current.meta snapshot is frozen at 2026-11-25.
+    ubuntu_status = CIOS / "out" / "lang_sync_last_run.md"
+    if ubuntu_status.is_file():
+        try:
+            for raw in ubuntu_status.read_text().splitlines():
+                if raw.strip().startswith("Last run:"):
+                    when = raw.split("Last run:", 1)[1].strip()
+                    try:
+                        dt = datetime.strptime(when[:16], "%Y-%m-%d %H:%M").replace(tzinfo=ET)
+                        days = (now_et() - dt).total_seconds() / 86400
+                        tag = f" ({days:.0f}d ago, STALE)" if days >= 2 else f" ({days:.0f}d ago)"
+                        return "last lang-sync " + when[5:16] + tag
+                    except Exception:
+                        return f"last lang-sync {when}"
+        except Exception:
+            pass
+    if not LANG_META.is_file():
+        return "no lang-sync snapshot on this host"
+    try:
+        vals = {}
+        for raw in LANG_META.read_text().splitlines():
+            if "=" in raw:
+                k, v = raw.split("=", 1)
+                vals[k.strip()] = v.strip()
+        when = vals.get("time_et") or vals.get("run_id") or "unknown time"
+        try:
+            dt = datetime.strptime(when[:19], "%Y-%m-%d %H:%M:%S").replace(tzinfo=ET)
+            days = (now_et() - dt).total_seconds() / 86400
+            tag = f" ({days:.0f}d ago, STALE)" if days >= 2 else f" ({days:.0f}d ago)"
+            return "last lang-sync " + when[5:16] + tag
+        except Exception:
+            return f"last lang-sync {when}"
+    except Exception:
+        return "lang-sync snapshot unreadable"
+
+
+def host_health() -> str:
+    load = "?"
+    disk = "?"
+    mem = "?"
+    swap = "?"
+    try:
+        vals = {}
+        for ln in Path("/proc/meminfo").read_text().splitlines():
+            if ":" in ln:
+                k, v = ln.split(":", 1)
+                vals[k.strip()] = v.strip().split()[0]
+        total = int(vals.get("MemTotal") or 0)
+        avail = int(vals.get("MemAvailable") or 0)
+        if total:
+            used_pct = 100 * (total - avail) // total
+            mem = f"{used_pct}% used"
+        swap_total = int(vals.get("SwapTotal") or 0)
+        swap_free = int(vals.get("SwapFree") or 0)
+        if swap_total:
+            swap = f"{(swap_total - swap_free) / 1024 / 1024:.1f}/{(swap_total) / 1024 / 1024:.1f}G"
+    except Exception:
+        pass
+    try:
+        load = Path("/proc/loadavg").read_text().split()[0]
+    except Exception:
+        pass
+    try:
+        out = subprocess.run(["df", "-h", "/"], capture_output=True, text=True, timeout=8)
+        for ln in (out.stdout or "").splitlines():
+            if ln.startswith("/"):
+                parts = ln.split()
+                if len(parts) >= 5:
+                    disk = f"{parts[4]} used, {parts[3]} free"
+                break
+    except Exception:
+        pass
+    ec2 = ""
+    if HEALTH_TXT.is_file():
+        try:
+            age_h = (now_et() - datetime.fromtimestamp(HEALTH_TXT.stat().st_mtime, tz=ET)).total_seconds() / 3600
+            if age_h > 1:
+                # EC2 health relay is off by design (sync disabled 2026-11-28);
+                # do not report an ALERT word from a stale file.
+                ec2 = " · EC2 relay off by design"
+            else:
+                toks = HEALTH_TXT.read_text().split()
+                kv = {t.split("=", 1)[0]: t.split("=", 1)[1] for t in toks if "=" in t}
+                word = next((t for t in toks if t in ("ok", "OK", "warn", "WARN", "ALERT", "alert", "FAIL", "fail", "degraded")), "?")
+                ec2 = f" · EC2 relay {word}, disk {kv.get('disk','?')}, load {kv.get('load','?')}"
+        except Exception:
+            ec2 = ""
+    return f"Ubuntu load {load} · mem {mem} · swap {swap} · disk {disk}{ec2}"
+
+
+
+# Recent-changes logic lives in the shared helper (cios_changes.py) so the
+# daily summary (daily-summary.sh) can reuse the same sources; the digest
+# keeps its "\u2022 " bullet formatting here.
+sys.path.insert(0, str(CIOS / "bin"))
+try:
+    from cios_changes import recent_changes as _recent_changes
+except Exception:  # pragma: no cover - helper missing
+    def _recent_changes():  # type: ignore[no-redef]
+        return []
+
+
+def changes_line() -> str:
+    # Recent notable changes (last 24 h): Colab batch landings, board
+    # announcements, latest dec1 commit. '' when nothing recent -- the
+    # section is then omitted. Never raises.
+    try:
+        bullets = ["\u2022 " + t for t in _recent_changes()]
+    except Exception:
+        return ""
+    return "\n  ".join(bullets)
+
+
+SECTION_ORDER = (
+    "Queue", "Changes", "Kraken", "Forex", "Kraken stocks", "Forex stocks", "GPU runs", "Drive", "Backends", "Languages", "Health",
+)
+# Server stats always post, even when unchanged.
+ALWAYS_POST = ("Health",)
+
+
+def gather_sections() -> tuple[dict[str, str], dict[str, int]]:
+    """Gather the current display value of every section, plus raw queue counts."""
+    q = queue_counts()
+    backends = backend_lines()
+    sections = {
+        "Queue": fmt_queue(q),
+        "Changes": changes_line(),
+        "Kraken": paper_status(),
+        "Forex": forex_status(),
+        "Kraken stocks": kraken_stocks_status(),
+        "Forex stocks": forex_stocks_status(),
+        "GPU runs": t4_line(),
+        "Drive": drive_line(),
+        "Backends": " · ".join(backends),
+        "Languages": language_line(),
+        "Health": host_health(),
+    }
+    return sections, q
+
+
+def _cmp_key(value: str) -> str:
+    """Comparison key: ignore the volatile "as of ..." timestamp so a section
+    only counts as changed when its real data changed."""
+    return value.split(" · as of ")[0]
+
+
+def fmt_queue_delta(old: dict, new: dict) -> str:
+    """Queue line with old → new arrows for counts that changed."""
+    bits = []
+    for key, label in (
+        ("pending", "pending"),
+        ("running", "running"),
+        ("ready-for-pr", "ready-for-PR"),
+        ("blocked", "blocked"),
+        ("failed", "failed"),
+        ("done", "done"),
+        ("split", "split"),
+    ):
+        nv = int(new.get(key) or 0)
+        ov = int(old.get(key) or 0)
+        if nv or ov:
+            if nv != ov:
+                bits.append(f"{ov} → {nv} {label}")
+            else:
+                bits.append(f"{nv} {label}")
+    if not bits:
+        bits.append("empty or unread")
+    total_old = int(old.get("total") or 0)
+    total_new = int(new.get("total") or 0)
+    total = f"{total_old} → {total_new}" if total_old != total_new else f"{total_new}"
+    return f"{total} jobs · " + " · ".join(bits)
+
+
+def render_full(sections: dict[str, str]) -> str:
+    lines = [f"CIOS report — {ts()} — cios-worker-1 (hourly)", ""]
+    for name in SECTION_ORDER:
+        if not (sections.get(name) or "").strip():
+            continue
+        lines.append(name)
+        lines.append("  " + sections[name])
+    return "\n".join(lines)
+
+
+def render_delta(sections: dict[str, str], q: dict[str, int], snap: dict) -> str:
+    """Only sections whose value changed since the snapshot, plus Health (always)."""
+    old_sections = snap.get("sections") or {}
+    old_queue = snap.get("queue") or {}
+    lines = [f"CIOS update — {ts()} — cios-worker-1 (only sections that changed since the last post)", ""]
+    for name in SECTION_ORDER:
+        cur = sections[name]
+        if not (cur or "").strip():
+            continue
+        if name in ALWAYS_POST or _cmp_key(old_sections.get(name) or "") != _cmp_key(cur):
+            lines.append(name)
+            if name == "Queue" and old_queue:
+                lines.append("  " + fmt_queue_delta(old_queue, q))
+            else:
+                lines.append("  " + cur)
+    return "\n".join(lines)
+
+
+def load_snapshot() -> dict:
+    try:
+        d = json.loads(STATE_FILE.read_text())
+        if isinstance(d, dict) and isinstance(d.get("sections"), dict):
+            return d
+    except Exception:
+        pass
+    return {}
+
+
+def save_snapshot(sections: dict[str, str], q: dict[str, int], full: bool) -> None:
+    """Save current values; date records the last FULL post (preserved on delta posts)."""
+    try:
+        prev = load_snapshot()
+        date = now_et().strftime("%Y-%m-%d") if full else (prev.get("date") or now_et().strftime("%Y-%m-%d"))
+        STATE_FILE.parent.mkdir(parents=True, exist_ok=True)
+        tmp = STATE_FILE.with_suffix(".tmp")
+        tmp.write_text(json.dumps(
+            {"date": date, "sections": sections, "queue": q,
+             "last_posted_hour": now_et().strftime("%Y%m%d%H")},
+            indent=2, sort_keys=True))
+        tmp.replace(STATE_FILE)
+    except Exception as e:
+        print(f"cios-hourly-digest: could not save snapshot: {e}", file=sys.stderr)
+
+
+def build_message() -> str:
+    sections, _q = gather_sections()
+    return render_full(sections)
+
+
+def post(message: str) -> int:
+    if not TG_NOTIFY.is_file():
+        print("cios-hourly-digest: tg-notify missing", file=sys.stderr)
+        return 2
+    env = dict(os.environ)
+    env.setdefault("HOME", str(HOME))
+    env.setdefault("CIOS", str(CIOS))
+    env.setdefault("TZ", "America/New_York")
+    # --kind report + --dedupe so a retry in the same hour does not double-post.
+    hour_key = now_et().strftime("report-%Y%m%d%H")
+    proc = subprocess.run(
+        [str(TG_NOTIFY), "--kind", "report", "--dedupe", hour_key, message],
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+    out = (proc.stdout or "") + (proc.stderr or "")
+    # tg-notify already redacts tokens; still avoid printing unexpected secrets.
+    print(out[-2000:], end="" if out.endswith("\n") or not out else "\n")
+    return proc.returncode
+
+
+
+def missed_hours_note(snap: dict) -> str:
+    """Flag hourly digests missed since the last successful post.
+
+    Rest-shield hours (01:00-07:59 ET) are held by design and never count
+    as missed. Returns "" when there is no gap or no prior post record.
+    """
+    prev = str(snap.get("last_posted_hour") or "")
+    if len(prev) != 10 or not prev.isdigit():
+        return ""
+    try:
+        from datetime import datetime, timedelta
+        prev_dt = datetime.strptime(prev, "%Y%m%d%H")
+        cur_dt = now_et().replace(minute=0, second=0, microsecond=0, tzinfo=None)
+    except Exception:
+        return ""
+    missed = []
+    t = prev_dt + timedelta(hours=1)
+    while t < cur_dt:
+        if not (1 <= t.hour <= 7):  # rest-shield holds are by design
+            missed.append(t)
+        t += timedelta(hours=1)
+    if not missed:
+        return ""
+    return (f"⚠ missed {len(missed)} hourly digest(s) since "
+            f"{prev_dt.strftime('%H:%M')} ET (last posted hour)\n")
+
+
+def main(argv: list[str] | None = None) -> int:
+    os.environ.setdefault("HOME", str(HOME))
+    os.environ.setdefault("TZ", "America/New_York")
+    p = argparse.ArgumentParser(description="Post the hourly CIOS Telegram digest.")
+    p.add_argument("--dry-run", action="store_true", help="Print the message; do not post or update the snapshot.")
+    p.add_argument("--force-full", action="store_true", help="Post the full report regardless of the snapshot.")
+    args = p.parse_args(argv)
+    sections, q = gather_sections()
+    snap = load_snapshot()
+    today = now_et().strftime("%Y-%m-%d")
+    full = args.force_full or not snap or snap.get("date") != today
+    msg = render_full(sections) if full else render_delta(sections, q, snap)
+    note = missed_hours_note(snap)
+    if note:
+        msg = note + msg
+    if args.dry_run:
+        print(msg)
+        return 0
+    rc = post(msg)
+    if rc == 0:
+        save_snapshot(sections, q, full)
+    return rc
+
+
+if __name__ == "__main__":
+    sys.exit(main())

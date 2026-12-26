@@ -1,7 +1,793 @@
-#!/bin/sh
-backup_queue() {
-  # rotate colab-ingest snapshots, keep newest 5
-  ls -t /var/colab/ingest/*.snap | tail -n +6 | xargs rm -f
-  cp "$0" "$0.bak-rotation-20261205"
-}
-backup_queue
+#!/usr/bin/env python3
+"""Auto-ingest Kaggle + Colab T4 replies for the Ubuntu feeder.
+
+Called every feeder tick (same flock). Drive is ADDITIVE-ONLY: rclone copy
+only; never move, sync --delete, trash, or overwrite remote files.
+
+  (a) poll cios-kaggle-t4; when complete, pull, copy replies to
+      out/colab-coder-replies as job-N-r3-*, ingest once (marker).
+  (b) poll the Colab outbox for ANY new reply (any job, any retry),
+      copy locally, ingest once per (job, retry) marker, clear
+      t4-claim. Transport is per-batch (Adam, 2026-12-01): b36+ replies
+      land in the private HF dataset arielsamael/cios-colab-outbox
+      (coder-replies/); earlier batches use gdrive:CIOS/colab-outbox/
+      coder-replies. The staged transport in t4-auto-pack.json drives
+      which outbox is polled (Drive keeps polling until b35 completes;
+      CIOS_INGEST_TRANSPORTS=hf,drive overrides). Detection is by reply file,
+      not by batch name: a higher retry (r3) of a job whose earlier
+      retry (r2) was already ingested is still picked up, because the
+      marker is scoped to (job, retry). The ingest script itself is
+      idempotent and prefers the higher retry.
+  (c) if Kaggle is still QUEUED 6h after push, log + write an alert for the
+      4x/day digest. Never auto-cancel.
+
+Usage:
+  cios-t4-auto-ingest --dry-run
+  cios-t4-auto-ingest
+"""
+from __future__ import annotations
+
+import argparse
+import fcntl
+import json
+import os
+import re
+import shutil
+import sqlite3
+import subprocess
+import sys
+import time
+from datetime import datetime
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+ET = ZoneInfo("America/New_York")
+CIOS = Path(os.environ.get("CIOS", "/root/cios"))
+ST = CIOS / "state" / "feeder"
+LOG = CIOS / "out" / "ubuntu-feeder.log"
+REPLIES = CIOS / "out" / "colab-coder-replies"
+KAGGLE_RESULTS = CIOS / "out" / "kaggle-results"
+KSTATE = CIOS / "state" / "kaggle-t4.json"
+ALERT = ST / "kaggle-queued-alert.json"
+RCLONE = CIOS / "bin" / "rclone"
+RCONF = Path("/root/.config/rclone/rclone.conf")
+OUTBOX = "gdrive:CIOS/colab-outbox/coder-replies"
+HF_TRANSPORT = CIOS / "bin" / "cios-hf-transport"
+PACK_STATE = CIOS / "state" / "t4-auto-pack.json"
+ROTATION_MD = CIOS / "colab" / "COLAB-ROTATION.md"
+INGEST = CIOS / "colab" / "ingest_colab_replies.py"
+KAGGLE = CIOS / "bin" / "cios-kaggle-t4"
+QDB = CIOS / "queue" / "queue.db"
+
+# Colab detection is generic (2026-11-28 fix): any job, any retry >= 0.
+# Base replies (no -r suffix, retry 0) are first-run batches and MUST be picked up;
+# re-ingest of old base replies is blocked by the (job,retry) marker and
+# the ingest script SKIP_STATES (done / ready-for-pr). Markers are scoped
+# to (job, retry), so a higher retry of an already ingested job is still picked up. Do NOT gate on a batch name.
+COLAB_MIN_RETRY = 0
+QUEUED_ALERT_H = 6
+LSL_RE = re.compile(
+    r"^\s*(\d+)\s+(\d{4}-\d{2}-\d{2})\s+(\d{2}:\d{2}:\d{2})(?:\.\d+)?\s+(.+)$"
+)
+NAME_RE = re.compile(
+    r"^job-(\d+)(?:-r(\d+))?-(?:result\.json|reply\.txt(?:\.sha256)?)$"
+)
+
+
+def now_et() -> datetime:
+    return datetime.now(ET)
+
+
+def ts() -> str:
+    return now_et().strftime("%Y-%m-%d %H:%M:%S %Z")
+
+
+def log(msg: str) -> None:
+    line = f"{ts()} auto-ingest: {msg}"
+    print(line, flush=True)
+    try:
+        LOG.parent.mkdir(parents=True, exist_ok=True)
+        with LOG.open("a") as fh:
+            fh.write(line + "\n")
+    except Exception:
+        pass
+
+
+def sh(cmd: list[str], timeout: int = 120) -> subprocess.CompletedProcess:
+    env = os.environ.copy()
+    env.setdefault("TZ", "America/New_York")
+    env.setdefault("CIOS", str(CIOS))
+    return subprocess.run(cmd, text=True, capture_output=True, timeout=timeout, env=env)
+
+
+def backup_queue(slug: str) -> Path | None:
+    b = CIOS / "backups" / (now_et().strftime("%Y%m%d-%H%M%S") + "-ET-" + slug)
+    b.mkdir(parents=True, exist_ok=True)
+    r = sh(["sqlite3", str(QDB), f".backup {b}/queue.db"], timeout=60)
+    if r.returncode != 0:
+        log(f"queue.db backup failed: {(r.stderr or r.stdout or '')[:200]}")
+        return None
+    log(f"queue.db backup {b}")
+    # Rotation (2026-12-05 disk repair): 97 unrotated ingest snapshots had
+    # accumulated (~1.65G) and helped trip the disk guard. Keep newest 5.
+    try:
+        snaps = sorted((CIOS / "backups").glob("*-ET-colab-ingest-*"),
+                       key=lambda x: x.stat().st_mtime, reverse=True)
+        for old_snap in snaps[5:]:
+            shutil.rmtree(old_snap, ignore_errors=True)
+    except Exception:
+        pass
+    return b
+
+
+def load_kaggle() -> dict:
+    try:
+        return json.loads(KSTATE.read_text()).get("active") or {}
+    except Exception:
+        return {}
+
+
+def parse_et(s: str) -> datetime | None:
+    s = (s or "").strip()
+    for fmt in ("%Y-%m-%d %H:%M:%S %Z", "%Y-%m-%d %H:%M:%S EST", "%Y-%m-%d %H:%M:%S EDT"):
+        try:
+            return datetime.strptime(s, fmt).replace(tzinfo=ET)
+        except Exception:
+            continue
+    try:
+        return datetime.strptime(s[:19], "%Y-%m-%d %H:%M:%S").replace(tzinfo=ET)
+    except Exception:
+        return None
+
+
+def poll_kaggle() -> dict:
+    if not KAGGLE.is_file():
+        log("cios-kaggle-t4 missing")
+        return load_kaggle()
+    r = sh([str(KAGGLE), "poll"], timeout=90)
+    body = ((r.stdout or "") + "\n" + (r.stderr or "")).strip()
+    for line in body.splitlines()[-4:]:
+        log("kaggle poll: " + line[:200])
+    return load_kaggle()
+
+
+def write_queued_alert(active: dict, hours: float) -> None:
+    rec = {
+        "kernel": active.get("kernel"),
+        "status": active.get("status"),
+        "pushed_et": active.get("pushed_et"),
+        "hours_queued": round(hours, 2),
+        "job_ids": active.get("job_ids") or [],
+        "flagged_et": ts(),
+        "note": "still QUEUED after 6h; not auto-cancelled",
+    }
+    ST.mkdir(parents=True, exist_ok=True)
+    ALERT.write_text(json.dumps(rec, indent=1) + "\n")
+    log(f"Kaggle still QUEUED {hours:.1f}h after {rec['pushed_et']} — flagged for digest, not cancelled")
+
+
+def clear_queued_alert() -> None:
+    if ALERT.is_file():
+        try:
+            ALERT.unlink()
+        except Exception:
+            pass
+
+
+def kaggle_marker(active: dict) -> Path:
+    pushed = re.sub(r"[^0-9]", "", str(active.get("pushed_et") or ""))[:12] or "unknown"
+    return ST / f"ingested-kaggle-{pushed}"
+
+
+def copy_kaggle_as_r3(job_ids: list[int]) -> list[int]:
+    copied = []
+    REPLIES.mkdir(parents=True, exist_ok=True)
+    for jid in job_ids:
+        src = KAGGLE_RESULTS / f"job-{jid}"
+        reply = src / f"job-{jid}-reply.txt"
+        meta = src / f"job-{jid}-result.json"
+        sha = src / f"job-{jid}-reply.txt.sha256"
+        if not (reply.is_file() and meta.is_file() and sha.is_file()):
+            log(f"kaggle #{jid}: missing reply trio under {src}")
+            continue
+        dst_reply = REPLIES / f"job-{jid}-r3-reply.txt"
+        dst_meta = REPLIES / f"job-{jid}-r3-result.json"
+        dst_sha = REPLIES / f"job-{jid}-r3-reply.txt.sha256"
+        shutil.copy2(reply, dst_reply)
+        shutil.copy2(meta, dst_meta)
+        digest = sha.read_text().split()[0].strip()
+        dst_sha.write_text(f"{digest}  job-{jid}-r3-reply.txt\n")
+        copied.append(jid)
+    return copied
+
+
+def run_ingest(job_ids: list[int], dry: bool) -> tuple[int, Path | None]:
+    """Run ingest; return (rc, report path) so markers can be per-job."""
+    if not job_ids:
+        return 0, None
+    ids = ",".join(str(i) for i in job_ids)
+    cmd = [sys.executable, str(INGEST), "--jobs", ids]
+    if dry:
+        cmd.append("--dry-run")
+    log("ingest " + " ".join(cmd[2:]))
+    try:
+        r = sh(cmd, timeout=1500)
+    except subprocess.TimeoutExpired:
+        log("ingest TIMED OUT after 1500s; markers NOT written, will retry next tick")
+        return 124, None
+    out = ((r.stdout or "") + "\n" + (r.stderr or "")).strip()
+    for line in out.splitlines()[-12:]:
+        log("ingest: " + line[:240])
+    report = None
+    m = re.search(r"report: (\S+)", out)
+    if m:
+        report = Path(m.group(1))
+    return r.returncode, report
+
+
+def terminal_jobs_from_report(report: Path | None, ready: list[tuple[int, int]]) -> set[int] | None:
+    """Jobs whose ingest outcome is terminal (marker-safe), per #2005.
+
+    Returns None when no parseable report exists (caller falls back to
+    whole-batch rc semantics). A job absent from the report, or flagged
+    retryable (skipped-running/paused/missing/other-state/error), is NOT
+    terminal: its marker stays unwritten so the next tick retries.
+    """
+    if report is None or not report.is_file():
+        return None
+    try:
+        payload = json.loads(report.read_text())
+    except (OSError, json.JSONDecodeError):
+        return None
+    by_job = {}
+    for r in payload.get("results") or []:
+        try:
+            by_job[int(r.get("job_id"))] = r
+        except (TypeError, ValueError):
+            continue
+    terminal: set[int] = set()
+    for jid, _retry in ready:
+        r = by_job.get(jid)
+        if r is None or r.get("retryable"):
+            continue
+        terminal.add(jid)
+    return terminal
+
+
+def clear_claims(job_ids: list[int]) -> None:
+    if not job_ids or not QDB.is_file():
+        return
+    con = sqlite3.connect(str(QDB), timeout=30)
+    try:
+        for jid in job_ids:
+            con.execute("DELETE FROM meta WHERE k=?", (f"t4-claim:{jid}",))
+        con.commit()
+    finally:
+        con.close()
+    log("cleared t4-claim meta for " + ",".join(f"#{i}" for i in job_ids))
+
+
+def handle_kaggle(dry: bool) -> dict:
+    active = poll_kaggle()
+    status = (active.get("status") or "").lower()
+    jobs = [int(x) for x in (active.get("job_ids") or [])]
+    pushed = parse_et(str(active.get("pushed_et") or ""))
+    hours = (now_et() - pushed).total_seconds() / 3600 if pushed else 0.0
+    rec: dict = {"status": status or "unknown", "jobs": jobs, "hours_queued": round(hours, 2), "action": "none"}
+
+    if status == "queued" and hours >= QUEUED_ALERT_H:
+        if not dry:
+            write_queued_alert(active, hours)
+        rec["action"] = "flag-queued-6h"
+        rec["would_flag"] = True
+    elif status and status != "queued":
+        if not dry:
+            clear_queued_alert()
+
+    marker = kaggle_marker(active)
+    if status == "complete" and marker.is_file():
+        rec["action"] = "already-ingested"
+        log(f"kaggle complete, already ingested ({marker.name})")
+        return rec
+    if status != "complete":
+        return rec
+
+    rec["action"] = "pull-and-ingest"
+    if dry:
+        log(f"dry-run: would pull Kaggle, copy job-N-r3-* for {jobs}, ingest once, marker {marker.name}")
+        return rec
+
+    backup_queue("kaggle-v4-ingest")
+    r = sh([str(KAGGLE), "pull"], timeout=300)
+    body = ((r.stdout or "") + "\n" + (r.stderr or "")).strip()
+    for line in body.splitlines()[-8:]:
+        log("kaggle pull: " + line[:200])
+    if r.returncode != 0:
+        rec["action"] = "pull-failed"
+        log("kaggle pull failed; will retry next tick")
+        return rec
+    copied = copy_kaggle_as_r3(jobs)
+    rec["copied"] = copied
+    if not copied:
+        log("kaggle pull produced no complete reply trios; will retry next tick")
+        rec["action"] = "no-trios"
+        return rec
+    rc, report = run_ingest(copied, dry=False)
+    rec["ingest_rc"] = rc
+    # Mark once even if some diffs fail host-gate (flagged-unusable is
+    # terminal): do not re-ingest the same pull every 10 min. But a
+    # retryable skip (e.g. job running) must not be marked (#2005).
+    terminal = terminal_jobs_from_report(report, [(j, 3) for j in copied])
+    retryable = [j for j in copied if terminal is not None and j not in terminal]
+    if retryable:
+        rec["action"] = "ingested-with-retryable"
+        rec["retryable_jobs"] = retryable
+        log(f"kaggle ingest rc={rc}; retryable jobs {retryable} left unmarked for next tick")
+        return rec
+    ST.mkdir(parents=True, exist_ok=True)
+    marker.write_text(json.dumps({"ingested_et": ts(), "jobs": copied, "ingest_rc": rc}, indent=1) + "\n")
+    clear_claims(copied)
+    log(f"kaggle ingested {len(copied)} jobs (rc={rc}), marker {marker.name}")
+    return rec
+
+
+def rclone_lsl() -> list[tuple[datetime, str]]:
+    if not RCLONE.is_file():
+        log("rclone missing")
+        return []
+    # List the whole outbox; NAME_RE filters to reply files below.
+    # No per-job --include: a new batch (b11, ...) must be found without
+    # editing this script.
+    r = sh(
+        [str(RCLONE), "--config", str(RCONF), "lsl", OUTBOX],
+        timeout=180,
+    )
+    if r.returncode != 0:
+        log("rclone lsl failed: " + ((r.stderr or r.stdout or "")[:200]))
+        return []
+    rows = []
+    for line in (r.stdout or "").splitlines():
+        if "NOTICE" in line:
+            continue
+        m = LSL_RE.match(line)
+        if not m:
+            continue
+        try:
+            dt = datetime.strptime(f"{m.group(2)} {m.group(3)}", "%Y-%m-%d %H:%M:%S").replace(tzinfo=ET)
+        except Exception:
+            continue
+        rows.append((dt, m.group(4).strip()))
+    return rows
+
+
+def last_completed_batch() -> int:
+    try:
+        m = re.search(r"Last completed:\s*b(\d+)", ROTATION_MD.read_text())
+        return int(m.group(1)) if m else 0
+    except OSError:
+        return 0
+
+
+def transports_to_poll() -> list[str]:
+    """Outboxes to poll: staged transport drives it; Drive until b35 done."""
+    env = os.environ.get("CIOS_INGEST_TRANSPORTS", "").strip().lower()
+    if env:
+        return [t for t in (x.strip() for x in env.split(",")) if t in ("drive", "hf")]
+    staged = "drive"
+    try:
+        staged = str(json.loads(PACK_STATE.read_text()).get("transport") or "drive")
+    except (OSError, json.JSONDecodeError):
+        staged = "drive"
+    if staged == "hf" and last_completed_batch() >= 35:
+        return ["hf"]
+    if staged == "hf":
+        return ["drive", "hf"]
+    return ["drive"]
+
+
+def hf_list_outbox() -> tuple[list[str], str | None]:
+    if not HF_TRANSPORT.is_file():
+        log("cios-hf-transport missing; skipping HF outbox poll")
+        return [], None
+    try:
+        r = sh([str(HF_TRANSPORT), "list-outbox"], timeout=300)
+    except subprocess.TimeoutExpired:
+        log("hf list-outbox timed out")
+        return [], None
+    if r.returncode != 0:
+        log("hf list-outbox failed: " + ((r.stderr or r.stdout or "")[:240]))
+        return [], None
+    try:
+        lines = [ln for ln in (r.stdout or "").splitlines() if ln.strip()]
+        payload = json.loads(lines[-1])
+        return [str(f) for f in payload.get("files") or []], payload.get("revision")
+    except (json.JSONDecodeError, IndexError, AttributeError):
+        log("hf list-outbox: unparseable output")
+        return [], None
+
+
+def hf_download(names: list[str], force: bool = False) -> int:
+    # Incremental (b112 fix 2026-12-22): skip files already present
+    # locally. The old code redownloaded all ~670 candidate .sha256
+    # files every feeder tick (~3.5 min) before marker filtering.
+    if not names:
+        return 0
+    REPLIES.mkdir(parents=True, exist_ok=True)
+    todo = []
+    skipped = 0
+    for n in names:
+        local = REPLIES / Path(n).name
+        if not force and local.is_file() and local.stat().st_size > 0:
+            skipped += 1
+        else:
+            todo.append(n)
+    if skipped:
+        log(f"hf download: skipped {skipped} already-local files, fetching {len(todo)}")
+    if not todo:
+        return 0
+    try:
+        r = sh(
+            [str(HF_TRANSPORT), "download-outbox", "--dest", str(REPLIES),
+             "--files", ",".join(todo)],
+            timeout=600,
+        )
+    except subprocess.TimeoutExpired:
+        log("hf download-outbox timed out")
+        return 124
+    if r.returncode != 0:
+        log("hf download-outbox failed: " + ((r.stderr or r.stdout or "")[:240]))
+        return r.returncode
+    log(f"downloaded {len(todo)} HF outbox files -> {REPLIES}")
+    return 0
+
+
+def new_colab_files(tagged: list[tuple[str, str]]) -> dict[tuple[int, int], dict[str, list[str]]]:
+    # Keyed by (job, retry) -> {transport: [names]}. Tagged rows are
+    # (transport, filename); NAME_RE filters to reply files.
+    by_key: dict[tuple[int, int], dict[str, list[str]]] = {}
+    for transport, name in tagged:
+        m = NAME_RE.fullmatch(Path(name).name)
+        if not m:
+            continue
+        jid, retry = int(m.group(1)), int(m.group(2) or 0)
+        if retry < COLAB_MIN_RETRY:
+            continue
+        by_key.setdefault((jid, retry), {}).setdefault(transport, []).append(name)
+    return by_key
+
+
+def trio_complete(names: list[str], jid: int, retry: int) -> bool:
+    # Check the trio for this exact (job, retry) slug.
+    slug = str(jid) if retry <= 0 else f"{jid}-r{retry}"
+    have = {Path(n).name for n in names}
+    return {f"job-{slug}-reply.txt", f"job-{slug}-result.json", f"job-{slug}-reply.txt.sha256"} <= have
+
+
+def copy_colab(names: list[str]) -> int:
+    if not names:
+        return 0
+    REPLIES.mkdir(parents=True, exist_ok=True)
+    includes = []
+    for n in names:
+        includes += ["--include", Path(n).name]
+    r = sh(
+        [
+            str(RCLONE), "--config", str(RCONF),
+            "copy", OUTBOX, str(REPLIES),
+            *includes,
+            "--retries", "3",
+            "--transfers", "4",
+        ],
+        timeout=300,
+    )
+    if r.returncode != 0:
+        log("rclone copy failed: " + ((r.stderr or r.stdout or "")[:240]))
+        return r.returncode
+    log(f"copied {len(names)} outbox files -> {REPLIES} (Drive untouched)")
+    return 0
+
+
+def job_marker(jid: int, retry: int) -> Path:
+    # Scoped to (job, retry, reply sha256): an r2 marker must not block an
+    # r3 reply, and a stale marker from an earlier batch must not block a
+    # fresh reply for the same (job, retry) (#2011). The marker records
+    # the ingested reply's sha256; it only covers a reply with that sha.
+    # Old batch-scoped markers (ingested-colab-b10-r2-job-<jid>) are
+    # superseded and ignored.
+    return ST / f"ingested-colab-job-{jid}-r{retry}"
+
+
+def marker_reply_sha(jid: int, retry: int) -> str | None:
+    """Reply sha256 recorded in the (job,retry) marker, if any (#2011)."""
+    p = job_marker(jid, retry)
+    if not p.is_file():
+        return None
+    try:
+        for line in p.read_text().splitlines():
+            if line.startswith("reply_sha256="):
+                return line.split("=", 1)[1].strip().lower() or None
+    except OSError:
+        return None
+    return None
+
+
+def reply_sha_local(jid: int, retry: int) -> str | None:
+    """sha256 from the downloaded trio's .sha256 file, if present."""
+    slug = str(jid) if retry <= 0 else f"{jid}-r{retry}"
+    p = REPLIES / f"job-{slug}-reply.txt.sha256"
+    try:
+        tok = p.read_text().split()[0].strip().lower()
+        return tok if re.fullmatch(r"[0-9a-f]{64}", tok) else None
+    except (OSError, IndexError):
+        return None
+
+
+TERMINAL_JOB_STATES = {"done", "ready-for-pr", "review"}
+
+
+def marker_has_terminal_outcome(jid: int, retry: int) -> bool:
+    p = job_marker(jid, retry)
+    if not p.is_file():
+        return False
+    try:
+        return "outcome=terminal" in p.read_text()
+    except OSError:
+        return False
+
+
+def job_states(job_ids: list[int]) -> dict[int, str]:
+    if not job_ids or not QDB.is_file():
+        return {}
+    try:
+        con = sqlite3.connect(str(QDB), timeout=30)
+        try:
+            q = ",".join("?" * len(job_ids))
+            return {int(i): str(st) for i, st in con.execute(
+                f"SELECT id, state FROM jobs WHERE id IN ({q})", job_ids)}
+        finally:
+            con.close()
+    except sqlite3.Error:
+        return {}
+
+
+def marker_covers_reply(jid: int, retry: int, sha: str | None,
+                        state: str | None = None) -> bool:
+    """True only if the marker proves THIS reply was ingested (#2011).
+
+    A stale marker (earlier batch, different reply sha, or a legacy
+    marker with no recorded sha) must not block a fresh reply. When the
+    current sha is unknown we cannot prove coverage, so we do not skip.
+    A sha-matching marker without a recorded terminal outcome only
+    covers when the job has actually landed (done/ready-for-pr/review);
+    otherwise ingest must decide (e.g. audit-held needs-review jobs
+    whose seeded marker would otherwise strand the reply, #2005).
+    """
+    if not job_marker(jid, retry).is_file():
+        return False
+    recorded = marker_reply_sha(jid, retry)
+    if recorded is None or sha is None or recorded != sha:
+        return False
+    if marker_has_terminal_outcome(jid, retry):
+        return True
+    return state in TERMINAL_JOB_STATES
+
+
+def handle_colab(dry: bool) -> dict:
+    # Generic detection (2026-11-28 fix): list the outbox every tick and
+    # pick up any complete (job, retry) trio that has no marker yet.
+    # No batch-name gate: a higher retry of an already-ingested job is
+    # still detected, because the marker is scoped to (job, retry).
+    # Per job, only the highest retry present is considered (the ingest
+    # script picks the highest in staging; lower retries are superseded).
+    rec: dict = {"action": "none", "new_jobs": [], "copied": []}
+    transports = transports_to_poll()
+    rec["transports"] = transports
+    tagged: list[tuple[str, str]] = []
+    if "drive" in transports:
+        tagged += [("drive", name) for _dt, name in rclone_lsl()]
+    hf_revision = None
+    if "hf" in transports:
+        hf_files, hf_revision = hf_list_outbox()
+        tagged += [("hf", name) for name in hf_files]
+        rec["hf_revision"] = hf_revision
+    by_key = new_colab_files(tagged)
+    best: dict[int, tuple[int, dict[str, list[str]]]] = {}
+    for (jid, retry), per_transport in by_key.items():
+        if jid not in best or retry > best[jid][0]:
+            best[jid] = (retry, per_transport)
+    # Complete-trio candidates first; the marker check is reply-scoped
+    # (#2011): fetch each candidate's .sha256 so a stale marker from an
+    # earlier batch cannot block a fresh reply for the same (job, retry).
+    candidates: list[tuple[int, int, str, list[str]]] = []
+    for jid, (retry, per_transport) in sorted(best.items()):
+        chosen = None
+        for transport in ("hf", "drive"):
+            names = per_transport.get(transport) or []
+            if trio_complete(names, jid, retry):
+                chosen = (transport, names)
+                break
+        if chosen is not None:
+            candidates.append((jid, retry, chosen[0], chosen[1]))
+        else:
+            total = sum(len(v) for v in per_transport.values())
+            log(f"colab #{jid} r{retry}: incomplete trio so far ({total} file(s))")
+    sha_by_job: dict[int, str | None] = {}
+    sha_changed_jobs: set[int] = set()
+    if candidates and not dry:
+        # Only fetch a .sha256 when it can change the decision: local
+        # copy missing, or a marker exists that does not cover the
+        # local sha (#2011 stale-marker check). Terminal markers
+        # covering the local sha are trusted; redownloading all ~670
+        # sha files every tick was the b112 loop cost.
+        states_pre = job_states([jid for jid, _r, _t, _n in candidates])
+        need_sha: set[int] = set()
+        for jid, retry, _t, _names in candidates:
+            local_sha = reply_sha_local(jid, retry)
+            if local_sha is None or (
+                job_marker(jid, retry).is_file()
+                and not marker_covers_reply(jid, retry, local_sha, states_pre.get(jid))
+            ):
+                need_sha.add(jid)
+        old_sha = {jid: reply_sha_local(jid, retry) for jid, retry, _t, _n in candidates}
+        sha_hf = [n for j, _r, t, names in candidates if t == "hf" and j in need_sha
+                  for n in names if n.endswith(".sha256")]
+        sha_drive = [n for j, _r, t, names in candidates if t == "drive" and j in need_sha
+                     for n in names if n.endswith(".sha256")]
+        if sha_hf:
+            hf_download(sha_hf, force=True)
+        if sha_drive:
+            copy_colab(sha_drive)
+        for jid, retry, _t, _n in candidates:
+            if old_sha.get(jid) and reply_sha_local(jid, retry) not in (None, old_sha[jid]):
+                sha_changed_jobs.add(jid)
+        if need_sha:
+            log(f"colab sha check: fetched {len(sha_hf) + len(sha_drive)} sha files "
+                f"for {len(need_sha)} undecided jobs (skipped {len(candidates) - len(need_sha)} terminal)")
+        if hf_revision:
+            try:
+                ST.mkdir(parents=True, exist_ok=True)
+                (ST / "hf-outbox-revision").write_text(str(hf_revision) + "\n")
+            except OSError:
+                pass
+    for jid, retry, _t, _names in candidates:
+        sha_by_job[jid] = reply_sha_local(jid, retry)
+    ready: list[tuple[int, int]] = []
+    pending_drive: list[str] = []
+    pending_hf: list[str] = []
+    states = job_states([jid for jid, _r, _t, _n in candidates])
+    for jid, retry, transport, names in candidates:
+        sha = sha_by_job.get(jid)
+        if marker_covers_reply(jid, retry, sha, states.get(jid)):
+            continue
+        if job_marker(jid, retry).is_file():
+            if sha is None and not dry:
+                # Cannot prove the marker covers this reply and cannot
+                # read its sha; skip this tick rather than guess.
+                log(f"colab #{jid} r{retry}: marker present, reply sha unreadable; skipping this tick")
+                continue
+            log(f"colab #{jid} r{retry}: stale marker does not cover current reply; treating as new (#2011)")
+        ready.append((jid, retry))
+        if transport == "hf":
+            pending_hf.extend(names)
+        else:
+            pending_drive.extend(names)
+    pending_files = pending_drive + pending_hf
+    rec["new_jobs"] = [f"{jid}-r{retry}" for jid, retry in ready]
+    rec["seen_jobs"] = [f"{jid}-r{retry}" for jid, retry in sorted(by_key)]
+    if not ready:
+        rec["action"] = "waiting"
+        log("colab: no new complete reply trios yet (outbox listed, Drive unchanged)")
+        return rec
+    rec["action"] = "copy-and-ingest"
+    if dry:
+        log(f"dry-run: would copy {len(pending_files)} files for {rec['new_jobs']}, ingest, clear claims, write markers")
+        return rec
+    ready_jids = sorted({jid for jid, _ in ready})
+    # Short backup slug: joining all job ids exceeds the 255-char filename
+    # limit once ~40+ jobs are ready (OSError: File name too long, which
+    # crashed every auto-ingest run). Use count + short hash instead.
+    import hashlib as _hashlib
+    _h = _hashlib.sha256(",".join(str(j) for j in ready_jids).encode()).hexdigest()[:8]
+    backup_queue(f"colab-ingest-{len(ready_jids)}jobs-{_h}")
+    pending_hf_force = [n for jid, _r, t, names in candidates
+                        if t == "hf" and jid in sha_changed_jobs for n in names]
+    pending_hf_rest = [n for n in pending_hf if n not in set(pending_hf_force)]
+    if (copy_colab(pending_drive) != 0
+            or hf_download(pending_hf_force, force=True) != 0
+            or hf_download(pending_hf_rest) != 0):
+        rec["action"] = "copy-failed"
+        return rec
+    rec["copied"] = rec["new_jobs"]
+    rc, report = run_ingest(ready_jids, dry=False)
+    rec["ingest_rc"] = rc
+    # Per-job markers (#2005): only terminal outcomes get a marker. A
+    # reply skipped while its job was running (or paused/missing/other
+    # state, or errored) stays unmarked so the next tick retries it;
+    # marking it would lose the reply permanently. Fall back to the old
+    # whole-batch rc semantics only when no report is parseable.
+    terminal = terminal_jobs_from_report(report, ready)
+    if terminal is None:
+        if rc != 0:
+            # Markers on failure permanently skip the batch (b33,
+            # 2026-12-01: ingest rc=2, markers written, jobs never
+            # landed). Leave markers unwritten so the next tick retries;
+            # claims stay for the retry.
+            rec["action"] = "ingest-failed"
+            log(f"colab ingest FAILED rc={rc} for {rec['new_jobs']}; markers NOT written, will retry next tick")
+            return rec
+        terminal = set(ready_jids)
+    ST.mkdir(parents=True, exist_ok=True)
+    marked: list[int] = []
+    for jid, retry in ready:
+        if jid not in terminal:
+            log(f"colab #{jid} r{retry}: retryable skip; marker NOT written (#2005)")
+            mp = job_marker(jid, retry)
+            if mp.is_file():
+                # A pre-existing marker must not keep covering a reply
+                # ingest just judged retryable, or it is lost (#2005).
+                mp.unlink()
+                log(f"colab #{jid} r{retry}: removed stale marker covering retryable reply")
+            continue
+        sha = sha_by_job.get(jid) or reply_sha_local(jid, retry) or ""
+        job_marker(jid, retry).write_text(
+            f"ingested_et={ts()}\ningest_rc={rc}\nreply_sha256={sha}\noutcome=terminal\n")
+        marked.append(jid)
+    clear_claims(marked)
+    rec["marked_jobs"] = marked
+    rec["retryable_jobs"] = [jid for jid, _r in ready if jid not in terminal]
+    if rec["retryable_jobs"]:
+        rec["action"] = "ingested-with-retryable"
+    log(f"colab ingested {rec['new_jobs']} (rc={rc}); markers written for {marked}; "
+        f"retryable left unmarked: {rec['retryable_jobs']}")
+    # Auto-update the rotation file (best-effort; markers now exist).
+    try:
+        _upd = CIOS / "colab" / "update-rotation.py"
+        if _upd.is_file():
+            subprocess.run([sys.executable, str(_upd)], timeout=120, check=False)
+    except Exception as _e:  # noqa: BLE001 - rotation update must not fail the feeder
+        log(f"rotation auto-update failed: {_e}")
+    return rec
+
+
+def main(argv: list[str] | None = None) -> int:
+    os.environ.setdefault("TZ", "America/New_York")
+    os.environ.setdefault("CIOS", str(CIOS))
+    ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument("--dry-run", action="store_true", help="poll and report; no copy, ingest, markers, or claim clears")
+    args = ap.parse_args(argv)
+    ST.mkdir(parents=True, exist_ok=True)
+    # Single-flight (b112 fix 2026-12-22): feeder flock does not cover
+    # manual/other invocations, and an OOM-killed feeder restarted the
+    # whole download+ingest cycle every tick. Hold an exclusive lock
+    # for the whole run; a concurrent tick exits quietly.
+    lock_dir = CIOS / "state" / "locks"
+    lock_dir.mkdir(parents=True, exist_ok=True)
+    lock_fh = (lock_dir / "t4-auto-ingest.lock").open("w")
+    try:
+        fcntl.flock(lock_fh, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        log("another auto-ingest holds the single-flight lock; exiting")
+        return 0
+    globals()["_INGEST_LOCK_FH"] = lock_fh
+    log("start" + (" DRY-RUN" if args.dry_run else ""))
+    kag = handle_kaggle(args.dry_run)
+    col = handle_colab(args.dry_run)
+    summary = {
+        "when": ts(),
+        "dry_run": bool(args.dry_run),
+        "drive": "additive-only (rclone copy; nothing removed)",
+        "hf": "private dataset arielsamael/cios-colab-outbox (download only)",
+        "kaggle": kag,
+        "colab": col,
+    }
+    print(json.dumps(summary, indent=2, default=str))
+    log("done kaggle=" + str(kag.get("action")) + " colab=" + str(col.get("action")))
+    return 0
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main())
+    except subprocess.TimeoutExpired:
+        log("timed out")
+        sys.exit(1)

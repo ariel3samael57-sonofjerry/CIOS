@@ -1,0 +1,104 @@
+#!/usr/bin/env python3
+"""One-shot auto-debug test on a real failed/pending job. Does not use the
+shared work tree. Applies a patch only if one is produced AND worker.py is idle.
+"""
+import json, os, sys, time, subprocess
+from pathlib import Path
+Q = Path.home() / "cios" / "queue"
+sys.path.insert(0, str(Q))
+import cq, autodebug, routing
+
+LOG = Path.home() / "cios" / "out" / "cios-queue" / "autodebug-test.log"
+
+def out(msg):
+    print(msg, flush=True)
+    LOG.parent.mkdir(parents=True, exist_ok=True)
+    with LOG.open("a") as f:
+        f.write(msg + "\n")
+
+def worker_running():
+    r = subprocess.run(["pgrep", "-af", "python3 .*worker.py"], capture_output=True, text=True)
+    lines = [ln for ln in (r.stdout or "").splitlines() if "worker.py" in ln and "test_autodebug" not in ln]
+    return lines
+
+ok, msg = autodebug.load_guard_ok()
+out("load-guard: " + msg)
+if not ok:
+    out("SKIP: load guard"); sys.exit(2)
+
+running = worker_running()
+out("worker: " + ("RUNNING " + "; ".join(running) if running else "idle"))
+
+c = cq.db()
+# Prefer a requested id, else first next_debug job (easy first), prefer 62 then 66.
+want = int(sys.argv[1]) if sys.argv[1:] else 0
+job = cq.get(c, want) if want else None
+if not job:
+    cand = autodebug.next_debug_jobs(c, limit=10)
+    # prefer 62 / 66 if present
+    pick = None
+    for j in cand:
+        if j["id"] in (62, 66, 56):
+            pick = j
+            break
+    job = pick or (cand[0] if cand else None)
+if not job:
+    out("No failed/pending debug target")
+    sys.exit(1)
+
+jid = job["id"]
+out("target #%s %s state=%s attempts=%s debug=%s result=%s" % (
+    jid, job["title"][:80], job["state"], job["attempts"],
+    autodebug.debug_attempts(c, jid), (job["result"] or "")[:200].replace("\n"," ")))
+
+# find last run dir
+roots = [Path.home()/"cios"/"queue"/"runs", Path.home()/"cios"/"out"/"cios-queue"]
+found = []
+for runs in roots:
+    if runs.is_dir():
+        found.extend(p for p in runs.iterdir() if p.is_dir() and p.name.endswith("-q%s" % jid))
+found.sort(key=lambda p: p.stat().st_mtime)
+run_dir = found[-1] if found else None
+out("run_dir: " + (str(run_dir) if run_dir else "none"))
+
+chain = routing.chain_for_job(job, lambda cmd, timeout=20: subprocess.run(
+    cmd, capture_output=True, text=True, timeout=timeout
+) if False else type("R", (), {"stdout": subprocess.run(cmd, capture_output=True, text=True, timeout=timeout).stdout, "stderr": "", "returncode": 0})(),
+    "debug")
+# simpler:
+chain = autodebug.quota_chain(include_local=autodebug.is_easy_job(job))
+out("chain: " + (chain or "none"))
+if not autodebug.is_easy_job(job) and not chain:
+    out("SKIP: remotes at cap for mid/hard job")
+    sys.exit(2)
+
+bundle = autodebug.collect(str(run_dir) if run_dir else "", result=job["result"] or "", title=job["title"])
+if run_dir:
+    (run_dir / "debug-bundle.md").write_text(bundle)
+out("bundle chars=%d heuristic=%s" % (len(bundle), autodebug.classify_heuristic(bundle, job["result"] or "")))
+
+n = autodebug.bump_debug_attempts(c, jid)
+out("diagnose try %d/%d ..." % (n, autodebug.MAX_DEBUG))
+t0 = time.time()
+diag = autodebug.diagnose(bundle, chain, result=job["result"] or "")
+secs = time.time() - t0
+autodebug.record_pattern(diag["class"], autodebug.hint_for(diag["class"], diag["fix"]), jid)
+out("class=%s fix=%s patch_bytes=%d err=%s secs=%.0f" % (
+    diag["class"], diag["fix"], len(diag.get("patch") or ""), (diag.get("error") or "")[:200], secs))
+notes = (diag.get("raw") or "")[:500].replace("\n", " | ")
+out("notes: " + notes)
+
+# Do not apply into the shared work tree. If a patch exists, save it beside the bundle.
+if diag.get("patch") and run_dir:
+    (run_dir / "debug.patch").write_text(diag["patch"])
+    out("saved debug.patch (not applied to shared work tree)")
+
+if n >= autodebug.MAX_DEBUG:
+    cq.set_state(c, jid, "needs-review", result="needs-review after 3 debug tries: " + (job["result"] or "")[:400])
+    c.commit()
+    out("#%s -> needs-review" % jid)
+else:
+    # leave job in its current state; worker will retry / debug further
+    out("#%s remains %s (debug attempts %d)" % (jid, job["state"], n))
+
+out("TEST_OK")

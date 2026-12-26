@@ -1,0 +1,82 @@
+#!/bin/bash
+# CIOS cron wrapper: flock -n + timeout + heartbeat.
+# Usage: cron-wrap NAME TIMEOUT LOCK [--wait SEC] -- command [args...]
+# TIMEOUT is seconds or a GNU timeout value (15s, 10m, 1h).
+# Writes ~/cios/state/cron-heartbeat/NAME on every completion.
+# Skip (exit 0) if the lock is already held so hung runs cannot pile up.
+set -u
+. /home/ec2-user/cios/bin/cios-admin.env
+export TZ="${TZ_ET:-America/New_York}"
+
+usage() { echo "usage: cron-wrap NAME TIMEOUT LOCK [--wait SEC] -- command [args...]" >&2; exit 2; }
+
+[ "$#" -ge 5 ] || usage
+NAME="$1"; TIMEOUT="$2"; LOCK="$3"; shift 3
+WAIT=""
+if [ "${1:-}" = "--wait" ]; then
+  [ "$#" -ge 2 ] || usage
+  WAIT="$2"
+  shift 2
+fi
+[ "${1:-}" = "--" ] || usage
+shift
+
+case "$NAME" in
+  ''|*"/"*|*" "*) echo "cron-wrap: invalid NAME" >&2; exit 2 ;;
+esac
+
+HBDIR="${STATE:-/home/ec2-user/cios/state}/cron-heartbeat"
+LOG="${CRON_WRAP_LOG:-${OUT:-/home/ec2-user/cios/out}/admin/cron-wrap.log}"
+mkdir -p "$HBDIR" "$(dirname "$LOCK")" "$(dirname "$LOG")"
+
+ts() { date '+%Y-%m-%d %H:%M:%S %Z'; }
+now_epoch() { date +%s; }
+
+write_hb() {
+  # write_hb STATUS EXIT STARTED ENDED
+  local status="$1" exitc="$2" started="$3" ended="$4"
+  local tmp="$HBDIR/${NAME}.tmp"
+  {
+    echo "name=${NAME}"
+    echo "status=${status}"
+    echo "exit=${exitc}"
+    echo "started=${started}"
+    echo "ended=${ended}"
+    echo "when=$(ts)"
+    echo "pid=$$"
+  } >"$tmp"
+  mv -f "$tmp" "$HBDIR/${NAME}"
+}
+
+STARTED="$(now_epoch)"
+echo "$(ts) start ${NAME} timeout=${TIMEOUT} lock=${LOCK}" >>"$LOG"
+
+exec 9>"$LOCK"
+if [ -n "$WAIT" ]; then
+  flock -w "$WAIT" 9 || {
+    echo "$(ts) skip ${NAME}: lock busy after ${WAIT}s wait" >>"$LOG"
+    write_hb skipped_lock 0 "$STARTED" "$(now_epoch)"
+    exit 0
+  }
+else
+  flock -n 9 || {
+    echo "$(ts) skip ${NAME}: already running" >>"$LOG"
+    write_hb skipped_lock 0 "$STARTED" "$(now_epoch)"
+    exit 0
+  }
+fi
+
+/usr/bin/timeout --kill-after=15s "$TIMEOUT" "$@"
+RC=$?
+ENDED="$(now_epoch)"
+STATUS="ok"
+if [ "$RC" -eq 0 ]; then
+  STATUS="ok"
+elif [ "$RC" -eq 124 ] || [ "$RC" -eq 137 ]; then
+  STATUS="timeout"
+else
+  STATUS="fail"
+fi
+write_hb "$STATUS" "$RC" "$STARTED" "$ENDED"
+echo "$(ts) end ${NAME} status=${STATUS} exit=${RC} elapsed=$((ENDED-STARTED))s" >>"$LOG"
+exit "$RC"

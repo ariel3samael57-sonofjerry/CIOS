@@ -1,0 +1,7 @@
+[Unit]
+Description=Run OTAN live-proof gate after each hourly match
+[Timer]
+OnCalendar=*-*-* *:25:00 UTC
+Persistent=true
+[Install]
+WantedBy=timers.target

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Non-LLM chores the dev cycle can run when remotes are in backoff.
-Kept light for the t3.micro. Never starts parallel work to fill CPU.
+"""Non-LLM chores the dev cycle can run when remotes are in backoff
+or CPU is below the 25% low watermark. Kept light for the t3.micro.
 Never touches keys, wallets, trading, or merge rules.
 """
 from __future__ import annotations
@@ -15,7 +15,9 @@ HOME = Path.home()
 STATE = HOME / "cios" / "state"
 INFRA_ONLY = re.compile(
     r"all backends failed|remotes at cap|HTTP 4(03|13|29)|HTTP 50[234]|"
-    r"429 backoff|timed? ?out|timeout|chain time budget|daily cap|backing off",
+    r"429 backoff|timed? ?out|timeout|chain time budget|daily cap|backing off|"
+    r"failed to persist|database is locked|rev-parse verify failed|"
+    r"persisted .* is .* expected",
     re.I,
 )
 HARD_FAIL = re.compile(r"unusable model output|host gate|patch does not apply|Junk:|corrupt patch", re.I)
@@ -31,14 +33,17 @@ def rate_limit_only(result: str) -> bool:
 
 def requeue_rate_limit_jobs(c, cq, log) -> int:
     n = 0
-    for row in c.execute("SELECT * FROM jobs WHERE state IN ('failed', 'pending')"):
+    for row in c.execute("SELECT id,state,result,next_try_at FROM jobs WHERE state IN ('failed', 'pending', 'needs-review') AND result IS NOT NULL"):
         if not rate_limit_only(row["result"] or ""):
             continue
-        if row["state"] == "pending" and float(row["next_try_at"] or 0) <= time.time():
+        nxt = row["next_try_at"]
+        if nxt is not None and float(nxt) > time.time():
+            continue  # parked (spin/flap guard) — respect the park
+        if row["state"] == "pending" and nxt is not None and float(nxt) <= time.time():
             continue
         cq.set_state(c, row["id"], "pending",
                      result="requeued: rate-limit/infra only",
-                     next_try_at=time.time())
+                     next_try_at=time.time() + 1800)
         n += 1
     if n:
         c.commit()
@@ -80,9 +85,26 @@ def job_fits_available(job, remotes_ok: bool, available_tier: str) -> bool:
 
 def rank_ready(jobs, remotes_ok: bool, available_tier: str) -> list:
     fit = [j for j in jobs if job_fits_available(j, remotes_ok, available_tier)]
-    # Prefer work that matches remaining capacity: easier first when remotes are thin.
+    # Claim order is primary (C1 2026-12-26): priority DESC, morder ASC.
+    # Difficulty only breaks ties within the same priority+morder --
+    # sorting by difficulty alone silently discarded priority entirely.
     reverse = bool(remotes_ok and available_tier in ("mid", "large"))
-    fit.sort(key=lambda j: (job_difficulty(j), j["id"]), reverse=reverse)
+
+    def _get(j, k, d=0):
+        try:
+            v = j.get(k, d) if isinstance(j, dict) else j[k]
+        except Exception:
+            v = d
+        return d if v is None else v
+
+    def _key(j):
+        diff = job_difficulty(j)
+        return (-int(_get(j, "priority", 0) or 0),
+                int(_get(j, "morder", 999)),
+                -diff if reverse else diff,
+                j["id"])
+
+    fit.sort(key=_key)
     return fit
 
 

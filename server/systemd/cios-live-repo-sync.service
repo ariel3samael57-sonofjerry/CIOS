@@ -1,0 +1,12 @@
+[Unit]
+Description=CIOS allowlisted live->repo server/ sync with secret gate (job 17277)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 /root/cios/bin/cios-live-repo-sync.py --wait-ci-merge
+Nice=10
+Environment=HOME=/root
+CPUQuota=50%
+TimeoutStartSec=45min

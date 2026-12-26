@@ -1,0 +1,324 @@
+#!/usr/bin/env python3
+"""CIOS SKYNET PROJECT — Telegram chat interface.
+
+Adam talks to the LLM on Telegram without burning Muse tokens. The LLM runs
+on this Ubuntu box (CPU), so a Telegram chat costs no Muse usage.
+
+How Adam reaches it (primary): send a private message (DM) to @cios_ec2_bot.
+The bot replies in the DM. Channel posts are NOT answered by default (they
+would fire on automated reports); a channel post is only answered if it
+starts with "/ask " (an explicit trigger).
+
+Only Adam's Telegram user ID counts (ADAM_ID below, the channel creator
+@arielsamael). Messages from anyone else are ignored.
+
+Ideas: when Adam proposes a new idea, the reply acknowledges it and the idea
+is appended to proposals.md (with the date) so it is captured, not forgotten.
+
+Coordination with Grok's Telegram approvals flow (IMPORTANT):
+Grok is building an approvals flow (Approve/Reject buttons on the same bot).
+Two independent getUpdates pollers would consume each other's updates, so
+THIS poller is the SINGLE update reader for @cios_ec2_bot. It dispatches:
+  - callback_query (button taps) -> the approvals handler, if installed
+    (/root/cios/bin/tg-approvals-handler, executable). The handler receives
+    the callback_query JSON on stdin and should answer the callback itself
+    (answerCallbackQuery) and edit/send the approval result. If the handler
+    is not installed yet, the callback is answered with a short "not ready"
+    note and logged. Grok: DO NOT run a second getUpdates poller; drop your
+    handler at that path and this poller will route button taps to it.
+  - message (DM text from Adam) -> CIOS SKYNET PROJECT (cios-ask).
+  - channel_post starting with "/ask " -> CIOS SKYNET PROJECT, reply in channel.
+  - everything else -> ignored/logged.
+
+Stdlib only. Reads the bot token from /root/.config/cios/telegram.env
+(mode 600). Never prints, logs, or copies the token value.
+"""
+import json
+import os
+import re
+import subprocess
+import sys
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+from pathlib import Path
+
+NAME = "CIOS SKYNET PROJECT"
+ENV_PATH = Path("/root/.config/cios/telegram.env")
+CIOS_ASK = "/root/cios/bin/cios-ask"
+PROPOSALS = Path("/root/cios/knowledge/project-docs/proposals.md")
+APPROVALS_HANDLER = Path("/root/cios/bin/tg-approvals-handler")
+STATE_DIR = Path("/root/cios/state/cios-telegram-chat")
+OFFSET_FILE = STATE_DIR / "offset.json"
+LOG_FILE = Path("/root/cios/out/cios-telegram-chat.log")
+API = "https://api.telegram.org/bot"
+ADAM_ID = 7504713052  # @arielsamael, channel creator. Only this user counts.
+CHANNEL_ID = "-1004414649012"  # CIOS channel (from telegram.env).
+MAX_REPLY_CHARS = 3500
+POLL_TIMEOUT = 30  # seconds, long polling
+RETRY_DELAY = 5
+
+# Words that mark a message as a proposal/idea worth recording.
+IDEA_WORDS = re.compile(
+    r"\b(idea|propose|proposal|should we|what if|could we|let'?s|build|add|"
+    r"new feature|consider|maybe we|i want|i think we should)\b", re.I)
+
+# Redact any token-like value before logging.
+_TOKEN_RE = re.compile(r"\b\d{6,}:AA[A-Za-z0-9_-]{20,}\b")
+_URL_TOKEN_RE = re.compile(r"https?://api\.telegram\.org/bot[^/\s]+")
+
+
+def redact(text):
+    text = _URL_TOKEN_RE.sub("https://api.telegram.org/bot<redacted>", str(text))
+    return _TOKEN_RE.sub("<redacted-token>", text)
+
+
+def log(msg):
+    line = time.strftime("%Y-%m-%d %H:%M:%S %Z") + " cios-telegram-chat: " + redact(msg)
+    try:
+        LOG_FILE.parent.mkdir(parents=True, exist_ok=True)
+        with LOG_FILE.open("a") as f:
+            f.write(line + "\n")
+    except Exception:
+        pass
+    print(line, flush=True)
+
+
+def load_env():
+    vals = {}
+    try:
+        for raw in ENV_PATH.read_text().splitlines():
+            line = raw.strip()
+            if not line or line.startswith("#") or "=" not in line:
+                continue
+            k, v = line.split("=", 1)
+            vals[k.strip()] = v.strip().strip("\"'")
+    except Exception:
+        pass
+    return vals
+
+
+class Telegram:
+    def __init__(self, token):
+        self.token = token
+
+    def _call(self, method, params=None, timeout=60):
+        url = API + self.token + "/" + method
+        data = None
+        if params:
+            data = urllib.parse.urlencode(params).encode()
+        req = urllib.request.Request(url, data=data)
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            return json.load(r)
+
+    def get_updates(self, offset=None, timeout=POLL_TIMEOUT):
+        params = {"timeout": timeout}
+        if offset is not None:
+            params["offset"] = offset
+        try:
+            d = self._call("getUpdates", params, timeout=timeout + 15)
+        except Exception as e:
+            log(f"getUpdates error: {redact(e)}")
+            return []
+        if not d.get("ok"):
+            log(f"getUpdates not ok: {redact(d)}")
+            return []
+        return d.get("result", [])
+
+    def send_message(self, chat_id, text):
+        text = text.strip()
+        if len(text) > MAX_REPLY_CHARS:
+            text = text[:MAX_REPLY_CHARS - 20] + "\n…(truncated)"
+        try:
+            d = self._call("sendMessage", {"chat_id": chat_id, "text": text})
+            return bool(d.get("ok"))
+        except Exception as e:
+            log(f"sendMessage error: {redact(e)}")
+            return False
+
+    def answer_callback(self, callback_query_id, text=""):
+        try:
+            d = self._call("answerCallbackQuery",
+                           {"callback_query_id": callback_query_id, "text": text})
+            return bool(d.get("ok"))
+        except Exception as e:
+            log(f"answerCallbackQuery error: {redact(e)}")
+            return False
+
+
+def load_offset():
+    try:
+        return int(json.loads(OFFSET_FILE.read_text()).get("offset", 0)) or None
+    except Exception:
+        return None
+
+
+def save_offset(offset):
+    try:
+        STATE_DIR.mkdir(parents=True, exist_ok=True)
+        OFFSET_FILE.write_text(json.dumps({"offset": offset}))
+    except Exception as e:
+        log(f"save offset error: {redact(e)}")
+
+
+def ask_llm(question):
+    """Run cios-ask and return its answer text (concise, Telegram-friendly)."""
+    try:
+        p = subprocess.run([CIOS_ASK, question], capture_output=True,
+                           text=True, timeout=600)
+        out = (p.stdout or "").strip()
+        if p.returncode != 0:
+            err = (p.stderr or "").strip()
+            log(f"cios-ask rc={p.returncode}: {redact(err[:300])}")
+            return ("Sorry — CIOS SKYNET PROJECT hit an error answering that. "
+                    "The question is logged; try again in a bit.")
+        if not out:
+            return ("CIOS SKYNET PROJECT returned no answer for that. "
+                    "Try rephrasing the question.")
+        return out
+    except subprocess.TimeoutExpired:
+        return ("CIOS SKYNET PROJECT is taking too long on that one "
+                "(over 10 minutes). Try a shorter question.")
+    except Exception as e:
+        log(f"cios-ask exception: {redact(e)}")
+        return "Sorry — something went wrong running CIOS SKYNET PROJECT."
+
+
+def record_proposal(text, source="telegram-dm"):
+    """Append an idea to proposals.md with the date. Returns True if recorded."""
+    try:
+        PROPOSALS.parent.mkdir(parents=True, exist_ok=True)
+        if not PROPOSALS.exists():
+            PROPOSALS.write_text(
+                "# Proposals and ideas for CIOS SKYNET PROJECT\n\n"
+                "Ideas Adam proposes to CIOS SKYNET PROJECT on Telegram, "
+                "recorded here so they are captured and can be worked on later.\n\n")
+        stamp = time.strftime("%Y-%m-%d %H:%M %Z")
+        first = text.strip().splitlines()[0][:120]
+        with PROPOSALS.open("a") as f:
+            f.write(f"## {stamp} ({source})\n\n{text.strip()}\n\n")
+        log(f"recorded proposal: {first}")
+        return True
+    except Exception as e:
+        log(f"record proposal error: {redact(e)}")
+        return False
+
+
+def handle_callback_query(tg, update):
+    """Route a button tap to the approvals handler (Grok's), if installed."""
+    cq = update.get("callback_query", {})
+    cq_id = cq.get("id", "")
+    data = cq.get("data", "")
+    from_id = (cq.get("from") or {}).get("id")
+    log(f"callback_query from={from_id} data={redact(data)[:80]}")
+    if APPROVALS_HANDLER.is_file() and os.access(APPROVALS_HANDLER, os.X_OK):
+        try:
+            p = subprocess.run([str(APPROVALS_HANDLER)], input=json.dumps(cq),
+                               capture_output=True, text=True, timeout=60)
+            if p.returncode != 0:
+                log(f"approvals handler rc={p.returncode}: {redact((p.stderr or '')[:300])}")
+                tg.answer_callback(cq_id, "Approval handler reported an error.")
+            return
+        except Exception as e:
+            log(f"approvals handler exception: {redact(e)}")
+            tg.answer_callback(cq_id, "Approval handler failed.")
+            return
+    # No handler installed yet (Grok still building it).
+    tg.answer_callback(cq_id, "Approvals are being set up — check back shortly.")
+    log("callback_query answered with not-ready note (no approvals handler installed).")
+
+
+def handle_message(tg, update, kind):
+    """Handle a message / channel_post update. kind is 'message' or 'channel_post'."""
+    msg = update.get(kind, {})
+    text = (msg.get("text") or "").strip()
+    if not text:
+        return
+    chat = msg.get("chat", {})
+    chat_id = chat.get("id")
+    chat_type = chat.get("type", "")
+    from_user = msg.get("from") or {}
+    from_id = from_user.get("id")
+    username = from_user.get("username", "")
+
+    if kind == "channel_post":
+        # Only answer an explicit trigger, so automated reports never fire the LLM.
+        if not text.startswith("/ask "):
+            return
+        text = text[len("/ask "):].strip()
+        if not text:
+            return
+        # Channel posts are from the channel; only Adam (creator) posts here,
+        # but we cannot reliably attribute a channel_post to a user, so we
+        # treat an explicit /ask trigger as Adam's by channel convention.
+        log(f"channel_post /ask trigger, chat={chat_id}")
+        reply_chat = chat_id
+        source = "telegram-channel"
+        is_idea = bool(IDEA_WORDS.search(text))
+    else:
+        # DM (or group) message: only Adam counts.
+        if from_id != ADAM_ID:
+            log(f"ignored message from non-Adam user id={from_id} @{username}")
+            return
+        if chat_type not in ("private",):
+            # Adam messaging the bot in a group is not expected; ignore.
+            log(f"ignored non-private message from Adam, chat_type={chat_type}")
+            return
+        reply_chat = chat_id
+        source = "telegram-dm"
+        is_idea = bool(IDEA_WORDS.search(text))
+
+    log(f"question from Adam ({source}): {text[:100]}")
+    answer = ask_llm(text)
+    if is_idea:
+        if record_proposal(text, source):
+            answer += ("\n\n— Noted: I've saved this idea to proposals.md "
+                       "so it can be worked on later.")
+    tg.send_message(reply_chat, answer)
+
+
+def main():
+    env = load_env()
+    token = env.get("TELEGRAM_BOT_TOKEN", "")
+    if not token:
+        log("ERROR: no TELEGRAM_BOT_TOKEN in telegram.env; exiting.")
+        return 2
+    tg = Telegram(token)
+    # Verify the bot identity (username/id only, no token in logs).
+    try:
+        me = tg._call("getMe", timeout=20).get("result", {})
+        log(f"starting as @{me.get('username')} id={me.get('id')} "
+            f"(Adam id={ADAM_ID}; single update reader; approvals -> "
+            f"{APPROVALS_HANDLER} if installed)")
+    except Exception as e:
+        log(f"getMe failed: {redact(e)}; continuing anyway.")
+    offset = load_offset()
+    while True:
+        try:
+            updates = tg.get_updates(offset=offset)
+        except Exception as e:
+            log(f"poll loop error: {redact(e)}")
+            time.sleep(RETRY_DELAY)
+            continue
+        for update in updates:
+            try:
+                offset = update.get("update_id", 0) + 1
+                if "callback_query" in update:
+                    handle_callback_query(tg, update)
+                elif "message" in update:
+                    handle_message(tg, update, "message")
+                elif "channel_post" in update:
+                    handle_message(tg, update, "channel_post")
+                # other update kinds are ignored
+            except Exception as e:
+                log(f"update handler error: {redact(e)}")
+            finally:
+                save_offset(offset)
+        # If getUpdates returned nothing, it already long-polled; loop again.
+        if not updates:
+            time.sleep(1)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

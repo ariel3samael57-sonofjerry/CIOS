@@ -1,0 +1,87 @@
+// SEAL SIEGE aggregator: scan reclassification + summary over event lines.
+// Usage: sealc run siege_aggregate.seal <events-file>
+// Input lines: class|src|dst|dpt|hash   Output: JSONL verdicts + SUMMARY + COUNT lines.
+
+fn main() -> Unit {
+    let path = args_get(0);
+    let f = file_open(path, "r");
+    let mut events = vec_new(4096);
+    let mut src_ports = map_new();
+    let mut carry = "";
+    let mut done = 0;
+    while done == 0 {
+        let chunk = file_read(f, 65536);
+        if str_len(chunk) == 0 { done = 1; }
+        let text = carry + chunk;
+        let lines = str_split(text, "\n");
+        let n = len(lines);
+        let mut i = 0;
+        while i < n {
+            let line = lines[i];
+            let mut last = 0;
+            if i == n - 1 { last = 1; }
+            if last == 1 {
+                if done == 0 { carry = line; }
+            }
+            if last == 0 || done == 1 {
+                if str_len(line) > 0 {
+                    vec_push(events, line);
+                    let p = str_split(line, "|");
+                    if len(p) >= 4 {
+                        if str_len(p[1]) > 0 {
+                            if str_len(p[3]) > 0 {
+                                map_set(src_ports, p[1] + "|" + p[3], 1);
+                            }
+                        }
+                    }
+                }
+            }
+            i = i + 1;
+        }
+    }
+    file_close(f);
+    let mut portcount = map_new();
+    let keys = map_keys(src_ports);
+    for k in keys {
+        let parts = str_split(k, "|");
+        let src = parts[0];
+        if map_has(portcount, src) {
+            map_set(portcount, src, map_get(portcount, src) + 1);
+        } else {
+            map_set(portcount, src, 1);
+        }
+    }
+    let mut counts = map_new();
+    let mut scan_count = 0;
+    let evn = vec_len(events);
+    let mut j = 0;
+    while j < evn {
+        let ev = vec_get(events, j);
+        let p = str_split(ev, "|");
+        let mut cls = p[0];
+        let src = p[1];
+        let dst = p[2];
+        let dpt = p[3];
+        let h = p[4];
+        if cls == "fingerprint-probe" || cls == "auth-probe" {
+            if map_has(portcount, src) {
+                if map_get(portcount, src) >= 3 {
+                    cls = "scan";
+                    scan_count = scan_count + 1;
+                }
+            }
+        }
+        if map_has(counts, cls) {
+            map_set(counts, cls, map_get(counts, cls) + 1);
+        } else {
+            map_set(counts, cls, 1);
+        }
+        print("{\"class\":\"" + cls + "\",\"src\":\"" + src + "\",\"dst\":\"" + dst + "\",\"dpt\":\"" + dpt + "\",\"hash\":" + h + "}");
+        j = j + 1;
+    }
+    print("SUMMARY total=" + str_format("{}", evn) + " scan=" + str_format("{}", scan_count));
+    let ckeys = map_keys(counts);
+    for k in ckeys {
+        print("COUNT " + k + "=" + str_format("{}", map_get(counts, k)));
+    }
+}

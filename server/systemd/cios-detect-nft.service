@@ -1,0 +1,10 @@
+[Unit]
+Description=CIOS detect+conduct nft tables
+After=network-pre.target cios-govban.service
+[Service]
+Type=oneshot
+ExecStart=/bin/bash /root/cios/security/detect/detect-nft.sh contabo
+ExecStart=/root/cios/security/detect/spoof-nft.sh contabo
+RemainAfterExit=yes
+[Install]
+WantedBy=multi-user.target

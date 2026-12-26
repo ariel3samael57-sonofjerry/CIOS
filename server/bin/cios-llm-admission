@@ -1,0 +1,135 @@
+#!/usr/bin/env python3
+"""Local-model RAM-budget admission control (#17275, 2026-12-26).
+
+Incident: swap 100% full, load 14.77 on 6 cores, Mellum llama-server
+(RSS ~3.9GB, stage6b/CIOS-7B critical path) co-resident with lane
+llama-cli qwen2.5-coder-7b (RSS ~5.7GB) on an 11.96GB host; kswapd
+burning, phone WireGuard at risk. The lane-local backend is the
+last-resort chain entry (~1/27 success), so it is shed first.
+
+Called by /root/cios/bin/llm before spawning llama-cli (and again
+after the llm.lock wait). Exit 0 = admit, exit 75 (EX_TEMPFAIL) =
+shed: cios-model raises ProviderError and the lane chain fails over,
+exactly like the existing llm.lock timeout. Fail-closed: any error
+in the check sheds rather than risking the host/tunnel.
+
+Rules (measured on Contabo, 11960MiB RAM / 2047MiB swap):
+  1. Total local-model RSS budget 6144MiB: resident llama-server /
+     llama-cli RSS + estimated new-model RSS must fit. Mellum
+     (~3.9GB) + 7B (est ~5.7GB) or + 3B (est ~3.3GB) both exceed it,
+     so effectively one large local model resident at a time.
+  2. MemAvailable must cover estimate + 1536MiB headroom (bots,
+     WireGuard, dnsmasq, sshd, lane workers are never starved).
+  3. Swap >50% used AND MemAvailable < estimate + 2048MiB sheds.
+     Swap occupancy alone does not shed: cold pages can sit in swap
+     while RAM is plentiful (2026-12-01 lesson in cios-load-guard).
+Estimate = model file size + 1280MiB (KV cache ctx8192 + runtime;
+7B file 4.4GiB, observed RSS 4.98-5.92GiB).
+Tunables: CIOS_LLM_RAM_BUDGET_MB, CIOS_LLM_HEADROOM_MB.
+Operator bypass lives in bin/llm (CIOS_LLM_ADMISSION=off), not here.
+"""
+from __future__ import annotations
+
+import argparse
+import os
+import sys
+from pathlib import Path
+
+BUDGET_MB = int(os.environ.get("CIOS_LLM_RAM_BUDGET_MB", "6144"))
+HEADROOM_MB = int(os.environ.get("CIOS_LLM_HEADROOM_MB", "1536"))
+SWAP_HEADROOM_MB = 2048
+OVERHEAD_MB = 1280
+LLAMA_COMMS = {"llama-server", "llama-cli"}
+
+
+def decide(existing_mb, est_mb, avail_mb, swap_used_mb, swap_total_mb,
+           budget_mb=BUDGET_MB, headroom_mb=HEADROOM_MB,
+           swap_headroom_mb=SWAP_HEADROOM_MB):
+    """Return list of shed reasons; empty list = admit."""
+    reasons = []
+    if existing_mb + est_mb > budget_mb:
+        reasons.append(
+            f"local-model RSS budget: resident {existing_mb:.0f}MB + "
+            f"est {est_mb:.0f}MB > {budget_mb}MB "
+            f"(one large local model at a time; Mellum/stage6b wins)")
+    if avail_mb < est_mb + headroom_mb:
+        reasons.append(
+            f"MemAvailable {avail_mb:.0f}MB < est {est_mb:.0f}MB + "
+            f"headroom {headroom_mb}MB")
+    swap_pct = (100.0 * swap_used_mb / swap_total_mb) if swap_total_mb else 0.0
+    if swap_pct > 50 and avail_mb < est_mb + swap_headroom_mb:
+        reasons.append(
+            f"swap {swap_pct:.0f}% used ({swap_used_mb:.0f}/"
+            f"{swap_total_mb:.0f}MB) and MemAvailable {avail_mb:.0f}MB "
+            f"< est {est_mb:.0f}MB + {swap_headroom_mb}MB")
+    return reasons
+
+
+def resident_llama_rss_mb():
+    """Summed VmRSS (MiB) of resident llama-server/llama-cli procs."""
+    total_kb = 0
+    for entry in Path("/proc").iterdir():
+        if not entry.name.isdigit():
+            continue
+        try:
+            comm = (entry / "comm").read_text().strip()
+            if comm not in LLAMA_COMMS:
+                continue
+            for line in (entry / "status").read_text().splitlines():
+                if line.startswith("VmRSS:"):
+                    total_kb += int(line.split()[1])
+                    break
+        except (OSError, ValueError, IndexError):
+            continue  # process exited mid-scan
+    return total_kb / 1024.0
+
+
+def meminfo_mb():
+    info = {}
+    for line in Path("/proc/meminfo").read_text().splitlines():
+        key, _, rest = line.partition(":")
+        parts = rest.split()
+        if parts:
+            info[key] = int(parts[0]) / 1024.0  # kB -> MiB
+    return info
+
+
+def estimate_mb(model_path):
+    return Path(model_path).stat().st_size / 1048576.0 + OVERHEAD_MB
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("--model", required=True)
+    ap.add_argument("--budget-mb", type=int, default=BUDGET_MB)
+    ap.add_argument("--headroom-mb", type=int, default=HEADROOM_MB)
+    ap.add_argument("--swap-headroom-mb", type=int, default=SWAP_HEADROOM_MB)
+    args = ap.parse_args(argv)
+    try:
+        existing = resident_llama_rss_mb()
+        est = estimate_mb(args.model)
+        mem = meminfo_mb()
+        avail = mem.get("MemAvailable", 0.0)
+        swap_total = mem.get("SwapTotal", 0.0)
+        swap_used = max(0.0, swap_total - mem.get("SwapFree", 0.0))
+        reasons = decide(existing, est, avail, swap_used, swap_total,
+                         args.budget_mb, args.headroom_mb,
+                         args.swap_headroom_mb)
+    except Exception as exc:  # fail closed: protect host + phone tunnel
+        print(f"llm-admission: shed (check failed: {exc!r}); "
+              f"backend unavailable", file=sys.stderr)
+        return 75
+    swap_pct = (100.0 * swap_used / swap_total) if swap_total else 0.0
+    snap = (f"resident_llama={existing:.0f}MB est={est:.0f}MB "
+            f"avail={avail:.0f}MB swap={swap_pct:.0f}% "
+            f"budget={args.budget_mb}MB")
+    if reasons:
+        print(f"llm-admission: shed ({'; '.join(reasons)}) [{snap}]; "
+              f"backend unavailable", file=sys.stderr)
+        return 75
+    print(f"llm-admission: admit [{snap}]", file=sys.stderr)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

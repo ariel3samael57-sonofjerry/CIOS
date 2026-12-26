@@ -1,0 +1,51 @@
+use "nation_lib.seal";
+
+fn main() -> Unit {
+    // scoring + confidence
+    assert_eq(match_score("exact-ip"), 90);
+    assert_eq(match_score("exact-domain"), 90);
+    assert_eq(match_score("cidr-ioc"), 75);
+    assert_eq(match_score("family-software"), 60);
+    assert_eq(match_score("technique"), 15);
+    assert_eq(match_score("bogus"), 0);
+    assert_eq(confidence_label(90), "high");
+    assert_eq(confidence_label(60), "medium");
+    assert_eq(confidence_label(40), "low");
+    assert_eq(confidence_label(15), "watch");
+    // technique-only evidence can never reach high confidence
+    assert_eq(confidence_label(match_score("technique")), "watch");
+    // ladder
+    assert_eq(ladder_of(90, 1), "govban-proposal+deception+hardening");
+    assert_eq(ladder_of(90, 0), "conduct-ban-proposal+deception-watch");
+    assert_eq(ladder_of(60, 0), "conduct-ban-proposal");
+    assert_eq(ladder_of(40, 0), "monitor+dafna-watch");
+    assert_eq(ladder_of(15, 1), "monitor");
+    // CIDR logic
+    assert_eq(cidr_contains("77.239.124.0/24", "77.239.124.142"), true);
+    assert_eq(cidr_contains("77.239.124.0/24", "77.239.125.1"), false);
+    assert_eq(cidr_overlaps("104.16.0.0/12", "104.20.1.0/24"), true);
+    assert_eq(cidr_overlaps("10.0.0.0/8", "192.168.0.0/16"), false);
+    // PROTECT collisions: dependencies and mesh must always collide
+    assert_eq(protect_collision("10.8.0.10/32"), true);
+    assert_eq(protect_collision("140.82.112.0/20"), true);
+    assert_eq(protect_collision("104.20.0.0/16"), true);
+    assert_eq(protect_collision("77.239.124.0/24"), false);
+    assert_eq(protect_collision("185.19.31.16/32"), false);
+    // domain matching: suffix-safe
+    assert_eq(domain_match("cdn.evil.example", "evil.example"), true);
+    assert_eq(domain_match("evil.example", "evil.example"), true);
+    assert_eq(domain_match("notevil.example", "evil.example"), false);
+    assert_eq(domain_match("evil.example.org", "evil.example"), false);
+    // technique observability mapping
+    assert_eq(technique_observable("T1110.003"), "auth-logs");
+    assert_eq(technique_observable("T1071.004"), "dns-beacon");
+    assert_eq(technique_observable("T1190"), "canary-exploit-probes");
+    assert_eq(technique_observable("T9999"), "none");
+    assert_eq(technique_construct("T1110"), "nation-credential-attack");
+    assert_eq(technique_construct("T9999"), "none");
+    // coverage + escaping
+    assert_eq(coverage_permille(19, 23), 826);
+    assert_eq(coverage_permille(0, 0), 0);
+    assert_eq(json_escape("a\"b"), "a\\\"b");
+    print("nation_lib tests: all passed");
+}

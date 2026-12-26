@@ -1,0 +1,5 @@
+#!/bin/bash
+# SATAN - CIOS security auditor (defensive only). Thin wrapper.
+# Usage: satan audit | firewall | netpatch | osscan  (see /root/cios/satan/README.md)
+export PYTHONPATH="/root/cios/satan${PYTHONPATH:+:$PYTHONPATH}"
+exec python3 -m satan "$@"

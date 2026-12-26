@@ -1,0 +1,5 @@
+[Unit]
+Description=CIOS lane clone heal
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/cios-clone-heal

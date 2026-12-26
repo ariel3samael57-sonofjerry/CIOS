@@ -1,0 +1,76 @@
+// TIME CORE verdict program v1.0 (CIOS Time Core branch, 2026-12-11)
+// Reads integer facts from time_facts.txt (written by timecore.py),
+// classifies via time_lib.seal, prints one timecore/v1 JSON line plus
+// a human evidence block. Propose-only: no clock is ever moved here.
+
+use "time_lib.seal";
+
+fn read_all(path: String) -> String {
+    let f = file_open(path, "r");
+    let mut out = "";
+    let mut done = false;
+    while done == false {
+        let chunk = file_read(f, 65536);
+        if str_len(chunk) == 0 { done = true; }
+        out = out + chunk;
+    }
+    return out;
+}
+
+fn parse_signed(s: String) -> Int {
+    let t = str_trim(s);
+    let mut neg = false;
+    let mut start = 0;
+    if str_len(t) > 0 {
+        if str_byte(t, 0) == 45 { neg = true; start = 1; }
+    }
+    let mut n = 0;
+    let mut i = start;
+    let L = str_len(t);
+    while i < L {
+        let b = str_byte(t, i);
+        if b < 48 { i = L; }
+        if b > 57 { i = L; }
+        if i < L { n = n * 10 + (b - 48); i = i + 1; }
+    }
+    if neg { return 0 - n; }
+    return n;
+}
+
+fn fact(text: String, key: String) -> Int {
+    let lines = str_split(text, "\n");
+    let mut i = 0;
+    let L = len(lines);
+    while i < L {
+        let kv = str_split(lines[i], "=");
+        if len(kv) >= 2 {
+            if str_trim(kv[0]) == key { return parse_signed(kv[1]); }
+        }
+        i = i + 1;
+    }
+    return 0;
+}
+
+fn main() -> Unit {
+    let text = read_all("/root/cios/security/timecore/time_facts.txt");
+    let median_us = fact(text, "ntp_median_us");
+    let spread_us = fact(text, "ntp_spread_us");
+    let step_us = fact(text, "step_us");
+    let drift_ppm_x100 = fact(text, "drift_ppm_x100");
+    let peer_max_us = fact(text, "peer_max_us");
+    let future_count = fact(text, "future_count");
+    let max_regress_s = fact(text, "max_regress_s");
+    let sync_ok = fact(text, "sync_ok");
+    let sources_ok = fact(text, "sources_ok");
+
+    let vr = verdict_of(median_us, spread_us, step_us, drift_ppm_x100, peer_max_us, future_count, max_regress_s, sync_ok, sources_ok);
+    let parts = str_split(vr, "|");
+    let verdict = parts[0];
+    let readiness = parts[1];
+
+    print("{\"schema\":\"timecore/v1\",\"verdict\":\"" + verdict + "\",\"readiness\":" + readiness + ",\"evidence\":{\"ntp_median_us\":" + str_format("{}", median_us) + ",\"ntp_spread_us\":" + str_format("{}", spread_us) + ",\"step_us\":" + str_format("{}", step_us) + ",\"drift_ppm_x100\":" + str_format("{}", drift_ppm_x100) + ",\"peer_max_us\":" + str_format("{}", peer_max_us) + ",\"future_count\":" + str_format("{}", future_count) + ",\"max_regress_s\":" + str_format("{}", max_regress_s) + ",\"sync_ok\":" + str_format("{}", sync_ok) + ",\"sources_ok\":" + str_format("{}", sources_ok) + "}}");
+    print("# TIME CORE verdict: " + verdict + " readiness=" + readiness);
+    print("- median offset (us): " + str_format("{}", median_us) + " spread (us): " + str_format("{}", spread_us) + " sources: " + str_format("{}", sources_ok));
+    print("- step (us): " + str_format("{}", step_us) + " drift (ppm x100): " + str_format("{}", drift_ppm_x100) + " peer max (us): " + str_format("{}", peer_max_us));
+    print("- forensics: future-dated=" + str_format("{}", future_count) + " max regression (s)=" + str_format("{}", max_regress_s) + " sync_ok=" + str_format("{}", sync_ok));
+}

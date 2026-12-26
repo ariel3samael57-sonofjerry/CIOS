@@ -165,20 +165,12 @@ def fetch_ci_logs(run_dir, result: str = "", repo: str = "") -> str:
 
 
 def classify_heuristic(bundle: str, result: str) -> str:
-    b = (result or "") + "\n" + (bundle or "")
-    if re.search(r"command not found|No such file or directory|not found in PATH|\brustc\b.*not found|\bcargo\b.*not found|g\+\+: command|solc: command|nasm: command|tsc: command|qemu-system-x86|ModuleNotFoundError|pip install|needs? a (compiler|toolchain)|toolchain-missing", b, re.I):
-        return "toolchain-missing"
-    if re.search(r"prompt exceeds|too large|16384|60000", b, re.I):
-        return "prompt too large"
-    if re.search(r"diff does not apply|corrupt patch|no unified diff|3-way merge|patch failed", b, re.I):
-        return "patch-format"
-    if re.search(r"host gate failed|test(s)? failed|\bFAILED\b|assert", b, re.I):
-        return "test failure"
-    if re.search(r"Actions|workflow|CI:|lint|setup-java|sdkmanager", b, re.I):
-        return "CI/env"
-    if re.search(r"timed out|empty candidate|unusable model|identical answer|ERROR llm", b, re.I):
-        return "model output bad"
-    return "model output bad"
+    """Legacy name kept for the cycle log and the model prompt. Delegates
+    to the fast classifier in diagnose.py so there is one source of truth,
+    mapped back to the legacy class names the model reply parser expects."""
+    import diagnose
+    d = diagnose.classify(result or "", bundle_text=bundle or "")
+    return diagnose.LEGACY.get(d["class"], "model output bad")
 
 
 def _parse_diagnosis(text: str, fallback: str) -> dict:
@@ -216,12 +208,13 @@ def _parse_diagnosis(text: str, fallback: str) -> dict:
     return {"class": cls, "fix": fix, "patch": patch, "raw": text or ""}
 
 
-def diagnose(bundle: str, chain: str, result: str = "") -> dict:
+def diagnose(bundle: str, chain: str, result: str = "", prompt_hint: str = "") -> dict:
     fallback = classify_heuristic(bundle, result)
     if not chain:
         return {"class": fallback, "fix": "none", "patch": "", "raw": "no backend available", "error": "no chain"}
+    hint = ("Fast-classifier hint: " + prompt_hint + "\n") if prompt_hint else ""
     prompt = (
-        "You are debugging a CIOS dev-queue job on a t3.micro. "
+        hint + "You are debugging a CIOS dev-queue job on a t3.micro. "
         "Diagnose the failure and propose a fix.\n"
         "Reply with:\n"
         "CLASS: one of: patch-format | test failure | CI/env | prompt too large | model output bad | toolchain-missing\n"
@@ -302,18 +295,28 @@ def patterns_for_planner() -> str:
 
 
 def next_debug_jobs(c, limit=10):
-    """Easy failed/pending jobs first, then harder ones. debug attempts < 3."""
+    """Easy pending jobs with error results first, then harder ones.
+    debug attempts < 3. Only 'pending' jobs: 'failed' jobs are terminal
+    (debug budget + auto-requeues exhausted) and can never pass the
+    worker's claim guard, so including them spins the cycle on
+    claim-skips forever (#463/#143/#163, Dec 1 2026)."""
     import cq
     tnow = time.time()
     rows = c.execute(
-        "SELECT * FROM jobs WHERE state IN ('failed','pending') AND paused=0 "
+        "SELECT jobs.*, meta.v AS _debug_v FROM jobs "
+        "LEFT JOIN meta ON meta.k='debug:'||jobs.id "
+        "WHERE state = 'pending' AND paused=0 "
         "AND result IS NOT NULL AND result != '' AND next_try_at<=? "
-        "ORDER BY id",
+        "ORDER BY jobs.id",
         (tnow,),
     ).fetchall()
     easy, hard = [], []
     for row in rows:
-        if debug_attempts(c, row["id"]) >= MAX_DEBUG:
+        try:
+            _att = int(row["_debug_v"] or 0)
+        except Exception:
+            _att = 0
+        if _att >= MAX_DEBUG:
             continue
         if not (row["result"] or "").strip():
             continue

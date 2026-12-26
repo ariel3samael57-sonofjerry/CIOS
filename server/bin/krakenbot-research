@@ -1,0 +1,23 @@
+#!/bin/bash
+# CIOS krakenbot nightly paper research (PAPER ONLY). Cron: 04:30 ET daily.
+# Light: nice 15 / idle IO, memory-capped, 20 min timeout, flock, disk guard.
+# Runs: signal false-positive audit -> candidates -> walk-forward validation ->
+# shadow on unseen data -> promotion into data/paper_params.json (hot-reloaded by
+# the paper worker). Never loads .env; keys are not in this environment. Never
+# starts, stops or switches the bot.
+set -u
+BOT=/home/ec2-user/kraken-ai-spot-bot-full-integration-1.0.0
+OUT=/home/ec2-user/cios/out/krakenbot-research
+mkdir -p "$OUT"
+LOG="$OUT/research.log"
+exec 9>/tmp/cios-krakenbot-research.lock
+flock -n 9 || { echo "$(date '+%F %T %Z') skip: previous run active" >>"$LOG"; exit 0; }
+USE=$(df --output=pcent / | tail -1 | tr -dc 0-9)
+if [ "${USE:-0}" -gt 85 ]; then echo "$(date '+%F %T %Z') skip: disk ${USE}% full" >>"$LOG"; exit 0; fi
+cd "$BOT" || exit 1
+echo "=== $(date '+%F %T %Z') research run" >>"$LOG"
+env -i PATH=/usr/bin:/bin HOME=/home/ec2-user LANG=C.UTF-8 PYTHONPATH=. TZ=America/New_York \
+  LIVE_TRADING=false EXECUTE_ORDERS=false \
+  bash -c 'ulimit -v 700000; exec timeout 20m nice -n 15 ionice -c3 .venv/bin/python -m krakenbot.research all "$@"' _ "$@" >>"$LOG" 2>&1
+echo "exit $?" >>"$LOG"
+if [ "$(stat -c %s "$LOG")" -gt 2000000 ]; then tail -c 1000000 "$LOG" >"$LOG.tmp" && mv "$LOG.tmp" "$LOG"; fi

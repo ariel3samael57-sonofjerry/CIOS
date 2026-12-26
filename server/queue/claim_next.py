@@ -298,18 +298,31 @@ def main(argv=None) -> int:
                 return 0
             print(f"not-claimed #{args.job}")
             return 1
-        candidates = c.execute(
-            "SELECT * FROM jobs WHERE state='pending' AND paused=0 "
-            "AND (next_try_at IS NULL OR next_try_at<=?) "
-            "ORDER BY morder, COALESCE(parent_id,id), seq, id",
-            (now(),),
-        ).fetchall()
+        # Filter tier/kind in SQL and page 200 at a time (2026-12-20):
+        # SELECT * over ~2,300 pending rows + per-row deps scans made
+        # every lane burn seconds of CPU per claim; ~20 lanes = spin.
+        tiers = [t for t, r in RANKS.items() if r <= RANKS[args.tier]]
+        marks = ",".join("?" * len(tiers))
         shortlist = []
-        for row in candidates:
-            if is_ready(c, row, args.tier):
-                shortlist.append(row)
-                if len(shortlist) >= 5:
-                    break
+        offset = 0
+        while len(shortlist) < 5:
+            candidates = c.execute(
+                "SELECT id,parent_id,seq,morder,priority,title,min_model,kind,state,deps,spec,paused,next_try_at "
+                "FROM jobs WHERE state='pending' AND paused=0 "
+                "AND (next_try_at IS NULL OR next_try_at<=?) "
+                f"AND COALESCE(min_model,'tiny') IN ({marks}) "
+                "AND COALESCE(kind,'')!='kbot-selfdev' "
+                "ORDER BY priority DESC, morder, COALESCE(parent_id,id), seq, id LIMIT 200 OFFSET ?",
+                (now(), *tiers, offset),
+            ).fetchall()
+            if not candidates:
+                break
+            offset += len(candidates)
+            for row in candidates:
+                if is_ready(c, row, args.tier):
+                    shortlist.append(row)
+                    if len(shortlist) >= 5:
+                        break
         if not shortlist:
             print("none")
             return 1
@@ -317,8 +330,9 @@ def main(argv=None) -> int:
         # (2026-12-05): never claim work the worker's post-claim
         # guard would immediately release. Candidates are ordered
         # by morder, so if the top ready candidate is blocked, no
-        # later candidate can pass either (all have morder >= it);
-        # a ready priority candidate is always the top one.
+        # later candidate can pass either (claim order is priority
+        # DESC, morder ASC since 2026-12-26; a ready priority/forex
+        # candidate is always the top one).
         _ok, _msg = preclaim_check(c, shortlist[0])
         if not _ok:
             print(_msg)

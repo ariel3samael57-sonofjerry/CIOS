@@ -1,0 +1,41 @@
+// SEAL SIEGE shadow classifier v0.2 (lib-based)
+// Usage: sealc run siege_classify.seal <logfile>
+// Emits event lines: class|src|dst|dpt|hash  (aggregation: siege_portcount + siege_verdicts)
+use "siege_lib.seal";
+
+fn main() -> Unit {
+    let mut fps = map_new();
+    let ff = file_open("/root/cios/security/siege/baseline-fingerprints.txt", "r");
+    let ftext = file_read(ff, 65536);
+    file_close(ff);
+    let flines = str_split(ftext, "\n");
+    for fl in flines {
+        if str_len(fl) > 0 { map_set(fps, fl, 1); }
+    }
+    let f = file_open(args_get(0), "r");
+    let mut carry = "";
+    let mut done = 0;
+    while done == 0 {
+        let chunk = file_read(f, 65536);
+        if str_len(chunk) == 0 { done = 1; }
+        let lines = str_split(carry + chunk, "\n");
+        let n = len(lines);
+        let mut i = 0;
+        while i < n {
+            let line = lines[i];
+            let mut last = 0;
+            if i == n - 1 { last = 1; }
+            if last == 1 { if done == 0 { carry = line; } }
+            if last == 0 || done == 1 {
+                if str_len(line) > 0 {
+                    let fields = extract_fields(line);
+                    let fp = str_split(fields, "|");
+                    let cls = classify_line(line, fp[0], fp[2], fps);
+                    print(cls + "|" + fields + "|" + str_format("{}", hash_fnv(line)));
+                }
+            }
+            i = i + 1;
+        }
+    }
+    file_close(f);
+}

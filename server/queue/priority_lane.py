@@ -1,7 +1,10 @@
 #!/usr/bin/env python3
 """Priority lane for the CIOS dev queue.
 
-Flags jobs without changing their state or morder (no backlog reshuffle).
+Flags jobs without changing their state. Flagging (level>=1) also
+restamps morder to the claim-order floor (2026-12-26): forex -15,
+security -10, generic priority 0 -- so priority=1 can never again sit
+at morder=999 sorting last in morder-ordered lanes.
 A second cycle script claims only flagged jobs. Claim is an atomic
 UPDATE ... WHERE state='pending' so the regular worker and this lane
 cannot take the same job.
@@ -18,6 +21,7 @@ from __future__ import annotations
 
 import argparse
 import os
+import re
 import sqlite3
 import sys
 import time
@@ -57,6 +61,19 @@ def get(c: sqlite3.Connection, jid: int):
     return c.execute("SELECT * FROM jobs WHERE id=?", (jid,)).fetchone()
 
 
+_FOREX_RE = re.compile(r"forex|oanda|\bscalp\b", re.I)
+_SECURITY_RE = re.compile(r"security|\botan\b|bughunt|sshd|dnsmasq|cve-\d", re.I)
+
+
+def floor_for(title: str, kind: str = "") -> int:
+    blob = f"{title or ''} {kind or ''}"
+    if _FOREX_RE.search(blob):
+        return -15
+    if _SECURITY_RE.search(blob):
+        return -10
+    return 0
+
+
 def set_priority(c: sqlite3.Connection, jid: int, level: int) -> str:
     row = get(c, jid)
     if row is None:
@@ -64,17 +81,21 @@ def set_priority(c: sqlite3.Connection, jid: int, level: int) -> str:
     level = int(level)
     if level < 0:
         raise SystemExit("priority level must be >= 0")
+    old_morder = row["morder"] if row["morder"] is not None else 999
+    # Floor restamp on flag (2026-12-26): never raise morder, only lower
+    # it to the floor. Clearing priority leaves morder alone.
+    new_morder = min(int(old_morder), floor_for(row["title"], row["kind"])) if level >= 1 else old_morder
     c.execute(
-        "UPDATE jobs SET priority=?, updated_at=? WHERE id=?",
-        (level, now(), jid),
+        "UPDATE jobs SET priority=?, morder=?, updated_at=? WHERE id=?",
+        (level, new_morder, now(), jid),
     )
-    event(c, jid, f"priority={level}")
+    event(c, jid, f"priority={level} morder={new_morder} (floor-restamp)")
     c.commit()
-    return f"#{jid} priority={level} state={row['state']} {row['title']}"
+    return f"#{jid} priority={level} morder={new_morder} state={row['state']} {row['title']}"
 
 
 def list_flagged(c: sqlite3.Connection, pending_only: bool = False) -> list:
-    q = "SELECT * FROM jobs WHERE IFNULL(priority,0)>0"
+    q = "SELECT * FROM jobs WHERE priority>0"
     if pending_only:
         q += " AND state='pending' AND paused=0"
     q += " ORDER BY priority DESC, morder, COALESCE(parent_id,id), seq, id"
@@ -92,7 +113,7 @@ def next_pending(c: sqlite3.Connection):
     t = now()
     rows = c.execute(
         "SELECT * FROM jobs WHERE state='pending' AND paused=0 "
-        "AND IFNULL(priority,0)>0 "
+        "AND priority>0 "
         "AND (next_try_at IS NULL OR next_try_at<=?) "
         "ORDER BY priority DESC, morder, COALESCE(parent_id,id), seq, id",
         (t,),
@@ -125,7 +146,7 @@ def claim_pending(c: sqlite3.Connection, jid: int) -> bool:
             c.commit()
             return False
         cur = c.execute(
-            "UPDATE jobs SET state=?, updated_at=? WHERE id=? AND state='pending' AND paused=0 AND IFNULL(priority,0)>0 "
+            "UPDATE jobs SET state=?, updated_at=? WHERE id=? AND state='pending' AND paused=0 AND priority>0 "
             "AND (next_try_at IS NULL OR next_try_at<=?)",
             ("running", now(), jid, now()),
         )

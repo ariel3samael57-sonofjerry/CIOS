@@ -1,0 +1,231 @@
+#!/usr/bin/env python3
+"""cios-roadmap-sync: keep the CIOS roadmap current and the queue loaded. Added 2026-11-28.
+- writes /root/cios/out/roadmap_status.md (Now/Next/Later, done items marked from queue results)
+- seeds RESEARCH jobs at priority 90 when the queue is thin (research arm; free remotes only)
+- one-time: seeds the CIOS toolkit packaging items (roadmap section + queue jobs)
+- one-time: seeds M-STRATEGY ($100->$1,000 paper study) as research-engine topics + queue jobs (2026-11-30)
+- harvests '## Proposed roadmap items' bullets from finished research docs into new jobs (deduped)
+PAPER ONLY. No git push/PR. No secrets. Never boots an OS image on EC2. Backs up first."""
+import argparse, json, os, re, shutil, sqlite3, subprocess, sys, time
+from pathlib import Path
+CIOS=Path("/root/cios"); Q=CIOS/"queue"; OUT=CIOS/"out"; DOCS=CIOS/"docs"/"research"
+sys.path.insert(0,str(Q))
+import cq
+FORBID=re.compile(r"wallet|mainnet|private[ _-]?key|seed phrase|live[ _-]?trad|start-live|boot (the )?(cios )?os image|ec2.*boot|paperguard|\.env\b|password|token",re.I)
+LOG=OUT/"roadmap-sync.log"
+def log(m):
+    l=time.strftime("%Y-%m-%d %H:%M:%S %Z")+" "+m; print(l,flush=True)
+    with LOG.open("a") as f: f.write(l+"\n")
+def norm(t): return re.sub(r"[^a-z0-9]+"," ",(t or "").lower()).strip()
+def et_stamp():
+    try:
+        from datetime import datetime
+        from zoneinfo import ZoneInfo
+        return datetime.now(ZoneInfo("America/New_York")).strftime("%Y%m%d-%H%M%S")
+    except Exception:
+        return time.strftime("%Y%m%d-%H%M%S")
+def backup(tag):
+    b=CIOS/"backups"/(et_stamp()+"-ET-"+tag); b.mkdir(parents=True,exist_ok=True)
+    subprocess.run(["sqlite3",str(Q/"queue.db"),f".backup {b}/queue.db"],check=False, timeout=600)
+    for f in ("language_roadmap.md","cios_os_roadmap.md"):
+        if (OUT/f).exists(): shutil.copy2(OUT/f,b/f)
+    src=Path("/root/cios/bin/cios-roadmap-sync")
+    if src.exists(): shutil.copy2(src,b/"cios-roadmap-sync")
+    return b
+def add(c,title,detail,kind="doc",size="S",mm="mid",prio=0,target=None,milestone="M-TOOLKIT"):
+    if FORBID.search(title+" "+detail): return None
+    have={norm(r[0]) for r in c.execute("SELECT title FROM jobs")}
+    if norm(title) in have: return None
+    slug=re.sub(r"[^a-z0-9]+","-",title.lower()).strip("-")[:70]
+    spec={"detail":detail+" No GitHub push/PR/merge before 2026-12-01 06:00 ET. Paper only. No secrets, no secret material, no OS image boot on EC2, paper-account only, no automatic promotion.",
+          "source":"cios-roadmap-sync","safe_scope":True,"no_push_before":"2026-12-01T06:00:00-05:00",
+          "target":target or f"~/cios/docs/{slug}.md"}
+    jid=cq.add_job(c,title,size=size,min_model=mm,kind=kind,milestone=milestone,spec=spec,state="pending")
+    if prio: c.execute("UPDATE jobs SET priority=? WHERE id=?",(prio,jid))
+    return jid
+TOOLKIT=[
+ ("Package: cios_tools skeleton (pyproject, console_scripts, tests)","tools/cios_tools/__init__.py","code","Create tools/cios_tools package skeleton: pyproject.toml, cios_tools/__init__.py with __version__, a `cios` CLI dispatcher (argparse subcommands), and a pytest smoke test. Originals in /root/cios/bin keep working until switched."),
+ ("Package: cios_tools.feeder (scheduler/feeder, idle check, top-up)","tools/cios_tools/feeder.py","code","Port bin/cios-ubuntu-feeder logic to Python: idle check, claimable count, top-up threshold/cap, fallback paper work, flock. Tests with a temp queue.db."),
+ ("Package: cios_tools.queue_topup (expand + planner wrapper, dedupe)","tools/cios_tools/queue_topup.py","code","Wrap cios-queue-expand/queue-planner calls with backup, dedupe-by-title and per-run cap; pure functions testable offline."),
+ ("Package: cios_tools.roadmap (status, research seeding, expander)","tools/cios_tools/roadmap.py","code","Port bin/cios-roadmap-sync: Now/Next/Later status generation, research job seeding at priority 90, harvest of proposed items. Offline tests."),
+ ("Package: cios_tools.drive (union router, low-space check)","tools/cios_tools/drive.py","code","rclone-based helpers: free space per remote (rclone about), route new writes via the cios-all union (mfs), warn under 1 GiB free. Additive-only: no delete/move/trash helpers. Mockable subprocess; tests."),
+ ("Package: cios_tools.tg (notify with retry, protected-schedule guard, live status, X draft)","tools/cios_tools/tg.py","code","Port tg-notify retry, protected-schedule guard (state/protected-schedule.json), compact live status builder, and deterministic <=280-char X draft builder. Tests for guard allow/deny and draft length."),
+ ("Package: cios_tools.t4 (kaggle + colab batch runners)","tools/cios_tools/t4.py","code","Consolidate cios-kaggle-t4 and colab pack/ingest helpers: stage, push, poll, pull, verify sha256, ingest replies. Free T4 only. Tests with fixtures."),
+ ("Package: cios_tools.krakenbot_offload (paper backtest/shadow compare)","tools/cios_tools/krakenbot_offload.py","code","Wrap krakenbot-offload run-offload-sweep modes (smoke/compare/sweep) paper-only, never promotes. Tests on a fixture snapshot."),
+ ("Package: cios_tools.forex (OANDA read-only fetch + sweep)","tools/cios_tools/forex.py","code","Move forex-v2 fetch (GET candles only; credentials read from a local env file, never printed) and walk-forward sweep into a module with synthetic-data tests."),
+ ("Doc: CIOS toolkit inventory of custom scripts (Ubuntu + EC2)","~/cios/docs/cios-toolkit-inventory.md","doc","List every custom script/Python in /root/cios/bin, queue/, krakenbot-offload, forex-t4, forex-v2, colab, plus EC2 ~/cios/bin: purpose, inputs/outputs, owner module in cios_tools."),
+ ("Doc: cios_tools migration plan (keep originals until switched)","~/cios/docs/cios-tools-migration-plan.md","doc","Plan to cut over each script to a cios_tools entry point behind a wrapper, with rollback, order of migration, and test gates."),
+]
+# M-STRATEGY lives in this research engine (not a separate program). High priority (90), paper only.
+STRATEGY_COMMON=(
+    "Use free public sources and existing CIOS artifacts only: "
+    "knowledge/trading-lessons.md, knowledge/krakenbot-research.md, "
+    "krakenbot-offload T4 validation and forex-v2 sweep outputs, the paper evolve sandbox. "
+    "Do not treat queue job #614's Colab stub as findings (it has no numbers and a wrong year). "
+    "PAPER ONLY: paper-account research and backtests; do not change execution mode, secret files, or promotion settings; free compute only. "
+    "END the document with '## Proposed roadmap items' of 3-6 bullets, each "
+    "'- <imperative job title>: <one line>', paper-safe items only."
+)
+STRATEGY_TOPICS=[
+ (
+  "Research: time-to-10x, compounding, position sizing, and risk-of-ruin (paper only)",
+  "Write a research doc for the CIOS M-STRATEGY arm: how to estimate realistic time to turn $100 into $1,000 on paper. "
+  "Cover compounding math, position sizing (fixed fractional / volatility / Kelly cap), and risk-of-ruin. "
+  "State the time-to-10x method explicitly: net return AFTER fees and spread, from walk-forward (not in-sample) results, "
+  "with drawdown and ruin constraints; show worked examples from existing paper/forex-v2/crypto validation numbers. "
+  "Do not claim a short path to 10x unless the out-of-sample evidence supports it. "+STRATEGY_COMMON,
+  "~/cios/docs/research/m-strategy-time-to-10x.md"
+ ),
+ (
+  "Research: port public Kraken and OANDA strategy families into the paper evolve sandbox",
+  "Survey well-known public crypto (Kraken-style) and forex (OANDA-style) strategy families "
+  "(trend following, mean reversion, breakout, carry, volatility targeting) and propose how to port each "
+  "as a PAPER candidate in the CIOS evolve sandbox. For each family: signals, fees/spread assumptions, "
+  "expected failure modes, and a concrete sandbox hook. Borrow from existing paper Kraken and forex-v2 work; "
+  "candidates only, never auto-promote. "+STRATEGY_COMMON,
+  "~/cios/docs/research/m-strategy-public-families.md"
+ ),
+ (
+  "Research: free financial data features for paper evolve (funding, book imbalance, vol, correlations, calendar)",
+  "Design free, public-data feature additions for the paper evolve sandbox: funding rates, order-book imbalance, "
+  "realized volatility, cross-asset correlations, and a macro calendar. For each feature: a free source, "
+  "a paper-only fetch/store plan (no paid APIs, never print secrets), how it would enter a candidate formula, "
+  "and a pitfall (look-ahead, stale books, weekend gaps). "+STRATEGY_COMMON,
+  "~/cios/docs/research/m-strategy-features.md"
+ ),
+ (
+  "Research: richer paper models (regime detection, vol clustering, ensembles) with walk-forward and fees",
+  "Propose richer PAPER models for the evolve sandbox: regime detection, volatility clustering, and simple ensembles. "
+  "Every proposal must include a walk-forward protocol and fee/spread accounting. Prefer interpretable ensembles over "
+  "opaque fits. Reference existing jobs/docs on regime filters, vol clustering, and position sizing; do not duplicate "
+  "them—extend them. No auto-promotion. "+STRATEGY_COMMON,
+  "~/cios/docs/research/m-strategy-models.md"
+ ),
+]
+def seed_toolkit(c):
+    if cq.meta_get(c,"toolkit-seeded"): return 0
+    n=0
+    for t,tg,k,d in TOOLKIT:
+        if add(c,t,d,kind=k,size="S",mm="mid",prio=60,target=tg): n+=1
+    rm=OUT/"cios_os_roadmap.md"
+    sec="\n\n## M-TOOLKIT: CIOS toolkit package (added 2026-11-28)\nConsolidate custom scripts into an installable `cios_tools` package (submodules + CLI entry points + tests); originals keep working until switched.\n"+"".join(f"- {t}\n" for t,_,_,_ in TOOLKIT)
+    if rm.exists() and "M-TOOLKIT" not in rm.read_text(): rm.write_text(rm.read_text()+sec)
+    cq.meta_set(c,"toolkit-seeded",time.strftime("%F")); c.commit(); return n
+def seed_strategy(c):
+    """Fold the $100->$1,000 study into the research engine as M-STRATEGY topics + high-priority jobs."""
+    DOCS.mkdir(parents=True,exist_ok=True)
+    topics=DOCS/"m-strategy-topics.md"
+    body=["# M-STRATEGY topics (research engine)",
+          "",
+          "Owned by `cios-roadmap-sync` (the CIOS research arm). Not a separate program.",
+          "Priority 90, paper only, no auto-promotion, free compute only.",
+          "Job #614 (ready-for-PR) was an early queue research doc; its Colab body is a stub and is not findings.",
+          "Harvest of `## Proposed roadmap items` feeds further jobs as usual.",
+          ""]
+    for t,d,tg in STRATEGY_TOPICS:
+        body.append(f"## {t}")
+        body.append(d)
+        body.append(f"Target: `{tg}`")
+        body.append("")
+    topics.write_text("\n".join(body)+"\n")
+    rm=OUT/"cios_os_roadmap.md"
+    sec=("\n\n## M-STRATEGY: $100 to $1,000 paper study (added 2026-11-30)\n"
+         "Lives inside the research engine (`cios-roadmap-sync` topics + queue), not as a standalone program. "
+         "Paper only; walk-forward + fees; no auto-promotion.\n"
+         + "".join(f"- {t}\n" for t,_,_ in STRATEGY_TOPICS))
+    if rm.exists() and "M-STRATEGY" not in rm.read_text():
+        rm.write_text(rm.read_text()+sec)
+    if cq.meta_get(c,"m-strategy-seeded"):
+        return 0
+    n=0; ids=[]
+    for t,d,tg in STRATEGY_TOPICS:
+        jid=add(c,t,d,kind="doc",size="M",mm="mid",prio=90,target=tg,milestone="M-STRATEGY")
+        if jid:
+            n+=1; ids.append(jid)
+    if n:
+        cq.meta_set(c,"m-strategy-seeded",time.strftime("%F"))
+        c.commit()
+        log("m-strategy seeded ids="+str(ids))
+    else:
+        c.commit()
+    return n
+def milestones():
+    try:
+        sys.path.insert(0,str(Q)); import roadmap; return [(m["key"],m["name"]) for m in roadmap.MILESTONES]
+    except Exception: return []
+def seed_research(c,n):
+    pending_research=c.execute("SELECT COUNT(*) FROM jobs WHERE title LIKE 'Research%' AND state IN ('pending','blocked-needs-bigger-model') AND paused=0").fetchone()[0]
+    day=time.strftime("%F"); done_today=int(cq.meta_get(c,"research-seeded:"+day) or 0)
+    room=max(0,min(n,6-done_today,12-pending_research))
+    added=[]
+    # Strategy topics first (Ariel: research-arm / $100->$1,000 study is high priority), then OS milestones.
+    for t,d,tg in STRATEGY_TOPICS:
+        if len(added)>=room: break
+        jid=add(c,t,d,kind="doc",size="M",mm="mid",prio=90,target=tg,milestone="M-STRATEGY")
+        if jid: added.append(jid)
+    for key,name in milestones():
+        if len(added)>=room: break
+        t=f"Research: prior art and design options for {name} (CIOS {key})"
+        d=("Research doc using free resources only. Survey prior art (Linux, seL4, Redox, Haiku, BSDs) for this milestone, recommend a minimal CIOS design, "
+           "and END the document with a section titled '## Proposed roadmap items' of 3-6 bullets, each '- <imperative job title>: <one line>', paper/testnet-safe items only.")
+        jid=add(c,t,d,kind="doc",size="S",mm="mid",prio=90,milestone=key,target=f"~/cios/docs/research/{key.lower()}-prior-art.md")
+        if jid: added.append(jid)
+    if added: cq.meta_set(c,"research-seeded:"+day,str(done_today+len(added))); c.commit()
+    return added
+def harvest(c,cap=5):
+    made=0
+    for r in c.execute("SELECT id,title,branch,spec,state FROM jobs WHERE title LIKE 'Research:%' AND state IN ('done','ready-for-pr')").fetchall():
+        if made>=cap: break
+        if cq.meta_get(c,f"research-harvest:{r['id']}"): continue
+        tgt=(json.loads(r["spec"] or "{}").get("target") or "").replace("~/cios/","")
+        txt=""
+        if r["branch"] and tgt:
+            p=subprocess.run(["git","-C",str(Q/"work"/"CIOS"),"show",f"{r['branch']}:{tgt}"],capture_output=True,text=True, timeout=120)
+            txt=p.stdout if p.returncode==0 else ""
+        cq.meta_set(c,f"research-harvest:{r['id']}","1")
+        m=re.search(r"## Proposed roadmap items\n(.*?)(?:\n## |\Z)",txt,re.S)
+        if not m: continue
+        for b in re.findall(r"^[-*] (.+?)(?:: (.+))?$",m.group(1),re.M)[:6]:
+            if made>=cap: break
+            title,detail=b[0].strip()[:150],(b[1] or b[0]).strip()
+            mile="M-STRATEGY" if "M-STRATEGY" in (r["title"] or "") or "100-to-1000" in (r["title"] or "").lower() or "time-to-10x" in (r["title"] or "").lower() else "M-RESEARCH"
+            # Prefer the source job's milestone when it is already M-STRATEGY
+            try:
+                srcm=c.execute("SELECT milestone FROM jobs WHERE id=?",(r["id"],)).fetchone()
+                if srcm and srcm[0]=="M-STRATEGY":
+                    mile="M-STRATEGY"
+            except Exception:
+                pass
+            if add(c,"Implement: "+title,"From research job #%d. %s"%(r["id"],detail),kind="doc",mm="mid",prio=50,milestone=mile): made+=1
+    c.commit(); return made
+def status(c):
+    st=dict(c.execute("SELECT state,COUNT(*) FROM jobs GROUP BY state").fetchall())
+    donetitles={norm(t) for (t,) in c.execute("SELECT title FROM jobs WHERE state IN ('done','ready-for-pr')")}
+    L=[f"# CIOS roadmap status (auto) - {time.strftime('%Y-%m-%d %H:%M ET')}","",
+       "Source roadmaps: out/cios_os_roadmap.md (OS milestones + M-TOOLKIT + M-STRATEGY), out/language_roadmap.md (languages, Skynet-expanded), queue/roadmap.py. Done = matching queue job done/ready-for-PR.",""]
+    L+=["## Now (queue)",f"- "+", ".join(f"{v} {k}" for k,v in sorted(st.items(),key=lambda x:-x[1]))]
+    for r in c.execute("SELECT id,priority,title,state FROM jobs WHERE state IN ('pending','running') AND paused=0 ORDER BY priority DESC,id LIMIT 8"):
+        L.append(f"- #{r['id']} P{r['priority']} {r['title'][:90]}")
+    L+=["","## Next (milestones, done/total jobs)"]
+    try:
+        import roadmap
+        for m in roadmap.MILESTONES:
+            tot=len(m["jobs"]); dn=sum(1 for j in m["jobs"] if norm(j["title"]) in donetitles)
+            L.append(f"- {m['key']} {m['name']}: {dn}/{tot} {'DONE' if dn==tot else ''}")
+    except Exception as e: L.append(f"- milestones unreadable: {type(e).__name__}")
+    n_strat=c.execute("SELECT COUNT(*) FROM jobs WHERE milestone='M-STRATEGY'").fetchone()[0]
+    n_strat_done=c.execute("SELECT COUNT(*) FROM jobs WHERE milestone='M-STRATEGY' AND state IN ('done','ready-for-pr')").fetchone()[0]
+    L.append(f"- M-STRATEGY $100-to-$1,000 paper study: {n_strat_done}/{n_strat}")
+    L+=["","## Later (research + toolkit)"]
+    for r in c.execute("SELECT id,state,title FROM jobs WHERE (title LIKE 'Research:%' OR title LIKE 'Package:%' OR title LIKE 'Doc: CIOS toolkit%' OR title LIKE 'Doc: cios_tools%' OR milestone='M-STRATEGY') ORDER BY priority DESC,id LIMIT 25"):
+        L.append(f"- [{'x' if r['state'] in ('done','ready-for-pr') else ' '}] #{r['id']} {r['title'][:90]} ({r['state']})")
+    (OUT/"roadmap_status.md").write_text("\n".join(L)+"\n")
+def main():
+    ap=argparse.ArgumentParser(); ap.add_argument("--seed-research",type=int,default=3); ap.add_argument("--status-only",action="store_true"); a=ap.parse_args()
+    c=cq.db()
+    if not a.status_only:
+        b=backup("roadmap-sync")
+        t=seed_toolkit(c); s=seed_strategy(c); h=harvest(c); r=seed_research(c,a.seed_research)
+        log(f"roadmap-sync: backup={b.name} toolkit_added={t} strategy_added={s} harvested={h} research_seeded={len(r)} ids={r}")
+    status(c); log("roadmap_status.md written")
+main()

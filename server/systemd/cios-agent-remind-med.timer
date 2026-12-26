@@ -1,0 +1,10 @@
+[Unit]
+Description=CIOS agent timer: Nightly medication reminder (23:00 ET)
+
+[Timer]
+OnCalendar=*-*-* 23:00:00 America/New_York
+Persistent=true
+Unit=cios-agent-remind-med.service
+
+[Install]
+WantedBy=timers.target

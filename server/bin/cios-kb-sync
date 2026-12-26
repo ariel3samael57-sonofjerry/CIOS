@@ -1,0 +1,41 @@
+#!/usr/bin/env python3
+"""KB sync: keep the Telegram bot knowledge base current as docs land.
+
+Copies dated vision/design docs from /root/cios/docs/ and vision collab
+notes into the bot KB (project-docs/project/) when the source is newer.
+Additive only; never deletes KB files. Run by cios-bot-status-snapshot
+(daily via cios-daily-team-report) and safe by hand.
+"""
+from __future__ import annotations
+import shutil
+from pathlib import Path
+
+KB = Path("/root/cios/knowledge/project-docs/project")
+SOURCES = [
+    Path("/root/cios/docs"),
+    Path("/root/cios/collab"),
+]
+PATTERNS = ("*-2026-*.md",)
+SKIP_PREFIXES = ("grok-", "daily-summary", "grok-auto-report", "muse-to-", "agent-to-team")
+
+def main():
+    copied = []
+    for src_dir in SOURCES:
+        if not src_dir.is_dir():
+            continue
+        for pat in PATTERNS:
+            for src in sorted(src_dir.glob(pat)):
+                if src.name.startswith(SKIP_PREFIXES):
+                    continue
+                dst = KB / src.name
+                try:
+                    if not dst.exists() or src.stat().st_mtime > dst.stat().st_mtime:
+                        shutil.copy2(src, dst)
+                        copied.append(src.name)
+                except OSError:
+                    continue
+    print(f"kb-sync: {len(copied)} updated: {copied}")
+    return 0
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -1,0 +1,15 @@
+[Unit]
+Description=CIOS admin agent — offline AI-to-AI chat sparring (never posts to Telegram)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+Nice=15
+IOSchedulingClass=best-effort
+IOSchedulingPriority=7
+Environment=HOME=/root
+Environment=CIOS=/root/cios
+Environment=TZ=America/New_York
+ExecStart=/root/cios/bin/cios-agent-sparring
+# Token files are read from /root/.config/cios/ (mode 600). Never passed here.

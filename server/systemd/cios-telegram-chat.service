@@ -1,0 +1,15 @@
+[Unit]
+Description=CIOS SKYNET PROJECT Telegram chat interface
+Documentation=file:///root/cios/knowledge/project-docs/README.md
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+ExecStart=/root/cios/bin/cios-telegram-chat
+Restart=always
+RestartSec=10
+# stdout/stderr go to the journal; the script also logs to /root/cios/out/cios-telegram-chat.log
+
+[Install]
+WantedBy=multi-user.target

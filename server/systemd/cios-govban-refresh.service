@@ -1,0 +1,6 @@
+[Unit]
+Description=CIOS gov-ban weekly refresh check
+After=network-online.target
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 /root/cios/security/govban_refresh.py

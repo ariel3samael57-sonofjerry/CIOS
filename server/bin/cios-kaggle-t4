@@ -1,0 +1,1493 @@
+#!/usr/bin/env python3
+"""Headless Kaggle T4 GPU runner for CIOS job bundles.
+
+Subcommands:
+  status              Auth, kernel, queue-job, and pending GPU-bundle snapshot
+  run [--jobs ID|all] Stage a PRIVATE T4 solver kernel and push it
+  poll                Check kaggle kernels status for the active/latest run
+  pull                Download outputs, verify sha256, save replies locally
+
+This runner solves real leaf code/header jobs on a free-tier Tesla T4 using
+Qwen2.5-Coder-7B-Instruct (4-bit NF4 preferred). It is not a GPU smoke test.
+
+Never prints or embeds .env, API keys, tokens, or kaggle.json.
+Kernels are always is_private=true. Hard holds: no git push, no wallets/keys,
+no Krakenbot live, no secrets in outputs.
+"""
+from __future__ import annotations
+
+import argparse
+import pprint
+import hashlib
+import json
+import os
+import re
+import shutil
+import sqlite3
+import subprocess
+import sys
+import time
+import zipfile
+from pathlib import Path
+from typing import Any
+
+CIOS = Path(os.environ.get("CIOS", "/root/cios"))
+KAGGLE = Path(os.environ.get("KAGGLE_BIN", str(CIOS / "bin" / "kaggle")))
+RCLONE = Path(os.environ.get("RCLONE", str(CIOS / "bin" / "rclone")))
+REMOTE = os.environ.get("CIOS_DRIVE_REMOTE", "gdrive:CIOS")
+STAGING = CIOS / "state" / "colab-staging"
+INCOMING = CIOS / "state" / "colab-incoming"
+RESULTS = CIOS / "out" / "colab-results"
+KAGGLE_RESULTS = CIOS / "out" / "kaggle-results"
+RUNS = CIOS / "kaggle-runs"
+STATE_PATH = CIOS / "state" / "kaggle-t4.json"
+QDB = CIOS / "queue" / "queue.db"
+TZ = "America/New_York"
+USERNAME = "geraldshirey"  # Kaggle account GeraldShirey (2026-12-05); old arielsamael account deleted per Adam
+# Live Kaggle kernel is geraldshirey/cios-t4-runner-private (re-push under GeraldShirey; was arielsamael/…) because the title
+# "CIOS T4 runner (private)" slugifies to cios-t4-runner-private. Keep both
+# in lockstep so status/poll/pull do not hit kernels.get denied on the old
+# cios-t4-runner id.
+DEFAULT_SLUG = "cios-t4-runner-private"
+DEFAULT_TITLE = "CIOS T4 runner (private)"
+SLUG_ALIASES = {
+    "cios-t4-runner": "cios-t4-runner-private",
+    "cios-t4-runner-private": "cios-t4-runner-private",
+}
+ACCELERATOR = "NvidiaTeslaT4"
+PAID_SKUS = ("A100", "H100", "L4", "A10", "V100")
+SOLVER_MODEL = "Qwen/Qwen2.5-Coder-7B-Instruct"
+CONTEXT_CAP = 16384
+AUTO_PICK_LIMIT = 6
+CODE_KINDS = ("code", "header", "impl")
+LEAF_STATES = ("pending", "blocked-needs-bigger-model", "failed")
+
+STRICT_DIFF_ONLY = (
+    "Reply with only a unified diff in git format (--- a/path and +++ b/path) "
+    "that applies with `git apply`. Copy context lines exactly from the source shown. "
+    "No prose, no markdown fences, no explanations, and no whole-file rewrites. "
+    "If the target file does not exist yet, emit a new-file unified diff "
+    "(--- /dev/null and +++ b/path)."
+)
+
+_SECRET_RE = re.compile(
+    r"(?i)(kaggle\.json|api[_-]?key|secret[_-]?key|access[_-]?token|"
+    r"bearer\s+[a-z0-9._\-]+|hf_[a-z0-9]{8,}|\bsk-[a-z0-9]{8,}|"
+    r"xox[baprs]-[a-z0-9-]+|\.env\b|authorization:\s*\S+)"
+)
+
+# Actual secret VALUES only — do not flag source that merely mentions api_key.
+_SECRET_VALUE_RE = re.compile(
+    r"(?i)("
+    r"-----BEGIN (?:RSA |OPENSSH |EC |DSA )?PRIVATE KEY-----|"
+    r"\bhf_[A-Za-z0-9]{16,}|"
+    r"\bsk-[A-Za-z0-9]{16,}|"
+    r"\bxox[baprs]-[A-Za-z0-9-]{20,}|"
+    r"\bghp_[A-Za-z0-9]{20,}|"
+    r"\bgithub_pat_[A-Za-z0-9_]{20,}|"
+    r"\bAKIA[0-9A-Z]{16}\b|"
+    r"\bAIza[0-9A-Za-z_\-]{20,}|"
+    r"(?:kaggle).*?[\s\"'][0-9a-f]{32}[\s\"']"
+    r")"
+)
+
+_FORBIDDEN_NAME_RE = re.compile(
+    r"(?i)(^|/)("
+    r"\.env(\..*)?|.+\.env|"
+    r"kaggle\.json|"
+    r"id_rsa(.pub)?|id_ed25519(.pub)?|id_ecdsa(.pub)?|id_dsa(.pub)?|"
+    r".*wallet.*|.*secret.*|.*credential.*|"
+    r"authorized_keys|\.netrc|.+\.pem|.+\.p12|.+\.ppk|"
+    r".*service-account.*\.json"
+    r")$"
+)
+
+_FORBIDDEN_DIR_RE = re.compile(
+    r"(?i)(^|/)(\.ssh|\.kaggle|\.aws|\.gnupg|\.secrets)(/|$)"
+)
+
+KRAKEN_ABS_PREFIXES = (
+    "/home/ec2-user/kraken-ai-spot-bot-full-integration-1.0.0",
+    "/home/ec2-user/kraken-ai-spot-bot-full-integration-1.0.0/",
+)
+
+_PATH_IN_TEXT_RE = re.compile(
+    r"(?<![\w./-])((?:krakenbot|data|kernel|include|docs|tests|config|bin)/"
+    r"[\w./-]+\.[A-Za-z0-9]+)"
+)
+
+
+def ts() -> str:
+    os.environ.setdefault("TZ", TZ)
+    try:
+        time.tzset()
+    except Exception:
+        pass
+    return time.strftime("%Y-%m-%d %H:%M:%S %Z")
+
+
+def log(msg: str) -> None:
+    print(f"{ts()} kaggle-t4: {redact(msg)}", flush=True)
+
+
+def redact(text: Any) -> str:
+    s = "" if text is None else str(text)
+    s = _SECRET_RE.sub("<redacted>", s)
+    s = re.sub(r"(?i)/root/\.kaggle/kaggle\.json", "~/.kaggle/<creds>", s)
+    return s
+
+
+def slugify(title: str) -> str:
+    """Match Kaggle's kernel-title slug (lowercase, non-alnum -> hyphen)."""
+    s = re.sub(r"[^A-Za-z0-9]+", "-", (title or "").strip().lower())
+    return s.strip("-")
+
+
+def canonical_slug(slug: str | None = None) -> str:
+    s = (slug or DEFAULT_SLUG).strip()
+    if "/" in s:
+        s = s.split("/", 1)[1]
+    return SLUG_ALIASES.get(s, s) or DEFAULT_SLUG
+
+
+def kernel_id(user: str | None = None, slug: str | None = None) -> str:
+    return f"{user or USERNAME}/{canonical_slug(slug)}"
+
+
+def title_matches_slug(title: str, slug: str) -> bool:
+    return slugify(title) == canonical_slug(slug)
+
+
+def sh(cmd: list[str], timeout: int = 60, cwd: Path | None = None) -> subprocess.CompletedProcess:
+    return subprocess.run(
+        cmd,
+        text=True,
+        capture_output=True,
+        timeout=timeout,
+        cwd=str(cwd) if cwd else None,
+    )
+
+
+def load_state() -> dict[str, Any]:
+    try:
+        data = json.loads(STATE_PATH.read_text())
+        return data if isinstance(data, dict) else {}
+    except Exception:
+        return {}
+
+
+def save_state(data: dict[str, Any]) -> None:
+    STATE_PATH.parent.mkdir(parents=True, exist_ok=True)
+    tmp = STATE_PATH.with_suffix(".json.tmp")
+    tmp.write_text(json.dumps(data, indent=2) + "\n")
+    tmp.chmod(0o600)
+    tmp.replace(STATE_PATH)
+
+
+def sha256_file(p: Path) -> str:
+    h = hashlib.sha256()
+    with p.open("rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def sha256_text(s: str) -> str:
+    return hashlib.sha256((s or "").encode("utf-8")).hexdigest()
+
+
+def kaggle_bin() -> Path:
+    if KAGGLE.is_file():
+        return KAGGLE
+    which = shutil.which("kaggle")
+    if which:
+        return Path(which)
+    raise SystemExit("kaggle CLI not found at /root/cios/bin/kaggle")
+
+
+def kaggle_cmd(args: list[str], timeout: int = 90) -> subprocess.CompletedProcess:
+    return sh([str(kaggle_bin()), *args], timeout=timeout)
+
+
+def username() -> str:
+    try:
+        r = kaggle_cmd(["config", "view"], timeout=20)
+        out = r.stdout or ""
+        m = re.search(r"(?im)^\s*-?\s*username:\s*(\S+)", out)
+        if m and m.group(1).lower() not in {"none", "null"}:
+            return m.group(1).strip()
+    except Exception:
+        pass
+    return USERNAME
+
+
+def auth_status() -> dict[str, Any]:
+    info: dict[str, Any] = {
+        "cli": "missing",
+        "version": "",
+        "authenticated": False,
+        "username": "",
+        "cred_present": False,
+        "cred_mode": "",
+    }
+    try:
+        kb = kaggle_bin()
+        info["cli"] = str(kb)
+        r = kaggle_cmd(["--version"], timeout=20)
+        ver = ((r.stdout or r.stderr or "").strip().splitlines() or [""])[0]
+        info["version"] = redact(ver)
+        info["ok_version"] = r.returncode == 0
+    except Exception as e:
+        info["cli_error"] = redact(e)
+        return info
+    cred = Path("/root/.kaggle/kaggle.json")
+    if cred.is_file():
+        info["cred_present"] = True
+        info["cred_mode"] = oct(cred.stat().st_mode & 0o777)
+        try:
+            raw = json.loads(cred.read_text())
+            info["username"] = str(raw.get("username") or "")
+            info["authenticated"] = bool(raw.get("username") and raw.get("key"))
+            del raw
+        except Exception as e:
+            info["cred_parse"] = type(e).__name__
+    if not info["username"]:
+        info["username"] = username()
+    return info
+
+
+def classify(title: str, kind: str, size: str) -> str | None:
+    t = f"{title} {kind} {size}".lower()
+    if "reptilian" in t and any(x in t for x in ("train", "fine-tune", "finetune", "lora", "qlora")):
+        return "reptilian"
+    if (size or "").upper() == "XL" or "gpu" in t or "colab" in t or "t4" in t:
+        return "xl"
+    return None
+
+
+def is_forbidden_path(path: str | Path) -> bool:
+    s = str(path or "").replace("\\", "/")
+    if not s:
+        return False
+    if _FORBIDDEN_DIR_RE.search(s):
+        return True
+    name = Path(s).name
+    if _FORBIDDEN_NAME_RE.search(s) or _FORBIDDEN_NAME_RE.search(name):
+        return True
+    return False
+
+
+def content_has_secret_value(text: str) -> bool:
+    return bool(_SECRET_VALUE_RE.search(text or ""))
+
+
+def listed_bundles() -> list[dict[str, Any]]:
+    out: list[dict[str, Any]] = []
+    if not STAGING.is_dir():
+        return out
+    for z in sorted(STAGING.glob("job-*.zip")):
+        meta_path = z.with_name(z.stem + ".meta.json")
+        sha_path = Path(str(z) + ".sha256")
+        cls = "xl"
+        jid: Any = None
+        meta: dict[str, Any] = {}
+        if meta_path.is_file():
+            try:
+                meta = json.loads(meta_path.read_text())
+                cls = (meta.get("class") or "xl").lower()
+                jid = meta.get("job_id")
+            except Exception:
+                meta = {}
+        if jid is None:
+            parts = z.stem.split("-")
+            try:
+                jid = int(parts[1])
+            except Exception:
+                jid = z.stem
+        want = (meta.get("sha256") or "").strip().lower()
+        if not want and sha_path.is_file():
+            want = sha_path.read_text().split()[0].strip().lower()
+        got = sha256_file(z) if z.is_file() else ""
+        hash_ok = (not want) or want == got
+        result_dir = RESULTS / f"job-{jid}"
+        has_result = result_dir.is_dir() and any(result_dir.glob("*"))
+        incoming = list(INCOMING.glob(f"job-{jid}*")) if INCOMING.is_dir() else []
+        qstate = queue_job(int(jid)) if str(jid).isdigit() else None
+        out.append(
+            {
+                "job_id": jid,
+                "class": cls,
+                "zip": z.name,
+                "path": str(z),
+                "meta": str(meta_path) if meta_path.is_file() else "",
+                "sha256_ok": hash_ok,
+                "size": z.stat().st_size,
+                "has_local_result": has_result,
+                "incoming": [p.name for p in incoming],
+                "queue_state": (qstate or {}).get("state"),
+                "queue_title": (qstate or {}).get("title"),
+                "packed_et": meta.get("packed_et") or "",
+            }
+        )
+    return out
+
+
+def _connect_qdb(readonly: bool = True) -> sqlite3.Connection | None:
+    if not QDB.is_file():
+        return None
+    try:
+        if readonly:
+            c = sqlite3.connect(f"file:{QDB}?mode=ro", uri=True, timeout=30)
+        else:
+            c = sqlite3.connect(str(QDB), timeout=30)
+        c.row_factory = sqlite3.Row
+        return c
+    except Exception:
+        return None
+
+
+def queue_job(jid: int) -> dict[str, Any] | None:
+    c = _connect_qdb()
+    if not c:
+        return None
+    try:
+        row = c.execute(
+            "SELECT id,parent_id,title,slug,size,min_model,kind,state,"
+            "paused,attempts,priority,deps,spec FROM jobs WHERE id=?",
+            (jid,),
+        ).fetchone()
+        return dict(row) if row else None
+    except Exception:
+        return None
+    finally:
+        try:
+            c.close()
+        except Exception:
+            pass
+
+
+def parent_ids_with_children() -> set[int]:
+    c = _connect_qdb()
+    if not c:
+        return set()
+    try:
+        return {int(r[0]) for r in c.execute(
+            "SELECT DISTINCT parent_id FROM jobs WHERE parent_id IS NOT NULL"
+        ) if r[0] is not None}
+    except Exception:
+        return set()
+    finally:
+        try:
+            c.close()
+        except Exception:
+            pass
+
+
+def is_split_parent(jid: int, parents: set[int] | None = None) -> bool:
+    if parents is None:
+        parents = parent_ids_with_children()
+    return int(jid) in parents
+
+
+def parse_job_ids(spec: str) -> list[int]:
+    want: list[int] = []
+    seen: set[int] = set()
+    for part in re.split(r"[,\s]+", (spec or "").strip()):
+        part = part.strip().lstrip("#")
+        if part.isdigit():
+            n = int(part)
+            if n not in seen:
+                want.append(n)
+                seen.add(n)
+    return want
+
+
+def parse_spec(raw: Any) -> dict[str, Any]:
+    if isinstance(raw, dict):
+        return raw
+    if not raw:
+        return {}
+    try:
+        data = json.loads(raw)
+        return data if isinstance(data, dict) else {}
+    except Exception:
+        return {}
+
+
+def repo_roots() -> list[Path]:
+    cands = [
+        CIOS / "repo",
+        CIOS / "queue" / "work" / "CIOS",
+        CIOS / "workspace" / "krakenbot-copy",
+    ]
+    out: list[Path] = []
+    seen: set[str] = set()
+    for p in cands:
+        try:
+            if not p.is_dir():
+                continue
+            rp = p.resolve()
+        except (OSError, RuntimeError):
+            continue
+        key = str(rp)
+        if key in seen:
+            continue
+        out.append(p)
+        seen.add(key)
+    return out
+
+
+def map_abs_target(target: str) -> str:
+    """Map an absolute pack-host path to a repo-relative path. Empty means repo root."""
+    t = (target or "").strip()
+    for prefix in KRAKEN_ABS_PREFIXES:
+        if t == prefix.rstrip("/") or t.startswith(prefix.rstrip("/") + "/") or t.startswith(prefix):
+            return t[len(prefix.rstrip("/")) :].lstrip("/")
+    repo_prefix = str(CIOS / "repo") + "/"
+    kb_prefix = str(CIOS / "workspace" / "krakenbot-copy") + "/"
+    if t.startswith(repo_prefix):
+        return t[len(repo_prefix):]
+    if t.startswith(kb_prefix):
+        return t[len(kb_prefix):]
+    return t
+
+
+def resolve_existing(rel: str) -> Path | None:
+    rel = (rel or "").lstrip("/")
+    if not rel or rel.startswith("..") or is_forbidden_path(rel):
+        return None
+    for root in repo_roots():
+        p = (root / rel)
+        try:
+            p.resolve().relative_to(root.resolve())
+        except Exception:
+            continue
+        if p.is_file():
+            return p
+        # Directory target: not a single file
+        if p.is_dir():
+            return p
+    return None
+
+
+def read_safe_file(path: Path, cap: int = CONTEXT_CAP) -> tuple[str, bool] | None:
+    if not path.is_file():
+        return None
+    if is_forbidden_path(path):
+        return None
+    try:
+        data = path.read_bytes()
+    except Exception:
+        return None
+    if b"\x00" in data[:4096]:
+        return None
+    try:
+        text = data.decode("utf-8")
+    except UnicodeDecodeError:
+        text = data.decode("utf-8", errors="replace")
+    if content_has_secret_value(text):
+        return None
+    truncated = len(text) > cap
+    if truncated:
+        text = text[:cap] + "\n\n/* … truncated for Kaggle bundle cap */\n"
+    return text, truncated
+
+
+def mentioned_paths(spec: dict[str, Any], title: str = "") -> list[str]:
+    bits = [
+        str(spec.get("detail") or ""),
+        str(spec.get("parent_goal") or ""),
+        str(spec.get("unit") or ""),
+        title or "",
+        str(spec.get("target") or ""),
+    ]
+    blob = "\n".join(bits)
+    found: list[str] = []
+    seen: set[str] = set()
+    for m in _PATH_IN_TEXT_RE.finditer(blob):
+        p = m.group(1).strip().lstrip("./")
+        if p not in seen and not is_forbidden_path(p):
+            found.append(p)
+            seen.add(p)
+    for extra in spec.get("context") or []:
+        p = str(extra).strip().lstrip("./")
+        if p and p not in seen and not is_forbidden_path(p):
+            found.append(p)
+            seen.add(p)
+    design = str(spec.get("design_doc") or "").strip()
+    if design.startswith("/root/cios/docs/") and Path(design).is_file():
+        rel = "docs/" + Path(design).name
+        if rel not in seen and not is_forbidden_path(rel):
+            found.append(rel)
+            seen.add(rel)
+    return found
+
+
+def effective_target(spec: dict[str, Any], title: str = "") -> tuple[str, str]:
+    """Return (repo-relative target, original raw target)."""
+    target_raw = str(spec.get("target") or "").strip()
+    mapped = map_abs_target(target_raw)
+    abs_root = target_raw.startswith("/home/ec2-user/kraken") or target_raw.startswith(str(CIOS / "workspace" / "krakenbot-copy"))
+    if abs_root and not mapped:
+        mentioned = mentioned_paths(spec, title)
+        for cand in mentioned:
+            if cand.endswith((".py", ".c", ".h", ".json", ".md")) and not is_forbidden_path(cand):
+                return cand, target_raw
+        return ".", target_raw
+    return (mapped or target_raw), target_raw
+
+
+def collect_job_files(job: dict[str, Any], spec: dict[str, Any]) -> tuple[list[dict[str, Any]], bool, list[str]]:
+    skipped: list[str] = []
+    files: list[dict[str, Any]] = []
+    seen: set[str] = set()
+    target_rel, target_raw = effective_target(spec, str(job.get("title") or ""))
+    target_exists = False
+
+    def add(rel: str, path: Path) -> None:
+        nonlocal target_exists
+        rel = rel.strip().lstrip("/")
+        if not rel or rel in seen:
+            return
+        if is_forbidden_path(rel) or is_forbidden_path(path):
+            skipped.append(rel)
+            return
+        got = read_safe_file(path)
+        if got is None:
+            if path.is_file():
+                skipped.append(rel + " (refused: secret or unreadable)")
+            return
+        text, truncated = got
+        files.append({
+            "path": rel,
+            "contents": text,
+            "truncated": truncated,
+            "bytes": path.stat().st_size,
+        })
+        seen.add(rel)
+
+    # Target file
+    if target_rel and not is_forbidden_path(target_rel):
+        resolved = resolve_existing(target_rel)
+        if resolved is not None and resolved.is_file():
+            add(target_rel, resolved)
+            target_exists = True
+        elif resolved is not None and resolved.is_dir():
+            # Directory target: include mentioned source files under it
+            pass
+
+    for rel in mentioned_paths(spec, str(job.get("title") or "")):
+        if is_forbidden_path(rel):
+            skipped.append(rel)
+            continue
+        resolved = resolve_existing(rel)
+        if resolved is not None and resolved.is_file():
+            add(rel, resolved)
+        elif rel.startswith("docs/") and (CIOS / rel).is_file():
+            add(rel, CIOS / rel)
+
+    # For krakenbot directory jobs, include a few small known-safe modules
+    # if they were named or the target is the bot root.
+    if target_raw.startswith("/home/ec2-user/kraken") or "krakenbot" in (job.get("title") or "").lower():
+        for rel in ("krakenbot/cli.py", "krakenbot/journal.py", "krakenbot/__init__.py"):
+            resolved = resolve_existing(rel)
+            if resolved is not None and resolved.is_file():
+                add(rel, resolved)
+
+    return files, target_exists, skipped
+
+
+def build_solver_job(row: dict[str, Any]) -> dict[str, Any]:
+    spec = parse_spec(row.get("spec"))
+    target_rel, target_raw = effective_target(spec, str(row.get("title") or ""))
+    files, target_exists, skipped = collect_job_files(row, spec)
+    paper_only = bool(spec.get("paper_only")) or "paper only" in (
+        (str(spec.get("detail") or "") + " " + str(row.get("title") or "")).lower()
+    )
+    safe_scope = str(spec.get("safe_scope") or "")
+    if paper_only and not safe_scope:
+        safe_scope = (
+            "PAPER ONLY — never touch PaperGuard, live order paths, keys, or wallets. "
+            "No start-live, no .env/key/wallet edits, no git push or PR before "
+            "2026-12-01T06:00:00-05:00."
+        )
+    job = {
+        "id": int(row["id"]),
+        "title": row.get("title") or "",
+        "kind": row.get("kind") or "code",
+        "state": row.get("state") or "",
+        "size": row.get("size") or "",
+        "min_model": row.get("min_model") or "",
+        "priority": row.get("priority") or 0,
+        "parent_id": row.get("parent_id"),
+        "target": target_rel or target_raw,
+        "target_raw": target_raw,
+        "detail": str(spec.get("detail") or ""),
+        "parent_goal": str(spec.get("parent_goal") or ""),
+        "unit": str(spec.get("unit") or ""),
+        "paper_only": paper_only,
+        "safe_scope": safe_scope,
+        "target_exists": target_exists,
+        "files": files,
+        "skipped_files": skipped,
+    }
+    return job
+
+
+def list_auto_pick_rows(limit: int = AUTO_PICK_LIMIT) -> list[dict[str, Any]]:
+    c = _connect_qdb()
+    if not c:
+        return []
+    parents = parent_ids_with_children()
+    try:
+        rows = c.execute(
+            "SELECT id,parent_id,title,slug,size,min_model,kind,state,"
+            "paused,attempts,priority,deps,spec FROM jobs "
+            "WHERE paused=0 AND state IN ('pending','blocked-needs-bigger-model') "
+            "AND kind IN ('code','header','impl') "
+            "ORDER BY CASE state WHEN 'blocked-needs-bigger-model' THEN 0 "
+            "WHEN 'pending' THEN 1 ELSE 2 END, priority DESC, id ASC"
+        ).fetchall()
+    except Exception:
+        return []
+    finally:
+        try:
+            c.close()
+        except Exception:
+            pass
+    out: list[dict[str, Any]] = []
+    for row in rows:
+        d = dict(row)
+        if is_split_parent(int(d["id"]), parents):
+            continue
+        out.append(d)
+        if len(out) >= limit:
+            break
+    return out
+
+
+def pick_solver_jobs(spec: str, limit: int = AUTO_PICK_LIMIT) -> tuple[list[dict[str, Any]], list[str]]:
+    """Pick leaf code/header jobs from queue.db. Skips split parents."""
+    notes: list[str] = []
+    parents = parent_ids_with_children()
+    spec = (spec or "all").strip().lower()
+    rows: list[dict[str, Any]] = []
+    if spec in {"", "all"}:
+        rows = list_auto_pick_rows(limit)
+        if not rows:
+            notes.append("No pending/blocked-needs-bigger-model leaf code jobs found.")
+    else:
+        for jid in parse_job_ids(spec):
+            if is_split_parent(jid, parents):
+                notes.append(f"#{jid} skipped (split parent, not a leaf)")
+                continue
+            row = queue_job(jid)
+            if not row:
+                notes.append(f"#{jid} not found in queue.db")
+                continue
+            rows.append(row)
+    jobs: list[dict[str, Any]] = []
+    for row in rows:
+        if is_forbidden_path(parse_spec(row.get("spec")).get("target") or ""):
+            notes.append(f"#{row['id']} refused (target looks like a secret path)")
+            continue
+        jobs.append(build_solver_job(row))
+    return jobs, notes
+
+
+KERNEL_TEMPLATE = r'''#!/usr/bin/env python3
+"""CIOS private T4 coding-model solver. No secrets. Generated — do not add credentials."""
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import subprocess
+import sys
+import time
+import traceback
+from pathlib import Path
+
+PAID = ("A100", "H100", "L4", "A10", "V100")
+WORK = Path("/kaggle/working")
+OUTBOX = WORK / "outbox"
+JOBS = __JOBS__
+MODEL_ID = "Qwen/Qwen2.5-Coder-7B-Instruct"
+AWQ_ID = "Qwen/Qwen2.5-Coder-7B-Instruct-AWQ"
+MAX_NEW_TOKENS = 2048
+TEMPERATURE = 0.2
+
+STRICT = (
+    "Reply with only a unified diff in git format (--- a/path and +++ b/path) "
+    "that applies with `git apply`. Copy context lines exactly from the source shown. "
+    "No prose, no markdown fences, no explanations, and no whole-file rewrites. "
+    "If the target file does not exist yet, emit a new-file unified diff "
+    "(--- /dev/null and +++ b/path)."
+)
+
+
+def sha256_text(s: str) -> str:
+    return hashlib.sha256((s or "").encode("utf-8")).hexdigest()
+
+
+def pip_install(pkgs: list[str]) -> None:
+    subprocess.check_call([sys.executable, "-m", "pip", "install", "-q", *pkgs])
+
+
+def gpu_report() -> dict:
+    import torch
+    if not torch.cuda.is_available():
+        raise SystemExit("FAIL: torch.cuda.is_available() is False — this kernel did not get a GPU.")
+    name = torch.cuda.get_device_name(0)
+    if any(x in name for x in PAID):
+        raise SystemExit("Refusing paid/high-end GPU: " + name)
+    props = torch.cuda.get_device_properties(0)
+    vram_gb = round(props.total_memory / (1024 ** 3), 2)
+    smi = ""
+    try:
+        smi = subprocess.check_output(
+            ["nvidia-smi", "--query-gpu=name,memory.total,driver_version", "--format=csv,noheader"],
+            text=True, timeout=30,
+        ).strip()
+    except Exception as e:
+        smi = type(e).__name__
+    info = {
+        "ok": True,
+        "name": name,
+        "torch_cuda": True,
+        "vram_gb": vram_gb,
+        "nvidia_smi": smi,
+    }
+    print("GPU:", name, "VRAM:", vram_gb, "GiB")
+    return info
+
+
+def load_model():
+    import torch
+    try:
+        import transformers  # noqa: F401
+        import accelerate  # noqa: F401
+    except ImportError:
+        pip_install(["transformers", "accelerate"])
+    from transformers import AutoModelForCausalLM, AutoTokenizer
+
+    errors = []
+    tok = AutoTokenizer.from_pretrained(MODEL_ID, trust_remote_code=True)
+
+    # Preferred: 4-bit NF4 (~5.5 GB VRAM) so KV cache + long context fit on a 15 GB T4.
+    try:
+        try:
+            import bitsandbytes  # noqa: F401
+        except ImportError:
+            pip_install(["bitsandbytes"])
+            import bitsandbytes  # noqa: F401
+        from transformers import BitsAndBytesConfig
+        bnb = BitsAndBytesConfig(
+            load_in_4bit=True,
+            bnb_4bit_quant_type="nf4",
+            bnb_4bit_use_double_quant=True,
+            bnb_4bit_compute_dtype=torch.float16,
+        )
+        model = AutoModelForCausalLM.from_pretrained(
+            MODEL_ID,
+            quantization_config=bnb,
+            device_map="auto",
+            trust_remote_code=True,
+        )
+        print("Loaded", MODEL_ID, "as 4bit-nf4")
+        return tok, model, "4bit-nf4:" + MODEL_ID
+    except Exception as e:
+        errors.append("4bit-nf4: " + type(e).__name__ + ": " + str(e)[:300])
+        print("4-bit NF4 load failed:", errors[-1])
+
+    # Fallback: AWQ quantized weights if the repo and autoawq are available.
+    try:
+        try:
+            import awq  # noqa: F401
+        except ImportError:
+            pip_install(["autoawq"])
+        model = AutoModelForCausalLM.from_pretrained(
+            AWQ_ID,
+            device_map="auto",
+            torch_dtype=torch.float16,
+            trust_remote_code=True,
+        )
+        tok = AutoTokenizer.from_pretrained(AWQ_ID, trust_remote_code=True)
+        print("Loaded", AWQ_ID, "as awq-float16")
+        return tok, model, "awq-float16:" + AWQ_ID
+    except Exception as e:
+        errors.append("awq: " + type(e).__name__ + ": " + str(e)[:300])
+        print("AWQ load failed:", errors[-1])
+
+    # Last resort: fp16 with a VRAM cap (tight on a 15 GB T4).
+    try:
+        model = AutoModelForCausalLM.from_pretrained(
+            MODEL_ID,
+            torch_dtype=torch.float16,
+            device_map="auto",
+            max_memory={0: "13GiB", "cpu": "24GiB"},
+            trust_remote_code=True,
+        )
+        print("Loaded", MODEL_ID, "as float16-capped")
+        return tok, model, "float16-capped:" + MODEL_ID
+    except Exception as e:
+        errors.append("float16: " + type(e).__name__ + ": " + str(e)[:300])
+        raise SystemExit("Failed to load coding model. " + " | ".join(errors))
+
+
+def build_prompt(job: dict) -> str:
+    kind = (job.get("kind") or "code").lower()
+    title = job.get("title") or ""
+    target = job.get("target") or ""
+    detail = (str(job.get("detail") or "") + " " + str(job.get("parent_goal") or "")).strip()
+    unit = job.get("unit") or ""
+    if unit and unit not in detail:
+        detail = (unit + " " + detail).strip()
+    holds = []
+    if job.get("paper_only") or job.get("safe_scope"):
+        holds.append(job.get("safe_scope") or (
+            "PAPER ONLY — never touch PaperGuard, live order paths, keys, or wallets. "
+            "No start-live, no .env/key/wallet edits, no git push or PR before "
+            "2026-12-01T06:00:00-05:00."
+        ))
+    holds.append("Do not emit secrets, keys, tokens, wallets, or .env contents.")
+    hold = " ".join(holds)
+
+    parts = []
+    if job.get("files"):
+        for f in job["files"]:
+            tag = " (truncated)" if f.get("truncated") else ""
+            parts.append("--- " + f.get("path", "") + tag + "\n" + (f.get("contents") or ""))
+        ctx = "\n".join(parts)
+    elif job.get("target_exists"):
+        ctx = "(target was present on the pack host but could not be bundled)"
+    else:
+        ctx = "(target file does not exist yet; create it)"
+
+    if kind == "doc":
+        return (
+            "You write documentation for CIOS, a small operating system kernel written in C.\n"
+            "Facts from the source tree (use only these; do not invent file names):\n"
+            + ctx + "\n\nWrite one markdown section for " + target + ".\nSection: " + title
+            + "\n" + detail + "\n" + hold + "\n"
+            "Start with a '## ' heading. 120 to 300 words. No code blocks. Plain, factual sentences.\n"
+        )
+
+    if "krakenbot" in (title + " " + target + " " + detail).lower():
+        header = (
+            "You are editing the Krakenbot paper-trading codebase (PAPER ONLY; no live trading).\n"
+        )
+    else:
+        header = (
+            "You are editing the CIOS kernel (freestanding C11, x86_64/aarch64/riscv64, no libc).\n"
+        )
+    return (
+        header
+        + "Overall goal: " + detail + "\n"
+        + "Task (keep the change small, one function or one file): " + title + "\n"
+        + "Target file: " + target + "\n"
+        + hold + "\n\n"
+        + "Relevant source:\n" + ctx + "\n\n"
+        + STRICT + "\n"
+    )
+
+
+def generate(tok, model, prompt: str) -> str:
+    import torch
+    system = (
+        "You are a careful coding assistant. Reply with only a unified git diff "
+        "(--- a/path and +++ b/path, or --- /dev/null for a new file). "
+        "No prose, no markdown fences, no explanations."
+    )
+    messages = [
+        {"role": "system", "content": system},
+        {"role": "user", "content": prompt},
+    ]
+    if hasattr(tok, "apply_chat_template"):
+        text = tok.apply_chat_template(messages, tokenize=False, add_generation_prompt=True)
+    else:
+        text = system + "\n\n" + prompt
+    inputs = tok(text, return_tensors="pt")
+    dev = getattr(model, "device", None)
+    if dev is None:
+        try:
+            dev = next(model.parameters()).device
+        except Exception:
+            dev = torch.device("cuda")
+    inputs = {k: v.to(dev) for k, v in inputs.items()}
+    with torch.inference_mode():
+        out = model.generate(
+            **inputs,
+            max_new_tokens=MAX_NEW_TOKENS,
+            temperature=TEMPERATURE,
+            do_sample=True,
+            top_p=0.9,
+            pad_token_id=getattr(tok, "eos_token_id", None),
+        )
+    new_tokens = out[0][inputs["input_ids"].shape[-1]:]
+    reply = tok.decode(new_tokens, skip_special_tokens=True)
+    try:
+        torch.cuda.empty_cache()
+    except Exception:
+        pass
+    return reply.strip() + ("\n" if reply and not reply.endswith("\n") else "")
+
+
+def main() -> None:
+    WORK.mkdir(parents=True, exist_ok=True)
+    OUTBOX.mkdir(parents=True, exist_ok=True)
+    gpu = gpu_report()
+    (WORK / "GPU_OK.txt").write_text(json.dumps(gpu, indent=2) + "\n")
+    t_load = time.time()
+    tok, model, mode = load_model()
+    load_s = round(time.time() - t_load, 1)
+    print("Model mode:", mode, "load_s:", load_s)
+    results = []
+    for job in JOBS:
+        jid = job["id"]
+        rec = {
+            "job_id": jid,
+            "title": job.get("title") or "",
+            "kind": job.get("kind") or "",
+            "target": job.get("target") or "",
+            "model": mode,
+            "gpu": gpu.get("name") or "",
+            "ok": False,
+        }
+        t0 = time.time()
+        try:
+            prompt = build_prompt(job)
+            (OUTBOX / f"job-{jid}-prompt.txt").write_text(prompt)
+            reply = generate(tok, model, prompt)
+            reply_path = OUTBOX / f"job-{jid}-reply.txt"
+            reply_path.write_text(reply)
+            digest = sha256_text(reply)
+            rec.update({
+                "ok": True,
+                "sha256": digest,
+                "reply_file": reply_path.name,
+                "reply_bytes": len(reply.encode("utf-8")),
+                "elapsed_s": round(time.time() - t0, 2),
+                "source": "cios-kaggle-t4-solver",
+            })
+            (OUTBOX / f"job-{jid}-reply.txt.sha256").write_text(digest + "  " + reply_path.name + "\n")
+            print("wrote", reply_path.name, "sha256", digest, "bytes", rec["reply_bytes"])
+        except Exception as e:
+            rec["ok"] = False
+            rec["error"] = type(e).__name__ + ": " + str(e)[:400]
+            rec["elapsed_s"] = round(time.time() - t0, 2)
+            print("JOB FAILED", jid, rec["error"])
+            traceback.print_exc()
+        (OUTBOX / f"job-{jid}-result.json").write_text(json.dumps(rec, indent=2) + "\n")
+        results.append(rec)
+    summary = {
+        "gpu": gpu,
+        "model": mode,
+        "load_s": load_s,
+        "jobs": results,
+        "source": "cios-kaggle-t4-solver",
+        "paper_only": True,
+        "no_git_push": True,
+    }
+    (WORK / "RUN_SUMMARY.json").write_text(json.dumps(summary, indent=2) + "\n")
+    (OUTBOX / "RUN_SUMMARY.json").write_text(json.dumps(summary, indent=2) + "\n")
+    print("Done. Jobs:", len(results), "ok:", sum(1 for r in results if r.get("ok")))
+
+
+if __name__ == "__main__":
+    main()
+'''
+
+
+def write_kernel_metadata(run_dir: Path, slug: str, user: str, code_file: str, title: str | None = None) -> Path:
+    slug = canonical_slug(slug)
+    title = title or DEFAULT_TITLE
+    if not title_matches_slug(title, slug):
+        raise SystemExit(
+            f"Refusing kernel metadata: title {title!r} slugifies to "
+            f"{slugify(title)!r}, not {slug!r}"
+        )
+    meta = {
+        "id": f"{user}/{slug}",
+        "title": title,
+        "code_file": code_file,
+        "language": "python",
+        "kernel_type": "script",
+        "is_private": True,
+        "enable_gpu": True,
+        "enable_tpu": False,
+        "enable_internet": True,
+        "dataset_sources": [],
+        "competition_sources": [],
+        "kernel_sources": [],
+        "model_sources": [],
+    }
+    if meta.get("is_private") is not True:
+        raise SystemExit("Refusing to write kernel metadata that is not private")
+    if meta.get("enable_gpu") is not True:
+        raise SystemExit("Refusing to write kernel metadata without enable_gpu")
+    path = run_dir / "kernel-metadata.json"
+    path.write_text(json.dumps(meta, indent=2) + "\n")
+    path.chmod(0o600)
+    return path
+
+
+def _jobs_for_kernel(jobs: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Strip pack-host-only fields before embedding in the kernel."""
+    out = []
+    for j in jobs:
+        out.append({
+            "id": j["id"],
+            "title": j.get("title") or "",
+            "kind": j.get("kind") or "code",
+            "target": j.get("target") or "",
+            "detail": j.get("detail") or "",
+            "parent_goal": j.get("parent_goal") or "",
+            "unit": j.get("unit") or "",
+            "paper_only": bool(j.get("paper_only")),
+            "safe_scope": j.get("safe_scope") or "",
+            "target_exists": bool(j.get("target_exists")),
+            "files": [
+                {
+                    "path": f.get("path") or "",
+                    "contents": f.get("contents") or "",
+                    "truncated": bool(f.get("truncated")),
+                }
+                for f in (j.get("files") or [])
+                if not is_forbidden_path(f.get("path") or "")
+                and not content_has_secret_value(f.get("contents") or "")
+            ],
+        })
+    return out
+
+
+def scan_kernel_for_secrets(script: str) -> None:
+    if is_forbidden_path("kaggle.json") and "kaggle.json" in script and "Never" not in script:
+        pass
+    if content_has_secret_value(script):
+        raise SystemExit("Refusing to write kernel script that looks like it contains secret values")
+    if re.search(r"(?i)/root/\.kaggle/kaggle\.json", script):
+        raise SystemExit("Refusing to write kernel script that references kaggle credentials path")
+    # Embed of an actual .env file body is refused by content_has_secret_value /
+    # file filters. Mentions of '.env' in paper-only safety text are allowed.
+
+
+def stage_solver_run(jobs: list[dict[str, Any]], slug: str, user: str) -> Path:
+    slug = canonical_slug(slug)
+    if not title_matches_slug(DEFAULT_TITLE, slug):
+        raise SystemExit(f"Default title does not slugify to {slug}")
+    run_dir = RUNS / slug
+    if run_dir.exists():
+        for child in run_dir.iterdir():
+            if child.name in {"out", "logs"}:
+                continue
+            if child.is_dir():
+                shutil.rmtree(child)
+            else:
+                child.unlink()
+    run_dir.mkdir(parents=True, exist_ok=True)
+    (run_dir / "out").mkdir(exist_ok=True)
+    payload = _jobs_for_kernel(jobs)
+    script = KERNEL_TEMPLATE.replace("__JOBS__", pprint.pformat(payload, indent=1, width=100, sort_dicts=False))
+    scan_kernel_for_secrets(script)
+    if SOLVER_MODEL not in script:
+        raise SystemExit("Kernel script is missing the solver model id")
+    code_file = "cios_t4_job.py"
+    (run_dir / code_file).write_text(script)
+    write_kernel_metadata(run_dir, slug, user, code_file, DEFAULT_TITLE)
+    manifest = {
+        "slug": slug,
+        "kernel": f"{user}/{slug}",
+        "title": DEFAULT_TITLE,
+        "job_ids": [j["id"] for j in jobs],
+        "mode": "solver",
+        "model": SOLVER_MODEL,
+        "staged_et": ts(),
+        "is_private": True,
+        "enable_gpu": True,
+        "enable_internet": True,
+        "accelerator": ACCELERATOR,
+        "jobs": [
+            {
+                "id": j["id"],
+                "title": j.get("title"),
+                "kind": j.get("kind"),
+                "target": j.get("target"),
+                "target_exists": j.get("target_exists"),
+                "file_count": len(j.get("files") or []),
+                "paper_only": bool(j.get("paper_only")),
+            }
+            for j in jobs
+        ],
+    }
+    (run_dir / "run-manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
+    return run_dir
+
+
+def cmd_status() -> int:
+    print(f"CIOS Kaggle T4 solver — {ts()}")
+    auth = auth_status()
+    print(f"  CLI: {auth.get('cli')}  {auth.get('version') or '(version unknown)'}")
+    print(f"  Account: {auth.get('username') or '?'}  phone-verified=yes (GeraldShirey, 2026-12-05)")
+    print(f"  Auth: {'ok' if auth.get('authenticated') else 'MISSING kaggle credentials'}  "
+          f"cred_file={'present' if auth.get('cred_present') else 'absent'}  "
+          f"mode={auth.get('cred_mode') or 'n/a'}")
+    print("  Quota: 30 hrs/week free GPU (Kaggle). Accelerator: NvidiaTeslaT4. Kernels always private.")
+    print(f"  Solver model: {SOLVER_MODEL} (4-bit NF4 preferred, AWQ/float16 fallback)")
+    print(f"  Canonical kernel: {kernel_id(auth.get('username') or USERNAME)}")
+    st = load_state()
+    active = st.get("active") or {}
+    if active:
+        slug = canonical_slug(active.get("slug") or active.get("kernel"))
+        kern = kernel_id(auth.get("username") or USERNAME, slug)
+        print("  Active kernel: {kernel}  status={status}  pushed={pushed}  jobs={jobs}".format(
+            kernel=kern,
+            status=active.get("status") or "unknown",
+            pushed=active.get("pushed_et") or "?",
+            jobs=active.get("job_ids") or [],
+        ))
+        local_st = str(active.get("status") or "")
+        if kern and auth.get("authenticated") and local_st not in {"dry-run-staged", "staged"} and active.get("pushed_et"):
+            try:
+                r = kaggle_cmd(["kernels", "status", kern], timeout=45)
+                body = redact((r.stdout or r.stderr or "").strip() or "(no status output)")
+                print("  Kaggle status:\n    " + "\n    ".join(body.splitlines()[:20]))
+            except subprocess.TimeoutExpired:
+                print("  Kaggle status: timed out")
+            except Exception as e:
+                print(f"  Kaggle status: {redact(e)}")
+    else:
+        print("  Active kernel: none recorded (will use " + kernel_id(auth.get("username") or USERNAME) + ")")
+        try:
+            r = kaggle_cmd(["kernels", "status", kernel_id(auth.get("username") or USERNAME)], timeout=45)
+            body = redact((r.stdout or r.stderr or "").strip())
+            if body:
+                print("  Kaggle status:\n    " + "\n    ".join(body.splitlines()[:20]))
+        except Exception as e:
+            print(f"  Kaggle status: {redact(e)}")
+
+    bundles = listed_bundles()
+    print(f"  Staged GPU zip bundles (legacy pack path): {len(bundles)} under {STAGING}")
+    for b in bundles:
+        flags = []
+        flags.append("sha256=ok" if b["sha256_ok"] else "SHA256-MISMATCH")
+        if b["has_local_result"]:
+            flags.append("has-local-result (may be a prior Colab stub)")
+        if b["incoming"]:
+            flags.append("incoming=" + ",".join(b["incoming"]))
+        q = b.get("queue_state") or "?"
+        title = b.get("queue_title") or ""
+        print(f"    #{b['job_id']} class={b['class']} queue={q} {b['zip']} ({b['size']} B) "
+              f"{', '.join(flags)}" + (f"  {title}" if title else ""))
+
+    jobs, notes = pick_solver_jobs("all", limit=8)
+    print(f"  Auto-pick leaf solver candidates: {len(jobs)}")
+    for j in jobs:
+        print(
+            f"    #{j['id']} {j.get('state')} {j.get('kind')} prio={j.get('priority')} "
+            f"target={j.get('target') or '?'} files={len(j.get('files') or [])} "
+            f"{'(paper-only) ' if j.get('paper_only') else ''}{j.get('title') or ''}"
+        )
+    for n in notes:
+        print("    note:", n)
+    print("  Notes: Colab T4 remains overflow (cios-colab-browser). "
+          "This path does not start Colab and never copies cookies. "
+          "No git push / no PRs before 2026-12-01 06:00 ET.")
+    return 0 if auth.get("authenticated") else 2
+
+
+def cmd_run(job_spec: str, dry_run: bool = False, limit: int = AUTO_PICK_LIMIT) -> int:
+    if not title_matches_slug(DEFAULT_TITLE, DEFAULT_SLUG):
+        print("Refused: DEFAULT_TITLE does not slugify to DEFAULT_SLUG")
+        return 2
+    auth = auth_status()
+    if not auth.get("authenticated") and not dry_run:
+        print("Refused: Kaggle credentials are not available. Cannot push a kernel.")
+        return 2
+    user = auth.get("username") or USERNAME
+    jobs, notes = pick_solver_jobs(job_spec, limit=limit)
+    for n in notes:
+        print(n)
+    if not jobs:
+        print("No matching leaf code/header jobs in queue.db. Pass --jobs 99,103,554 or --jobs all.")
+        cmd_status()
+        return 1
+    slug = DEFAULT_SLUG
+    run_dir = stage_solver_run(jobs, slug, user)
+    print(f"Staged private SOLVER kernel {user}/{slug} in {run_dir}")
+    print("  title:", DEFAULT_TITLE, " (slugifies to", slugify(DEFAULT_TITLE) + ")")
+    print("  model:", SOLVER_MODEL)
+    print("  jobs: " + ", ".join(f"#{j['id']}" for j in jobs))
+    for j in jobs:
+        print(
+            f"    #{j['id']} {j.get('kind')} {j.get('target') or '?'} "
+            f"files={len(j.get('files') or [])} exists={j.get('target_exists')} "
+            f"{'(paper-only) ' if j.get('paper_only') else ''}{j.get('title') or ''}"
+        )
+    print("  enable_gpu=true  is_private=true  enable_internet=true  kernel_type=script  accelerator=" + ACCELERATOR)
+    st = load_state()
+    rec = {
+        "slug": slug,
+        "kernel": f"{user}/{slug}",
+        "title": DEFAULT_TITLE,
+        "run_dir": str(run_dir),
+        "job_ids": [j["id"] for j in jobs],
+        "mode": "solver",
+        "model": SOLVER_MODEL,
+        "pushed_et": None,
+        "status": "staged",
+        "dry_run": bool(dry_run),
+    }
+    if dry_run:
+        rec["status"] = "dry-run-staged"
+        st["active"] = rec
+        st.setdefault("history", []).append(dict(rec))
+        save_state(st)
+        print("Dry run: solver kernel staged but not pushed.")
+        return 0
+    try:
+        r = kaggle_cmd(
+            ["kernels", "push", "-p", str(run_dir), "--accelerator", ACCELERATOR],
+            timeout=180,
+        )
+    except subprocess.TimeoutExpired:
+        print("kaggle kernels push timed out after 180s")
+        rec["status"] = "push-timeout"
+        st["active"] = rec
+        save_state(st)
+        return 1
+    except Exception as e:
+        print("kaggle kernels push failed:", redact(e))
+        rec["status"] = "push-error"
+        rec["error"] = redact(e)
+        st["active"] = rec
+        save_state(st)
+        return 1
+    out = redact(((r.stdout or "") + ("\n" + r.stderr if r.stderr else "")).strip())
+    print(out or "(no push output)")
+    rec["pushed_et"] = ts()
+    rec["status"] = "pushed" if r.returncode == 0 else "push-failed"
+    rec["push_rc"] = r.returncode
+    st["active"] = rec
+    st.setdefault("history", [])
+    st["history"] = (st["history"] + [dict(rec)])[-20:]
+    save_state(st)
+    if r.returncode != 0:
+        print("Push failed. Kernel was staged locally only; nothing public was created on purpose (is_private=true).")
+        return 1
+    print(f"Pushed private T4 SOLVER kernel {user}/{slug}. Use `cios-kaggle-t4 poll` then `pull` for outputs.")
+    return 0
+
+
+def active_kernel() -> str | None:
+    st = load_state()
+    active = st.get("active") or {}
+    slug = canonical_slug(active.get("slug") or active.get("kernel") or DEFAULT_SLUG)
+    user = USERNAME
+    kern = active.get("kernel") or ""
+    if isinstance(kern, str) and "/" in kern:
+        user = kern.split("/", 1)[0] or USERNAME
+    else:
+        try:
+            user = username() or USERNAME
+        except Exception:
+            user = USERNAME
+    return kernel_id(user, slug)
+
+
+def cmd_poll() -> int:
+    kern = active_kernel()
+    if not kern:
+        print("No active Kaggle kernel recorded. Run `cios-kaggle-t4 run` first.")
+        return 1
+    print(f"Polling {kern} — {ts()}")
+    try:
+        r = kaggle_cmd(["kernels", "status", kern], timeout=60)
+    except Exception as e:
+        print("status failed:", redact(e))
+        return 1
+    body = redact(((r.stdout or "") + ("\n" + r.stderr if r.stderr else "")).strip())
+    print(body or "(no status output)")
+    st = load_state()
+    active = st.get("active") or {}
+    low = body.lower()
+    status = "unknown"
+    for label in ("complete", "error", "running", "queued", "cancel", "failed"):
+        if re.search(rf"\b{label}", low):
+            status = label
+            break
+    if r.returncode != 0 and not body:
+        status = "error"
+    # Permission denied on the wrong slug should never happen after the alias fix.
+    if "kernels.get" in low and "denied" in low:
+        status = "slug-denied"
+    active["status"] = status
+    active["kernel"] = kern
+    active["slug"] = canonical_slug(kern)
+    active["polled_et"] = ts()
+    st["active"] = active
+    save_state(st)
+    if status in {"complete"}:
+        print("Kernel complete. Run `cios-kaggle-t4 pull` to download and sync results.")
+    return 0 if r.returncode == 0 else 1
+
+
+def _extract_if_zip(path: Path, dest: Path) -> None:
+    if path.suffix.lower() != ".zip":
+        return
+    try:
+        with zipfile.ZipFile(path) as z:
+            z.extractall(dest)
+    except Exception as e:
+        log("zip extract skipped: " + type(e).__name__)
+
+
+def _iter_pull_files(root: Path) -> list[Path]:
+    files: list[Path] = []
+    if not root.exists():
+        return files
+    for p in root.rglob("*"):
+        if p.is_file():
+            files.append(p)
+    return files
+
+
+def cmd_pull() -> int:
+    kern = active_kernel()
+    if not kern:
+        print("No active Kaggle kernel recorded. Run `cios-kaggle-t4 run` first.")
+        return 1
+    st = load_state()
+    slug = canonical_slug((st.get("active") or {}).get("slug") or kern)
+    run_dir = Path((st.get("active") or {}).get("run_dir") or (RUNS / slug))
+    out_dir = run_dir / "out"
+    out_dir.mkdir(parents=True, exist_ok=True)
+    print(f"Pulling outputs for {kern} -> {out_dir} — {ts()}")
+    try:
+        r = kaggle_cmd(["kernels", "output", kern, "-p", str(out_dir), "-o"], timeout=180)
+    except Exception as e:
+        print("output download failed:", redact(e))
+        return 1
+    print(redact(((r.stdout or "") + ("\n" + r.stderr if r.stderr else "")).strip()) or "(no output listing)")
+    if r.returncode != 0:
+        return 1
+
+    unpack = out_dir / "_unpacked"
+    unpack.mkdir(exist_ok=True)
+    for z in list(out_dir.glob("*.zip")):
+        _extract_if_zip(z, unpack)
+
+    INCOMING.mkdir(parents=True, exist_ok=True)
+    RESULTS.mkdir(parents=True, exist_ok=True)
+    KAGGLE_RESULTS.mkdir(parents=True, exist_ok=True)
+
+    found = _iter_pull_files(out_dir) + _iter_pull_files(unpack)
+    # Copy reply/result artifacts into kaggle-results/job-<id>/
+    by_id: dict[int, dict[str, Path]] = {}
+    for p in found:
+        m = re.match(r"job-(\d+)-(reply\.txt|result\.json|reply\.txt\.sha256)$", p.name)
+        if not m:
+            if p.name in {"RUN_SUMMARY.json", "GPU_OK.txt"}:
+                dest = KAGGLE_RESULTS / "run"
+                dest.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(p, dest / p.name)
+            continue
+        jid = int(m.group(1))
+        kind = m.group(2)
+        by_id.setdefault(jid, {})[kind] = p
+
+    verified = 0
+    for jid, parts in sorted(by_id.items()):
+        dest = KAGGLE_RESULTS / f"job-{jid}"
+        dest.mkdir(parents=True, exist_ok=True)
+        reply = parts.get("reply.txt")
+        meta = parts.get("result.json")
+        sidecar = parts.get("reply.txt.sha256")
+        if reply:
+            shutil.copy2(reply, dest / reply.name)
+        if meta:
+            shutil.copy2(meta, dest / meta.name)
+        if sidecar:
+            shutil.copy2(sidecar, dest / sidecar.name)
+        want = ""
+        info: dict[str, Any] = {}
+        if meta and meta.is_file():
+            try:
+                info = json.loads(meta.read_text())
+                want = (info.get("sha256") or "").strip().lower()
+            except Exception:
+                info = {}
+        if not want and sidecar and sidecar.is_file():
+            want = sidecar.read_text().split()[0].strip().lower()
+        got = sha256_file(dest / reply.name) if reply and (dest / reply.name).is_file() else ""
+        if want and got and want != got:
+            print(f"#{jid} SHA256 MISMATCH — left unapplied (want {want[:16]}… got {got[:16]}…)")
+            (dest / "VERIFY.sha256").write_text(
+                f"MISMATCH want={want} got={got}\nverified_et={ts()}\nsource=cios-kaggle-t4\n"
+            )
+            continue
+        if got:
+            (dest / "VERIFY.sha256").write_text(
+                f"{got}  job-{jid}-reply.txt\nverified_et={ts()}\nsource=cios-kaggle-t4-solver\n"
+            )
+            verified += 1
+            print(f"verified #{jid} sha256={got[:16]}… -> {dest}")
+        else:
+            print(f"#{jid} saved without a reply hash -> {dest}")
+        # Apply hints only; never git push.
+        if reply:
+            print(
+                f"  To inspect/apply locally (NO git push, NO PR before 2026-12-01 06:00 ET):\n"
+                f"    cat {dest / ('job-'+str(jid)+'-reply.txt')}\n"
+                f"    git -C /root/cios/repo apply --check {dest / ('job-'+str(jid)+'-reply.txt')}\n"
+                f"    # or feed the reply into cios-job-worker / apply-patch for this job id"
+            )
+
+    st["active"] = {**(st.get("active") or {}), "status": "pulled", "pulled_et": ts(), "kernel": kern, "slug": slug}
+    save_state(st)
+    print(
+        f"Pull complete. {verified} reply file(s) verified under {KAGGLE_RESULTS}/job-<id>/. "
+        "Nothing was pushed to GitHub."
+    )
+    return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    os.environ.setdefault("TZ", TZ)
+    try:
+        time.tzset()
+    except Exception:
+        pass
+    p = argparse.ArgumentParser(prog="cios-kaggle-t4", description=__doc__)
+    sub = p.add_subparsers(dest="cmd", required=True)
+    sub.add_parser("status", help="Auth, kernel, and solver job snapshot")
+    pr = sub.add_parser("run", help="Stage and push a private T4 solver kernel")
+    pr.add_argument(
+        "--job", "--jobs", dest="job", default="all",
+        help="Job id, comma list (e.g. 99,103,554), or 'all' to auto-pick leaf jobs",
+    )
+    pr.add_argument("--dry-run", action="store_true", help="Stage kernel files but do not push")
+    pr.add_argument("--limit", type=int, default=AUTO_PICK_LIMIT, help="Max jobs when auto-picking (default 6)")
+    sub.add_parser("poll", help="Check kaggle kernels status")
+    sub.add_parser("pull", help="Download outputs and save verified replies")
+    args = p.parse_args(argv)
+    try:
+        if args.cmd == "status":
+            return cmd_status()
+        if args.cmd == "run":
+            return cmd_run(args.job, dry_run=bool(args.dry_run), limit=int(args.limit))
+        if args.cmd == "poll":
+            return cmd_poll()
+        if args.cmd == "pull":
+            return cmd_pull()
+        p.error("unknown command")
+        return 2
+    except SystemExit:
+        raise
+    except Exception as e:
+        print("cios-kaggle-t4 error:", redact(e))
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

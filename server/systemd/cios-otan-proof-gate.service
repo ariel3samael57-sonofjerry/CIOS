@@ -1,0 +1,6 @@
+[Unit]
+Description=OTAN live-proof gate and consolidated failure alert
+After=cios-otan-match.service
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 /root/cios/bin/cios-otan-proof-gate.py

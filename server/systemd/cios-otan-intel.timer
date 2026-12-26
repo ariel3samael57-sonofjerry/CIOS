@@ -1,0 +1,10 @@
+[Unit]
+Description=SEAL SIEGE nation intel daily ingestion
+
+[Timer]
+OnCalendar=*-*-* 03:40:00 UTC
+Persistent=true
+Unit=cios-otan-intel.service
+
+[Install]
+WantedBy=timers.target

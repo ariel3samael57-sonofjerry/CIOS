@@ -1,0 +1,334 @@
+#!/usr/bin/env python3
+"""Ubuntu Chromium/Playwright helper for optional Colab overflow.
+
+Subcommands:
+  status       Report browser install, profile, and Colab sign-in state
+  open <url>   Open a Colab/Drive URL in the persistent profile if signed in
+
+Uses a dedicated venv at /root/.config/cios/browser-venv and a mode-700
+persistent profile at /root/.config/cios/colab-chrome-profile.
+
+NEVER copies or scrapes cookies/sessions from the Grok Bot box.
+NEVER prints cookies, tokens, or storage. If Google sign-in is required,
+say so clearly so Ariel can sign in on this Ubuntu host.
+"""
+from __future__ import annotations
+
+import argparse
+import os
+import re
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+from urllib.parse import urlparse
+
+CIOS = Path(os.environ.get("CIOS", "/root/cios"))
+VENV = Path(os.environ.get("CIOS_BROWSER_VENV", "/root/.config/cios/browser-venv"))
+PROFILE = Path(os.environ.get("CIOS_COLAB_PROFILE", "/root/.config/cios/colab-chrome-profile"))
+COLAB_HOME = "https://colab.research.google.com/"
+ALLOWED_HOSTS = {
+    "colab.research.google.com",
+    "drive.google.com",
+    "accounts.google.com",
+}
+
+# Re-exec under the dedicated venv when it exists (keeps system python clean).
+def _venv_python() -> Path | None:
+    for name in ("python3", "python"):
+        p = VENV / "bin" / name
+        if p.is_file():
+            return p
+    return None
+
+
+if __name__ == "__main__":
+    vp = _venv_python()
+    if vp and Path(sys.executable).resolve() != vp.resolve():
+        os.execv(str(vp), [str(vp), __file__, *sys.argv[1:]])
+
+
+def ts() -> str:
+    os.environ.setdefault("TZ", "America/New_York")
+    try:
+        import time
+        time.tzset()
+        return time.strftime("%Y-%m-%d %H:%M:%S %Z")
+    except Exception:
+        from datetime import datetime
+        return datetime.now().isoformat(sep=" ", timespec="seconds")
+
+
+def ensure_profile() -> Path:
+    PROFILE.mkdir(parents=True, exist_ok=True)
+    os.chmod(PROFILE, 0o700)
+    return PROFILE
+
+
+def pkg_versions() -> dict:
+    info = {
+        "venv": str(VENV),
+        "python": sys.version.split()[0],
+        "executable": sys.executable,
+        "playwright": "",
+        "chromium": "",
+        "system_browsers": {},
+    }
+    try:
+        import playwright
+        ver = getattr(playwright, "__version__", "") or ""
+        if not ver:
+            try:
+                from importlib.metadata import version as _pkg_version
+                ver = _pkg_version("playwright")
+            except Exception:
+                ver = "present"
+        info["playwright"] = ver
+    except Exception:
+        info["playwright"] = "not-imported"
+    try:
+        from playwright.sync_api import sync_playwright  # noqa: F401
+        info["playwright_sync"] = "ok"
+    except Exception as e:
+        info["playwright_sync"] = type(e).__name__
+    # Playwright's installed chromium, if any
+    try:
+        from playwright._impl._driver import compute_driver_executable
+    except Exception:
+        pass
+    home = Path.home() / ".cache" / "ms-playwright"
+    if home.is_dir():
+        chromes = (
+            sorted(home.glob("chromium-*/chrome-linux64/chrome"))
+            + sorted(home.glob("chromium-*/chrome-linux/chrome"))
+            + sorted(home.glob("chromium_headless_shell-*/chrome-linux64/headless_shell"))
+            + sorted(home.glob("chromium_headless_shell-*/chrome-linux/headless_shell"))
+        )
+        if chromes:
+            info["chromium"] = str(chromes[-1])
+            # try --version
+            try:
+                r = subprocess.run([str(chromes[-1]), "--version"], capture_output=True, text=True, timeout=10)
+                info["chromium_version"] = (r.stdout or r.stderr or "").strip().splitlines()[:1][0] if (r.stdout or r.stderr) else ""
+            except Exception:
+                pass
+    for name in ("chromium", "chromium-browser", "google-chrome", "google-chrome-stable"):
+        path = shutil.which(name)
+        if path:
+            try:
+                r = subprocess.run([path, "--version"], capture_output=True, text=True, timeout=8)
+                ver = (r.stdout or r.stderr or "").strip().splitlines()[:1]
+                info["system_browsers"][name] = (path + ("  " + ver[0] if ver else "")).strip()
+            except Exception:
+                info["system_browsers"][name] = path
+    return info
+
+
+def allowed_url(url: str) -> bool:
+    try:
+        u = urlparse(url)
+    except Exception:
+        return False
+    if u.scheme not in {"http", "https"}:
+        return False
+    host = (u.hostname or "").lower()
+    return host in ALLOWED_HOSTS
+
+
+def _looks_signed_in(page_url: str, text: str, title: str) -> tuple[bool | None, str]:
+    blob = f"{page_url}\n{title}\n{text[:4000]}".lower()
+    if "accounts.google.com" in (page_url or "").lower() or "servicelogin" in (page_url or "").lower():
+        return False, "redirected to Google sign-in"
+    if re.search(r"\bsign in\b|\bsign-in\b|add account|choose an account", blob) and "colab" in blob:
+        # Colab marketing page often still says Sign in
+        if re.search(r"\bsign in\b", blob) and "welcome to colaboratory" not in blob:
+            # If we also see the signed-in app chrome, prefer signed-in
+            if re.search(r"\b(new notebook|open notebook|file\s+edit\s+view|my drive)\b", blob):
+                return True, "Colab UI visible (signed in)"
+            return False, "Colab/Google sign-in prompt is visible"
+    if re.search(r"\b(new notebook|open notebook|runtime|colaboratory)\b", blob) and "accounts.google.com" not in blob:
+        if re.search(r"\bsign in\b", blob) and not re.search(r"\b(my drive|google account|runtime)\b", blob):
+            return False, "sign-in still required"
+        return True, "Colab UI reached without a sign-in redirect"
+    if "accounts.google.com" in blob:
+        return False, "Google accounts page"
+    return None, "could not determine sign-in state from the page"
+
+
+def _launch_context(pw, headless: bool = True):
+    ensure_profile()
+    # Persistent context keeps cookies/local storage on this Ubuntu host only.
+    context = pw.chromium.launch_persistent_context(
+        user_data_dir=str(PROFILE),
+        headless=headless,
+        args=["--disable-dev-shm-usage", "--no-sandbox"],
+        viewport={"width": 1280, "height": 800},
+        accept_downloads=False,
+    )
+    return context
+
+
+def probe_colab(timeout_ms: int = 25000) -> dict:
+    try:
+        from playwright.sync_api import sync_playwright
+    except Exception as e:
+        return {
+            "ok": False,
+            "signed_in": None,
+            "reason": f"Playwright is not available in the browser venv ({type(e).__name__}).",
+        }
+    ensure_profile()
+    result = {"ok": False, "signed_in": None, "reason": "", "url": "", "title": ""}
+    try:
+        with sync_playwright() as pw:
+            context = _launch_context(pw, headless=True)
+            try:
+                page = context.pages[0] if context.pages else context.new_page()
+                page.goto(COLAB_HOME, wait_until="domcontentloaded", timeout=timeout_ms)
+                page.wait_for_timeout(1500)
+                result["url"] = page.url
+                result["title"] = page.title()
+                # Visible text only — never cookies or storage_state
+                try:
+                    text = page.locator("body").inner_text(timeout=5000)
+                except Exception:
+                    text = ""
+                signed, reason = _looks_signed_in(page.url, text, result["title"])
+                result["signed_in"] = signed
+                result["reason"] = reason
+                result["ok"] = True
+            finally:
+                context.close()
+    except Exception as e:
+        result["reason"] = f"browser probe failed: {type(e).__name__}: {e}"
+        result["ok"] = False
+    return result
+
+
+def open_url(url: str, timeout_ms: int = 45000) -> dict:
+    if not allowed_url(url):
+        return {
+            "ok": False,
+            "signed_in": None,
+            "reason": (
+                "Refused: I will only open colab.research.google.com, drive.google.com, "
+                "or accounts.google.com URLs."
+            ),
+        }
+    probe = probe_colab()
+    if probe.get("signed_in") is False:
+        return {
+            "ok": False,
+            "signed_in": False,
+            "reason": (
+                "Google sign-in is needed on this Ubuntu host before I can open a Colab notebook. "
+                "The persistent profile is /root/.config/cios/colab-chrome-profile (mode 700). "
+                "Sign in as arielsamael76@gmail.com on Ubuntu (this machine), not by copying "
+                "cookies from the Grok Bot desktop. Kaggle headless T4 (cios-kaggle-t4) does not "
+                "need a browser and is the bot-operated GPU path."
+            ),
+            "url": probe.get("url") or "",
+        }
+    try:
+        from playwright.sync_api import sync_playwright
+    except Exception as e:
+        return {"ok": False, "reason": f"Playwright unavailable: {type(e).__name__}"}
+    result = {"ok": False, "signed_in": probe.get("signed_in"), "reason": "", "url": "", "title": ""}
+    try:
+        with sync_playwright() as pw:
+            context = _launch_context(pw, headless=True)
+            try:
+                page = context.pages[0] if context.pages else context.new_page()
+                page.goto(url, wait_until="domcontentloaded", timeout=timeout_ms)
+                page.wait_for_timeout(2000)
+                result["url"] = page.url
+                result["title"] = page.title()
+                if "accounts.google.com" in (page.url or "").lower():
+                    result["signed_in"] = False
+                    result["reason"] = (
+                        "Opening the notebook redirected to Google sign-in. "
+                        "Sign in on this Ubuntu profile first; I will not copy cookies from Grok Bot."
+                    )
+                    result["ok"] = False
+                else:
+                    result["ok"] = True
+                    result["reason"] = (
+                        f"Opened in the Ubuntu persistent profile (headless). Title: {result['title'] or '?'}. "
+                        "A headless tab may not keep a Colab T4 runtime reserved the way a desktop "
+                        "browser does; use Kaggle (cios-kaggle-t4) for hands-free GPU jobs."
+                    )
+            finally:
+                context.close()
+    except Exception as e:
+        result["reason"] = f"open failed: {type(e).__name__}: {e}"
+    return result
+
+
+def cmd_status() -> int:
+    ensure_profile()
+    mode = oct(PROFILE.stat().st_mode & 0o777)
+    vers = pkg_versions()
+    print(f"CIOS Colab browser helper — {ts()}")
+    print(f"  Python: {vers['python']}  ({vers['executable']})")
+    print(f"  Venv: {vers['venv']}")
+    print(f"  Playwright: {vers.get('playwright') or 'not installed'}")
+    cr = vers.get("chromium_version") or vers.get("chromium") or "not found in ms-playwright cache"
+    print(f"  Playwright Chromium: {cr}")
+    if vers.get("system_browsers"):
+        for k, v in vers["system_browsers"].items():
+            print(f"  System {k}: {v}")
+    else:
+        print("  System chromium/chrome: not on PATH (Playwright Chromium is enough)")
+    print(f"  Profile: {PROFILE}  mode={mode}  (never copied from Grok Bot)")
+    probe = probe_colab()
+    signed = probe.get("signed_in")
+    if signed is True:
+        state = "SIGNED IN"
+    elif signed is False:
+        state = "SIGN-IN NEEDED"
+    else:
+        state = "UNKNOWN"
+    print(f"  Colab sign-in: {state}")
+    if probe.get("url"):
+        # URL only, no cookies
+        print(f"  Last URL: {probe['url']}")
+    if probe.get("title"):
+        print(f"  Title: {probe['title']}")
+    print(f"  Detail: {probe.get('reason') or ''}")
+    if signed is not True:
+        print(
+            "  To use Colab overflow: sign in to Google as arielsamael76@gmail.com on this "
+            "Ubuntu profile, then rerun `cios-colab-browser status`. Do not copy cookies "
+            "or sessions from the Grok Bot box. Hands-free T4 jobs should use cios-kaggle-t4."
+        )
+    return 0 if probe.get("ok") or vers.get("playwright") not in {"", "not-imported"} else 1
+
+
+def cmd_open(url: str) -> int:
+    rec = open_url(url)
+    print(f"cios-colab-browser open — {ts()}")
+    print(f"  ok={rec.get('ok')}  signed_in={rec.get('signed_in')}")
+    if rec.get("url"):
+        print(f"  url={rec['url']}")
+    if rec.get("title"):
+        print(f"  title={rec['title']}")
+    print("  " + (rec.get("reason") or ""))
+    return 0 if rec.get("ok") else 2
+
+
+def main(argv: list[str] | None = None) -> int:
+    p = argparse.ArgumentParser(prog="cios-colab-browser", description=__doc__)
+    sub = p.add_subparsers(dest="cmd", required=True)
+    sub.add_parser("status", help="Browser install + Colab sign-in state")
+    po = sub.add_parser("open", help="Open a Colab URL if signed in")
+    po.add_argument("url", help="colab.research.google.com (or Drive) URL")
+    args = p.parse_args(argv)
+    if args.cmd == "status":
+        return cmd_status()
+    if args.cmd == "open":
+        return cmd_open(args.url)
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())

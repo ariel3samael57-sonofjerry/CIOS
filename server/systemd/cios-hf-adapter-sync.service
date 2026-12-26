@@ -1,0 +1,14 @@
+[Unit]
+Description=CIOS Hugging Face Reptilian LoRA adapter sync (change-gated)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+Nice=15
+IOSchedulingClass=best-effort
+IOSchedulingPriority=7
+Environment=HOME=/root
+Environment=CIOS=/root/cios
+Environment=TZ=America/New_York
+ExecStart=/root/cios/bin/cios-hf-adapter-sync

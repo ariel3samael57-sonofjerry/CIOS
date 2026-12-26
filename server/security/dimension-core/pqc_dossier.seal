@@ -1,0 +1,77 @@
+// DIMENSION CORE PQC dossier program v1.0 (2026-12-11)
+// Reads pqc_facts.txt (live-config evidence from pqc_gather.py), scores
+// each component via pqc_lib.seal, prints one dimension-core/v1 JSON
+// line plus the human dossier block. Research output: verdicts feed
+// DC1 migration; nothing here changes configuration.
+
+use "pqc_lib.seal";
+
+fn read_all(path: String) -> String {
+    let f = file_open(path, "r");
+    let mut out = "";
+    let mut done = false;
+    while done == false {
+        let chunk = file_read(f, 65536);
+        if str_len(chunk) == 0 { done = true; }
+        out = out + chunk;
+    }
+    return out;
+}
+
+fn parse_signed(s: String) -> Int {
+    let t = str_trim(s);
+    let mut neg = false;
+    let mut start = 0;
+    if str_len(t) > 0 {
+        if str_byte(t, 0) == 45 { neg = true; start = 1; }
+    }
+    let mut n = 0;
+    let mut i = start;
+    let L = str_len(t);
+    while i < L {
+        let b = str_byte(t, i);
+        if b < 48 { i = L; }
+        if b > 57 { i = L; }
+        if i < L { n = n * 10 + (b - 48); i = i + 1; }
+    }
+    if neg { return 0 - n; }
+    return n;
+}
+
+fn fact(text: String, key: String) -> Int {
+    let lines = str_split(text, "\n");
+    let mut i = 0;
+    let L = len(lines);
+    while i < L {
+        let kv = str_split(lines[i], "=");
+        if len(kv) >= 2 {
+            if str_trim(kv[0]) == key { return parse_signed(kv[1]); }
+        }
+        i = i + 1;
+    }
+    return 0;
+}
+
+fn main() -> Unit {
+    let text = read_all("/root/cios/security/dimension-core/pqc_facts.txt");
+    let v_kex = ssh_kex_verdict(fact(text, "ssh_kex_sntrup_first"), fact(text, "ssh_kex_sntrup_present"), fact(text, "ssh_mlkem_available"));
+    let v_cipher = ssh_cipher_verdict(fact(text, "ssh_cipher_aes128_present"), fact(text, "ssh_cipher_chacha_present"), fact(text, "ssh_cipher_aes256_present"));
+    let v_wg = wireguard_verdict(fact(text, "wg_psk_count"), fact(text, "wg_peer_count"));
+    let v_tls = tls_verdict(fact(text, "openssl_mlkem768"), fact(text, "openssl_x25519mlkem768"), fact(text, "canary_cert_rsa"), fact(text, "canary_cert_checked"));
+    let v_backup = backup_verdict(fact(text, "gpg_backup_rsa_bits"), fact(text, "gpg_backup_checked"));
+    let v_dnssec = dnssec_verdict(fact(text, "dnssec_validation_on"), fact(text, "dnssec_anchor_present"));
+
+    let total = score_of(v_kex) + score_of(v_cipher) + score_of(v_wg) + score_of(v_tls) + score_of(v_backup) + score_of(v_dnssec);
+    let readiness = total * 100 / 12;
+
+    print("{\"schema\":\"dimension-core/v1\",\"kind\":\"pqc-dossier\",\"readiness\":" + str_format("{}", readiness) + ",\"components\":{\"ssh_kex\":\"" + v_kex + "\",\"ssh_ciphers\":\"" + v_cipher + "\",\"wireguard\":\"" + v_wg + "\",\"tls_canary\":\"" + v_tls + "\",\"backup_gpg\":\"" + v_backup + "\",\"dnssec\":\"" + v_dnssec + "\"}}");
+    print("# DIMENSION CORE — post-quantum readiness dossier (Seal-produced)");
+    print("Overall readiness: " + str_format("{}", readiness) + "/100 (component scores sum " + str_format("{}", total) + "/12)");
+    print("- SSH key exchange: " + v_kex + " (OpenSSH x10=" + str_format("{}", fact(text, "ssh_version_x10")) + ")");
+    print("- SSH ciphers: " + v_cipher);
+    print("- WireGuard mesh+phone: " + v_wg + " (peers=" + str_format("{}", fact(text, "wg_peer_count")) + " psk=" + str_format("{}", fact(text, "wg_psk_count")) + ")");
+    print("- TLS (canary + library): " + v_tls + " (OpenSSL x10=" + str_format("{}", fact(text, "openssl_version_x10")) + " cert_rsa2048=" + str_format("{}", fact(text, "canary_cert_rsa2048")) + ")");
+    print("- Backup encryption (HF): " + v_backup + " (rsa_bits=" + str_format("{}", fact(text, "gpg_backup_rsa_bits")) + ")");
+    print("- DNSSEC: " + v_dnssec);
+    print("Migration path: DC1 (Rosenpass pilot, SSH ML-KEM gate, TLS hybrid pinning, backup-key PQ assessment).");
+}

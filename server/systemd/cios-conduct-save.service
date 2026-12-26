@@ -1,0 +1,6 @@
+[Unit]
+Description=CIOS conduct set persistence save
+After=cios-detect-nft.service
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 /root/cios/security/detect/conduct-state.py save

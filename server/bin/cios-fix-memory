@@ -1,0 +1,560 @@
+#!/usr/bin/env python3
+"""CIOS fix-memory: a lessons store for successful fixes and postmortems.
+
+The error-learn playbook records which *action* worked for a signature.
+This store records *how* the fix worked — root cause, change, and what
+verified it — so cios-self-improve can consult it before attempting a
+fix (picker + prompt coaching).
+
+Store: ~/cios/knowledge/fix-patterns.json
+Never logs secrets. Never touches PaperGuard, the live/paper switch,
+keys, wallets, mainnet, or merge rules. Stdlib-only, Python 3.9.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import re
+import sys
+import time
+from datetime import datetime
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+ET = ZoneInfo("America/New_York")
+HOME = Path.home()
+KB = Path(os.environ.get("CIOS_KNOWLEDGE", HOME / "cios/knowledge"))
+STORE = Path(os.environ.get("CIOS_FIX_PATTERNS", KB / "fix-patterns.json"))
+CIOS = Path(os.environ.get("CIOS_ROOT", HOME / "cios"))
+POSTMORTEM_DIRS = [
+    CIOS / "out" / "postmortem",
+    CIOS / "out" / "daily",
+]
+SELF_IMPROVE_DIR = CIOS / "out" / "self-improve"
+PROMOTED_STATE = CIOS / "state" / "self-improve-promoted.json"
+GUIDE_PATH = KB / "coding-guidelines.md"
+
+_SECRET_RE = re.compile(
+    r"(?i)(api[_-]?key|secret|password|token|authorization)\s*[=:]\s*\S+"
+    r"|\bbearer\s+[a-z0-9._\-]+"
+    r"|\b(ghp|gho|ghu|ghs|ghr|github_pat)_[A-Za-z0-9_]+"
+    r"|\bsk-[A-Za-z0-9_\-]{10,}"
+    r"|\bAIza[0-9A-Za-z\-_]{20,}"
+    r"|\bxai-[A-Za-z0-9_\-]{10,}"
+    r"|\bgsk_[A-Za-z0-9]{10,}"
+    r"|\bek-[A-Za-z0-9_\-]{10,}"
+    r"|-----BEGIN [A-Z ]*PRIVATE KEY-----"
+)
+
+# Compact coaching injected into the self-improve model prompt (§4 checklist).
+GUIDELINES_PROMPT = """CODING RULES (must follow):
+- Diagnose the root cause first, then write the smallest one-file fix. One fix per change; no refactor, reformat, or unrelated files.
+- Stdlib-only Python for queue/tools; follow existing patterns and naming; no new dependencies.
+- Reply with ONLY a unified diff (--- a/<file> / +++ b/<file>). No prose, no code fences, no stray characters. Context lines must be copied exactly from the code above.
+- Never touch PaperGuard, the live/paper switch, keys, .env, wallets, mainnet, or merge rules. If a fix seems to need one, stop.
+- A patch that does not parse is not a fix. Do not promote if tests fail; add a test when the fix needs one.
+"""
+
+
+def now_et() -> datetime:
+    return datetime.now(ET)
+
+
+def redact(text: str) -> str:
+    return _SECRET_RE.sub("[redacted]", text or "")
+
+
+def _slug(text: str, limit: int = 48) -> str:
+    s = re.sub(r"[^a-z0-9]+", "-", (text or "").lower()).strip("-")
+    return (s[:limit] or "pattern").strip("-")
+
+
+def _empty_store() -> dict:
+    return {"version": 1, "updated": "", "patterns": []}
+
+
+def load_store(path: Path | None = None) -> dict:
+    p = path or STORE
+    if not p.is_file():
+        return _empty_store()
+    try:
+        data = json.loads(p.read_text(encoding="utf-8", errors="replace") or "{}")
+    except (OSError, json.JSONDecodeError):
+        return _empty_store()
+    if not isinstance(data, dict):
+        return _empty_store()
+    data.setdefault("version", 1)
+    data.setdefault("updated", "")
+    pats = data.get("patterns")
+    if not isinstance(pats, list):
+        data["patterns"] = []
+    return data
+
+
+def save_store(store: dict, path: Path | None = None) -> None:
+    p = path or STORE
+    p.parent.mkdir(parents=True, exist_ok=True)
+    store = dict(store)
+    store["version"] = int(store.get("version") or 1)
+    store["updated"] = now_et().strftime("%Y-%m-%dT%H:%M:%S%z")
+    pats = store.get("patterns") or []
+    tmp = p.with_suffix(p.suffix + ".tmp")
+    tmp.write_text(json.dumps(store, indent=2) + "\n", encoding="utf-8")
+    os.chmod(tmp, 0o660)
+    tmp.replace(p)
+    try:
+        os.chmod(p, 0o660)
+    except OSError:
+        pass
+
+
+def _blob(sig: str, sample: str = "") -> str:
+    return " ".join(x for x in (sig, sample) if x).lower()
+
+
+def _pattern_matches(pat: dict, blob: str) -> bool:
+    if not blob:
+        return False
+    for kw in pat.get("keywords") or []:
+        if kw and kw.lower() in blob:
+            return True
+    for sig in pat.get("signatures") or []:
+        if sig and sig.lower()[:160] in blob:
+            return True
+    err = pat.get("error") or ""
+    if err and err.lower()[:120] in blob:
+        return True
+    return False
+
+
+def consult(signature: str, sample: str = "", store: dict | None = None,
+            path: Path | None = None) -> list[dict]:
+    """Return patterns that match this error, most recently updated first."""
+    book = store if store is not None else load_store(path)
+    blob = _blob(signature, sample)
+    hits = [p for p in (book.get("patterns") or []) if isinstance(p, dict) and _pattern_matches(p, blob)]
+    hits.sort(key=lambda p: str(p.get("added") or ""), reverse=True)
+    return hits
+
+
+def is_known_code_issue(signature: str, sample: str = "",
+                        store: dict | None = None, path: Path | None = None) -> bool:
+    """True when a stored pattern says this error is a fixable code issue."""
+    return bool(consult(signature, sample, store=store, path=path))
+
+
+def format_for_prompt(patterns: list[dict], limit: int = 2) -> str:
+    """Compact coaching text for the self-improve model prompt."""
+    blocks = []
+    for pat in (patterns or [])[:limit]:
+        lines = [f"KNOWN FIX PATTERN ({pat.get('id') or 'unnamed'}):"]
+        if pat.get("error"):
+            lines.append(f"- Error: {redact(str(pat['error']))[:240]}")
+        if pat.get("root_cause"):
+            lines.append(f"- Root cause: {redact(str(pat['root_cause']))[:400]}")
+        if pat.get("fix"):
+            lines.append(f"- What worked: {redact(str(pat['fix']))[:400]}")
+        if pat.get("action"):
+            lines.append(f"- Playbook action: {pat['action']}")
+        if pat.get("verified_by"):
+            lines.append(f"- Verified by: {redact(str(pat['verified_by']))[:240]}")
+        if pat.get("lesson"):
+            lines.append(f"- Lesson: {redact(str(pat['lesson']))[:400]}")
+        blocks.append("\n".join(lines))
+    return "\n\n".join(blocks)
+
+
+def guidelines_for_prompt() -> str:
+    """Coding/fix rules injected into the model prompt.
+
+    Prefers a `## Prompt inject` section in coding-guidelines.md when present,
+    otherwise the built-in compact checklist.
+    """
+    p = GUIDE_PATH
+    if p.is_file():
+        text = p.read_text(encoding="utf-8", errors="replace")
+        m = re.search(r"(?ms)^## Prompt inject\s*\n(.*?)(?=\n## |\Z)", text)
+        if m and m.group(1).strip():
+            return m.group(1).strip() + "\n"
+    return GUIDELINES_PROMPT
+
+
+def record_fix(error: str, root_cause: str, fix: str, *,
+               verified_by: str = "", action: str = "",
+               source: str = "self-improve", files: list[str] | None = None,
+               keywords: list[str] | None = None, signatures: list[str] | None = None,
+               lesson: str = "", pid: str | None = None,
+               store: dict | None = None, path: Path | None = None,
+               save: bool = True) -> dict:
+    """Add or update a pattern. Returns the stored pattern."""
+    book = store if store is not None else load_store(path)
+    error = redact((error or "").strip())
+    root_cause = redact((root_cause or "").strip())
+    fix = redact((fix or "").strip())
+    verified_by = redact((verified_by or "").strip())
+    lesson = redact((lesson or "").strip())
+    sigs = [redact(s) for s in (signatures or ([error] if error else [])) if s]
+    kws = [k for k in (keywords or _keywords_from(error)) if k]
+    ident = pid or _slug(error or fix or "fix")
+    existing = None
+    for pat in book.get("patterns") or []:
+        if isinstance(pat, dict) and pat.get("id") == ident:
+            existing = pat
+            break
+        if isinstance(pat, dict) and error and (error[:160] in (pat.get("error") or "") or (pat.get("error") or "")[:160] in error):
+            existing = pat
+            ident = pat.get("id") or ident
+            break
+    rec = existing if existing is not None else {}
+    rec.update({
+        "id": ident,
+        "error": error or rec.get("error") or "",
+        "signatures": _uniq((rec.get("signatures") or []) + sigs),
+        "keywords": _uniq((rec.get("keywords") or []) + kws),
+        "root_cause": root_cause or rec.get("root_cause") or "",
+        "fix": fix or rec.get("fix") or "",
+        "action": (action or rec.get("action") or "").strip(),
+        "verified_by": verified_by or rec.get("verified_by") or "",
+        "source": source or rec.get("source") or "",
+        "files": _uniq((rec.get("files") or []) + list(files or [])),
+        "lesson": lesson or rec.get("lesson") or "",
+        "added": rec.get("added") or now_et().strftime("%Y-%m-%d"),
+    })
+    if existing is None:
+        book.setdefault("patterns", []).append(rec)
+    if save:
+        save_store(book, path)
+    return rec
+
+
+def _uniq(items: list) -> list:
+    out, seen = [], set()
+    for it in items:
+        s = str(it).strip()
+        if not s or s.lower() in seen:
+            continue
+        seen.add(s.lower())
+        out.append(s)
+    return out
+
+
+def _keywords_from(error: str) -> list[str]:
+    if not error:
+        return []
+    # Keep distinctive phrases, drop tiny tokens.
+    words = re.findall(r"[A-Za-z][A-Za-z0-9_\-]{4,}", error)
+    # Prefer longer distinctive tokens, cap at 8.
+    uniq = _uniq(words)
+    return uniq[:8]
+
+
+# --------------------------------------------------------------------------- seeds
+SEED_PATTERNS = [
+    {
+        "id": "patch-garbage",
+        "error": "only garbage was found in the patch input / no valid patches / junk-patch",
+        "signatures": [
+            "error: no valid patches in input (allow with \"--allow-empty\") | patch --fuzz=n: patch: **** only garbage was found in the patch input.",
+            "job error: debug budget exhausted [junk-patch]",
+        ],
+        "keywords": [
+            "no valid patches",
+            "only garbage was found",
+            "junk-patch",
+            "junk:",
+        ],
+        "root_cause": (
+            "The generation prompt allowed non-diff output (code fences, prose, odd "
+            "characters) and nothing validated the patch before it was fed to `patch`. "
+            "fail_over (switch backends) is the wrong action; the fix is code + reduce_prompt."
+        ),
+        "fix": (
+            "Treat patch-garbage as a code issue (is_code_bug matches signature+sample, "
+            "case-insensitive, including junk-patch). Reject unusable model output before "
+            "calling patch. Retry with a smaller context and a strict unified-diff-only "
+            "instruction (reduce_prompt)."
+        ),
+        "action": "reduce_prompt",
+        "verified_by": (
+            "2026-11-24 self-improve --no-pr: sandbox py_compile ok, 151 pytest passed, "
+            "dry-run dev-cycle and planner ok. Two worker.py guards promoted; backups saved."
+        ),
+        "source": "seed",
+        "files": ["worker.py", "cios-self-improve", "tests/conftest.py"],
+        "lesson": (
+            "A symptom of bad model output is still a code issue when the fix is a "
+            "stricter prompt or a validator. Do not fail_over for an output-format problem. "
+            "A picker that truncates or case-matches will skip the signatures it should catch."
+        ),
+        "added": "2026-11-24",
+    },
+    {
+        "id": "promote-unrelated-files",
+        "error": "self-improve promote swept unrelated dirty files into the snapshot commit",
+        "signatures": ["unrelated dirty files", "promote swept"],
+        "keywords": ["unrelated files", "swept into", "promote snapshot", "dirty files"],
+        "root_cause": (
+            "git_track ran git add -A in each repo and committed whatever was dirty, "
+            "not just the files the fix changed."
+        ),
+        "fix": (
+            "Before promoting, check git status in each affected repo. Commit or set "
+            "aside unrelated dirty files first. A promote commit contains only the fix."
+        ),
+        "action": "",
+        "verified_by": "Adam directive 2026-11-24 20:15 ET; cleanup held as local commits, no push before Dec 1.",
+        "source": "seed",
+        "files": ["cios-self-improve"],
+        "lesson": "Never sweep unrelated files into a promote commit. One fix per change.",
+        "added": "2026-11-24",
+    },
+    {
+        "id": "sqlite-row-get",
+        "error": "worker.py:maybe_autodebug: AttributeError: 'sqlite3.Row' object has no attribute 'get'",
+        "signatures": [
+            "worker.py:maybe_autodebug: AttributeError: 'sqlite3.Row' object has no attribute 'get'",
+            "error: 'sqlite3.row' object has no attribute 'get'",
+        ],
+        "keywords": ["sqlite3.Row", "has no attribute 'get'", "maybe_autodebug"],
+        "root_cause": "Code called .get() on a sqlite3.Row, which does not support the dict-like get method.",
+        "fix": "Use index or column-name access (or convert the row) instead of .get() on sqlite3.Row.",
+        "action": "",
+        "verified_by": "2026-11-18 self-improve promotion; backup worker.py-20261118-082938.bak.",
+        "source": "seed",
+        "files": ["worker.py"],
+        "lesson": "sqlite3.Row is not a dict. Do not call .get() on it.",
+        "added": "2026-11-18",
+    },
+    {
+        "id": "postmortem-archive-start",
+        "error": "krakenbot-postmortem refused to run because an old archived START had live orders on",
+        "signatures": [
+            "postmortem refused",
+            "trade journal has a start entry with live orders",
+        ],
+        "keywords": ["postmortem", "start-live", "archived", "current session"],
+        "root_cause": (
+            "The START-check read a backup journal from September/October (before the "
+            "switch to paper) instead of judging only the current session."
+        ),
+        "fix": (
+            "Judge only the latest START + start-live process for the current session; "
+            "segment pre-paper archive sessions out. Still refuse if a session is actually live."
+        ),
+        "action": "",
+        "verified_by": "2026-11-24 01:58 ET: manual run produced the report (291 closed paper trades). PaperGuard, journal, .env, live/paper switch untouched.",
+        "source": "seed",
+        "files": ["krakenbot-postmortem"],
+        "lesson": "Session-scoped guards must not treat archived history as the current session. Do not touch the live/paper switch or PaperGuard to work around a scoping bug.",
+        "added": "2026-11-24",
+    },
+]
+
+
+def ensure_seeds(store: dict | None = None, path: Path | None = None, save: bool = True) -> int:
+    """Insert built-in patterns if missing. Returns how many were added."""
+    book = store if store is not None else load_store(path)
+    have = {p.get("id") for p in (book.get("patterns") or []) if isinstance(p, dict)}
+    added = 0
+    for seed in SEED_PATTERNS:
+        if seed["id"] in have:
+            continue
+        book.setdefault("patterns", []).append(dict(seed))
+        added += 1
+    if added and save:
+        save_store(book, path)
+    return added
+
+
+def ingest_promotions(store: dict | None = None, path: Path | None = None,
+                      state_path: Path | None = None, save: bool = True) -> int:
+    """Turn verified self-improve promotions into patterns if not already stored."""
+    book = store if store is not None else load_store(path)
+    sp = state_path or PROMOTED_STATE
+    if not sp.is_file():
+        return 0
+    try:
+        st = json.loads(sp.read_text(encoding="utf-8", errors="replace") or "{}")
+    except (OSError, json.JSONDecodeError):
+        return 0
+    added = 0
+    for it in st.get("items") or []:
+        if not isinstance(it, dict):
+            continue
+        if it.get("verified") not in (True, "true", "verified"):
+            continue
+        sig = redact(str(it.get("sig") or "").strip())
+        if not sig:
+            continue
+        live = str(it.get("live") or "")
+        name = Path(live).name if live else ""
+        # Skip if a pattern already covers this signature.
+        if consult(sig, store=book):
+            continue
+        record_fix(
+            sig,
+            root_cause="Recorded from a verified self-improve promotion (details may be filled in later).",
+            fix=f"Promoted a sandbox-proven patch into {name or 'the live script'}; backup {it.get('backup') or '?'}.",
+            verified_by=f"self-improve-promoted.json verified={it.get('verified')}",
+            source="self-improve",
+            files=[name] if name else None,
+            signatures=[sig],
+            pid="promo-" + _slug(sig, 40),
+            store=book,
+            path=path,
+            save=False,
+        )
+        added += 1
+    if added and save:
+        save_store(book, path)
+    return added
+
+
+_LESSON_HEAD = re.compile(r"(?im)^(?:##?\s+)?(?:lessons?|what (?:was |we )?learned|root cause|fix)\b")
+
+
+def ingest_postmortems(dirs: list[Path] | None = None, store: dict | None = None,
+                       path: Path | None = None, save: bool = True) -> int:
+    """Pull short lessons from postmortem / daily markdown reports."""
+    book = store if store is not None else load_store(path)
+    added = 0
+    for d in (dirs if dirs is not None else POSTMORTEM_DIRS):
+        if not d or not Path(d).is_dir():
+            continue
+        for p in sorted(Path(d).glob("*.md")):
+            if re.search(r"\.(env|key)|token|secret|wallet", p.name, re.I):
+                continue
+            try:
+                text = p.read_text(encoding="utf-8", errors="replace")
+            except OSError:
+                continue
+            if _SECRET_RE.search(text):
+                text = redact(text)
+            lesson = _extract_lesson(text)
+            if not lesson:
+                continue
+            pid = "postmortem-" + _slug(p.stem, 40)
+            if any(isinstance(x, dict) and x.get("id") == pid for x in (book.get("patterns") or [])):
+                continue
+            record_fix(
+                error=f"postmortem:{p.name}",
+                root_cause="",
+                fix="",
+                lesson=lesson,
+                verified_by=f"ingested from {p}",
+                source="postmortem",
+                files=[],
+                keywords=["postmortem", p.stem],
+                pid=pid,
+                store=book,
+                path=path,
+                save=False,
+            )
+            added += 1
+    if added and save:
+        save_store(book, path)
+    return added
+
+
+def _extract_lesson(text: str, limit: int = 800) -> str:
+    """Return a short lesson block from a report, or empty if none."""
+    lines = (text or "").splitlines()
+    buf, grabbing = [], False
+    for ln in lines:
+        if _LESSON_HEAD.search(ln):
+            grabbing = True
+            # keep the heading's trailing text if any
+            rest = re.sub(r"^#+\s*", "", ln).strip()
+            if rest and not re.match(r"(?i)lessons?$|what (?:was |we )?learned$", rest):
+                buf.append(rest)
+            continue
+        if grabbing:
+            if ln.startswith("#") and not _LESSON_HEAD.search(ln):
+                break
+            if ln.strip():
+                buf.append(ln.strip())
+            if sum(len(x) for x in buf) >= limit:
+                break
+    body = " ".join(buf).strip()
+    return redact(body)[:limit]
+
+
+def ingest_sources(store: dict | None = None, path: Path | None = None,
+                   save: bool = True) -> int:
+    """Seed + promotions + postmortems. Returns total new patterns added."""
+    book = store if store is not None else load_store(path)
+    before = len(book.get("patterns") or [])
+    ensure_seeds(book, path=path, save=False)
+    ingest_promotions(book, path=path, save=False)
+    ingest_postmortems(store=book, path=path, save=False)
+    after = len(book.get("patterns") or [])
+    added = after - before
+    if added and save:
+        save_store(book, path)
+    elif save and not (path or STORE).is_file():
+        # Write the seed store even if ensure_seeds counted them as added=0 later.
+        if book.get("patterns"):
+            save_store(book, path)
+    elif save and book.get("patterns") and not (path or STORE).is_file():
+        save_store(book, path)
+    return added
+
+
+def main(argv: list[str] | None = None) -> int:
+    p = argparse.ArgumentParser(description="CIOS fix-memory (fix-patterns store)")
+    p.add_argument("--store", default=None, help="path to fix-patterns.json")
+    sub = p.add_subparsers(dest="cmd")
+    c = sub.add_parser("consult", help="look up patterns for a signature")
+    c.add_argument("signature")
+    c.add_argument("--sample", default="")
+    r = sub.add_parser("record", help="record a successful fix")
+    r.add_argument("--error", required=True)
+    r.add_argument("--root-cause", default="")
+    r.add_argument("--fix", required=True)
+    r.add_argument("--verified-by", default="")
+    r.add_argument("--action", default="")
+    r.add_argument("--source", default="manual")
+    r.add_argument("--files", default="")
+    r.add_argument("--lesson", default="")
+    r.add_argument("--id", dest="pid", default=None)
+    sub.add_parser("ingest", help="seed + ingest promotions and postmortems")
+    sub.add_parser("list", help="print stored pattern ids")
+    sub.add_parser("guidelines", help="print the prompt-inject coding rules")
+    args = p.parse_args(argv)
+    path = Path(args.store) if args.store else None
+    if args.cmd == "consult":
+        ingest_sources(path=path, save=True)
+        hits = consult(args.signature, args.sample, path=path)
+        print(format_for_prompt(hits) if hits else "(no matching pattern)")
+        return 0 if hits else 1
+    if args.cmd == "record":
+        files = [x.strip() for x in (args.files or "").split(",") if x.strip()]
+        rec = record_fix(
+            args.error, args.root_cause, args.fix,
+            verified_by=args.verified_by, action=args.action,
+            source=args.source, files=files, lesson=args.lesson,
+            pid=args.pid, path=path,
+        )
+        print(rec.get("id"))
+        return 0
+    if args.cmd == "ingest":
+        n = ingest_sources(path=path, save=True)
+        book = load_store(path)
+        print(f"added {n}; store has {len(book.get('patterns') or [])} pattern(s)")
+        return 0
+    if args.cmd == "list":
+        book = load_store(path)
+        for pat in book.get("patterns") or []:
+            if isinstance(pat, dict):
+                print(f"{pat.get('id')}\t{str(pat.get('error') or '')[:80]}")
+        return 0
+    if args.cmd == "guidelines":
+        sys.stdout.write(guidelines_for_prompt())
+        return 0
+    p.print_help()
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

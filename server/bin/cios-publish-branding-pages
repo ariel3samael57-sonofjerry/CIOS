@@ -1,0 +1,22 @@
+#!/bin/bash
+# Finish publishing CIOS Drive Sync branding pages to GitHub Pages.
+# Prereq: fine-grained PAT repo access includes cios-drive-sync-pages.
+set -e
+OWNER=ariel3samael57-sonofjerry
+REPO=cios-drive-sync-pages
+cd /root/cios/out/cios-drive-sync-pages
+git push -u origin main
+# Enable Pages (idempotent-ish: ignore "already enabled" errors)
+echo "{\"source\":{\"branch\":\"main\",\"path\":\"/\"}}" | gh api -X POST "repos/$OWNER/$REPO/pages" --input - >/dev/null 2>&1 || true
+for i in $(seq 1 30); do
+  STATUS=$(gh api "repos/$OWNER/$REPO/pages/builds/latest" --jq .status 2>/dev/null || echo none)
+  echo "pages build: $STATUS"
+  [ "$STATUS" = "built" ] && break
+  sleep 10
+done
+for P in "" "privacy.html" "terms.html"; do
+  URL="https://$OWNER.github.io/$REPO/$P"
+  CODE=$(curl -s -o /tmp/page.html -w "%{http_code}" "$URL")
+  TITLE=$(grep -o "<title>[^<]*</title>" /tmp/page.html | head -1)
+  echo "$CODE $URL $TITLE"
+done

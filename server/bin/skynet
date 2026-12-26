@@ -1,0 +1,7 @@
+#!/bin/bash
+# CIOS Skynet v0.1 launcher (Contabo production; path fixed 2026-12-07 post-cutover). Low priority, write root locked.
+set -euo pipefail
+ROOT=/root/cios/skynet
+export PYTHONPATH="$ROOT${PYTHONPATH:+:$PYTHONPATH}"
+export SKYNET_FS_WRITE_ROOT="${SKYNET_FS_WRITE_ROOT:-/root/cios/out}"
+exec nice -n 19 ionice -c 2 -n 7 "$ROOT/.venv/bin/python" -m skynet "$@"

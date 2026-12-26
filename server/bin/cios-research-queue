@@ -1,0 +1,80 @@
+#!/usr/bin/env python3
+"""CLI for the CIOS natural-language research queue (not the dev queue)."""
+from __future__ import annotations
+
+import argparse
+import os
+import sys
+from pathlib import Path
+
+# Prefer the live install; fall back to the script's neighbor for tests.
+_CANDIDATES = [
+    Path(os.environ.get("CIOS") or "") / "bin",
+    Path("/root/cios/bin"),
+    Path(__file__).resolve().parent,
+]
+for _p in _CANDIDATES:
+    if (_p / "cios_agent_skills").is_dir():
+        sys.path.insert(0, str(_p))
+        break
+else:
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from cios_agent_skills import researchq  # noqa: E402
+
+
+def resolve_cios() -> Path:
+    env = os.environ.get("CIOS")
+    if env and Path(env).is_dir():
+        return Path(env)
+    for p in (Path("/root/cios"), Path.home() / "cios", Path("/home/ec2-user/cios")):
+        if p.is_dir():
+            return p
+    raise SystemExit("CIOS root not found")
+
+
+def main(argv: list[str] | None = None) -> int:
+    p = argparse.ArgumentParser(description="CIOS research queue (separate from /root/cios/queue)")
+    sub = p.add_subparsers(dest="cmd", required=True)
+    en = sub.add_parser("enqueue", help="Add an approved research job (called after Approve)")
+    en.add_argument("--prompt", required=True)
+    en.add_argument("--title", default="")
+    sub.add_parser("list", help="List recent jobs")
+    sub.add_parser("counts", help="Print status counts")
+    sh = sub.add_parser("show", help="Show one job")
+    sh.add_argument("id", type=int)
+    args = p.parse_args(argv)
+    cios = resolve_cios()
+    if args.cmd == "enqueue":
+        job_id = researchq.enqueue(cios, args.prompt, args.title)
+        print(f"enqueued research job #{job_id} in {researchq.db_path(cios)}")
+        return 0
+    if args.cmd == "list":
+        jobs = researchq.list_jobs(cios)
+        if not jobs:
+            print("research-queue: empty")
+            return 0
+        for j in jobs:
+            print(f"#{j['id']} {j['status']:8} {j['created_et']}  {j['title']}")
+        return 0
+    if args.cmd == "counts":
+        print(researchq.format_counts(cios))
+        return 0
+    if args.cmd == "show":
+        job = researchq.get_job(cios, args.id)
+        if not job:
+            print(f"no research job #{args.id}", file=sys.stderr)
+            return 1
+        print(f"#{job['id']} {job['status']} created {job['created_et']}")
+        print("title:", job["title"])
+        print("prompt:", job["prompt"])
+        if job.get("result"):
+            print("\n--- result ---\n" + job["result"])
+        if job.get("error"):
+            print("error:", job["error"])
+        return 0
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())

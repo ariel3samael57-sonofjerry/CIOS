@@ -1,0 +1,1384 @@
+#!/usr/bin/env python3
+"""Paper-only krakenbot trade post-mortem and learning loop.
+
+Loads past PAPER trades from the journal (and rotated archives), computes
+per-strategy / pair / timeframe / regime stats, tags likely loss causes
+with deterministic rules, writes lessons and insights, and feeds parameter
+suggestions into the paper strategy evolve loop.
+
+Never reads .env, keys, or wallets. Never places, edits, or cancels orders.
+Never changes the paper/live switch or hard risk limits. Suggestions only
+adjust strategy genes within the existing genome bounds (stops, weights,
+size_scale, cooldown). Free-AI summaries, if enabled, receive trade
+numbers only — no keys, wallet, or account data.
+"""
+from __future__ import annotations
+
+import fcntl
+import gzip
+import json
+import os
+import statistics
+import subprocess
+import sys
+import time
+from collections import Counter, defaultdict
+from datetime import datetime, timezone
+from pathlib import Path
+
+try:
+    from zoneinfo import ZoneInfo
+    ET = ZoneInfo("America/New_York")
+except Exception:  # pragma: no cover
+    ET = timezone.utc
+
+HOME = Path.home()
+BOT_DIR = Path(os.environ.get(
+    "KRAKEN_DIR", HOME / "kraken-ai-spot-bot-full-integration-1.0.0"
+))
+CIOS = Path(os.environ.get("CIOS_ROOT", HOME / "cios"))
+KNOWLEDGE = Path(os.environ.get("CIOS_KNOWLEDGE", CIOS / "knowledge"))
+STATE = Path(os.environ.get("CIOS_STATE", CIOS / "state"))
+BACKUPS = Path(os.environ.get("CIOS_BACKUPS", CIOS / "backups"))
+OHLC_ROOT = Path(os.environ.get("CIOS_EVOLVE_DATA", CIOS / "data"))
+LESSONS = Path(os.environ.get("CIOS_TRADING_LESSONS", KNOWLEDGE / "trading-lessons.md"))
+INSIGHTS = Path(os.environ.get("CIOS_TRADING_INSIGHTS", STATE / "trading-insights.json"))
+SUGGESTIONS = Path(os.environ.get(
+    "CIOS_POSTMORTEM_SUGGESTIONS",
+    BOT_DIR / "data" / "evolve" / "postmortem_suggestions.json",
+))
+JOURNAL = Path(os.environ.get("CIOS_PAPER_JOURNAL", BOT_DIR / "data" / "journal.jsonl"))
+PAPER_STATE = Path(os.environ.get("CIOS_PAPER_STATE", BOT_DIR / "data" / "paper_state.json"))
+HARD_LIMITS = BOT_DIR / "data" / "evolve" / "hard_limits.json"
+LOCK_PATH = Path(os.environ.get("CIOS_POSTMORTEM_LOCK", "/tmp/cios-postmortem.lock"))
+MODEL_BIN = Path(os.environ.get("CIOS_MODEL", CIOS / "bin" / "cios-model"))
+# Easy-tier chain only. Never the mid-tier default (gemini/groq/openrouter).
+EASY_CHAIN = os.environ.get(
+    "CIOS_POSTMORTEM_CHAIN", "cloudflare,pollinations,local"
+)
+DISK_MAX_PCT = int(os.environ.get("CIOS_POSTMORTEM_DISK_MAX", "85"))
+MIN_TRADES_FOR_SUGGESTIONS = int(os.environ.get("CIOS_POSTMORTEM_MIN_TRADES", "8"))
+FEE_DEFAULT = 0.0026
+SL_DEFAULT = 0.012
+TP_DEFAULT = 0.024
+TRAIL_DEFAULT = 0.010
+
+# Genome bounds (mirrors krakenbot.evolve.genome.SPEC). Used so this script
+# never has to import the bot package (which might pull in config/.env).
+SPEC = {
+    "min_conf": ("float", 0.30, 0.95, 0.05),
+    "w_trend": ("float", 0.0, 0.50, 0.05),
+    "w_breakout": ("float", 0.0, 0.50, 0.05),
+    "w_volume": ("float", 0.0, 0.50, 0.05),
+    "w_meanrev": ("float", 0.0, 0.50, 0.05),
+    "w_momentum": ("float", 0.0, 0.50, 0.05),
+    "w_volregime": ("float", 0.0, 0.50, 0.05),
+    "w_rsi": ("float", 0.0, 0.50, 0.05),
+    "w_macd": ("float", 0.0, 0.50, 0.05),
+    "w_ema_cross": ("float", 0.0, 0.50, 0.05),
+    "w_atr": ("float", 0.0, 0.50, 0.05),
+    "w_bbands": ("float", 0.0, 0.50, 0.05),
+    "w_rvol": ("float", 0.0, 0.50, 0.05),
+    "w_fng": ("float", 0.0, 0.50, 0.05),
+    "breakout_mom": ("float", 0.001, 0.02, 0.002),
+    "breakout_range": ("float", 0.002, 0.03, 0.003),
+    "vr_min": ("float", 1.0, 2.5, 0.1),
+    "z_lo": ("float", -3.5, -0.5, 0.2),
+    "z_hi": ("float", -2.0, 0.0, 0.2),
+    "volregime_range": ("float", 0.003, 0.04, 0.003),
+    "mom_lb": ("choice", [6, 8, 10, 12, 16, 20, 24, 32]),
+    "z_win": ("choice", [10, 14, 20, 30, 40, 60]),
+    "vol_win": ("choice", [10, 14, 20, 30, 40, 60]),
+    "sl": ("float", 0.004, 0.05, 0.003),
+    "tp": ("float", 0.006, 0.10, 0.005),
+    "trail": ("float", 0.003, 0.05, 0.003),
+    "size_scale": ("float", 0.25, 1.0, 0.1),
+    "cooldown_bars": ("choice", [0, 1, 2, 3, 6, 12]),
+}
+HARD_LIMIT_KEYS = (
+    "daily_loss", "max_positions", "max_pos", "risk", "taker_fee",
+    "live", "execute_orders", "key", "secret", "base_url", "nonce_path",
+)
+DEFAULT_GENOME = {
+    "min_conf": 0.62, "w_trend": 0.28, "w_breakout": 0.18, "w_volume": 0.16,
+    "w_meanrev": 0.12, "w_momentum": 0.10, "w_volregime": 0.06,
+    "w_rsi": 0.0, "w_macd": 0.0, "w_ema_cross": 0.0, "w_atr": 0.0,
+    "w_bbands": 0.0, "w_rvol": 0.0, "w_fng": 0.0,
+    "breakout_mom": 0.004, "breakout_range": 0.006, "vr_min": 1.15,
+    "z_lo": -2.0, "z_hi": -0.8, "volregime_range": 0.01,
+    "mom_lb": 12, "z_win": 20, "vol_win": 20,
+    "sl": 0.012, "tp": 0.024, "trail": 0.010, "size_scale": 1.0, "cooldown_bars": 1,
+}
+REASON_TO_WEIGHT = {
+    "multi_timeframe_trend": "w_trend",
+    "breakout_volatility": "w_breakout",
+    "volume_confirmation": "w_volume",
+    "mean_reversion": "w_meanrev",
+    "momentum": "w_momentum",
+    "volatility_regime": "w_volregime",
+    "rsi": "w_rsi",
+    "macd": "w_macd",
+    "ema_cross": "w_ema_cross",
+    "atr": "w_atr",
+    "bbands": "w_bbands",
+    "rvol": "w_rvol",
+    "fng": "w_fng",
+}
+CAUSE_LABELS = {
+    "entered_against_trend": "entered against trend",
+    "stop_too_tight_noise": "stop too tight / hit by noise",
+    "held_too_long": "held too long",
+    "fee_slippage_eaten_edge": "fee/slippage eaten edge",
+    "low_liquidity_vol_spike": "low liquidity / volatility spike",
+    "overtrading": "overtrading",
+    "signal_conflict": "signal conflict",
+}
+TRADE_EVENTS = frozenset({
+    "START", "SIGNAL", "ORDER_INTENT", "PAPER_FILL", "PAPER_POSITION",
+    "EXIT_SIGNAL", "PAPER_EXIT",
+})
+
+# ---------------------------------------------------------------------------
+# small helpers
+# ---------------------------------------------------------------------------
+
+def now_et() -> datetime:
+    return datetime.now(ET)
+
+
+def fmt_et(ts: float | None) -> str:
+    if ts is None:
+        return "n/a"
+    try:
+        return datetime.fromtimestamp(float(ts), ET).strftime("%Y-%m-%d %I:%M %p %Z")
+    except Exception:
+        return "n/a"
+
+
+def _atomic_write(path: Path, text: str, mode: int = 0o644) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(path.name + ".tmp")
+    tmp.write_text(text)
+    os.chmod(tmp, mode)
+    os.replace(tmp, path)
+
+
+def backup_existing(path: Path) -> Path | None:
+    if not path.exists() or not path.is_file():
+        return None
+    BACKUPS.mkdir(parents=True, exist_ok=True)
+    stamp = now_et().strftime("%Y%m%dT%H%M%S%Z")
+    dest = BACKUPS / ("%s.bak-%s" % (path.name, stamp))
+    n = 1
+    while dest.exists():
+        dest = BACKUPS / ("%s.bak-%s-%d" % (path.name, stamp, n))
+        n += 1
+    dest.write_bytes(path.read_bytes())
+    return dest
+
+
+def disk_pct(path: Path = Path("/")) -> int:
+    try:
+        st = os.statvfs(str(path))
+        used = st.f_blocks - st.f_bfree
+        return int(100 * used / (st.f_blocks or 1))
+    except Exception:
+        return 0
+
+
+def clip_gene(name: str, value):
+    spec = SPEC[name]
+    if spec[0] == "float":
+        return float(min(spec[2], max(spec[1], float(value))))
+    opts = spec[1]
+    try:
+        v = int(round(float(value)))
+    except (TypeError, ValueError):
+        v = opts[0]
+    if v in opts:
+        return v
+    return min(opts, key=lambda o: abs(o - v))
+
+
+def apply_gene_suggestions(base: dict, suggestions: dict, fee: float = FEE_DEFAULT) -> dict | None:
+    """Clip suggestion targets/deltas onto a genome. Ignores hard-limit keys."""
+    if not isinstance(base, dict) or not isinstance(suggestions, dict):
+        return None
+    out = dict(DEFAULT_GENOME)
+    out.update({k: base[k] for k in base if k in SPEC})
+    genes = suggestions.get("genes") or suggestions.get("genome") or {}
+    deltas = suggestions.get("deltas") or {}
+    if not isinstance(genes, dict):
+        genes = {}
+    if not isinstance(deltas, dict):
+        deltas = {}
+    for k, v in genes.items():
+        if k in SPEC and k not in HARD_LIMIT_KEYS:
+            out[k] = clip_gene(k, v)
+    for k, v in deltas.items():
+        if k in SPEC and k not in HARD_LIMIT_KEYS:
+            try:
+                out[k] = clip_gene(k, float(out[k]) + float(v))
+            except (TypeError, ValueError):
+                out[k] = clip_gene(k, v)
+    # size_scale may only shrink vs the parent (never raise per-trade risk)
+    try:
+        out["size_scale"] = float(min(float(out["size_scale"]), float(base.get("size_scale", 1.0))))
+        out["size_scale"] = clip_gene("size_scale", out["size_scale"])
+    except (TypeError, ValueError):
+        out["size_scale"] = float(base.get("size_scale", 1.0))
+    if not out["z_lo"] < out["z_hi"]:
+        out["z_lo"] = clip_gene("z_lo", float(out["z_hi"]) - 0.2)
+    if not out["tp"] > 2.0 * fee:
+        out["tp"] = clip_gene("tp", 2.0 * fee + 0.001)
+    # float genes must be actual floats (validate_py is strict)
+    for name, spec in SPEC.items():
+        if spec[0] == "float":
+            out[name] = float(out[name])
+        else:
+            out[name] = int(out[name])
+    if any(k in out for k in HARD_LIMIT_KEYS):
+        return None
+    if set(out) != set(SPEC):
+        return None
+    return out
+
+
+# ---------------------------------------------------------------------------
+# journal loading (stream; prefilter; never load secrets)
+# ---------------------------------------------------------------------------
+
+def journal_sources(journal: Path | None = None, backups: Path | None = None) -> list[Path]:
+    """Live journal first, then rotated siblings, then gzip archives (oldest first)."""
+    journal = Path(journal or JOURNAL)
+    backups = Path(backups or BACKUPS)
+    out: list[Path] = []
+    if journal.parent.is_dir():
+        rotated = sorted(journal.parent.glob("journal-*.jsonl"))
+        out.extend(rotated)
+        if journal.exists():
+            out.append(journal)
+    if backups.is_dir():
+        out.extend(sorted(backups.glob("krakenbot-journal-*.jsonl.gz")))
+        out.extend(sorted(backups.glob("journal-*.jsonl.gz")))
+    # de-dupe while keeping order
+    seen = set()
+    uniq = []
+    for p in out:
+        try:
+            key = p.resolve()
+        except Exception:
+            key = p
+        if key not in seen:
+            seen.add(key)
+            uniq.append(p)
+    return uniq
+
+
+def _open_journal(path: Path):
+    if str(path).endswith(".gz"):
+        return gzip.open(path, "rt")
+    return path.open("r")
+
+
+def iter_trade_events(paths: list[Path]):
+    """Yield interesting journal events, skipping everything else cheaply."""
+    needles = tuple(TRADE_EVENTS)
+    for path in paths:
+        if not path.exists():
+            continue
+        try:
+            fh = _open_journal(path)
+        except OSError:
+            continue
+        try:
+            for line in fh:
+                # cheap prefilter before json
+                if not any(n in line for n in needles):
+                    continue
+                try:
+                    ev = json.loads(line)
+                except Exception:
+                    continue
+                if ev.get("event") in TRADE_EVENTS:
+                    ev["_src"] = path.name
+                    yield ev
+        finally:
+            try:
+                fh.close()
+            except Exception:
+                pass
+
+
+def load_paper_state(path: Path | None = None) -> dict:
+    path = Path(path or PAPER_STATE)
+    if not path.exists():
+        return {}
+    try:
+        j = json.loads(path.read_text())
+    except Exception:
+        return {}
+    if not isinstance(j, dict):
+        return {}
+    # drop anything that looks like a secret; paper_state should not have any
+    return {k: v for k, v in j.items()
+            if not any(s in str(k).lower() for s in ("key", "secret", "token", "wallet", "priv", "auth"))}
+
+
+def load_strategy_settings(path: Path | None = None) -> tuple[float, dict]:
+    """Fee + current strategy numbers (sl/tp/trail/min_conf). Never hard-limit writes."""
+    path = Path(path or HARD_LIMITS)
+    fee, strat = FEE_DEFAULT, {}
+    if path.exists():
+        try:
+            j = json.loads(path.read_text())
+            hard = j.get("hard") or {}
+            if "taker_fee" in hard:
+                fee = float(hard["taker_fee"])
+            strat = dict(j.get("strategy") or {})
+        except Exception:
+            pass
+    return fee, strat
+
+
+def _start_live_reason(ev) -> str | None:
+    """Return a refusal reason if this START is a live/execute session."""
+    if ev.get("live") is True or ev.get("execute_orders") is True:
+        return "START event has live/execute_orders enabled"
+    mode = str(ev.get("mode") or "").lower()
+    if mode and mode != "paper":
+        return "START event mode is %s" % mode
+    return None
+
+
+def _is_paper_start(ev) -> bool:
+    return ev.get("event") == "START" and _start_live_reason(ev) is None
+
+
+def paper_session_events(events) -> list:
+    """Keep events that fall inside a paper START session.
+
+    A session runs from a START until the next START (or the end of the
+    log). Pre-paper / live sessions are dropped so archived live STARTs
+    cannot poison paper stats. Historical paper sessions (including those
+    in gzip archives) are kept.
+    """
+    evs = list(events)
+    starts = sorted((ev for ev in evs if ev.get("event") == "START"),
+                    key=lambda e: float(e.get("ts") or 0))
+    if not starts:
+        return evs
+    ranges = []
+    for i, st in enumerate(starts):
+        if not _is_paper_start(st):
+            continue
+        start_ts = float(st.get("ts") or 0)
+        end_ts = (float(starts[i + 1].get("ts") or 0)
+                  if i + 1 < len(starts) else float("inf"))
+        ranges.append((start_ts, end_ts))
+    if not ranges:
+        return []
+    out = []
+    for ev in evs:
+        t = float(ev.get("ts") or 0)
+        if ev.get("event") == "START":
+            if _is_paper_start(ev):
+                out.append(ev)
+            continue
+        for a, b in ranges:
+            if a <= t < b:
+                out.append(ev)
+                break
+    return out
+
+
+def live_mode_detected(events, paper_state: dict) -> str | None:
+    """Return a reason if the *current* session is not paper-only; else None.
+
+    Only the latest START is decisive. Archived pre-paper live STARTs
+    (Sep/Oct 2026 gzip backup) must not block a later paper session.
+    A running start-live process still refuses. The guard stays in place
+    for a genuinely live current session. paper_state is accepted for
+    call compatibility and is not used.
+    """
+    starts = sorted((ev for ev in events if ev.get("event") == "START"),
+                    key=lambda e: float(e.get("ts") or 0))
+    if starts:
+        why = _start_live_reason(starts[-1])
+        if why:
+            return why
+    # process check (best effort)
+    try:
+        p = subprocess.run(["pgrep", "-af", "[k]rakenbot.cli start-live"],
+                           capture_output=True, text=True, timeout=5)
+        lines = [ln for ln in (p.stdout or "").splitlines()
+                 if "start-live" in ln and "pgrep" not in ln]
+        if lines:
+            return "a start-live process is running"
+    except Exception:
+        pass
+    return None
+
+
+# ---------------------------------------------------------------------------
+# trade reconstruction
+# ---------------------------------------------------------------------------
+
+def reconstruct_trades(events, fee: float = FEE_DEFAULT) -> tuple[list[dict], list[dict]]:
+    """FIFO-match SIGNAL/PAPER_POSITION to PAPER_EXIT per pair.
+
+    Returns (closed_trades, open_stubs).
+    """
+    pending = defaultdict(list)  # pair -> list of entry dicts
+    closed = []
+    # stable chronological order (archives first, then live)
+    evs = sorted(events, key=lambda e: float(e.get("ts") or 0))
+    last_signal = {}
+    for ev in evs:
+        name = ev.get("event")
+        pair = ev.get("pair")
+        ts = float(ev.get("ts") or 0)
+        if name == "SIGNAL" and pair:
+            last_signal[pair] = ev
+        elif name == "PAPER_POSITION" and pair:
+            sig = last_signal.pop(pair, {}) or {}
+            pending[pair].append({
+                "pair": pair,
+                "strategy": sig.get("strategy") or "builtin",
+                "entry_ts": ts,
+                "entry": float(ev.get("entry") or 0),
+                "qty": float(ev.get("qty") or 0),
+                "score": sig.get("score"),
+                "reasons": list(sig.get("reasons") or []),
+                "shadow": sig.get("shadow") if isinstance(sig.get("shadow"), dict) else {},
+            })
+        elif name == "PAPER_EXIT" and pair:
+            entry = pending[pair].pop(0) if pending[pair] else {}
+            exit_px = float(ev.get("exit") or 0)
+            entry_px = float(ev.get("entry") or entry.get("entry") or 0)
+            qty = float(ev.get("qty") or entry.get("qty") or 0)
+            pnl = float(ev.get("pnl") or 0)
+            exit_fee = float(ev.get("fee") or 0)
+            entry_fee = qty * entry_px * fee if qty and entry_px else 0.0
+            fees = entry_fee + exit_fee
+            gross = qty * (exit_px - entry_px) if qty else 0.0
+            trade = {
+                "pair": pair,
+                "strategy": entry.get("strategy") or "builtin",
+                "timeframe": "5m_entry_15m_confirm",
+                "entry_ts": entry.get("entry_ts"),
+                "exit_ts": ts,
+                "hold_sec": (ts - entry["entry_ts"]) if entry.get("entry_ts") else None,
+                "entry": entry_px,
+                "exit": exit_px,
+                "qty": qty,
+                "pnl": pnl,
+                "fee": fees,
+                "exit_fee": exit_fee,
+                "gross": gross,
+                "reason": ev.get("reason") or "",
+                "score": entry.get("score"),
+                "reasons": entry.get("reasons") or [],
+                "shadow": entry.get("shadow") or {},
+            }
+            closed.append(trade)
+    open_stubs = []
+    for pair, items in pending.items():
+        for it in items:
+            open_stubs.append(it)
+    return closed, open_stubs
+
+
+# ---------------------------------------------------------------------------
+# OHLC (optional, for cause tags)
+# ---------------------------------------------------------------------------
+
+def _ohlc_path(pair: str, interval: int, root: Path) -> Path | None:
+    safe = "".join(ch for ch in pair if ch.isalnum())
+    candidates = [root / "ohlc" / ("%s_%d.csv" % (safe, interval))]
+    # common kraken alt names
+    alts = []
+    if pair.startswith("X") and pair.endswith("ZUSD"):
+        alts.append(pair[1:-4] + "USD")  # XXBTZUSD -> XBTUSD
+    if pair.endswith("ZUSD"):
+        alts.append(pair[:-4] + "USD")
+    for a in alts:
+        safe_a = "".join(ch for ch in a if ch.isalnum())
+        candidates.append(root / "ohlc" / ("%s_%d.csv" % (safe_a, interval)))
+    for p in candidates:
+        if p.exists():
+            return p
+    return None
+
+
+_OHLC_CACHE: dict[tuple, list] = {}
+
+
+def load_ohlc(pair: str, interval: int, root: Path = OHLC_ROOT) -> list:
+    key = (pair, interval, str(root))
+    if key in _OHLC_CACHE:
+        return _OHLC_CACHE[key]
+    path = _ohlc_path(pair, interval, root)
+    rows = []
+    if path is not None:
+        try:
+            with path.open() as f:
+                for line in f:
+                    parts = line.strip().split(",")
+                    if len(parts) >= 8 and parts[0] != "ts":
+                        try:
+                            rows.append({
+                                "ts": int(float(parts[0])),
+                                "open": float(parts[1]),
+                                "high": float(parts[2]),
+                                "low": float(parts[3]),
+                                "close": float(parts[4]),
+                                "volume": float(parts[6]),
+                            })
+                        except (TypeError, ValueError):
+                            continue
+        except OSError:
+            rows = []
+    _OHLC_CACHE[key] = rows
+    return rows
+
+
+def bars_between(rows: list, t0: float, t1: float) -> list:
+    if not rows or t0 is None or t1 is None:
+        return []
+    lo, hi = float(t0), float(t1)
+    return [r for r in rows if lo <= r["ts"] <= hi]
+
+
+def last_bar_at(rows: list, ts: float):
+    if not rows or ts is None:
+        return None
+    ts = float(ts)
+    hit = None
+    for r in rows:
+        if r["ts"] <= ts:
+            hit = r
+        else:
+            break
+    return hit
+
+
+def bars_after(rows: list, ts: float, n: int) -> list:
+    if not rows or ts is None:
+        return []
+    ts = float(ts)
+    out = []
+    for r in rows:
+        if r["ts"] > ts:
+            out.append(r)
+            if len(out) >= n:
+                break
+    return out
+
+
+def median_range(rows: list) -> float:
+    rs = [(r["high"] - r["low"]) / (r["close"] or 1e-12) for r in rows if r.get("close")]
+    return statistics.median(rs) if rs else 0.0
+
+
+def momentum(rows: list, ts: float, lb: int = 12) -> float | None:
+    # last `lb` closed bars at or before ts
+    if not rows:
+        return None
+    upto = [r for r in rows if r["ts"] <= float(ts)]
+    if len(upto) < lb + 1:
+        return None
+    a, b = upto[-1]["close"], upto[-1 - lb]["close"]
+    if not b:
+        return None
+    return a / b - 1.0
+
+
+# ---------------------------------------------------------------------------
+# regime + cause tags
+# ---------------------------------------------------------------------------
+
+def fear_bucket(value) -> str:
+    try:
+        v = float(value)
+    except (TypeError, ValueError):
+        return "unknown"
+    if v <= 25:
+        return "extreme_fear"
+    if v <= 45:
+        return "fear"
+    if v < 55:
+        return "neutral"
+    if v < 75:
+        return "greed"
+    return "extreme_greed"
+
+
+def classify_regime(trade: dict) -> str:
+    shadow = trade.get("shadow") or {}
+    fng = (shadow.get("fear_greed") or {}).get("value")
+    ind = shadow.get("indicators") or {}
+    atr_pct = ind.get("atr_pct")
+    rvol = ind.get("rvol")
+    try:
+        atr_pct = float(atr_pct) if atr_pct is not None else None
+    except (TypeError, ValueError):
+        atr_pct = None
+    try:
+        rvol = float(rvol) if rvol is not None else None
+    except (TypeError, ValueError):
+        rvol = None
+    if atr_pct is not None and atr_pct >= 0.025:
+        vol = "high_vol"
+    elif rvol is not None and rvol >= 2.0:
+        vol = "high_vol"
+    elif atr_pct is not None and atr_pct <= 0.008:
+        vol = "low_vol"
+    else:
+        vol = "mid_vol"
+    return "%s+%s" % (vol, fear_bucket(fng))
+
+
+def enrich_trade(trade: dict, ohlc_root: Path, fee: float, sl: float, tp: float,
+                 slip_map: dict | None = None) -> dict:
+    out = dict(trade)
+    out["regime"] = classify_regime(out)
+    pair = out.get("pair") or ""
+    rows5 = load_ohlc(pair, 5, ohlc_root) if pair else []
+    rows15 = load_ohlc(pair, 15, ohlc_root) if pair else []
+    entry_ts, exit_ts = out.get("entry_ts"), out.get("exit_ts")
+    entry_px = out.get("entry") or 0.0
+    held = bars_between(rows5, entry_ts or 0, exit_ts or 0) if entry_ts and exit_ts else []
+    mfe = mae = None
+    if held and entry_px:
+        hi = max(r["high"] for r in held)
+        lo = min(r["low"] for r in held)
+        mfe = hi / entry_px - 1.0
+        mae = 1.0 - lo / entry_px
+    out["mfe"] = mfe
+    out["mae"] = mae
+    out["mom_15m"] = momentum(rows15, entry_ts, 12) if entry_ts else None
+    out["mom_5m"] = momentum(rows5, entry_ts, 12) if entry_ts else None
+    # recovery after a stop: any high back above entry in the next 12 five-min bars
+    rec = False
+    if exit_ts and entry_px:
+        later = bars_after(rows5, exit_ts, 12)
+        rec = any(r["high"] >= entry_px for r in later)
+    out["recovered_after_exit"] = rec
+    # entry-bar range vs recent median
+    entry_bar = last_bar_at(rows5, entry_ts) if entry_ts else None
+    exit_bar = last_bar_at(rows5, exit_ts) if exit_ts else None
+    prior = bars_between(rows5, (entry_ts or 0) - 20 * 300, (entry_ts or 0) - 1) if entry_ts else []
+    med = median_range(prior[-20:]) if prior else 0.0
+    entry_range = None
+    if entry_bar and entry_bar["close"]:
+        entry_range = (entry_bar["high"] - entry_bar["low"]) / entry_bar["close"]
+    out["entry_range"] = entry_range
+    out["entry_range_median"] = med
+    out["vol_spike"] = bool(entry_range is not None and med > 0 and entry_range >= 2.0 * med)
+    # estimated slippage (public median spread / 2, already stored as per-side frac)
+    slip = 0.0
+    if slip_map and pair in slip_map:
+        try:
+            slip = float(slip_map[pair])
+        except (TypeError, ValueError):
+            slip = 0.0
+    notional = abs((out.get("qty") or 0) * entry_px)
+    out["slip_est"] = 2.0 * slip * notional  # round-trip estimate
+    return out
+
+
+def tag_causes(trade: dict, recent: list, sl: float, tp: float) -> list[str]:
+    """Deterministic cause tags. A losing trade may have several."""
+    tags = []
+    reasons = set(trade.get("reasons") or [])
+    shadow = trade.get("shadow") or {}
+    flags = shadow.get("flags") or {}
+    pnl = float(trade.get("pnl") or 0)
+    gross = float(trade.get("gross") or 0)
+    fees = float(trade.get("fee") or 0)
+    slip = float(trade.get("slip_est") or 0)
+    reason = (trade.get("reason") or "").lower()
+    hold = trade.get("hold_sec")
+    mfe = trade.get("mfe")
+    mae = trade.get("mae")
+    mom15 = trade.get("mom_15m")
+    mom5 = trade.get("mom_5m")
+    entry_px = float(trade.get("entry") or 0)
+    exit_px = float(trade.get("exit") or 0)
+    ret = ((exit_px / entry_px) - 1.0) if entry_px else 0.0
+
+    # 1. entered against trend (long-only book)
+    against = "multi_timeframe_trend" not in reasons
+    if mom15 is not None and mom15 < 0:
+        against = True
+    if mom5 is not None and mom5 < 0 and "multi_timeframe_trend" not in reasons:
+        against = True
+    if against:
+        tags.append("entered_against_trend")
+
+    # 2. stop too tight / hit by noise
+    stop_like = reason in ("stop_loss", "trailing_stop")
+    atr_pct = (shadow.get("indicators") or {}).get("atr_pct")
+    try:
+        atr_pct = float(atr_pct) if atr_pct is not None else None
+    except (TypeError, ValueError):
+        atr_pct = None
+    tight = False
+    if reason == "stop_loss":
+        if trade.get("recovered_after_exit"):
+            tight = True
+        if atr_pct is not None and atr_pct > sl:
+            tight = True
+        if mae is not None and 0 < mae <= sl * 1.15 and trade.get("recovered_after_exit"):
+            tight = True
+        if mae is not None and atr_pct and mae <= atr_pct:
+            tight = True
+    if reason == "trailing_stop" and pnl <= 0:
+        # peak existed (trail fired) but net loss: trail sat inside noise
+        if atr_pct is not None and atr_pct > (trade_trail_or(sl) * 0.9):
+            tight = True
+        er = trade.get("entry_range")
+        if er is not None and er > TRAIL_DEFAULT:
+            tight = True
+        if trade.get("recovered_after_exit"):
+            tight = True
+    if tight and stop_like:
+        tags.append("stop_too_tight_noise")
+
+    # 3. held too long
+    long_hold = hold is not None and hold >= 4 * 3600
+    very_long = hold is not None and hold >= 8 * 3600
+    gave_back = (mfe is not None and mfe >= 0.5 * tp and ret < 0.25 * mfe)
+    stale = (very_long and reason != "take_profit" and pnl <= 0)
+    no_payoff = (long_hold and reason == "trailing_stop" and pnl <= 0 and abs(ret) < 0.005)
+    if gave_back or stale or no_payoff:
+        tags.append("held_too_long")
+
+    # 4. fee / slippage ate the edge
+    costs = fees + slip
+    if gross > 0 and pnl <= 0:
+        tags.append("fee_slippage_eaten_edge")
+    elif abs(gross) > 0 and costs >= 0.5 * abs(gross):
+        tags.append("fee_slippage_eaten_edge")
+    elif abs(pnl) > 0 and fees >= abs(pnl) and pnl <= 0:
+        tags.append("fee_slippage_eaten_edge")
+
+    # 5. low liquidity / volatility spike
+    rvol = (shadow.get("indicators") or {}).get("rvol")
+    try:
+        rvol = float(rvol) if rvol is not None else None
+    except (TypeError, ValueError):
+        rvol = None
+    spike = bool(trade.get("vol_spike"))
+    if atr_pct is not None and atr_pct >= 0.03:
+        spike = True
+    if rvol is not None and rvol >= 2.5:
+        spike = True
+    if spike:
+        tags.append("low_liquidity_vol_spike")
+
+    # 6. overtrading
+    if overtraded(trade, recent):
+        tags.append("overtrading")
+
+    # 7. signal conflict
+    trendish = bool(reasons & {"multi_timeframe_trend", "breakout_volatility", "momentum"})
+    meanrev = "mean_reversion" in reasons
+    if trendish and meanrev:
+        tags.append("signal_conflict")
+    elif "multi_timeframe_trend" in reasons and flags.get("ema_cross") is False:
+        tags.append("signal_conflict")
+    elif "breakout_volatility" in reasons and flags.get("rsi") is False and flags.get("macd") is False:
+        # only if a contradictory mean-reversion-ish indicator is also on
+        pb = (shadow.get("indicators") or {}).get("percent_b")
+        try:
+            pb = float(pb) if pb is not None else None
+        except (TypeError, ValueError):
+            pb = None
+        if pb is not None and pb < 0.2:
+            tags.append("signal_conflict")
+
+    # unique, stable order
+    seen = []
+    for t in tags:
+        if t not in seen:
+            seen.append(t)
+    return seen
+
+
+def trade_trail_or(sl: float) -> float:
+    return TRAIL_DEFAULT if TRAIL_DEFAULT else sl
+
+
+def overtraded(trade: dict, recent: list) -> bool:
+    ts = trade.get("entry_ts") or trade.get("exit_ts")
+    pair = trade.get("pair")
+    if ts is None:
+        return False
+    same_pair_close = [
+        t for t in recent
+        if t.get("pair") == pair and t.get("exit_ts") and t.get("exit_ts") < ts
+        and (ts - t["exit_ts"]) <= 900
+    ]
+    if same_pair_close:
+        return True
+    window = [
+        t for t in recent
+        if t.get("exit_ts") and 0 < ts - t["exit_ts"] <= 7200
+    ]
+    return len(window) >= 3
+
+
+# ---------------------------------------------------------------------------
+# stats
+# ---------------------------------------------------------------------------
+
+def _group_stats(trades: list[dict], start_cash: float = 1000.0) -> dict:
+    n = len(trades)
+    if n == 0:
+        return {
+            "n": 0, "wins": 0, "losses": 0, "win_rate": None,
+            "avg_win": None, "avg_loss": None, "expectancy": None,
+            "pnl": 0.0, "fees": 0.0, "slip_est": 0.0, "max_drawdown": 0.0,
+            "fees_share": None, "slip_share": None, "gross_abs": 0.0,
+            "exits": {},
+        }
+    pnls = [float(t.get("pnl") or 0) for t in trades]
+    fees = [float(t.get("fee") or 0) for t in trades]
+    slips = [float(t.get("slip_est") or 0) for t in trades]
+    gross_abs = sum(abs(float(t.get("gross") or 0)) for t in trades)
+    wins = [p for p in pnls if p > 0]
+    losses = [p for p in pnls if p <= 0]
+    equity = start_cash
+    peak = start_cash
+    maxdd = 0.0
+    # chronological
+    for t in sorted(trades, key=lambda x: float(x.get("exit_ts") or 0)):
+        equity += float(t.get("pnl") or 0)
+        if equity > peak:
+            peak = equity
+        if peak > 0:
+            dd = (peak - equity) / peak
+            if dd > maxdd:
+                maxdd = dd
+    fee_sum, slip_sum = sum(fees), sum(slips)
+    return {
+        "n": n,
+        "wins": len(wins),
+        "losses": len(losses),
+        "win_rate": len(wins) / n,
+        "avg_win": (sum(wins) / len(wins)) if wins else 0.0,
+        "avg_loss": (sum(losses) / len(losses)) if losses else 0.0,
+        "expectancy": sum(pnls) / n,
+        "pnl": sum(pnls),
+        "fees": fee_sum,
+        "slip_est": slip_sum,
+        "max_drawdown": maxdd,
+        "fees_share": (fee_sum / gross_abs) if gross_abs else None,
+        "slip_share": (slip_sum / gross_abs) if gross_abs else None,
+        "gross_abs": gross_abs,
+        "exits": dict(Counter((t.get("reason") or "unknown") for t in trades)),
+    }
+
+
+def bucket_stats(trades: list[dict], start_cash: float) -> dict:
+    groups = {
+        "overall": trades,
+    }
+    by = {"strategy": defaultdict(list), "pair": defaultdict(list),
+          "timeframe": defaultdict(list), "regime": defaultdict(list)}
+    for t in trades:
+        by["strategy"][t.get("strategy") or "unknown"].append(t)
+        by["pair"][t.get("pair") or "unknown"].append(t)
+        by["timeframe"][t.get("timeframe") or "unknown"].append(t)
+        by["regime"][t.get("regime") or "unknown"].append(t)
+    out = {"overall": _group_stats(trades, start_cash)}
+    for kind, buckets in by.items():
+        out[kind] = {k: _group_stats(v, start_cash) for k, v in sorted(buckets.items())}
+    return out
+
+
+# ---------------------------------------------------------------------------
+# suggestions (parameter only, within bounds)
+# ---------------------------------------------------------------------------
+
+def current_genome(strat: dict) -> dict:
+    g = dict(DEFAULT_GENOME)
+    mapping = {"min_conf": "min_conf", "sl": "sl", "tp": "tp", "trail": "trail"}
+    for gene, field in mapping.items():
+        if field in strat:
+            try:
+                g[gene] = clip_gene(gene, float(strat[field]))
+            except (TypeError, ValueError):
+                pass
+    if "cooldown" in strat:
+        try:
+            bars = int(round(float(strat["cooldown"]) / 300.0))
+            g["cooldown_bars"] = clip_gene("cooldown_bars", bars)
+        except (TypeError, ValueError):
+            pass
+    return g
+
+
+def _cause_count(trades: list[dict], cause: str) -> int:
+    return sum(1 for t in trades if cause in (t.get("causes") or []))
+
+
+def build_suggestions(trades: list[dict], stats: dict, genome: dict, fee: float) -> dict:
+    """Deterministic gene targets from loss patterns. Never raises size_scale."""
+    notes = []
+    genes = {}
+    deltas = {}
+    losses = [t for t in trades if float(t.get("pnl") or 0) <= 0]
+    n_loss = len(losses)
+    n = len(trades)
+    empty = {"genes": {}, "deltas": {}, "notes": ["not enough closed paper trades"],
+             "source": "krakenbot-postmortem", "paper_only": True}
+
+    if n < MIN_TRADES_FOR_SUGGESTIONS:
+        return empty
+
+    def frequent(cause: str) -> bool:
+        c = _cause_count(losses, cause)
+        return c >= 3 or (n_loss and c / n_loss >= 0.15)
+
+    # stops inside noise -> widen sl / trail one sigma, stay in bounds
+    if frequent("stop_too_tight_noise"):
+        genes["sl"] = clip_gene("sl", float(genome["sl"]) + 0.003)
+        genes["trail"] = clip_gene("trail", float(genome["trail"]) + 0.003)
+        notes.append("widen sl/trail: many losses tagged stop too tight / hit by noise")
+
+    # held too long / gave back gains -> slightly tighter trail, keep tp above 2*fee
+    if frequent("held_too_long"):
+        # If we also widened trail above, don't tighten it back; nudge tp a bit
+        if "trail" not in genes:
+            genes["trail"] = clip_gene("trail", max(SPEC["trail"][1], float(genome["trail"]) - 0.003))
+            notes.append("tighten trail: winners gave back or stale holds")
+        else:
+            notes.append("held too long also common; trail already widened for noise — review next cycle")
+
+    # fees ate the edge -> need a larger move and fewer marginal entries
+    if frequent("fee_slippage_eaten_edge"):
+        genes["min_conf"] = clip_gene("min_conf", float(genome["min_conf"]) + 0.03)
+        genes["tp"] = clip_gene("tp", max(float(genome["tp"]), 2.0 * fee + 0.006))
+        notes.append("raise min_conf and tp: fees/slippage ate a thin edge")
+
+    if frequent("overtrading"):
+        genes["cooldown_bars"] = clip_gene("cooldown_bars", int(genome["cooldown_bars"]) + 1)
+        notes.append("increase cooldown: overtrading (re-entries too soon)")
+
+    if frequent("entered_against_trend"):
+        genes["min_conf"] = clip_gene(
+            "min_conf", max(float(genes.get("min_conf", genome["min_conf"])),
+                            float(genome["min_conf"]) + 0.02)
+        )
+        # do not lower w_trend; slightly prefer it
+        genes["w_trend"] = clip_gene("w_trend", float(genome["w_trend"]) + 0.03)
+        notes.append("raise min_conf and w_trend: entries against the higher-timeframe trend")
+
+    if frequent("signal_conflict"):
+        genes["w_meanrev"] = clip_gene("w_meanrev", max(0.0, float(genome["w_meanrev"]) - 0.04))
+        notes.append("lower w_meanrev: trend and mean-reversion signals conflicted")
+
+    if frequent("low_liquidity_vol_spike"):
+        genes["size_scale"] = clip_gene("size_scale", float(genome["size_scale"]) - 0.1)
+        genes["vr_min"] = clip_gene("vr_min", float(genome["vr_min"]) + 0.1)
+        notes.append("shrink size_scale and raise vr_min: volatility/liquidity spikes")
+
+    # downweight signal genes whose tagged trades have worse expectancy
+    overall_exp = (stats.get("overall") or {}).get("expectancy") or 0.0
+    for reason, gene in REASON_TO_WEIGHT.items():
+        subset = [t for t in trades if reason in (t.get("reasons") or [])]
+        if len(subset) < 5:
+            continue
+        exp = sum(float(t.get("pnl") or 0) for t in subset) / len(subset)
+        if exp < overall_exp - 0.01 and exp < 0:
+            cur = float(genes.get(gene, genome[gene]))
+            genes[gene] = clip_gene(gene, cur - 0.03)
+            notes.append("downweight %s: reason '%s' expectancy %.4f vs overall %.4f"
+                         % (gene, reason, exp, overall_exp))
+
+    # downweight high-vol regime via size if that bucket is a loser
+    regimes = stats.get("regime") or {}
+    high = [ (name, s) for name, s in regimes.items()
+             if name.startswith("high_vol") and s.get("n", 0) >= 5 and (s.get("expectancy") or 0) < 0 ]
+    if high and "size_scale" not in genes:
+        genes["size_scale"] = clip_gene("size_scale", float(genome["size_scale"]) - 0.1)
+        notes.append("shrink size_scale: high_vol regimes have negative expectancy")
+
+    # size_scale must not exceed current
+    if "size_scale" in genes:
+        genes["size_scale"] = clip_gene(
+            "size_scale", min(float(genes["size_scale"]), float(genome["size_scale"]))
+        )
+
+    applied = apply_gene_suggestions(genome, {"genes": genes, "deltas": deltas}, fee)
+    return {
+        "genes": genes,
+        "deltas": deltas,
+        "applied_genome": applied,
+        "notes": notes or ["no parameter change recommended this cycle"],
+        "source": "krakenbot-postmortem",
+        "paper_only": True,
+        "hard_limits_untouched": True,
+    }
+
+
+# ---------------------------------------------------------------------------
+# optional easy-tier AI summary (trade numbers only)
+# ---------------------------------------------------------------------------
+
+def _numeric_brief(trades, stats, cause_counts, suggestions) -> str:
+    overall = stats.get("overall") or {}
+    pairs = []
+    for name, s in (stats.get("pair") or {}).items():
+        pairs.append("%s n=%d wr=%.0f%% exp=%.4f pnl=%.3f" % (
+            name, s["n"], 100 * (s["win_rate"] or 0), s["expectancy"] or 0, s["pnl"]))
+    causes = ", ".join("%s=%d" % (CAUSE_LABELS.get(k, k), v) for k, v in cause_counts.most_common())
+    exits = overall.get("exits") or {}
+    lines = [
+        "Summarize patterns in these PAPER trading statistics in 6-8 short sentences.",
+        "Do not give order instructions. Do not mention credentials, keys, or live trading.",
+        "Suggest only which strategy weights or stop/size knobs look too tight or too loose.",
+        "",
+        "closed_trades=%d wins=%d losses=%d win_rate=%s expectancy=%s pnl=%s fees=%s max_dd=%s"
+        % (overall.get("n"), overall.get("wins"), overall.get("losses"),
+           None if overall.get("win_rate") is None else round(overall["win_rate"], 4),
+           None if overall.get("expectancy") is None else round(overall["expectancy"], 4),
+           round(overall.get("pnl") or 0, 4),
+           round(overall.get("fees") or 0, 4),
+           round(overall.get("max_drawdown") or 0, 4)),
+        "exit_reasons=" + json.dumps(exits, sort_keys=True),
+        "loss_causes=" + (causes or "none"),
+        "fees_share=%s slip_share=%s" % (overall.get("fees_share"), overall.get("slip_share")),
+        "pairs: " + "; ".join(pairs[:20]),
+        "regimes: " + "; ".join(
+            "%s n=%d exp=%.4f" % (n, s["n"], s["expectancy"] or 0)
+            for n, s in (stats.get("regime") or {}).items()
+        ),
+        "suggestion_notes: " + " | ".join(suggestions.get("notes") or []),
+    ]
+    return "\n".join(lines)
+
+
+def maybe_ai_summary(brief: str, enabled: bool, timeout: int = 90) -> str | None:
+    if not enabled:
+        return None
+    if not MODEL_BIN.exists():
+        return None
+    env = os.environ.copy()
+    env["CIOS_BACKEND_CHAIN"] = EASY_CHAIN
+    # Never inherit anything that looks like an exchange key into the child beyond
+    # what cios-model already uses for its own providers. Strip trading keys.
+    for k in list(env):
+        lk = k.lower()
+        if any(s in lk for s in ("kraken", "wallet", "private_key", "api_secret")):
+            env.pop(k, None)
+    env["LIVE_TRADING"] = "false"
+    env["EXECUTE_ORDERS"] = "false"
+    try:
+        p = subprocess.run(
+            [str(MODEL_BIN)],
+            input=brief,
+            capture_output=True,
+            text=True,
+            timeout=timeout,
+            env=env,
+        )
+    except Exception as e:
+        return None if isinstance(e, subprocess.TimeoutExpired) else None
+    if p.returncode != 0:
+        return None
+    text = (p.stdout or "").strip()
+    if not text:
+        return None
+    # hard cap
+    return text[:2500]
+
+
+# ---------------------------------------------------------------------------
+# reports
+# ---------------------------------------------------------------------------
+
+def _pct(x) -> str:
+    if x is None:
+        return "n/a"
+    return "%.1f%%" % (100 * x)
+
+
+def _num(x, n=4) -> str:
+    if x is None:
+        return "n/a"
+    try:
+        return "%.*f" % (n, float(x))
+    except (TypeError, ValueError):
+        return "n/a"
+
+
+def render_lessons(trades, open_stubs, stats, cause_counts, suggestions, ai_text,
+                   paper_state, generated_ts) -> str:
+    overall = stats["overall"]
+    lines = [
+        "# Krakenbot paper trading lessons",
+        "",
+        "Generated %s. Paper mode only. This file is derived from the paper journal;"
+        % fmt_et(generated_ts),
+        "it does not contain keys, wallets, or account credentials.",
+        "",
+        "## Snapshot",
+        "",
+        "- Closed paper trades: **%d** (%d wins, %d losses)"
+        % (overall["n"], overall["wins"], overall["losses"]),
+        "- Win rate: %s  |  Expectancy: %s  |  Realized PnL: %s"
+        % (_pct(overall["win_rate"]), _num(overall["expectancy"]), _num(overall["pnl"], 3)),
+        "- Fees: %s (share of gross %s)  |  Est. slippage: %s (share %s)"
+        % (_num(overall["fees"], 3), _pct(overall["fees_share"]),
+           _num(overall["slip_est"], 3), _pct(overall["slip_share"])),
+        "- Max drawdown (closed-trade equity): %s" % _pct(overall["max_drawdown"]),
+        "- Avg win: %s  |  Avg loss: %s" % (_num(overall["avg_win"], 3), _num(overall["avg_loss"], 3)),
+        "- Exit reasons: %s" % ", ".join("%s=%d" % kv for kv in (overall.get("exits") or {}).items()),
+        "- Open paper positions: %d" % len(open_stubs),
+    ]
+    if paper_state:
+        lines.append(
+            "- Paper book (from state file): trades=%s wins=%s realized=%s"
+            % (paper_state.get("trades"), paper_state.get("wins"),
+               _num(paper_state.get("realized"), 3))
+        )
+    lines += ["", "## Top loss causes", ""]
+    if not cause_counts:
+        lines.append("No losing-trade cause tags this cycle.")
+    else:
+        total_loss = stats["overall"]["losses"] or 1
+        for k, v in cause_counts.most_common():
+            lines.append("- **%s**: %d losing trades (%.0f%% of losses)"
+                         % (CAUSE_LABELS.get(k, k), v, 100 * v / total_loss))
+    lines += ["", "## By pair", "",
+              "| Pair | N | Win rate | Expectancy | PnL | Max DD |",
+              "| --- | ---: | ---: | ---: | ---: | ---: |"]
+    for name, s in (stats.get("pair") or {}).items():
+        lines.append("| %s | %d | %s | %s | %s | %s |" % (
+            name, s["n"], _pct(s["win_rate"]), _num(s["expectancy"]),
+            _num(s["pnl"], 3), _pct(s["max_drawdown"])))
+    lines += ["", "## By regime", "",
+              "| Regime | N | Win rate | Expectancy | PnL |",
+              "| --- | ---: | ---: | ---: | ---: |"]
+    for name, s in (stats.get("regime") or {}).items():
+        lines.append("| %s | %d | %s | %s | %s |" % (
+            name, s["n"], _pct(s["win_rate"]), _num(s["expectancy"]), _num(s["pnl"], 3)))
+    lines += ["", "## By strategy / timeframe", ""]
+    for kind in ("strategy", "timeframe"):
+        for name, s in (stats.get(kind) or {}).items():
+            lines.append("- %s `%s`: n=%d wr=%s exp=%s pnl=%s"
+                         % (kind, name, s["n"], _pct(s["win_rate"]),
+                            _num(s["expectancy"]), _num(s["pnl"], 3)))
+    lines += ["", "## Parameter suggestions for the paper evolve loop", ""]
+    lines.append("These are starting-point genes for the next evolution run. They stay")
+    lines.append("inside existing genome bounds. Hard risk limits and the paper/live")
+    lines.append("switch are not changed. Promotion still requires the usual holdout gate.")
+    lines.append("")
+    for n in suggestions.get("notes") or []:
+        lines.append("- %s" % n)
+    genes = suggestions.get("genes") or {}
+    if genes:
+        lines += ["", "| Gene | Suggested |", "| --- | ---: |"]
+        for k, v in genes.items():
+            lines.append("| %s | %s |" % (k, v))
+    if ai_text:
+        lines += ["", "## Model summary (easy-tier, trade numbers only)", "", ai_text, ""]
+    lines += ["", "---", "", "Next evolve cron will seed its candidate population with these",
+              "suggestions when `data/evolve/postmortem_suggestions.json` is present.", ""]
+    return "\n".join(lines)
+
+
+def insights_payload(trades, open_stubs, stats, cause_counts, suggestions, ai_text,
+                     sources, generated_ts) -> dict:
+    # keep per-trade records compact and free of ids that look like credentials
+    compact = []
+    for t in trades:
+        compact.append({
+            "pair": t.get("pair"),
+            "strategy": t.get("strategy"),
+            "timeframe": t.get("timeframe"),
+            "regime": t.get("regime"),
+            "entry_ts": t.get("entry_ts"),
+            "exit_ts": t.get("exit_ts"),
+            "hold_sec": t.get("hold_sec"),
+            "pnl": t.get("pnl"),
+            "fee": t.get("fee"),
+            "gross": t.get("gross"),
+            "reason": t.get("reason"),
+            "causes": t.get("causes") or [],
+            "reasons": t.get("reasons") or [],
+            "mfe": t.get("mfe"),
+            "mae": t.get("mae"),
+        })
+    return {
+        "generated": generated_ts,
+        "generated_et": fmt_et(generated_ts),
+        "paper_only": True,
+        "sources": sources,
+        "n_closed": len(trades),
+        "n_open": len(open_stubs),
+        "stats": stats,
+        "cause_counts": dict(cause_counts),
+        "cause_labels": CAUSE_LABELS,
+        "suggestions": {
+            "genes": suggestions.get("genes") or {},
+            "deltas": suggestions.get("deltas") or {},
+            "notes": suggestions.get("notes") or [],
+            "applied_genome": suggestions.get("applied_genome"),
+            "paper_only": True,
+            "hard_limits_untouched": True,
+        },
+        "ai_summary": ai_text,
+        "trades": compact,
+    }
+
+
+def suggestions_payload(suggestions: dict, generated_ts: float) -> dict:
+    return {
+        "ts": generated_ts,
+        "source": "krakenbot-postmortem",
+        "paper_only": True,
+        "hard_limits_untouched": True,
+        "genes": suggestions.get("genes") or {},
+        "deltas": suggestions.get("deltas") or {},
+        "notes": suggestions.get("notes") or [],
+        "applied_genome": suggestions.get("applied_genome"),
+    }
+
+
+# ---------------------------------------------------------------------------
+# main
+# ---------------------------------------------------------------------------
+
+def run(use_ai: bool = True) -> dict:
+    if disk_pct() > DISK_MAX_PCT:
+        raise SystemExit("skip: disk above %d%%" % DISK_MAX_PCT)
+
+    fee, strat = load_strategy_settings()
+    sl = float(strat.get("sl") or SL_DEFAULT)
+    tp = float(strat.get("tp") or TP_DEFAULT)
+    paper_state = load_paper_state()
+    start_cash = float(paper_state.get("start_cash") or 1000.0)
+
+    sources = journal_sources()
+    events = list(iter_trade_events(sources))
+    why_live = live_mode_detected(events, paper_state)
+    if why_live:
+        raise SystemExit("refusing to run: %s (paper only)" % why_live)
+
+    events = paper_session_events(events)
+    trades, open_stubs = reconstruct_trades(events, fee=fee)
+    slip_map = {}
+    meta_path = OHLC_ROOT / "meta.json"
+    if meta_path.exists():
+        try:
+            slip_map = dict((json.loads(meta_path.read_text()).get("slippage") or {}))
+        except Exception:
+            slip_map = {}
+
+    enriched = []
+    recent = []
+    for t in sorted(trades, key=lambda x: float(x.get("exit_ts") or 0)):
+        e = enrich_trade(t, OHLC_ROOT, fee, sl, tp, slip_map)
+        e["causes"] = tag_causes(e, recent, sl, tp) if float(e.get("pnl") or 0) <= 0 else []
+        # tag overtrading even on winners? task says "for each losing trade"
+        enriched.append(e)
+        recent.append(e)
+    trades = enriched
+
+    stats = bucket_stats(trades, start_cash)
+    cause_counts = Counter()
+    for t in trades:
+        if float(t.get("pnl") or 0) <= 0:
+            cause_counts.update(t.get("causes") or [])
+
+    genome = current_genome(strat)
+    suggestions = build_suggestions(trades, stats, genome, fee)
+
+    generated_ts = time.time()
+    ai_text = None
+    if use_ai:
+        brief = _numeric_brief(trades, stats, cause_counts, suggestions)
+        ai_text = maybe_ai_summary(brief, enabled=True)
+
+    lessons = render_lessons(trades, open_stubs, stats, cause_counts, suggestions,
+                             ai_text, paper_state, generated_ts)
+    insights = insights_payload(trades, open_stubs, stats, cause_counts, suggestions,
+                                ai_text, [p.name for p in sources], generated_ts)
+    sug_out = suggestions_payload(suggestions, generated_ts)
+
+    for path in (LESSONS, INSIGHTS, SUGGESTIONS):
+        backup_existing(path)
+    _atomic_write(LESSONS, lessons)
+    _atomic_write(INSIGHTS, json.dumps(insights, indent=1, default=str) + "\n")
+    # suggestions next to the evolve runner (paper data dir only)
+    _atomic_write(SUGGESTIONS, json.dumps(sug_out, indent=1, default=str) + "\n")
+
+    return {
+        "n_closed": len(trades),
+        "n_open": len(open_stubs),
+        "wins": stats["overall"]["wins"],
+        "losses": stats["overall"]["losses"],
+        "causes": dict(cause_counts),
+        "suggestions": suggestions.get("genes") or {},
+        "notes": suggestions.get("notes") or [],
+        "lessons": str(LESSONS),
+        "insights": str(INSIGHTS),
+        "suggestions_path": str(SUGGESTIONS),
+        "ai": bool(ai_text),
+    }
+
+
+def main(argv=None) -> int:
+    argv = list(sys.argv[1:] if argv is None else argv)
+    use_ai = True
+    if "--no-ai" in argv:
+        use_ai = False
+        argv.remove("--no-ai")
+    if "--ai" in argv:
+        use_ai = True
+        argv.remove("--ai")
+    if os.environ.get("CIOS_POSTMORTEM_AI", "1") in ("0", "false", "no"):
+        use_ai = False
+
+    LOCK_PATH.parent.mkdir(parents=True, exist_ok=True)
+    fd = os.open(str(LOCK_PATH), os.O_CREAT | os.O_RDWR, 0o600)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        print("skip: another postmortem run is active", file=sys.stderr)
+        os.close(fd)
+        return 0
+    try:
+        result = run(use_ai=use_ai)
+    except SystemExit as e:
+        print(e, file=sys.stderr)
+        return 2 if "refusing" in str(e) else 0
+    finally:
+        try:
+            fcntl.flock(fd, fcntl.LOCK_UN)
+            os.close(fd)
+        except Exception:
+            pass
+
+    print(json.dumps({
+        "closed": result["n_closed"],
+        "open": result["n_open"],
+        "wins": result["wins"],
+        "losses": result["losses"],
+        "top_causes": result["causes"],
+        "genes": result["suggestions"],
+        "notes": result["notes"],
+        "ai": result["ai"],
+        "lessons": result["lessons"],
+        "insights": result["insights"],
+    }, default=str))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

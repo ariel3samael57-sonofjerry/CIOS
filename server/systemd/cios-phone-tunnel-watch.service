@@ -1,0 +1,5 @@
+[Unit]
+Description=Phone tunnel health watch
+[Service]
+Type=oneshot
+ExecStart=/root/cios/bin/cios-phone-tunnel-watch.sh

@@ -17,6 +17,9 @@ QDIR = Path(__file__).resolve().parents[1]
 
 def fresh_cq(tmp):
     os.environ["CIOS_QUEUE_ROOT"] = tmp
+    # Split/rollup logic is under test, not spec gate 1 (which may
+    # legitimately resize/rekind the fixture jobs).
+    os.environ["CIOS_SPEC_GATE"] = "off"
     sys.path.insert(0, str(QDIR))
     import cq
     cq = importlib.reload(cq)
@@ -98,6 +101,10 @@ class SplitTests(unittest.TestCase):
         self.cq.rollup(self.c)
         self.assertEqual(self.cq.get(self.c, pid)["state"], "split")
         self.c.execute("UPDATE jobs SET state='ready-for-pr' WHERE id=?", (impl,))
+        self.cq.rollup(self.c)
+        # Proof-gated rollup (live cq): ready-for-pr never closes a parent.
+        self.assertEqual(self.cq.get(self.c, pid)["state"], "split")
+        self.c.execute("UPDATE jobs SET state='done' WHERE id=?", (impl,))
         self.cq.rollup(self.c)
         self.assertEqual(self.cq.get(self.c, pid)["state"], "done")
 

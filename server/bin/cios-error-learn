@@ -1,0 +1,350 @@
+#!/usr/bin/env python3
+"""CIOS error-learning loop.
+
+Scans recent queue/model logs, clusters errors by a normalized signature,
+updates ~/cios/knowledge/error-playbook.json, and appends compact lessons
+to ~/cios/knowledge/lessons.md. The model router and worker consult the
+playbook (epsilon-greedy bandit) when an error occurs.
+
+Allowed actions only. Never edits key handling, redaction, guards,
+paper/live trading, wallets, mainnet, or merge rules. Never logs secrets.
+"""
+from __future__ import annotations
+
+import json
+import os
+import random
+import re
+import sys
+import time
+from collections import Counter
+from pathlib import Path
+
+HOME = Path.home()
+KB = Path(os.environ.get("CIOS_KNOWLEDGE", HOME / "cios/knowledge"))
+STATE = Path(os.environ.get("CIOS_STATE", HOME / "cios/state"))
+PLAYBOOK = Path(os.environ.get("CIOS_ERROR_PLAYBOOK", KB / "error-playbook.json"))
+LESSONS = KB / "lessons.md"
+LOG_PATHS = [
+    HOME / "cios/out/cios-queue/cycle.log",
+    HOME / "cios/out/cios-queue/scheduler.log",
+    HOME / "cios/out/cios-queue/planner.log",
+    HOME / "cios/out/cios-queue/autodebug-test.log",
+    HOME / "cios/out/self-improve/cron.log",
+]
+ALLOWED_ACTIONS = (
+    "backoff_provider",
+    "fail_over",
+    "bench_provider",
+    "requeue_job",
+    "split_job",
+    "mark_blocked",
+    "reduce_prompt",
+    "ask_ariel",
+)
+MODEL_ACTIONS = frozenset({"backoff_provider", "fail_over", "bench_provider", "reduce_prompt"})
+WORKER_ACTIONS = frozenset(ALLOWED_ACTIONS)
+EPS = 0.10
+MAX_LOG_BYTES = 1_500_000
+MAX_SIGS = 80
+
+_SECRET_RE = re.compile(
+    r"(?i)(api[_-]?key|secret|password|token|authorization)\s*[=:]\s*\S+"
+    r"|\bbearer\s+[a-z0-9._\-]+"
+    r"|\b(ghp|gho|ghu|ghs|ghr|github_pat)_[A-Za-z0-9_]+"
+    r"|\bsk-[A-Za-z0-9_\-]{10,}"
+    r"|\bAIza[0-9A-Za-z\-_]{20,}"
+    r"|\bxai-[A-Za-z0-9_\-]{10,}"
+    r"|\bgsk_[A-Za-z0-9]{10,}"
+    r"|\bek-[A-Za-z0-9_\-]{10,}"
+)
+
+_TS_RE = re.compile(r"\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}:\d{2}(?:\s+[A-Z]{2,5})?")
+_JOB_RE = re.compile(r"#\d+")
+_PATH_RE = re.compile(r"(?:/home/\S+|/usr/\S+|/(?:tmp|var|opt|etc)/\S+)")
+_HEX_RE = re.compile(r"\b[0-9a-f]{7,}\b")
+_NUM_RE = re.compile(r"\b\d+(?:\.\d+)?\b")
+_WS_RE = re.compile(r"\s+")
+
+
+def redact(text: str) -> str:
+    return _SECRET_RE.sub("[REDACTED]", text or "")
+
+
+def normalize_signature(text: str) -> str:
+    """Strip ids, paths, numbers and timestamps so the same error clusters."""
+    s = redact(text or "")
+    s = _TS_RE.sub("TS", s)
+    s = _JOB_RE.sub("#N", s)
+    s = _PATH_RE.sub("/PATH", s)
+    s = _HEX_RE.sub("HEX", s)
+    s = re.sub(r"\b\d+s\b", "Ns", s)
+    s = _NUM_RE.sub("N", s)
+    s = _WS_RE.sub(" ", s).strip().lower()
+    # keep the useful tail (error text) if the line is a cycle log
+    m = re.search(r"(cios-model:.*|all backends failed:.*|error:.*)$", s)
+    if m and len(m.group(1)) >= 16:
+        s = m.group(1)
+    return s[:240]
+
+
+_GARBAGE_CORE_RE = re.compile(
+    r"no valid patches|only garbage was found|junk-patch",
+    re.I,
+)
+_GARBAGE_SOFT_RE = re.compile(
+    r"\bjunk:|no unified diff|corrupt patch|does not apply",
+    re.I,
+)
+_PROVIDER_RE = re.compile(
+    r"all backends failed|\b429\b|rate.?limit|http 403|http 503|daily cap|timed? ?out|timeout",
+    re.I,
+)
+
+
+def is_patch_garbage_sig(signature: str) -> bool:
+    """True for junk-patch / no-valid-patches. Do not steal provider-limit signatures."""
+    s = signature or ""
+    if _GARBAGE_CORE_RE.search(s):
+        return True
+    return bool(_GARBAGE_SOFT_RE.search(s) and not _PROVIDER_RE.search(s))
+
+
+def heuristic_action(signature: str) -> str:
+    s = (signature or "").lower()
+    if is_patch_garbage_sig(s):
+        return "reduce_prompt"
+    if "413" in s or "too large" in s or "prompt exceeds" in s:
+        return "reduce_prompt"
+    if re.search(r"\b429\b|rate.?limit|retry-after|backoff", s):
+        return "backoff_provider"
+    if re.search(r"http 503|overloaded|unavailable|timed? ?out|timeout", s):
+        return "backoff_provider"
+    if re.search(r"http 403|quota|otp_required|banned|daily cap|budget reached", s):
+        return "backoff_provider"
+    if "all backends failed" in s:
+        return "requeue_job"
+    if "split" in s or "cannot be split" in s:
+        return "mark_blocked"
+    return "fail_over"
+
+
+def _empty_book() -> dict:
+    return {
+        "version": 1,
+        "updated": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+        "epsilon": EPS,
+        "allowed_actions": list(ALLOWED_ACTIONS),
+        "signatures": {},
+    }
+
+
+def load_playbook(path: Path | None = None) -> dict:
+    p = path or PLAYBOOK
+    try:
+        data = json.loads(p.read_text())
+        if isinstance(data, dict) and "signatures" in data:
+            return data
+    except Exception:
+        pass
+    return _empty_book()
+
+
+def save_playbook(book: dict, path: Path | None = None) -> None:
+    p = path or PLAYBOOK
+    p.parent.mkdir(parents=True, exist_ok=True)
+    book = dict(book)
+    book["updated"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+    book["allowed_actions"] = list(ALLOWED_ACTIONS)
+    tmp = p.with_suffix(".tmp")
+    tmp.write_text(json.dumps(book, indent=2) + "\n")
+    tmp.chmod(0o600)
+    tmp.replace(p)
+
+
+def _ensure_sig(book: dict, signature: str) -> dict:
+    sigs = book.setdefault("signatures", {})
+    rec = sigs.get(signature)
+    if not rec:
+        rec = {"count": 0, "actions": {}, "candidate": None, "confidence": 0.0}
+        sigs[signature] = rec
+    rec.setdefault("actions", {})
+    return rec
+
+
+def _score(act: dict) -> float:
+    s = int(act.get("success") or 0)
+    f = int(act.get("failure") or 0)
+    return (s + 1) / (s + f + 2)
+
+
+def consult(signature: str, context: str = "model", epsilon: float | None = None,
+            rng: random.Random | None = None, book: dict | None = None) -> dict:
+    """Pick an allowed action for this signature (epsilon-greedy)."""
+    allowed = MODEL_ACTIONS if context == "model" else WORKER_ACTIONS
+    book = book if book is not None else load_playbook()
+    rec = (book.get("signatures") or {}).get(signature) or {}
+    actions = {a: v for a, v in (rec.get("actions") or {}).items() if a in allowed}
+    if not actions:
+        guess = heuristic_action(signature)
+        if guess not in allowed:
+            guess = "fail_over" if "fail_over" in allowed else next(iter(allowed))
+        return {"action": guess, "confidence": 0.35, "explore": False, "reason": "heuristic"}
+    eps = EPS if epsilon is None else float(epsilon)
+    rng = rng or random
+    if rng.random() < eps:
+        pick = rng.choice(list(actions) or list(allowed))
+        return {"action": pick, "confidence": _score(actions.get(pick) or {}), "explore": True, "reason": "explore"}
+    pick = max(actions, key=lambda a: _score(actions[a]))
+    return {"action": pick, "confidence": _score(actions[pick]), "explore": False, "reason": "bandit"}
+
+
+def record_outcome(signature: str, action: str, success: bool, book: dict | None = None,
+                   path: Path | None = None) -> dict:
+    if action not in ALLOWED_ACTIONS or not signature:
+        return book or load_playbook(path)
+    book = book if book is not None else load_playbook(path)
+    rec = _ensure_sig(book, signature)
+    slot = rec["actions"].setdefault(action, {"success": 0, "failure": 0})
+    slot["success" if success else "failure"] = int(slot["success" if success else "failure"]) + 1
+    rec["count"] = int(rec.get("count") or 0) + 1
+    save_playbook(book, path)
+    return book
+
+
+def scan_logs(paths=None, max_bytes: int = MAX_LOG_BYTES) -> Counter:
+    c = Counter()
+    for p in paths or LOG_PATHS:
+        p = Path(p)
+        if not p.is_file():
+            continue
+        try:
+            data = p.read_bytes()
+            if len(data) > max_bytes:
+                data = data[-max_bytes:]
+            text = data.decode("utf-8", "replace")
+        except Exception:
+            continue
+        for line in text.splitlines():
+            if re.search(r"quota chain this job:|route quota-ranked chain=|Drive note posted|cycle finished|scheduler score:|alternate pick:", line):
+                continue
+            if not re.search(r"429|HTTP 403|HTTP 503|timeout|error:|failed:|backoff|banned|exception|traceback|all backends failed", line, re.I):
+                continue
+            sig = normalize_signature(line)
+            if len(sig) >= 12:
+                c[sig] += 1
+    return c
+
+
+def seed_known(book: dict) -> None:
+    """Start the playbook with the failures we already know how to handle."""
+    seeds = {
+        "all backends failed: 429 backoff": "backoff_provider",
+        "speka: http 403": "backoff_provider",
+        "gemini: http 503": "backoff_provider",
+        "groq: 429 backoff ns": "backoff_provider",
+        "openrouter: 429 backoff ns": "backoff_provider",
+        "daily cap reached": "fail_over",
+        "http 413": "reduce_prompt",
+        "error: no valid patches in input (allow with \"--allow-empty\") | patch --fuzz=n: patch: **** only garbage was found in the patch input.": "reduce_prompt",
+        "all backends failed": "requeue_job",
+        "timeout": "fail_over",
+    }
+    for sig, act in seeds.items():
+        rec = _ensure_sig(book, sig)
+        rec["actions"].setdefault(act, {"success": 1, "failure": 0})
+        rec["count"] = max(int(rec.get("count") or 0), 1)
+        rec["confidence"] = max(float(rec.get("confidence") or 0), 0.5)
+
+
+def suggest_unknown(signature: str, book: dict) -> str | None:
+    """Cheap local/free suggestion, constrained to ALLOWED_ACTIONS. Low confidence."""
+    guess = heuristic_action(signature)
+    rec = _ensure_sig(book, signature)
+    if rec.get("candidate"):
+        return rec["candidate"]
+    rec["candidate"] = guess
+    rec["confidence"] = 0.2
+    rec["actions"].setdefault(guess, {"success": 0, "failure": 0})
+    rec["source"] = "heuristic"
+    return guess
+
+
+def append_lesson(lines: list[str]) -> None:
+    if not lines:
+        return
+    LESSONS.parent.mkdir(parents=True, exist_ok=True)
+    day = time.strftime("%Y-%m-%d")
+    header = f"\n## Error-learn {day}\n"
+    body = "".join(f"- {ln}\n" for ln in lines)
+    existing = LESSONS.read_text(errors="replace") if LESSONS.is_file() else ""
+    if body.strip() and body.strip() in existing:
+        return
+    if f"## Error-learn {day}" in existing:
+        # append bullets under today's section
+        LESSONS.write_text(existing.rstrip() + "\n" + body)
+    else:
+        LESSONS.write_text(existing.rstrip() + header + body)
+
+
+def teach_patch_garbage(book: dict) -> int:
+    """Make reduce_prompt (not fail_over) the action for junk-patch signatures."""
+    changed = 0
+    for sig, rec in list((book.get("signatures") or {}).items()):
+        if not is_patch_garbage_sig(sig or ""):
+            continue
+        acts = rec.setdefault("actions", {})
+        rp = acts.setdefault("reduce_prompt", {"success": 0, "failure": 0})
+        if rec.get("candidate") != "reduce_prompt":
+            rec["candidate"] = "reduce_prompt"
+            changed += 1
+        rec["source"] = rec.get("source") or "heuristic-garbage"
+        fo = acts.get("fail_over") or {"success": 0, "failure": 0}
+        if int(fo.get("success") or 0) == 0 and int(rp.get("success") or 0) == 0:
+            rp["success"] = 1
+            rec["confidence"] = max(float(rec.get("confidence") or 0), 0.5)
+            changed += 1
+    return changed
+
+
+def run_cycle(log_paths=None, book_path: Path | None = None, suggest: bool = True) -> dict:
+    book = load_playbook(book_path)
+    seed_known(book)
+    teach_patch_garbage(book)
+    counts = scan_logs(log_paths)
+    lessons = []
+    new = 0
+    for sig, n in counts.most_common(MAX_SIGS):
+        rec = _ensure_sig(book, sig)
+        rec["seen"] = int(rec.get("seen") or 0) + n
+        rec["count"] = max(int(rec.get("count") or 0), n)
+        if not rec.get("actions"):
+            new += 1
+            if suggest:
+                act = suggest_unknown(sig, book)
+                lessons.append(f"new signature ({n}x): `{sig[:160]}` -> candidate `{act}` (low confidence)")
+        else:
+            best = max(rec["actions"], key=lambda a: _score(rec["actions"][a]))
+            sc = _score(rec["actions"][best])
+            if n >= 3:
+                lessons.append(f"`{sig[:160]}` x{n} best action `{best}` score={sc:.2f}")
+    save_playbook(book, book_path)
+    append_lesson(lessons[:12])
+    return {"signatures": len(counts), "new": new, "lessons": len(lessons[:12])}
+
+
+def main(argv: list[str]) -> int:
+    t0 = time.time()
+    # Stay cheap: this is invoked under nice/ionice from the dev cycle.
+    try:
+        info = run_cycle()
+    except Exception as e:
+        print(f"cios-error-learn: failed {type(e).__name__}", file=sys.stderr)
+        return 1
+    print("cios-error-learn: %d signatures, %d new, %d lessons in %.2fs" % (
+        info["signatures"], info["new"], info["lessons"], time.time() - t0))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

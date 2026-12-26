@@ -1,0 +1,178 @@
+// SEAL SIEGE campaign dossier builder v0.1
+// Usage: sealc run campaign_dossier.seal
+// Aggregates hostile auth telemetry (own logs) per source, enriches top
+// sources via public Cymru ASN mapping, clusters by ASN into campaign
+// dossiers. Emits MD (stdout) + siege-intel/v1 JSON
+// (cases/campaign-latest/verdict.json). Defensive intel on own telemetry.
+use "intel_lib.seal";
+
+fn run_cmd(cmd: String) -> Int {
+    let pid = process_spawn(cmd);
+    return process_wait(pid);
+}
+
+fn read_all(path: String) -> String {
+    if path_exists(path) == false { return ""; }
+    let f = file_open(path, "r");
+    let mut out = "";
+    let mut done = 0;
+    while done == 0 {
+        let chunk = file_read(f, 65536);
+        if str_len(chunk) == 0 { done = 1; }
+        out = out + chunk;
+    }
+    file_close(f);
+    return out;
+}
+
+fn src_of(line: String) -> String {
+    let parts = str_split(line, " ");
+    let mut i = 0;
+    let n = len(parts);
+    while i < n {
+        if parts[i] == "from" {
+            if i + 1 < n { return parts[i + 1]; }
+        }
+        if str_starts_with(parts[i], "rhost=") {
+            let kv = str_split(parts[i], "=");
+            if len(kv) > 1 { return kv[1]; }
+        }
+        i = i + 1;
+    }
+    return "";
+}
+
+fn user_of(line: String) -> String {
+    let parts = str_split(line, " ");
+    let mut i = 0;
+    let n = len(parts);
+    while i < n {
+        if parts[i] == "for" {
+            if i + 1 < n { return parts[i + 1]; }
+        }
+        if parts[i] == "user" {
+            if i + 1 < n { return parts[i + 1]; }
+        }
+        i = i + 1;
+    }
+    return "";
+}
+
+
+fn map_int(m: Any, k: String) -> Int {
+    let v = map_get(m, k);
+    return v;
+}
+
+fn map_str(m: Any, k: String) -> String {
+    let v = map_get(m, k);
+    return v;
+}
+
+fn main() -> Unit {
+    let dir = "/root/cios/security/siege-intel/cases/campaign-latest";
+    dir_create(dir);
+    run_cmd("date -u +%Y-%m-%dT%H:%M:%SZ > " + dir + "/ts.txt");
+    run_cmd("grep -E 'Failed password|Failed publickey|Invalid user|authentication failure' /var/log/auth.log > " + dir + "/hostile.txt 2>/dev/null; true");
+    let ts = str_trim(read_all(dir + "/ts.txt"));
+    let hostile = read_all(dir + "/hostile.txt");
+
+    let mut attempts = map_new();
+    let mut users = map_new();
+    let mut first_seen = map_new();
+    let mut last_seen = map_new();
+    let mut total = 0;
+    for line in str_split(hostile, "\n") {
+        if str_len(line) > 0 {
+            total = total + 1;
+            let src = src_of(line);
+            if str_len(src) > 0 {
+                if map_has(attempts, src) { map_set(attempts, src, map_int(attempts, src) + 1); } else { map_set(attempts, src, 1); }
+                let u = user_of(line);
+                if str_len(u) > 0 {
+                    let key = src + "|" + u;
+                    map_set(users, key, 1);
+                }
+                let d = ts_date(str_split(line, " ")[0]);
+                if map_has(first_seen, src) {
+                    if d < map_str(first_seen, src) { map_set(first_seen, src, d); }
+                } else { map_set(first_seen, src, d); }
+                if map_has(last_seen, src) {
+                    if d > map_str(last_seen, src) { map_set(last_seen, src, d); }
+                } else { map_set(last_seen, src, d); }
+            }
+        }
+    }
+
+    // Rank sources by attempts (selection over map keys, top 8)
+    let keys = map_keys(attempts);
+    let mut ranked = vec_new(8);
+    let mut remaining = map_new();
+    for k in keys { map_set(remaining, k, 1); }
+    let mut rounds = 0;
+    while rounds < 8 {
+        let mut best = "";
+        let mut best_n = 0;
+        for k in keys {
+            if map_has(remaining, k) {
+                let n = map_int(attempts, k);
+                if n > best_n { best_n = n; best = k; }
+            }
+        }
+        if str_len(best) == 0 { rounds = 8; } else {
+            vec_push(ranked, best);
+            let mut nr = map_new();
+            for k in keys { if k != best { if map_has(remaining, k) { map_set(nr, k, 1); } } }
+            remaining = nr;
+            rounds = rounds + 1;
+        }
+    }
+
+    print("# Campaign dossier — hostile auth sources (Contabo auth.log)");
+    print("Collected: " + ts + " total_hostile_lines=" + str_format("{}", total) + " distinct_sources=" + str_format("{}", len(keys)));
+    let mut js_srcs = "";
+    let mut asn_attempts = map_new();
+    let mut idx = 0;
+    for src in ranked {
+        idx = idx + 1;
+        run_cmd("timeout 10 dig @1.1.1.1 +time=3 +tries=1 +short TXT " + reverse_ipv4(src) + ".origin.asn.cymru.com > " + dir + "/cymru_" + str_format("{}", idx) + ".txt 2>/dev/null; true");
+        let origin = str_trim(read_all(dir + "/cymru_" + str_format("{}", idx) + ".txt"));
+        let mut asn = "";
+        let mut prefix = "";
+        let mut asn_org = "";
+        if str_len(origin) > 0 {
+            let fields = str_split(str_replace(origin, "\"", ""), "|");
+            if len(fields) >= 2 { asn = str_trim(fields[0]); prefix = str_trim(fields[1]); }
+            run_cmd("timeout 10 dig @1.1.1.1 +time=3 +tries=1 +short TXT AS" + asn + ".asn.cymru.com > " + dir + "/cymru_asn_" + str_format("{}", idx) + ".txt 2>/dev/null; true");
+            let afields = str_split(str_replace(str_trim(read_all(dir + "/cymru_asn_" + str_format("{}", idx) + ".txt")), "\"", ""), "|");
+            if len(afields) >= 5 { asn_org = str_trim(afields[4]); }
+        }
+        let mut ucount = 0;
+        for uk in map_keys(users) {
+            if str_starts_with(uk, src + "|") { ucount = ucount + 1; }
+        }
+        let att = map_int(attempts, src);
+        if str_len(asn) > 0 {
+            if map_has(asn_attempts, asn) { map_set(asn_attempts, asn, map_int(asn_attempts, asn) + att); } else { map_set(asn_attempts, asn, att); }
+        }
+        let mut scanner_i = 0;
+        if is_scanner_org(asn_org) { scanner_i = 1; }
+        print("- " + src + " attempts=" + str_format("{}", att) + " users=" + str_format("{}", ucount) + " first=" + map_str(first_seen, src) + " last=" + map_str(last_seen, src) + " asn=" + asn + " org=" + asn_org + " prefix=" + prefix + " scanner_infra=" + str_format("{}", scanner_i));
+        if idx > 1 { js_srcs = js_srcs + ","; }
+        js_srcs = js_srcs + "{\"src\":\"" + src + "\",\"attempts\":" + str_format("{}", att) + ",\"distinct_users\":" + str_format("{}", ucount) + ",\"first\":\"" + map_str(first_seen, src) + "\",\"last\":\"" + map_str(last_seen, src) + "\",\"asn\":\"" + asn + "\",\"asn_org\":\"" + json_escape(asn_org) + "\",\"prefix\":\"" + prefix + "\",\"scanner_infra\":" + str_format("{}", scanner_i) + "}";
+    }
+    print("## ASN clusters");
+    let mut js_clusters = "";
+    let mut cidx = 0;
+    for a in map_keys(asn_attempts) {
+        cidx = cidx + 1;
+        print("- AS" + a + " attempts=" + str_format("{}", map_int(asn_attempts, a)));
+        if cidx > 1 { js_clusters = js_clusters + ","; }
+        js_clusters = js_clusters + "{\"asn\":\"" + a + "\",\"attempts\":" + str_format("{}", map_int(asn_attempts, a)) + "}";
+    }
+    let js = "{\"schema\":\"siege-intel/v1\",\"kind\":\"campaign_dossier\",\"ts\":\"" + ts + "\",\"total_hostile_lines\":" + str_format("{}", total) + ",\"distinct_sources\":" + str_format("{}", len(keys)) + ",\"sources\":[" + js_srcs + "],\"asn_clusters\":[" + js_clusters + "],\"dolphin_constructs\":[{\"name\":\"asn-cluster-campaign\",\"rationale\":\"sources sharing an ASN and behavior window form one campaign actor\",\"evidence_refs\":[\"sources\",\"asn_clusters\"]},{\"name\":\"scanner-infra-signature\",\"rationale\":\"measurement ASNs separated from credential-attack actors\",\"evidence_refs\":[\"sources.scanner_infra\"]}]}";
+    let jf = file_open(dir + "/verdict.json", "w");
+    file_write(jf, js);
+    file_close(jf);
+    print("JSON " + js);
+}

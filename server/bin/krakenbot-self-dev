@@ -1,0 +1,1315 @@
+#!/usr/bin/env python3
+"""krakenbot self-development loop (PAPER ONLY).
+
+Nightly (cron 1:30 AM ET, flock, nice/ionice, load guard):
+  0. bus: decision-engine feedback cycle (journal outcomes -> research bus).
+  1. propose: read trading lessons, insights, decision feedback, FP stats,
+     leaderboard, research requests, intel summaries -> <=2 proposals/night
+     from the free AI chain (numbers + code only). Enqueued as CIOS queue jobs
+     (milestone KRAKEN, kind kbot-selfdev; the CIOS worker skips this kind),
+     morder from expected impact.
+  2. code: top pending kbot-selfdev job -> patch from the model, checked
+     against the hard-coded denylist BEFORE apply, applied in a git worktree
+     on branch selfdev/<job> off the bot's local main.
+  3. test: compileall + full bot test suite + the job's new tests.
+  4. validate: walk-forward replay at $100k with fees, candidate code vs
+     incumbent code, 2 data spans x multi-window, overfitting guards; then a
+     >=24 h forward shadow on bars that did not exist at validation time.
+  5. promote: merge to main, semver bump + changelog + tag, restart ONLY via
+     `bin/botctl stop` + `bin/botctl start-paper`, verify PaperGuard; roll back
+     automatically on guard failure, crash, or paper drawdown > threshold
+     within 24 h (`--watch`, cron every 30 min).
+Never edits protected paths, never reads .env or keys, never places orders,
+never opens PRs (krakenbot has no GitHub repo; everything stays local).
+
+  krakenbot-self-dev [--dry-run] [--no-propose] [--no-code] [--watch] [--status]
+"""
+from __future__ import annotations
+
+import argparse
+import compileall  # noqa: F401  (documented dependency; compile runs in the bot venv)
+import difflib
+import fcntl
+import hashlib
+import importlib.machinery
+import importlib.util
+import json
+import os
+import re
+import shutil
+import sqlite3
+import subprocess
+import sys
+import tempfile
+import time
+from datetime import datetime
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+ET = ZoneInfo("America/New_York")
+HOME = Path.home()
+CIOS = Path(os.environ.get("KBSD_CIOS", HOME / "cios"))
+BOT = Path(os.environ.get("KBSD_BOT", CIOS / "krakenbot"))  # Ubuntu: bot lives at /root/cios/krakenbot (was ~/kraken-ai-spot-bot-full-integration-1.0.0 on EC2)
+QDB = CIOS / "queue" / "queue.db"
+CQ_DIR = CIOS / "queue"
+MODEL = CIOS / "bin" / "cios-model"
+REPORT_DRIVE = CIOS / "bin" / "cios-report-drive"
+LOAD_GUARD = CIOS / "bin" / "cios-load-guard"
+PAPER_GUARD = CIOS / "bin" / "cios_paper_guard.py"
+STATE_F = CIOS / "state" / "krakenbot-selfdev.json"
+OUTD = CIOS / "out" / "krakenbot-self-dev"
+WT_ROOT = CIOS / "work" / "krakenbot-selfdev"
+LESSONS_SD = CIOS / "knowledge" / "krakenbot-selfdev-lessons.md"
+JOB_KIND = "kbot-selfdev"
+MAX_PROPOSALS = 2
+MAX_JOBS_PER_NIGHT = 1
+MAX_SHADOWS = 2
+MAX_DIFF_LINES = 400
+MAX_FILES = 6
+TEST_TIMEOUT = 1500
+SHADOW_MIN_S = 24 * 3600
+SHADOW_MAX_S = 7 * 86400
+WATCH_S = 24 * 3600
+DRAWDOWN_ROLLBACK = 0.02  # 2% of paper equity at promotion
+START_WAIT_S = 150
+
+# ------------------------------------------------------------------ SAFETY
+# Hard-coded denylist. Enforced on the raw diff BEFORE `git apply`, and again
+# on the applied index (names + protected-file hashes). Not configurable.
+SELFDEV_GUARD_ALLOWED_PREFIXES = ("krakenbot/", "tests/", "docs/")
+SELFDEV_GUARD_ALLOWED_SUFFIXES = (".py", ".md", ".json")
+SELFDEV_GUARD_PROTECTED_FILES = frozenset({
+    ".env", ".gitignore", "requirements.txt", "VERSION", "CHANGELOG.md", "INSTALL.md",
+    "krakenbot/cli.py",          # live/paper switch (start-live / start-paper)
+    "krakenbot/config.py",       # LIVE_TRADING / EXECUTE_ORDERS / key loading
+    "krakenbot/paper.py",        # PaperGuard
+    "krakenbot/api.py",          # private API, signing, keys
+    "krakenbot/nonce.py",        # private API nonce
+    "krakenbot/execution.py",    # order placement / execution
+    "krakenbot/worker.py",       # live worker path
+    "krakenbot/reconcile.py",    # live account reconcile
+    "krakenbot/risk.py",         # hard limits
+    "krakenbot/evolve/seal.py",  # sealed champion store
+    "krakenbot/bus.py",          # bus schema / secret filters
+    "krakenbot/netfetch.py",     # web fetch robots/size/rate guards
+    "krakenbot/__init__.py",     # version string: bumped only by promote()
+    "tests/test_bus_intel.py",   # guard tests stay as written
+})
+SELFDEV_GUARD_PROTECTED_PREFIXES = ("bin/", "config/", "data/", "backups/", ".git/", ".venv/", ".selfdev/")
+SELFDEV_GUARD_PROTECTED_NAME = re.compile(r"(^|/)\.env|key|secret|wallet|credential|token|passw|nonce|seed|mnemonic", re.I)
+SELFDEV_GUARD_PROTECTED_LINE = re.compile(
+    r"LIVE_TRADING|EXECUTE_ORDERS|execute_orders|start[-_]live|\.live\b|\blive\s*=|PaperGuard|"
+    r"AddOrder|CancelOrder|EditOrder|\.private\(|/0/private|api[_-]?secret|api[_-]?key|KRAKEN_API|"
+    r"\.env\b|dotenv|wallet|private[_-]?key|mnemonic|nonce|Execution\(|from \.execution|from \.api|"
+    r"import execution|Kraken\(|subprocess|os\.system|os\.exec|os\.spawn|\beval\(|\bexec\(|__import__|"
+    r"\bsocket\b|urlopen|urllib|requests\.|http\.client|shutil\.rmtree|os\.remove|unlink\(|hard_limit|"
+    r"SELFDEV_GUARD|PROTECTED", re.I)
+# Safe paper direction: setting a live-trading off-switch to False can only make
+# the bot *less* live, so it is allowed. Fixes the #395 false positive where a
+# patch setting `c.live = False` was refused. check_patch blanks such an
+# assignment out and re-checks, so any OTHER protected token on the same line
+# still refuses.
+SAFE_PAPER_DIRECTION = re.compile(
+    r"(?:\bLIVE_TRADING\b|\bEXECUTE_ORDERS\b|\bexecute_orders\b|\.?\blive\b)\s*=\s*False\b", re.I)
+SECRETISH = re.compile(r"\b(?:ghp_|gho_|github_pat_|gsk_|xai-)[A-Za-z0-9_]{20,}|\bsk-[A-Za-z0-9]{20,}|"
+                       r"-----BEGIN [A-Z ]*PRIVATE KEY|\bAIza[0-9A-Za-z_\-]{30,}")
+# Engines the loop develops, and which files belong to each.
+ENGINE_TARGETS = {
+    "decision": ("krakenbot/paper_worker.py", "krakenbot/signal_filter.py", "krakenbot/paper_policy.py",
+                 "krakenbot/strategies.py", "krakenbot/decision.py", "krakenbot/decision_feedback.py",
+                 "krakenbot/indicators.py", "krakenbot/scanner.py", "krakenbot/paperbook.py"),
+    "research": ("krakenbot/research.py", "krakenbot/replay.py", "krakenbot/research_bus.py",
+                 "krakenbot/webintel.py", "krakenbot/macrointel.py", "krakenbot/evolve/backtest.py",
+                 "krakenbot/evolve/data.py", "krakenbot/evolve/runner.py", "krakenbot/evolve/genome.py",
+                 "krakenbot/evolve/strategy.py"),
+    # reporting / docs: must not change trading replay; merged without a bot restart
+    "tooling": ("krakenbot/paper_report.py", "docs/paper_dca.md", "docs/selfdev.md"),
+}
+
+# files loaded by the running paper process (a change here needs a restart to take effect)
+RUNTIME_FILES = frozenset({"krakenbot/paper_worker.py", "krakenbot/signal_filter.py", "krakenbot/paper_policy.py",
+                           "krakenbot/strategies.py", "krakenbot/indicators.py", "krakenbot/scanner.py",
+                           "krakenbot/paperbook.py", "krakenbot/market.py", "krakenbot/fear_greed.py",
+                           "krakenbot/journal.py"})
+REPORT = []
+
+
+def now_et():
+    return datetime.now(ET)
+
+
+def say(msg):
+    line = now_et().strftime("%Y-%m-%d %H:%M:%S %Z ") + str(msg)
+    REPORT.append(line)
+    print(line, flush=True)
+
+
+def sh(cmd, cwd=None, timeout=600, env=None, inp=None):
+    try:
+        return subprocess.run(cmd, cwd=cwd, text=True, capture_output=True, timeout=timeout, env=env, input=inp)
+    except subprocess.TimeoutExpired as e:
+        return subprocess.CompletedProcess(cmd, 124, e.stdout or "", (e.stderr or "") + "\nTIMEOUT")
+
+
+def git(repo, *a, timeout=300):
+    return sh(["git", "-C", str(repo), *a], timeout=timeout)
+
+
+def safe_env(extra=None):
+    """Minimal environment: no keys, paper flags forced off."""
+    env = {"PATH": "/usr/local/bin:/usr/bin:/bin", "HOME": str(HOME), "LANG": "C.UTF-8",
+           "TZ": "America/New_York", "LIVE_TRADING": "false", "EXECUTE_ORDERS": "false",
+           "KRAKENBOT_RESEARCH_AI": "0", "PYTHONDONTWRITEBYTECODE": "1"}
+    env.update(extra or {})
+    return env
+
+
+def nice(cmd):
+    return ["nice", "-n", "15", "ionice", "-c", "3", *cmd]
+
+
+# ------------------------------------------------------------------ denylist
+def path_problem(p):
+    """Reason a path may not be touched, or None."""
+    if not p or p == "/dev/null":
+        return None
+    if p.startswith("/") or p.startswith("~") or "\\" in p or any(seg in ("..", "") for seg in p.split("/")):
+        return f"unsafe path {p!r}"
+    if p in SELFDEV_GUARD_PROTECTED_FILES:
+        return f"protected file {p}"
+    if p.startswith(SELFDEV_GUARD_PROTECTED_PREFIXES):
+        return f"protected dir {p}"
+    if SELFDEV_GUARD_PROTECTED_NAME.search(p):
+        return f"protected name {p}"
+    if not p.startswith(SELFDEV_GUARD_ALLOWED_PREFIXES):
+        return f"outside allowed dirs {p}"
+    if not p.endswith(SELFDEV_GUARD_ALLOWED_SUFFIXES):
+        return f"file type not allowed {p}"
+    return None
+
+
+def _strip_ab(p):
+    p = p.strip().split("\t")[0]
+    if p.startswith('"'):
+        return "\x00quoted"  # quoted/escaped names are refused
+    return p[2:] if p[:2] in ("a/", "b/") else p
+
+
+def check_patch(diff):
+    """Return (ok, reasons, files). Pure text check; nothing is applied here."""
+    reasons, files = [], set()
+    if not diff or not diff.strip():
+        return False, ["empty patch"], []
+    if SECRETISH.search(diff):
+        reasons.append("secret-like material in patch")
+    lines = diff.splitlines()
+    changed = 0
+    for ln in lines:
+        if ln.startswith("diff --git "):
+            parts = ln.split()
+            for p in parts[2:4]:
+                files.add(_strip_ab(p))
+        elif ln.startswith(("--- ", "+++ ")):
+            files.add(_strip_ab(ln[4:]))
+        elif ln.startswith(("rename from ", "rename to ", "copy from ", "copy to ")):
+            reasons.append("renames/copies are not allowed")
+            files.add(ln.split(" ", 2)[2].strip())
+        elif ln.startswith("deleted file mode"):
+            reasons.append("file deletion is not allowed")
+        elif ln.startswith(("new file mode 120000", "old mode", "new mode")) or "120000" in ln and ln.startswith("index "):
+            reasons.append("mode changes / symlinks are not allowed")
+        elif ln.startswith(("Binary files", "GIT binary patch")):
+            reasons.append("binary patches are not allowed")
+        elif (ln.startswith("+") and not ln.startswith("+++")) or (ln.startswith("-") and not ln.startswith("---")):
+            changed += 1
+            if SELFDEV_GUARD_PROTECTED_LINE.search(ln[1:]):
+                # Safe paper direction: blank out an off-switch set to False
+                # and re-check, so another protected token on the same line
+                # still refuses.
+                scrubbed = SAFE_PAPER_DIRECTION.sub("", ln[1:])
+                if SELFDEV_GUARD_PROTECTED_LINE.search(scrubbed):
+                    reasons.append(f"protected token in changed line: {ln[1:80].strip()!r}")
+    files.discard("/dev/null")
+    if "\x00quoted" in files:
+        reasons.append("quoted file names are not allowed")
+        files.discard("\x00quoted")
+    for f in sorted(files):
+        r = path_problem(f)
+        if r:
+            reasons.append(r)
+    if not files:
+        reasons.append("no files in patch")
+    if len(files) > MAX_FILES:
+        reasons.append(f"too many files ({len(files)})")
+    if changed > MAX_DIFF_LINES:
+        reasons.append(f"diff too large ({changed} lines)")
+    # dedupe, keep order
+    seen, out = set(), []
+    for r in reasons:
+        if r not in seen:
+            seen.add(r); out.append(r)
+    return not out, out, sorted(files)
+
+
+def protected_hashes(tree):
+    out = {}
+    tree = Path(tree)
+    for f in sorted(SELFDEV_GUARD_PROTECTED_FILES):
+        p = tree / f
+        out[f] = hashlib.sha256(p.read_bytes()).hexdigest() if p.is_file() and f != ".env" else None
+    for pre in ("bin/", "config/"):
+        for p in sorted((tree / pre).glob("**/*")):
+            if p.is_file():
+                out[str(p.relative_to(tree))] = hashlib.sha256(p.read_bytes()).hexdigest()
+    return out
+
+
+def verify_applied(wt, base_hashes, allowed_files):
+    """Second check after apply: index names and protected file contents."""
+    r = git(wt, "diff", "--cached", "--name-only", "HEAD")
+    names = [n for n in r.stdout.split() if n]
+    bad = [n for n in names if n not in allowed_files or path_problem(n)]
+    if bad:
+        return False, f"applied files outside the checked patch: {bad}"
+    if protected_hashes(wt) != base_hashes:
+        return False, "a protected file changed after apply"
+    return True, "ok"
+
+
+# ------------------------------------------------------------------ state
+def load_state():
+    try:
+        return json.loads(STATE_F.read_text())
+    except Exception:
+        return {"shadows": [], "promotions": [], "rejected": []}
+
+
+def save_state(st):
+    STATE_F.parent.mkdir(parents=True, exist_ok=True)
+    tmp = STATE_F.with_suffix(".tmp")
+    tmp.write_text(json.dumps(st, indent=1, default=str))
+    tmp.replace(STATE_F)
+
+
+def lesson(text):
+    LESSONS_SD.parent.mkdir(parents=True, exist_ok=True)
+    if not LESSONS_SD.exists():
+        LESSONS_SD.write_text("# krakenbot self-dev lessons (auto)\n\n")
+    with LESSONS_SD.open("a") as fh:
+        fh.write(f"- {now_et():%Y-%m-%d %H:%M %Z}: {text}\n")
+
+
+# ------------------------------------------------------------------ queue
+def qconn():
+    c = sqlite3.connect(str(QDB), timeout=60)
+    c.row_factory = sqlite3.Row
+    return c
+
+
+def cq_mod():
+    sys.path.insert(0, str(CQ_DIR))
+    import cq  # noqa
+    return cq
+
+
+def pending_selfdev_jobs(c):
+    return c.execute("SELECT * FROM jobs WHERE kind=? AND state='pending' AND paused=0 "
+                     "AND (next_try_at IS NULL OR next_try_at<=?) ORDER BY morder, id",
+                     (JOB_KIND, time.time())).fetchall()
+
+
+def existing_titles(c):
+    return {r["title"].lower() for r in c.execute(
+        "SELECT title FROM jobs WHERE milestone='KRAKEN' AND state NOT IN ('done','failed')")}
+
+
+def impact_to_morder(impact):
+    impact = max(0.0, min(1.0, float(impact)))
+    return 100 + int(round((1 - impact) * 100))  # 100 (highest) .. 200; Ariel's #395-407 stay at 0
+
+
+def enqueue(c, prop):
+    cq = cq_mod()
+    spec = {"target": prop["target"], "engine": prop["engine"], "detail": prop["detail"],
+            "expected_impact": prop["impact"], "source": "krakenbot-self-dev",
+            "rules": "PAPER ONLY. Bot repo: local git in the bot dir. Denylist enforced before apply."}
+    jid = cq.add_job(c, prop["title"][:120], size="S", min_model="mid", kind=JOB_KIND, milestone="KRAKEN",
+                     morder=impact_to_morder(prop["impact"]), spec=spec)
+    c.commit()
+    return jid
+
+
+# ------------------------------------------------------------------ model
+def model_call(prompt, timeout=420):
+    if not MODEL.exists():
+        return ""
+    env = {k: v for k, v in os.environ.items()
+           if not re.search(r"kraken|wallet|private_key|api_secret", k, re.I)}
+    env.update(LIVE_TRADING="false", EXECUTE_ORDERS="false")
+    r = sh(nice([str(MODEL)]), timeout=timeout, env=env, inp=prompt)
+    return r.stdout or ""
+
+
+def _read_json(p, default):
+    try:
+        return json.loads(Path(p).read_text())
+    except Exception:
+        return default
+
+
+def bus_latest(topic):
+    db = CIOS / "state" / "kraken-bus" / "bus.db"
+    if not db.exists():
+        return None
+    try:
+        c = sqlite3.connect(str(db), timeout=30)
+        r = c.execute("SELECT payload, ts FROM messages WHERE topic=? ORDER BY id DESC LIMIT 1", (topic,)).fetchone()
+        c.close()
+        return {"ts": r[1], "payload": json.loads(r[0])} if r else None
+    except Exception:
+        return None
+
+
+def gather_inputs():
+    st = CIOS / "state"
+    ins = _read_json(st / "trading-insights.json", {})
+    audit = ins.get("signal_audit") or {}
+    lessons = (CIOS / "knowledge" / "trading-lessons.md")
+    fb = bus_latest("decision.feedback")
+    board = _read_json(st / "krakenbot-leaderboard.json", {})
+    req = _read_json(st / "krakenbot-research-requests.json", {})
+    web = bus_latest("research.webintel")
+    mac = bus_latest("research.macro")
+    return {
+        "paper_stats": (ins.get("stats") or {}).get("overall"),
+        "cause_counts": ins.get("cause_counts"),
+        "entry_signals": audit.get("entry_signals"),
+        "components": audit.get("components"),
+        "worst_conditions": (audit.get("worst_conditions") or [])[:6],
+        "decision_feedback": (fb or {}).get("payload", {}).get("totals"),
+        "signal_outcomes": (fb or {}).get("payload", {}).get("signal_outcomes"),
+        "research_requests": (req.get("requests") or [])[:6],
+        "leaderboard_incumbent": board.get("incumbent"),
+        "leaderboard_top": [{k: e.get(k) for k in ("id", "score", "trades", "win_rate", "why")}
+                            for e in (board.get("entries") or [])[:3]],
+        "macro_regime": (mac or {}).get("payload", {}).get("regime"),
+        "webintel_market": (web or {}).get("payload", {}).get("market"),
+        "lessons_tail": lessons.read_text(errors="replace")[-2500:] if lessons.exists() else "",
+    }
+
+
+def _scrub(obj, limit=9000):
+    s = json.dumps(obj, default=str)
+    s = SECRETISH.sub("[x]", s)
+    return s[:limit]
+
+
+def fallback_proposals(inp):
+    """Deterministic proposals from data, used when the model gives nothing usable."""
+    out = []
+    for r in inp.get("research_requests") or []:
+        area = r.get("area", "")
+        if area.startswith("signal:"):
+            sig = area.split(":", 1)[1]
+            out.append({"title": f"[KRAKEN SD] Gate weak entry signal '{sig}' by realized precision",
+                        "engine": "decision", "target": "krakenbot/signal_filter.py",
+                        "detail": f"Decision feedback: {r.get('reason')}. Add a block-only gate in SignalFilter that "
+                                  f"rejects entries whose only support is '{sig}' unless another component agrees; "
+                                  "params with defaults that keep current behaviour when disabled; add tests.",
+                        "impact": min(0.9, 0.4 + float(r.get("priority", 0)) / 2)})
+        elif area.startswith("regime:"):
+            out.append({"title": f"[KRAKEN SD] Regime-aware entry threshold for {area.split(':', 1)[1]}",
+                        "engine": "decision", "target": "krakenbot/signal_filter.py",
+                        "detail": f"Decision feedback: {r.get('reason')}. Raise the entry edge requirement in this "
+                                  "regime (block-only, parameterised, tests).", "impact": 0.5})
+    es = inp.get("entry_signals") or {}
+    if es.get("fp_rate", 0) > 0.6:
+        out.append({"title": "[KRAKEN SD] Research: per-hour and per-regime FP buckets as candidate genes",
+                    "engine": "research", "target": "krakenbot/research.py",
+                    "detail": f"Entry FP rate {es.get('fp_rate')}. Let lesson_variants add filter genes for the worst "
+                              "audit buckets and validate them walk-forward; add tests.", "impact": 0.45})
+    return out
+
+
+def propose(dry=False, c=None):
+    inp = gather_inputs()
+    prompt = (
+        "You improve a long-only crypto PAPER trading bot (Python). Propose at most 2 small, testable code "
+        "changes to its decision engine (entry/exit logic, signal weighting, regime gating) or its research "
+        "engine (candidate generation, validation, features). Use ONLY the numbers below. Never propose "
+        "changes to live trading, order execution, API keys, PaperGuard, hard risk limits or config files.\n"
+        f"Allowed decision targets: {list(ENGINE_TARGETS['decision'])}\n"
+        f"Allowed research targets: {list(ENGINE_TARGETS['research'])}\n"
+        "Reply with ONLY a JSON list: [{\"title\": str, \"engine\": \"decision\"|\"research\", \"target\": str, "
+        "\"detail\": str (<=600 chars, concrete), \"expected_impact\": 0..1, \"rationale\": str}]\n"
+        "DATA:\n" + _scrub(inp))
+    txt = model_call(prompt, timeout=300)
+    props = []
+    try:
+        i, k = txt.find("["), txt.rfind("]")
+        items = json.loads(txt[i:k + 1]) if i >= 0 and k > i else []
+    except Exception:
+        items = []
+    for it in items if isinstance(items, list) else []:
+        if not isinstance(it, dict):
+            continue
+        eng = it.get("engine")
+        tgt = str(it.get("target") or "").strip()
+        if eng not in ENGINE_TARGETS or tgt not in ENGINE_TARGETS[eng] or path_problem(tgt):
+            continue
+        try:
+            imp = max(0.0, min(1.0, float(it.get("expected_impact", 0.3))))
+        except Exception:
+            imp = 0.3
+        title = re.sub(r"\s+", " ", str(it.get("title") or ""))[:100].strip()
+        detail = SECRETISH.sub("", re.sub(r"\s+", " ", str(it.get("detail") or ""))[:600])
+        if not title or not detail:
+            continue
+        props.append({"title": "[KRAKEN SD] " + title.replace("[KRAKEN SD] ", ""), "engine": eng,
+                      "target": tgt, "detail": detail, "impact": imp, "by": "model"})
+    if not props:
+        props = [dict(p, by="fallback") for p in fallback_proposals(inp)]
+    # data-driven impact adjustment: boost proposals that answer an open research request
+    reqs = " ".join(r.get("area", "") for r in inp.get("research_requests") or []).lower()
+    for p in props:
+        words = set(re.findall(r"[a-z_]{4,}", p["title"].lower() + " " + p["detail"].lower()))
+        if any(w in reqs for w in words):
+            p["impact"] = round(min(1.0, p["impact"] + 0.15), 3)
+    props.sort(key=lambda p: -p["impact"])
+    titles = existing_titles(c) if c is not None else set()
+    out = [p for p in props if p["title"].lower() not in titles][:MAX_PROPOSALS]
+    for p in out:
+        if dry or c is None:
+            say(f"propose (dry): [{p['engine']}] {p['title']} -> {p['target']} impact {p['impact']} ({p['by']})")
+        else:
+            p["job"] = enqueue(c, p)
+            say(f"propose: queued #{p['job']} [{p['engine']}] {p['title']} impact {p['impact']} ({p['by']})")
+    if not out:
+        say("propose: no new proposals")
+    return out
+
+
+# ------------------------------------------------------------------ code
+def ensure_repo():
+    if not (BOT / ".git").exists():
+        say("bot repo missing; init + baseline commit")
+        git(BOT, "init", "-q", "-b", "main")
+        git(BOT, "config", "user.name", "krakenbot-self-dev")
+        git(BOT, "config", "user.email", "krakenbot-self-dev@localhost")
+        git(BOT, "add", "-A")
+        git(BOT, "commit", "-q", "-m", "baseline before self-dev")
+    return git(BOT, "rev-parse", "HEAD").stdout.strip()
+
+
+def bot_dirty():
+    r = git(BOT, "status", "--porcelain", "--untracked-files=no")
+    return r.stdout.strip()
+
+
+def make_worktree(name):
+    WT_ROOT.mkdir(parents=True, exist_ok=True)
+    wt = WT_ROOT / name
+    if wt.exists():
+        git(BOT, "worktree", "remove", "--force", str(wt))
+        shutil.rmtree(wt, ignore_errors=True)
+    git(BOT, "worktree", "prune")
+    br = f"selfdev/{name}"
+    git(BOT, "branch", "-D", br)
+    r = git(BOT, "worktree", "add", "-q", "-b", br, str(wt), "main")
+    if r.returncode:
+        raise RuntimeError("worktree add failed: " + r.stderr[-300:])
+    return wt, br
+
+
+def drop_worktree(wt, br, keep_branch=False):
+    git(BOT, "worktree", "remove", "--force", str(wt))
+    shutil.rmtree(wt, ignore_errors=True)
+    git(BOT, "worktree", "prune")
+    if not keep_branch:
+        git(BOT, "branch", "-D", br)
+
+
+def extract_patch(txt, target, wt):
+    m = re.search(r"```(?:diff|patch)?\s*\n(.*?)```", txt, re.S)
+    body = m.group(1) if m and ("--- " in m.group(1) or "diff --git" in m.group(1)) else txt
+    i = min([x for x in (body.find("diff --git"), body.find("--- a/")) if x >= 0] or [-1])
+    if i >= 0:
+        return body[i:].rstrip() + "\n"
+    # full-file fallback for the single target
+    m = re.search(r"```python\s*\n(.*?)```", txt, re.S)
+    tp = Path(wt) / target
+    if m and tp.exists():
+        old = tp.read_text().splitlines(keepends=True)
+        new = m.group(1).splitlines(keepends=True)
+        if len(new) >= 0.6 * len(old):
+            return "".join(difflib.unified_diff(old, new, f"a/{target}", f"b/{target}"))
+    return ""
+
+
+def apply_ladder(wt, patch):
+    pf = Path(wt) / ".selfdev.patch"
+    pf.write_text(patch)
+    try:
+        for args in (["apply", "--index"], ["apply", "--index", "--3way"],
+                     ["apply", "--index", "--recount", "--ignore-whitespace"]):
+            r = git(wt, *args, str(pf))
+            if r.returncode == 0:
+                return True, " ".join(args)
+            git(wt, "reset", "-q", "--hard", "HEAD")
+        return False, (r.stderr or r.stdout)[-400:]
+    finally:
+        pf.unlink(missing_ok=True)
+
+
+FULL_FILE_LIMIT = 13000
+
+
+def test_name(job):
+    slug = re.sub(r"[^a-z0-9]+", "_", job["title"].lower().replace("[kraken sd]", ""))[:30].strip("_")
+    return f"tests/test_sd_{slug or 'change'}.py"
+
+
+def code_prompt(job, spec, wt, err=""):
+    """Compact edit-block format: free models cap output near 2k tokens, so never ask for whole files."""
+    tgt = spec["target"]
+    tp = Path(wt) / tgt
+    src = tp.read_text(errors="replace") if tp.exists() else ""
+    tests = sorted(p.name for p in (Path(wt) / "tests").glob("test_*.py"))
+    tname = test_name(job)
+    if tgt.endswith(".md"):
+        return (
+            "Write a concise design document (markdown, under 120 lines) for a long-only crypto PAPER trading bot.\n"
+            f"TASK: {job['title']}\nDETAIL: {spec.get('detail', '')}\n"
+            "Never describe live trading, order execution, keys or .env. Reply with ONLY:\n"
+            f"### FILE: {tgt}\n```markdown\n<document>\n```\n"
+            + (f"PREVIOUS ATTEMPT FAILED: {err[:500]}\n" if err else "")
+            + (f"--- current {tgt} ---\n{src[:8000]}\n" if src else "")), "doc"
+    if not src:
+        return (
+            "You add a NEW module to a long-only crypto PAPER trading bot (Python 3.9, pytest, package krakenbot).\n"
+            f"TASK: {job['title']}\nDETAIL: {spec.get('detail', '')}\nNEW FILE: {tgt}\n"
+            "RULES: pure Python, no network, subprocess, eval, file deletion; never mention live trading, order "
+            "execution, keys or .env; keep it under 150 lines with small pure functions and defaults.\n"
+            f"Existing modules: {sorted(p.name for p in (Path(wt) / 'krakenbot').glob('*.py'))}\n"
+            "Reply with ONLY these two blocks:\n"
+            f"### FILE: {tgt}\n```python\n<module>\n```\n"
+            f"### FILE: {tname}\n```python\n<a short offline pytest file, under 60 lines>\n```\n"
+            + (f"PREVIOUS ATTEMPT FAILED: {err[:800]}\n" if err else "")), "new"
+    return (
+        "You improve a long-only crypto PAPER trading bot (Python 3.9, pytest).\n"
+        f"TASK: {job['title']}\nDETAIL: {spec.get('detail', '')}\nTARGET FILE: {tgt}\n"
+        "RULES: change only the target file and add one new test file; no network, subprocess, eval, file "
+        "deletion; never mention live trading, order execution, keys or .env. New behaviour must be "
+        "parameterised with defaults; keep public names and signatures; keep the change SMALL.\n"
+        f"Existing tests: {tests}\n"
+        "Reply in EXACTLY this format and nothing else (SEARCH text must be copied exactly from the file and be unique):\n"
+        f"### EDIT: {tgt}\n<<<<<<< SEARCH\n<exact existing lines>\n=======\n<replacement lines>\n>>>>>>> REPLACE\n"
+        "(repeat EDIT blocks as needed, at most 6)\n"
+        f"### FILE: {tname}\n```python\n<a short offline pytest file, under 60 lines>\n```\n"
+        + (f"PREVIOUS ATTEMPT FAILED: {err[:800]}\n" if err else "")
+        + f"--- current {tgt} ---\n{src[:16000]}\n"), "edits"
+
+
+def test_only_prompt(job, spec, new_src):
+    return (
+        "Write a short offline pytest file (under 60 lines, Python 3.9) for this change to a PAPER trading bot "
+        f"module {spec['target']} (import it from the krakenbot package). TASK: {job['title']}.\n"
+        f"Reply with ONLY:\n### FILE: {test_name(job)}\n```python\n<code>\n```\n--- module ---\n{new_src[:12000]}\n")
+
+
+EDIT_RE = re.compile(r"###\s*EDIT:\s*([^\s`]+)\s*\n(.*?)(?=^###\s*(?:EDIT|FILE):|\Z)", re.S | re.M)
+BLOCK_RE = re.compile(r"<<<<<<< SEARCH\n(.*?)\n=======\n(.*?)\n?>>>>>>> REPLACE", re.S)
+
+
+def apply_edits(text, blocks):
+    for old, new in blocks:
+        if old and text.count(old) == 1:
+            text = text.replace(old, new, 1)
+            continue
+        # tolerant match: same lines ignoring trailing whitespace
+        lines = text.split("\n")
+        ol = [x.rstrip() for x in old.split("\n")]
+        hits = [i for i in range(len(lines) - len(ol) + 1) if [x.rstrip() for x in lines[i:i + len(ol)]] == ol]
+        if len(hits) != 1:
+            raise ValueError(f"SEARCH block not found exactly once: {old[:80]!r}")
+        i = hits[0]
+        lines[i:i + len(ol)] = new.split("\n")
+        text = "\n".join(lines)
+    return text
+
+
+def _diff(path, old_text, new_text):
+    old = old_text.splitlines(keepends=True) if old_text is not None else []
+    new = new_text.splitlines(keepends=True)
+    if new and not new[-1].endswith("\n"):
+        new[-1] += "\n"
+    if old and not old[-1].endswith("\n"):
+        old[-1] += "\n"
+    if old == new:
+        return ""
+    d = "".join(difflib.unified_diff(old, new, f"a/{path}" if old_text is not None else "/dev/null", f"b/{path}"))
+    return f"diff --git a/{path} b/{path}\n" + ("" if old_text is not None else "new file mode 100644\n") + d
+
+
+def edits_to_patch(txt, wt):
+    """### EDIT blocks + ### FILE blocks -> exact unified diff built locally. Raises on bad SEARCH."""
+    out, edited = [], {}
+    for m in EDIT_RE.finditer(txt):
+        path = m.group(1).strip()
+        if path_problem(path):
+            out.append(f"diff --git a/{path} b/{path}\n--- a/{path}\n+++ b/{path}\n")  # forces denylist refusal
+            continue
+        fp = Path(wt) / path
+        cur = edited.get(path, fp.read_text() if fp.exists() else None)
+        if cur is None:
+            raise ValueError(f"EDIT for missing file {path}")
+        edited[path] = apply_edits(cur, BLOCK_RE.findall(m.group(2)))
+    for path, new in edited.items():
+        out.append(_diff(path, (Path(wt) / path).read_text(), new))
+    out.append(files_to_patch(txt, wt))
+    return "".join(out), edited
+
+
+def files_to_patch(txt, wt):
+    """### FILE: path + fenced block -> exact unified diff built locally (difflib)."""
+    out = []
+    for m in re.finditer(r"###\s*FILE:\s*([^\s`]+)\s*\n```[a-zA-Z]*\n(.*?)(?:\n```|\Z)", txt, re.S):
+        path, body = m.group(1).strip(), m.group(2)
+        if path.endswith(".py"):
+            try:
+                compile(body, path, "exec")
+            except SyntaxError:
+                continue  # truncated / broken block
+        if path_problem(path):
+            out.append(f"diff --git a/{path} b/{path}\n--- a/{path}\n+++ b/{path}\n")  # forces denylist refusal
+            continue
+        fp = Path(wt) / path
+        old = fp.read_text().splitlines(keepends=True) if fp.exists() else []
+        new = [ln if ln.endswith("\n") else ln + "\n" for ln in (body + "\n").splitlines(keepends=True)]
+        if old == new:
+            continue
+        d = "".join(difflib.unified_diff(old, new, f"a/{path}" if old else "/dev/null", f"b/{path}"))
+        hdr = f"diff --git a/{path} b/{path}\n" + ("" if old else "new file mode 100644\n")
+        out.append(hdr + d)
+    return "".join(out)
+
+
+def run_tests(tree, new_tests):
+    py = str(BOT / ".venv" / "bin" / "python")
+    with tempfile.TemporaryDirectory(prefix="kbsd-test-") as td:
+        env = safe_env({"PYTHONPATH": str(tree), "KRAKEN_BUS_DIR": td + "/bus", "KRAKEN_INTEL_DIR": td + "/intel",
+                        "CIOS_STATE": td + "/state", "CIOS_KNOWLEDGE": td + "/kn", "CIOS_BACKUPS": td + "/bk"})
+        r = sh(nice([py, "-m", "compileall", "-q", "krakenbot", "tests"]), cwd=tree, timeout=300, env=env)
+        if r.returncode:
+            return False, "compileall failed: " + (r.stdout + r.stderr)[-600:]
+        for t in new_tests:
+            r = sh(nice([py, "-m", "pytest", "-q", "-x", t]), cwd=tree, timeout=600, env=env)
+            if r.returncode:
+                return False, f"new test {t} failed: " + (r.stdout + r.stderr)[-800:]
+        r = sh(nice([py, "-m", "pytest", "-q", "-x", "-p", "no:cacheprovider"]), cwd=tree, timeout=TEST_TIMEOUT, env=env)
+        if r.returncode:
+            return False, "bot test suite failed: " + (r.stdout + r.stderr)[-800:]
+        tail = (r.stdout.strip().splitlines() or [""])[-1]
+        return True, tail
+
+
+# ------------------------------------------------------------------ validate
+VALIDATE_SNIPPET = r"""
+import json, sys, time
+from krakenbot import research as R
+spans = json.loads(sys.argv[1]); start = float(sys.argv[2]) if len(sys.argv) > 2 else 0.0
+inc = R.incumbent(); mins = R._read_json(R.MINS, {})
+out = {}
+for days, n in spans:
+    feats, closes, slip = R.load_data(days=days)
+    if start:
+        feats = {p: [f for f in v if f["ts"] >= start] for p, v in feats.items()}
+        out[f"fwd"] = R.evaluate(inc, feats, closes, slip, mins)
+        break
+    wins = R.windows(feats, n=n)
+    out[f"{days}d/{n}w"] = R.validate(inc, wins, closes, slip, mins) if wins else None
+print("KBSD_JSON" + json.dumps(out, default=str))
+"""
+SPANS = [(7, 3), (14, 4)]
+
+
+def replay(tree, start=0.0):
+    py = str(BOT / ".venv" / "bin" / "python")
+    env = safe_env({"PYTHONPATH": str(tree), "KRAKEN_DIR": str(BOT)})  # BOT for data/paper_params + minimums
+    args = [py, "-c", VALIDATE_SNIPPET, json.dumps(SPANS)] + ([str(start)] if start else [])
+    r = sh(["bash", "-c", 'ulimit -v 900000; exec "$@"', "_", *nice(["timeout", "25m", *args])],
+           cwd=str(tree), timeout=1600, env=env)
+    for ln in r.stdout.splitlines():
+        if ln.startswith("KBSD_JSON"):
+            return json.loads(ln[len("KBSD_JSON"):])
+    raise RuntimeError("replay failed: " + (r.stderr or r.stdout)[-500:])
+
+
+def beats(cand, inc):
+    """Overfitting guards; same rules as research.beats, applied per data span."""
+    if not cand or not inc:
+        return False, "no_data"
+    if cand["trades"] < 15:
+        return False, "too_few_trades"
+    if any(w["trades"] < 3 for w in cand["windows"]):
+        return False, "thin_window"
+    better = sum(1 for a, b in zip(cand["windows"], inc["windows"])
+                 if a["total_incl_unrealized"] > b["total_incl_unrealized"])
+    if better < (len(cand["windows"]) + 1) // 2 + (1 if len(cand["windows"]) % 2 == 0 else 0):
+        return False, f"better_in_only_{better}_of_{len(cand['windows'])}_windows"
+    if cand["total"] <= inc["total"]:
+        return False, "not_better_total"
+    if cand["mdd"] > inc["mdd"] * 1.25 + 0.002:
+        return False, "worse_drawdown"
+    return True, "ok"
+
+
+def judge(engine, cand_res, inc_res):
+    verdicts = {k: beats(cand_res.get(k), inc_res.get(k)) for k in inc_res}
+    if all(ok for ok, _ in verdicts.values()):
+        return "better", verdicts
+    same = all(json.dumps(cand_res.get(k), sort_keys=True) == json.dumps(inc_res.get(k), sort_keys=True) for k in inc_res)
+    if same:
+        return "neutral", verdicts  # change does not alter the trading replay (classified by the caller)
+    return "rejected", verdicts
+
+
+def research_smoke(tree):
+    """Research-engine changes must still run a (small) research night end to end."""
+    py = str(BOT / ".venv" / "bin" / "python")
+    with tempfile.TemporaryDirectory(prefix="kbsd-rs-") as td:
+        env = safe_env({"PYTHONPATH": str(tree), "KRAKEN_DIR": str(tree), "CIOS_STATE": td,
+                        "CIOS_KNOWLEDGE": td, "CIOS_BACKUPS": td, "KRAKEN_BUS_DIR": td + "/bus"})
+        code = ("import json; from krakenbot import research as R; "
+                "s = R.run_research(n_mut=3, n_rand=1, use_ai=False); "
+                "assert isinstance(s, dict) and s.get('status') != 'error'; print('KBSD_OK', json.dumps(s, default=str)[:300])")
+        r = sh(["bash", "-c", 'ulimit -v 900000; exec "$@"', "_", *nice(["timeout", "20m", py, "-c", code])],
+               cwd=str(tree), timeout=1300, env=env)
+        return ("KBSD_OK" in r.stdout), (r.stdout + r.stderr)[-300:]
+
+
+# ------------------------------------------------------------------ job pipeline
+def process_job(job, dry=False, c=None):
+    spec = json.loads(job["spec"] or "{}")
+    engine = spec.get("engine") if spec.get("engine") in ENGINE_TARGETS else next(
+        (e for e, t in ENGINE_TARGETS.items() if spec.get("target") in t), "decision")
+    tgt = spec.get("target", "")
+    say(f"code: #{job['id']} [{engine}] {job['title']} target={tgt}")
+    if path_problem(tgt) or tgt not in ENGINE_TARGETS[engine]:
+        return finish(c, job, "failed", f"target not allowed: {tgt}", dry)
+    name = f"q{job['id']}" + ("-dry" if dry else "")
+    wt, br = make_worktree(name)
+    base_hashes = protected_hashes(wt)
+    result = {"job": job["id"], "branch": br}
+    try:
+        err, ok_patch, files = "", False, []
+        for attempt in range(1, 4):
+            prompt, mode = code_prompt(job, spec, wt, err)
+            txt = model_call(prompt)
+            raw = OUTD / "runs" / f"{now_et():%Y%m%dT%H%M%S}-q{job['id']}-a{attempt}-{mode}.txt"
+            raw.parent.mkdir(parents=True, exist_ok=True)
+            raw.write_text(SECRETISH.sub("[x]", txt)[:200000])
+            try:
+                patch, edited = edits_to_patch(txt, wt)
+            except ValueError as e:
+                err = f"edit blocks did not apply: {e}"
+                say(f"code: attempt {attempt} {err[:200]}")
+                continue
+            new_src = edited.get(tgt)
+            if new_src is None and mode == "new":
+                mm = re.search(r"###\s*FILE:\s*" + re.escape(tgt) + r"\s*\n```[a-zA-Z]*\n(.*?)(?:\n```|\Z)", txt, re.S)
+                new_src = mm.group(1) if mm else None
+            if patch and new_src and not tgt.endswith(".md") and not re.search(r"^\+\+\+ b/tests/test_", patch, re.M):
+                t2 = model_call(test_only_prompt(job, spec, new_src), timeout=300)
+                (raw.with_suffix(".tests.txt")).write_text(SECRETISH.sub("[x]", t2)[:100000])
+                patch += files_to_patch(t2, wt)
+            if not patch:
+                patch = extract_patch(txt, tgt, wt)
+            ok, reasons, files = check_patch(patch)
+            if not ok:
+                err = "denylist/format: " + "; ".join(reasons)
+                say(f"code: attempt {attempt} patch refused BEFORE apply: {err[:300]}")
+                if any("protected" in r or "secret" in r or "unsafe" in r for r in reasons):
+                    break  # never retry around the denylist
+                continue
+            new_tests = [f for f in files if f.startswith("tests/test_") and f.endswith(".py")]
+            if not new_tests and not all(f.endswith(".md") for f in files):
+                err = "patch adds no tests (tests/test_*.py required)"
+                say(f"code: attempt {attempt} {err}")
+                continue
+            applied, how = apply_ladder(wt, patch)
+            if not applied:
+                err = "git apply failed: " + how
+                say(f"code: attempt {attempt} {err[:200]}")
+                continue
+            vok, vmsg = verify_applied(wt, base_hashes, set(files))
+            if not vok:
+                git(wt, "reset", "-q", "--hard", "HEAD")
+                err = vmsg
+                say(f"code: post-apply check refused: {vmsg}")
+                break
+            tok, tmsg = run_tests(wt, new_tests)
+            if not tok:
+                git(wt, "reset", "-q", "--hard", "HEAD")
+                err = tmsg
+                say(f"test: attempt {attempt} failed: {tmsg[-300:]}")
+                continue
+            say(f"test: compileall + suite ok ({tmsg}); applied via `git {how}`")
+            ok_patch = True
+            break
+        if not ok_patch:
+            return finish(c, job, "failed", err[:500], dry, wt=wt, br=br)
+        git(wt, "commit", "-q", "-m", f"selfdev #{job['id']}: {job['title'][:70]}\n\nfiles: {', '.join(files)}")
+        sha = git(wt, "rev-parse", "HEAD").stdout.strip()
+        # validate: candidate code vs incumbent code on the same data
+        inc_res = replay(BOT)
+        cand_res = replay(wt)
+        verdict, detail = judge(engine, cand_res, inc_res)
+        runtime = [f for f in files if f in RUNTIME_FILES]
+        if verdict == "neutral" and engine == "decision" and runtime:
+            # replay cannot see this code path (e.g. paper_worker); evidence comes from the live PAPER run:
+            # promote with restart + 24 h watch (guard / crash / drawdown -> auto-rollback)
+            verdict = "runtime"
+        if verdict == "neutral":
+            sok, smsg = research_smoke(wt)
+            if not sok:
+                verdict = "rejected"
+                detail["research_smoke"] = (False, smsg)
+        say(f"validate: {verdict} " + json.dumps({k: v for k, v in detail.items()}, default=str)[:400])
+        result.update(verdict=verdict, inc=inc_res, cand=cand_res, sha=sha)
+        if verdict == "rejected":
+            return finish(c, job, "failed", "walk-forward not better: " + json.dumps(detail, default=str)[:300],
+                          dry, wt=wt, br=br, result=result)
+        if dry:
+            say(f"dry-run: would {'merge now (no restart)' if verdict == 'neutral' else 'promote with restart + 24 h watch' if verdict == 'runtime' else 'shadow for >=24 h, then promote'} {br}@{sha[:8]}")
+            return finish(c, job, "dry", "dry run complete", dry, wt=wt, br=br, result=result)
+        if verdict == "neutral":
+            # research/tooling change with identical trading replay: merge now, patch bump, no bot restart
+            drop_worktree(wt, br, keep_branch=True)
+            s = {"job": job["id"], "branch": br, "sha": sha, "engine": engine, "title": job["title"], "files": files,
+                 "validation": cand_res}
+            res = promote(s, restart_bot=False)
+            git(BOT, "branch", "-D", br)
+            if res.get("ok"):
+                cq_mod().set_state(c, job["id"], "done", result=f"merged {res['version']} (no restart: {engine})")
+                c.commit()
+                lesson(f"#{job['id']} merged {res['version']} ({engine}, replay unchanged)")
+            else:
+                cq_mod().set_state(c, job["id"], "failed", result=f"merge failed: {res.get('why')}"[:500]); c.commit()
+            return dict(result, state="done" if res.get("ok") else "failed")
+        if verdict == "runtime":
+            drop_worktree(wt, br, keep_branch=True)
+            s = {"job": job["id"], "branch": br, "sha": sha, "engine": engine, "title": job["title"], "files": files,
+                 "validation": cand_res}
+            res = promote(s)
+            git(BOT, "branch", "-D", br)
+            st_ = "done" if res.get("ok") else "failed"
+            cq_mod().set_state(c, job["id"], st_, result=(f"promoted {res.get('version')} (runtime change; 24 h watch)"
+                                                         if res.get("ok") else f"promotion failed: {res.get('why')}")[:500])
+            c.commit()
+            lesson(f"#{job['id']} runtime promotion {res.get('version')}: {'ok' if res.get('ok') else res.get('why')}")
+            return dict(result, state=st_)
+        st = load_state()
+        st["shadows"].append({"job": job["id"], "branch": br, "sha": sha, "engine": engine, "title": job["title"],
+                              "files": files, "nominated_ts": time.time(), "validation": cand_res,
+                              "incumbent_validation": inc_res, "base": git(BOT, "rev-parse", "main").stdout.strip()})
+        save_state(st)
+        drop_worktree(wt, br, keep_branch=True)
+        cq_mod().set_state(c, job["id"], "review", result=f"shadowing {br}@{sha[:8]} (>=24h forward replay)")
+        c.commit()
+        return result
+    except Exception as e:
+        say(f"code: error {type(e).__name__}: {str(e)[:300]}")
+        return finish(c, job, "failed", f"{type(e).__name__}: {str(e)[:300]}", dry, wt=wt, br=br)
+
+
+def finish(c, job, state, msg, dry, wt=None, br=None, result=None):
+    if wt is not None:
+        drop_worktree(wt, br)
+    if not dry and c is not None:
+        cq = cq_mod()
+        if state == "failed":
+            att = (job["attempts"] or 0) + 1
+            if att < 3 and not re.search(r"protected|secret|unsafe|not allowed", msg):
+                cq.set_state(c, job["id"], "pending", attempts=att, next_try_at=time.time() + 86400 * att,
+                             result=msg[:500])
+            else:
+                cq.set_state(c, job["id"], "failed", attempts=att, result=msg[:500])
+        c.commit()
+        lesson(f"#{job['id']} {state}: {msg[:200]}")
+    say(f"job #{job['id']} -> {state}: {msg[:200]}")
+    r = dict(result or {}, job=job["id"], state=state, msg=msg)
+    return r
+
+
+# ------------------------------------------------------------------ shadow + promote
+def check_shadows(dry=False, c=None):
+    st = load_state()
+    keep, promoted = [], None
+    for s in st.get("shadows", []):
+        age = time.time() - s["nominated_ts"]
+        if age > SHADOW_MAX_S:
+            say(f"shadow #{s['job']} expired after 7 days")
+            continue
+        if age < SHADOW_MIN_S or promoted:
+            keep.append(s)
+            continue
+        wt, br = WT_ROOT / f"shadow-{s['job']}", s["branch"]
+        git(BOT, "worktree", "prune")
+        if wt.exists():
+            git(BOT, "worktree", "remove", "--force", str(wt))
+        r = git(BOT, "worktree", "add", "-q", str(wt), s["sha"])
+        if r.returncode:
+            say(f"shadow #{s['job']}: cannot check out {s['sha'][:8]}")
+            continue
+        try:
+            inc = replay(BOT, start=s["nominated_ts"]).get("fwd")
+            cand = replay(wt, start=s["nominated_ts"]).get("fwd")
+        finally:
+            git(BOT, "worktree", "remove", "--force", str(wt))
+        ok = (cand and inc and cand["total_incl_unrealized"] >= inc["total_incl_unrealized"]
+              and cand["max_drawdown_marked"] <= inc["max_drawdown_marked"] * 1.25 + 0.002)
+        same = json.dumps(cand, sort_keys=True) == json.dumps(inc, sort_keys=True)
+        say(f"shadow #{s['job']} {age / 3600:.0f}h forward: cand {cand and cand['total_incl_unrealized']} "
+            f"vs inc {inc and inc['total_incl_unrealized']} trades {cand and cand['trades']}/{inc and inc['trades']}")
+        if not ok or (same and s["engine"] == "decision"):
+            say(f"shadow #{s['job']} rejected in forward shadow")
+            lesson(f"#{s['job']} rejected in 24h forward shadow")
+            if not dry and c is not None:
+                cq_mod().set_state(c, s["job"], "failed", result="rejected in forward shadow"); c.commit()
+            git(BOT, "branch", "-D", br)
+            continue
+        if dry:
+            say(f"dry-run: would promote #{s['job']}")
+            keep.append(s)
+            continue
+        res = promote(s)
+        if res.get("ok"):
+            promoted = s
+            if c is not None:
+                cq_mod().set_state(c, s["job"], "done", result=f"promoted {res['version']}"); c.commit()
+        else:
+            lesson(f"#{s['job']} promotion failed: {res.get('why')}")
+            if c is not None:
+                cq_mod().set_state(c, s["job"], "failed", result=f"promotion failed: {res.get('why')}"[:500]); c.commit()
+    st = load_state()
+    st["shadows"] = keep
+    save_state(st)
+    return promoted
+
+
+def bump_version(v, kind="minor"):
+    m = re.match(r"^(\d+)\.(\d+)\.(\d+)(.*)$", v.strip())
+    if not m:
+        return "1.2.0-full-integration"
+    a, b, c_, suf = int(m.group(1)), int(m.group(2)), int(m.group(3)), m.group(4)
+    if kind == "patch":
+        return f"{a}.{b}.{c_ + 1}{suf}"
+    return f"{a}.{b + 1}.0{suf}"
+
+
+def paper_equity(bot=None):
+    st = _read_json((bot or BOT) / "data" / "paper_state.json", {})
+    eq = float(st.get("cash") or 0.0)
+    for p in (st.get("positions") or {}).values():
+        px = p.get("mark") or p.get("entry") or 0.0
+        eq += float(p.get("qty") or 0.0) * float(px)
+    return eq
+
+
+def bot_pids(pattern):
+    r = sh(["pgrep", "-f", pattern])
+    return [int(x) for x in r.stdout.split() if x.strip().isdigit()]
+
+
+def load_paper_guard():
+    loader = importlib.machinery.SourceFileLoader("cios_paper_guard_sd", str(PAPER_GUARD))
+    spec = importlib.util.spec_from_loader("cios_paper_guard_sd", loader)
+    mod = importlib.util.module_from_spec(spec)
+    loader.exec_module(mod)
+    return mod
+
+
+def verify_paper(since, want_version, bot=None):
+    """PaperGuard check after a restart. Returns (ok, why, pid)."""
+    bot = bot or BOT
+    if bot_pids("krakenbot.cli start-live"):
+        return False, "a start-live process exists", None
+    pids = bot_pids("krakenbot.cli start-paper")
+    if len(pids) != 1:
+        return False, f"expected 1 start-paper process, found {len(pids)}", None
+    pid = pids[0]
+    pg = load_paper_guard()
+    last = pg.find_last_start(bot / "data" / "journal.jsonl")
+    if not last or float(last.get("ts", 0)) < since - 5:
+        return False, "no START event since restart", pid
+    if last.get("live") or last.get("execute_orders") or last.get("mode") != "paper":
+        return False, "START is not paper", pid
+    if want_version and last.get("version") != want_version:
+        return False, f"START version {last.get('version')} != {want_version}", pid
+    cmd = Path(f"/proc/{pid}/cmdline").read_bytes().replace(b"\0", b" ").decode(errors="replace")
+    ok, inc, _ = pg.evaluate_paper_guard(last, True, cmd, live_procs=[], process_start=pg.process_start_ts(pid))
+    return bool(ok), ("ok" if ok else f"paper guard: {inc}"), pid
+
+
+def restart_paper(want_version, bot=None, verify=None, wait=START_WAIT_S):
+    """Restart ONLY via botctl stop + botctl start-paper, then verify PaperGuard."""
+    bot = bot or BOT
+    verify = verify or verify_paper
+    sh(["./bin/botctl", "stop"], cwd=str(bot), timeout=60)
+    for _ in range(30):
+        if not bot_pids("krakenbot.cli start-paper"):
+            break
+        time.sleep(1)
+    t0 = time.time()
+    r = sh(["./bin/botctl", "start-paper"], cwd=str(bot), timeout=60)
+    say(f"restart: botctl start-paper -> {r.stdout.strip()[:80]}")
+    why, pid = "timeout", None
+    while time.time() - t0 < wait:
+        time.sleep(5)
+        ok, why, pid = verify(t0, want_version, bot)
+        if ok:
+            return True, why, pid
+    return False, why, pid
+
+
+def _commit_all(bot, msg):
+    git(bot, "add", "-A")
+    return git(bot, "commit", "-q", "-m", msg)
+
+
+def write_changelog(bot, version, title, files, note):
+    cl = bot / "CHANGELOG.md"
+    old = cl.read_text() if cl.exists() else "# Changelog\n"
+    head, _, rest = old.partition("\n")
+    entry = (f"\n## {version} ({now_et():%Y-%m-%d}) - paper only, self-dev\n\n- {title}\n"
+             f"- Files: {', '.join(files)}\n- {note}\n")
+    cl.write_text(head + "\n" + entry + rest)
+
+
+def set_version(bot, version):
+    (bot / "VERSION").write_text(version + "\n")
+    init = bot / "krakenbot" / "__init__.py"
+    s = init.read_text()
+    s = re.sub(r"__version__\s*=\s*['\"][^'\"]*['\"]", f"__version__='{version}'", s)
+    init.write_text(s)
+
+
+def promote(s, bot=None, restart=None, run_suite=True, restart_bot=True):
+    bot = bot or BOT
+    restart = restart or restart_paper
+    if bot_dirty_in(bot):
+        return {"ok": False, "why": "bot working tree has uncommitted changes; not merging"}
+    prev_version = (bot / "VERSION").read_text().strip()
+    prev_sha = git(bot, "rev-parse", "HEAD").stdout.strip()
+    prev_tag = "v" + prev_version
+    if git(bot, "rev-parse", "-q", "--verify", f"refs/tags/{prev_tag}").returncode:
+        git(bot, "tag", prev_tag, prev_sha)
+    r = git(bot, "merge", "--no-ff", "-m", f"self-dev merge #{s['job']}: {s['title'][:60]}", s["branch"])
+    if r.returncode:
+        git(bot, "merge", "--abort")
+        return {"ok": False, "why": "merge conflict: " + r.stdout[-200:]}
+    new_version = bump_version(prev_version, "minor" if restart_bot else "patch")
+    set_version(bot, new_version)
+    v = s.get("validation") or {}
+    note = "Walk-forward: " + ", ".join(f"{k} total {x['total']} trades {x['trades']} mdd {x['mdd']}"
+                                        for k, x in v.items() if x)
+    write_changelog(bot, new_version, s["title"], s.get("files", []), note[:400])
+    _commit_all(bot, f"release {new_version} (self-dev #{s['job']})")
+    git(bot, "tag", "v" + new_version)
+    if run_suite:
+        tok, tmsg = run_tests(bot, [])
+        if not tok:
+            rollback_to(bot, prev_sha, prev_version, f"post-merge suite failed: {tmsg[-200:]}", restart=None)
+            return {"ok": False, "why": "post-merge suite failed"}
+    eq0 = paper_equity(bot)
+    if not restart_bot:
+        st = load_state()
+        st.setdefault("promotions", []).append({"job": s["job"], "version": new_version, "prev_version": prev_version,
+                                                "prev_sha": prev_sha, "ts": time.time(), "status": "stable",
+                                                "restart": False})
+        save_state(st)
+        say(f"promote: {new_version} merged without restart ({s.get('engine')}: trading replay unchanged)")
+        return {"ok": True, "version": new_version, "why": "no restart needed"}
+    ok, why, pid = restart(new_version, bot)
+    rec = {"job": s["job"], "version": new_version, "prev_version": prev_version, "prev_sha": prev_sha,
+           "ts": time.time(), "eq0": eq0, "pid": pid, "status": "watching" if ok else "rolled_back"}
+    if not ok:
+        say(f"promote: PaperGuard/start failed after {new_version} ({why}); rolling back")
+        rollback_to(bot, prev_sha, prev_version, f"guard failed after restart: {why}", restart=restart)
+        rec["why"] = why
+    else:
+        say(f"promote: {new_version} live in PAPER (pid {pid}), guard ok; watching 24 h")
+    st = load_state()
+    st.setdefault("promotions", []).append(rec)
+    save_state(st)
+    return {"ok": ok, "version": new_version, "why": why}
+
+
+def bot_dirty_in(bot):
+    return git(bot, "status", "--porcelain", "--untracked-files=no").stdout.strip()
+
+
+def rollback_to(bot, prev_sha, prev_version, why, restart=None):
+    """Restore the tree of prev_sha on main as a new commit (history kept), restart paper."""
+    say(f"ROLLBACK to {prev_version} ({prev_sha[:8]}): {why}")
+    added = git(bot, "diff", "--name-only", "--diff-filter=A", prev_sha, "HEAD").stdout.split()
+    git(bot, "checkout", prev_sha, "--", ".")
+    for f in added:
+        git(bot, "rm", "-q", "-f", "--", f)
+    _commit_all(bot, f"rollback to {prev_version}: {why[:120]}")
+    lesson(f"rollback to {prev_version}: {why[:200]}")
+    res = (True, "no restart", None)
+    if restart is not None:
+        res = restart(prev_version, bot)
+        say(f"rollback restart: guard {'ok' if res[0] else 'FAILED: ' + str(res[1])}")
+    return res
+
+
+def watch(bot=None, restart=None, verify=None):
+    """Every 30 min for 24 h after a promotion: guard, crash, drawdown -> rollback."""
+    bot = bot or BOT
+    verify = verify or verify_paper
+    st = load_state()
+    recs = [r for r in st.get("promotions", []) if r.get("status") == "watching"]
+    if not recs:
+        return "idle"
+    rec = recs[-1]
+    age = time.time() - rec["ts"]
+    if age > WATCH_S:
+        rec["status"] = "stable"
+        save_state(st)
+        say(f"watch: {rec['version']} stable after 24 h")
+        return "stable"
+    why = None
+    live = bot_pids("krakenbot.cli start-live")
+    pids = bot_pids("krakenbot.cli start-paper")
+    if live:
+        why = "start-live process detected"
+    elif not pids:
+        why = "paper bot not running (crash)"
+    elif rec.get("pid") and rec["pid"] not in pids:
+        why = f"paper bot restarted since promotion (pid {rec['pid']} gone: crash)"
+    else:
+        ok, gwhy, _ = verify(rec["ts"] - 3600, rec["version"], bot)
+        if not ok:
+            why = gwhy
+    eq = paper_equity(bot)
+    dd = (rec["eq0"] - eq) / rec["eq0"] if rec.get("eq0") else 0.0
+    if why is None and dd > DRAWDOWN_ROLLBACK:
+        why = f"paper drawdown {dd:.2%} > {DRAWDOWN_ROLLBACK:.0%} since promotion"
+    if why is None:
+        return "ok"
+    rollback_to(bot, rec["prev_sha"], rec["prev_version"], why, restart=restart or restart_paper)
+    st = load_state()
+    for r in st.get("promotions", []):
+        if r.get("ts") == rec["ts"]:
+            r["status"], r["why"] = "rolled_back", why
+    save_state(st)
+    return "rolled_back"
+
+
+# ------------------------------------------------------------------ bus + report
+def bus_decision_cycle():
+    py = str(BOT / ".venv" / "bin" / "python")
+    r = sh(nice(["timeout", "10m", py, "-m", "krakenbot.decision_feedback"]), cwd=str(BOT), timeout=700,
+           env=safe_env({"PYTHONPATH": str(BOT), "KRAKEN_DIR": str(BOT)}))
+    say(f"bus: decision feedback cycle -> {(r.stdout.strip() or r.stderr.strip())[-200:]}")
+
+
+def write_report(dry, upload=True):
+    OUTD.mkdir(parents=True, exist_ok=True)
+    stamp = now_et().strftime("%Y-%m-%d")
+    p = OUTD / f"{stamp}{'-dry-run' if dry else ''}.md"
+    st = load_state()
+    head = [f"# krakenbot self-dev {'DRY RUN ' if dry else ''}{now_et():%Y-%m-%d %H:%M %Z}", "",
+            "PAPER ONLY. Local git in the bot dir; no PRs. Denylist enforced before every patch.", "",
+            f"- Bot version: {(BOT / 'VERSION').read_text().strip()}",
+            f"- Shadows waiting: {len(st.get('shadows', []))}",
+            f"- Promotions: {[(r['version'], r['status']) for r in st.get('promotions', [])][-3:]}", "", "## Log", ""]
+    p.write_text("\n".join(head + [f"    {x}" for x in REPORT]) + "\n")
+    if upload and REPORT_DRIVE.exists():
+        r = sh(nice([str(REPORT_DRIVE), "--add", str(p), "--title",
+                     f"krakenbot self-dev{' dry run' if dry else ''} {stamp}", "--no-ai"]), timeout=600)
+        print(f"report: {p} -> drive rc={r.returncode} {(r.stdout + r.stderr).strip()[-200:]}")
+    return p
+
+
+def load_guard_ok():
+    if not LOAD_GUARD.exists():
+        return True, "no guard"
+    r = sh(["python3", str(LOAD_GUARD)], timeout=30)
+    return r.returncode == 0, r.stdout.strip()[:200]
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("--dry-run", action="store_true")
+    ap.add_argument("--no-propose", action="store_true")
+    ap.add_argument("--no-code", action="store_true")
+    ap.add_argument("--watch", action="store_true")
+    ap.add_argument("--status", action="store_true")
+    ap.add_argument("--job", type=int, help="process this queue job (dry-run: any job id)")
+    ap.add_argument("--no-upload", action="store_true")
+    a = ap.parse_args(argv)
+    os.environ["LIVE_TRADING"] = "false"
+    os.environ["EXECUTE_ORDERS"] = "false"
+    if a.status:
+        print(json.dumps(load_state(), indent=1, default=str)[:4000])
+        return 0
+    lock = open("/tmp/krakenbot-self-dev" + ("-watch" if a.watch else "") + ".lock", "w")
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        print("skip: another krakenbot-self-dev run is active")
+        return 0
+    if a.watch:
+        res = watch()
+        if res not in ("idle", "ok"):
+            write_report(False, upload=not a.no_upload)
+        return 0
+    ok, msg = load_guard_ok()
+    if not ok:
+        say(f"skip: load guard {msg}")
+        return 0
+    say(f"start {'DRY RUN ' if a.dry_run else ''}(paper only) load: {msg}")
+    ensure_repo()
+    c = qconn()
+    try:
+        bus_decision_cycle()
+        props = []
+        # queued kbot-selfdev jobs (e.g. KRAKEN F1-F8, D1-D5, #388-394) run BEFORE any new AI proposals
+        backlog = len(pending_selfdev_jobs(c))
+        if not a.no_propose and (a.dry_run and not backlog):
+            props = propose(dry=True, c=c)
+        if not a.no_code:
+            if a.job:
+                jobs = [c.execute("SELECT * FROM jobs WHERE id=?", (a.job,)).fetchone()]
+            elif len(load_state().get("shadows", [])) >= MAX_SHADOWS:
+                say(f"code: {MAX_SHADOWS} candidates already shadowing; no new job tonight")
+                jobs = []
+            else:
+                jobs = list(pending_selfdev_jobs(c))[:MAX_JOBS_PER_NIGHT]
+            if a.dry_run and not jobs and props:  # dry run codes the top proposal without queueing it
+                p = props[0]
+                jobs = [{"id": 0, "title": p["title"], "attempts": 0,
+                         "spec": json.dumps({"target": p["target"], "engine": p["engine"], "detail": p["detail"]})}]
+            for j in jobs:
+                if j:
+                    process_job(j, dry=a.dry_run, c=c)
+            check_shadows(dry=a.dry_run, c=c)
+        if not a.no_propose and not a.dry_run:
+            backlog = len(pending_selfdev_jobs(c))
+            if backlog < MAX_PROPOSALS:
+                props = propose(dry=False, c=c)
+            else:
+                say(f"propose: skipped, {backlog} queued kbot-selfdev jobs still waiting (queued work first)")
+    finally:
+        c.close()
+    say("done")
+    write_report(a.dry_run, upload=not a.no_upload)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

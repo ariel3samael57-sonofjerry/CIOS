@@ -1,0 +1,69 @@
+// DIMENSION CORE PQC readiness library v1.0 (2026-12-11)
+// Pure scoring over live-config facts (pqc_gather.py). Per-component
+// verdicts: pq-ready / hybrid-partial / classical-exposed, with a
+// harvest-now-decrypt-later (HNDL) flag for persistent ciphertext.
+// Standards baseline: NIST FIPS 203 (ML-KEM), 204 (ML-DSA), 205 (SLH-DSA).
+
+pub fn ssh_kex_verdict(sntrup_first: Int, sntrup_present: Int, mlkem_available: Int) -> String {
+    if mlkem_available == 1 {
+        if sntrup_first == 1 { return "hybrid-partial|mlkem-available-not-yet-pinned"; }
+        return "hybrid-partial|mlkem-available";
+    }
+    if sntrup_first == 1 { return "hybrid-partial|sntrup761-hybrid-preferred-mlkem-pending-openssh"; }
+    if sntrup_present == 1 { return "hybrid-partial|sntrup761-present-not-preferred"; }
+    return "classical-exposed|no-pq-kex";
+}
+
+pub fn ssh_cipher_verdict(aes128: Int, chacha: Int, aes256: Int) -> String {
+    // Symmetric ciphers face Grover only: 256-bit class is PQ-resilient;
+    // 128-bit halves to ~64-bit effective and should be pruned.
+    if aes128 == 1 { return "hybrid-partial|aes128-present-prune-for-grover-margin"; }
+    if chacha == 1 { return "pq-ready|chacha20-poly1305"; }
+    if aes256 == 1 { return "pq-ready|aes256"; }
+    return "classical-exposed|no-strong-symmetric";
+}
+
+pub fn wireguard_verdict(psk_count: Int, peer_count: Int) -> String {
+    // WireGuard Noise handshake = X25519 (Shor-vulnerable). A preshared
+    // key adds a symmetric layer quantum attack does not break; without
+    // PSK, recorded traffic is HNDL-exposed.
+    if psk_count >= peer_count {
+        if peer_count > 0 { return "hybrid-partial|psk-on-all-peers-rosenpass-next"; }
+    }
+    if psk_count > 0 { return "classical-exposed|psk-partial-hndl"; }
+    return "classical-exposed|x25519-only-hndl";
+}
+
+pub fn tls_verdict(openssl_mlkem: Int, hybrid_group: Int, cert_rsa: Int, cert_checked: Int) -> String {
+    if cert_checked == 0 { return "hybrid-partial|cert-unchecked-library-ready"; }
+    if openssl_mlkem == 1 {
+        if hybrid_group == 1 { return "hybrid-partial|mlkem-library-hybrid-group-available-cert-classical"; }
+        return "hybrid-partial|mlkem-library-cert-classical";
+    }
+    return "classical-exposed|no-mlkem-library";
+}
+
+pub fn backup_verdict(rsa_bits: Int, checked: Int) -> String {
+    // RSA key transport of the session key: Shor breaks it regardless of
+    // size; stored ciphertext on HF makes this the sharpest HNDL item.
+    if checked == 0 { return "classical-exposed|unchecked"; }
+    if rsa_bits > 0 { return "classical-exposed|rsa-key-transport-hndl-stored-ciphertext"; }
+    return "hybrid-partial|non-rsa-recipient";
+}
+
+pub fn dnssec_verdict(validation_on: Int, anchor_present: Int) -> String {
+    // Root zone remains RSA/SHA256 ecosystem-wide; PQC DNSSEC is
+    // research-stage. Validation on = best available posture.
+    if validation_on == 1 {
+        if anchor_present == 1 { return "hybrid-partial|validation-on-root-classical-ecosystem"; }
+        return "hybrid-partial|validation-on-anchor-unverified";
+    }
+    return "classical-exposed|validation-off";
+}
+
+pub fn score_of(verdict: String) -> Int {
+    let parts = str_split(verdict, "|");
+    if parts[0] == "pq-ready" { return 2; }
+    if parts[0] == "hybrid-partial" { return 1; }
+    return 0;
+}

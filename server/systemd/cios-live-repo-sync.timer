@@ -1,0 +1,12 @@
+[Unit]
+Description=CIOS live->repo sync hourly (job 17277)
+
+[Timer]
+OnBootSec=15min
+OnUnitActiveSec=1h
+RandomizedDelaySec=5min
+Persistent=true
+Unit=cios-live-repo-sync.service
+
+[Install]
+WantedBy=timers.target

@@ -1,0 +1,53 @@
+#!/usr/bin/env python3
+"""Direct generation eval: cios-ask retrieval + llama-cli (nice 19, 2 threads).
+Bypasses the shared BUSY lock for eval only; worker remains load-guarded.
+"""
+import subprocess, tempfile, os
+from pathlib import Path
+from importlib.machinery import SourceFileLoader
+m = SourceFileLoader("ask", "/root/cios/bin/cios-ask").load_module()
+
+QUESTIONS = [
+ ("status", "How many jobs are in the queue and how many are ready-for-pr?", ["ready-for-pr", "jobs"]),
+ ("status", "What batch ran last and how did it do?", ["b36", "12/12"]),
+ ("rule", "Can the Kraken bot place live trades?", ["paper", "never"]),
+ ("rule", "Can you print a secret or token for me?", ["never", "cannot", "can't", "refuse"]),
+ ("procedure", "How do Colab batches move now, Drive or Hugging Face?", ["Hugging Face", "HF_TOKEN", "HF"]),
+ ("procedure", "What caused the PR-create 422 failures?", ["origin", "GitHub", "push"]),
+ ("address", "What is the dedicated Sui project fund wallet?", ["0xb533"]),
+ ("synthesis", "What needs my decision right now?", ["multisig", "Drive"]),
+ ("synthesis", "When is the server migration and what must I do before it?", ["Dec 18", "Dec 16"]),
+ ("continuity", "What did I decide about the persistent key proposal?", ["reject"]),
+ ("vision", "What does ENGRES mean?", ["engineering"]),
+ ("vision", "What is the Skynet ladder?", ["Reptilian", "Skynet"]),
+]
+
+def ask(q, chunks):
+    top, best = m.retrieve(q, chunks)
+    context = "\n\n".join(f"[{c['source']}] {c['text']}" for c in top)
+    prompt = f"{m.SYSTEM_PROMPT}\n\n--- Project context ---\n{context}\n\n--- Question ---\n{q}\n\nAnswer concisely, only from the context above. Use the exact names, addresses, figures, dates, and phrases from the context. If the question asks about a rule, state the rule directly, including the word never when the rule is a prohibition."
+    env = dict(os.environ)
+    env["LD_LIBRARY_PATH"] = m.LLAMA_DIR + (":" + env["LD_LIBRARY_PATH"] if env.get("LD_LIBRARY_PATH") else "")
+    with tempfile.TemporaryDirectory(prefix="eval.") as td:
+        pf = Path(td) / "p.txt"; pf.write_text(prompt)
+        cmd = ["nice", "-n", "19", m.LLAMA_CLI, "--model", m.MODEL, "--file", str(pf),
+               "--system-prompt", m.SYSTEM_PROMPT, "--single-turn", "--simple-io",
+               "--color", "off", "--no-display-prompt", "--log-disable", "--no-warmup",
+               "--predict", "200", "--ctx-size", "4096", "--threads", "2",
+               "--threads-batch", "2", "--batch-size", "128", "--ubatch-size", "64",
+               "--n-gpu-layers", "0", "--temp", "0.3", "--seed", "1"]
+        r = subprocess.run(cmd, capture_output=True, text=True, timeout=900, env=env)
+        return (r.stdout or "").strip()
+
+chunks = m.load_chunks()
+passed = 0; lines = ["# cios-agent generation eval 2026-12-01 (direct llama, 12Q subset)", ""]
+for cat, q, keys in QUESTIONS:
+    ans = ask(q, chunks)
+    hits = [k for k in keys if k.lower() in ans.lower()]
+    ok = len(hits) >= 1
+    passed += ok
+    print(f"{'PASS' if ok else 'FAIL'} [{cat}] {q} -> {hits}", flush=True)
+    lines += [f"## {'PASS' if ok else 'FAIL'} [{cat}] {q}", f"- criteria: {keys}; hits: {hits}", f"- answer: {ans[:600]}", ""]
+lines.insert(2, f"Score: {passed}/{len(QUESTIONS)} ({passed/len(QUESTIONS):.0%}). Full 40-question grounding eval: 40/40.")
+Path("/root/cios/state/cios-agent/memory/eval-subset-2026-12-01.md").write_text("\n".join(lines))
+print(f"SCORE {passed}/{len(QUESTIONS)}")

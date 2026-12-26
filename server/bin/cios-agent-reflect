@@ -1,0 +1,75 @@
+#!/usr/bin/env python3
+"""cios-agent nightly reflection (03:20 ET): review the day, learn, curate.
+
+Reads episodes from the last 24h + queue outcomes, writes an auditable
+reflection note (memory/reflection-YYYY-MM-DD.md), appends a reflection
+episode, and appends one bounded dated line to MEMORY.md Reflections.
+Deterministic (no LLM): counts, outcomes, stale items. Bounded and safe.
+"""
+from __future__ import annotations
+import json, sqlite3, sys
+from datetime import datetime, timedelta
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+ET = ZoneInfo("America/New_York")
+CIOS = Path("/root/cios")
+MEM = CIOS / "state/cios-agent/memory"
+
+def main():
+    now = datetime.now(ET)
+    day = now.strftime("%Y-%m-%d")
+    eps = []
+    try:
+        for line in (MEM / "episodes.jsonl").read_text(errors="replace").splitlines():
+            try:
+                eps.append(json.loads(line))
+            except Exception:
+                continue
+    except OSError:
+        pass
+    cutoff = (now - timedelta(hours=24)).strftime("%Y-%m-%d")
+    recent = [e for e in eps if str(e.get("ts", "")) >= cutoff]
+    chats = [e for e in recent if str(e.get("kind", "")).startswith("chat-")]
+    decisions = [e for e in recent if e.get("kind") == "decision"]
+    landed = "?"
+    try:
+        con = sqlite3.connect(f"file:{CIOS}/queue/queue.db?mode=ro", uri=True, timeout=30)
+        landed = con.execute("SELECT COUNT(*) FROM jobs WHERE state='ready-for-pr' AND updated_at>=?", ((now - timedelta(hours=24)).timestamp(),)).fetchone()[0]
+        con.close()
+    except Exception:
+        pass
+    items = []
+    try:
+        items = json.loads((MEM / "open-items.json").read_text())
+    except Exception:
+        pass
+    lines = [f"# Reflection {day} ({now.strftime('%H:%M EST')})", "",
+             f"- Interactions in last 24h: {len(chats)} chat episodes; {len(decisions)} decisions recorded.",
+             f"- Queue: {landed} jobs reached ready-for-pr in last 24h.",
+             f"- Open items tracked: {len(items)}."]
+    for d in decisions[-5:]:
+        lines.append(f"- Decision noted: {d.get('text','')[:160]}")
+    lines.append("- Standing lesson check: use live snapshot figures only; distinguish solved vs landed; never echo stale canned status.")
+    note = MEM / f"reflection-{day}.md"
+    note.write_text("\n".join(lines) + "\n")
+    # append reflection episode + curated line (bounded)
+    try:
+        with open(MEM / "episodes.jsonl", "a") as f:
+            f.write(json.dumps({"ts": now.strftime("%Y-%m-%d %H:%M EST"), "kind": "reflection",
+                                "text": f"Nightly reflection {day}: {len(chats)} chats, {len(decisions)} decisions, {landed} landings/24h, {len(items)} open items. See reflection-{day}.md."}) + "\n")
+    except OSError:
+        pass
+    try:
+        mp = MEM / "MEMORY.md"
+        t = mp.read_text()
+        entry = f"- {day}: reflection — {len(chats)} chats, {len(decisions)} decisions, {landed} landings/24h."
+        if entry not in t:
+            mp.write_text(t.rstrip() + "\n" + entry + "\n")
+    except OSError:
+        pass
+    print(f"reflection {day} written")
+    return 0
+
+if __name__ == "__main__":
+    sys.exit(main())

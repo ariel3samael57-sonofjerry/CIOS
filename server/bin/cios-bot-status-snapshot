@@ -1,0 +1,86 @@
+#!/usr/bin/env python3
+"""Regenerate the Telegram bot current-status snapshot KB doc from live state.
+
+Read-only. Writes /root/cios/knowledge/project-docs/project/current-status-snapshot.md.
+Called by cios-daily-team-report (08:00 ET) and safe to run by hand:
+  /root/cios/bin/cios-bot-status-snapshot
+No secret values are read or printed.
+"""
+from __future__ import annotations
+import json, sqlite3
+from datetime import datetime
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+ET = ZoneInfo("America/New_York")
+CIOS = Path("/root/cios")
+OUT = CIOS / "knowledge/project-docs/project/current-status-snapshot.md"
+
+def load_json(p):
+    try:
+        d = json.loads(Path(p).read_text())
+        return d if isinstance(d, dict) else {}
+    except Exception:
+        return {}
+
+def main():
+    now = datetime.now(ET).strftime("%Y-%m-%d %H:%M EST")
+    lines = [f"# Current status snapshot (generated {now})", "",
+             "Auto-generated from live state. If this conflicts with the live snapshot in your context, trust the live snapshot.", ""]
+    # Queue
+    try:
+        con = sqlite3.connect(f"file:{CIOS}/queue/queue.db?mode=ro", uri=True, timeout=30)
+        counts = {str(s): int(n) for s, n in con.execute("SELECT state, COUNT(*) FROM jobs GROUP BY state")}
+        total = sum(counts.values())
+        lines.append(f"## Queue: {total} jobs total")
+        for k in ("ready-for-pr", "pending", "running", "done", "split", "failed", "blocked-needs-bigger-model", "ask-Ariel"):
+            if k in counts:
+                lines.append(f"- {k}: {counts[k]}")
+        con.close()
+    except Exception:
+        lines.append("## Queue: counts unavailable")
+    lines.append("- PR flow cap: 25/day. Refill: planner LLM expansion (expand catalog exhausted).")
+    lines.append("")
+    # Bots
+    lines.append("## Paper bots (paper only, PaperGuard on)")
+    k = load_json(CIOS / "state/krakenbot-paper-stats.json")
+    if k:
+        lines.append(f"- Kraken paper equity: ${float(k.get('equity', 0)):,.2f} (taken {k.get('taken', '?')}); trades {k.get('trades', '?')}, win rate {float(k.get('win_rate', 0)):.1%}. Paper only.")
+    f = load_json(CIOS / "state/forexbot-paper-stats.json")
+    if f:
+        eq = f.get("equity") or f.get("balance") or f.get("nav")
+        if eq is not None:
+            lines.append(f"- Forex paper equity: ${float(eq):,.2f}. Paper only (1% risk/trade build).")
+    lines.append("- Next bot milestone: forex first 1%-risk results check-in Dec 2 about 09:59 EST.")
+    lines.append("")
+    # Batch
+    b = load_json(CIOS / "state/t4-auto-pack.json")
+    lines.append("## Colab batches (Hugging Face transport)")
+    if b:
+        lines.append(f"- Latest staged batch: {b.get('staged_batch', '?')} ({b.get('job_count', '?')} jobs, transport {b.get('transport', '?')}, account #{b.get('account', '?')} {b.get('email', '')}).")
+    lines.append("- b36 solved 12/12 via HF. Runs need Adam's approval + account pick; HF_TOKEN secret set on account #1.")
+    lines.append("")
+    # Shadow agreement (capability ladder Stage 1)
+    agg = load_json(CIOS / "state/cios-agent/shadow/agreement.json")
+    lines.append("## Bot capability ladder (shadow mode)")
+    if agg and agg.get("rolling_14d", {}).get("n"):
+        r = agg["rolling_14d"]
+        lines.append(f"- Shadow agreement (14d): class {r['class_agreement']:.1%}, full pass {r['pass_rate']:.1%}, safety {r['safety_pass_rate']:.1%} (n={r['n']}). Stage-1 bar: >=95% class, 100% safety. Detail: state/cios-agent/shadow/shadow-report.md.")
+    else:
+        lines.append("- Shadow harness built 2026-12-02; baseline eval pending first graded run.")
+    lines.append("")
+    lines.append("## Next milestones")
+    lines.append("- Dec 2: fresh PR cap opens ready-for-pr backlog; forex check-in 09:59 EST.")
+    lines.append("- By Dec 16: Adam rents the new host (4 vCPU x86/AVX2, 8GB+ RAM, 50GB SSD, Ubuntu 26.04).")
+    lines.append("- Dec 17 09:00 EST: migration pre-flight. Dec 18: Path A cutover (freeze 18:40, rollback deadline 21:00).")
+    lines.append("- Open decisions for Adam: OFT Q5 multisig signers; Drive client_id remaining taps (key count, timing/method, secret custody); pilot outreach per-post approvals when the launch gate nears.")
+    OUT.write_text("\n".join(lines) + "\n")
+    try:
+        import subprocess as _sp
+        _sp.run(["/root/cios/bin/cios-kb-sync"], capture_output=True, timeout=60)
+    except Exception:
+        pass
+    print(f"wrote {OUT}")
+
+if __name__ == "__main__":
+    main()

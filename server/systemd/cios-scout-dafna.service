@@ -1,0 +1,7 @@
+[Unit]
+Description=SCOUT COMMANDO (MARINER) codename DAFNA - Recon threat-detection scout patrol
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/root/cios/security/recon-scout/run.sh

@@ -1,0 +1,5 @@
+[Unit]
+Description=CIOS ARP gateway watcher
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 /root/cios/security/detect/arp-watch.py contabo

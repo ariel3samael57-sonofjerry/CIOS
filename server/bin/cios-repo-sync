@@ -96,7 +96,7 @@ def sanitize_remote(repo: Path) -> None:
 
 def worker_running() -> bool:
     r = subprocess.run(["pgrep", "-af", "python3 /home/ec2-user/cios/queue/worker.py"],
-                       capture_output=True, text=True)
+                       capture_output=True, text=True, timeout=5)
     return any("worker.py" in ln and "bash -c" not in ln and "pgrep" not in ln
                for ln in (r.stdout or "").splitlines())
 
@@ -145,11 +145,16 @@ def sync_one(name: str, repo: Path, default_branch: str) -> str:
     elif behind and behind > 0 and dirty:
         notes.append(f"behind {behind} but working tree dirty; not pulled")
     if ahead and ahead > 0 and br == default_branch and not dirty:
-        p = git(repo, "push", "origin", default_branch, extra_env=env, timeout=180)
-        if p.returncode == 0:
-            notes.append(f"pushed {ahead} commit(s) to origin/{default_branch}")
+        sys.path.insert(0, str(Path.home() / "cios/queue"))
+        import pr_hold
+        if pr_hold.is_held():
+            notes.append("pr-hold: not pushing %s commit(s) to origin/%s until %s" % (ahead, default_branch, pr_hold.hold_until_str()))
         else:
-            notes.append("push failed: " + TOKEN_IN_URL.sub(r"\1[REDACTED]@", (p.stderr or "")[-160].replace("\n", " ")))
+            p = git(repo, "push", "origin", default_branch, extra_env=env, timeout=180)
+            if p.returncode == 0:
+                notes.append(f"pushed {ahead} commit(s) to origin/{default_branch}")
+            else:
+                notes.append("push failed: " + TOKEN_IN_URL.sub(r"\1[REDACTED]@", (p.stderr or "")[-160].replace("\n", " ")))
     elif ahead and ahead > 0 and br != default_branch:
         notes.append(f"on {br}, {ahead} commit(s) not in origin/{default_branch} (not auto-pushed)")
     b2, a2 = counts(f"origin/{default_branch}")

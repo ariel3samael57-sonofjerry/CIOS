@@ -1,0 +1,273 @@
+// SEAL SIEGE software-intelligence library v0.1
+// Pure fingerprint -> software identification logic. No I/O, no network.
+// Fingerprint tables derive from public corpora + OSS source study under
+// license (provenance recorded per dossier). Closed-source software is
+// identified only by black-box observational fingerprints (traffic that
+// interacted with CIOS systems, public fingerprint databases, vendor docs).
+// Identification is propose-only intel: it names tooling, never acts.
+
+pub fn parse_int(s: String) -> Int {
+    let mut n = 0;
+    let mut i = 0;
+    let L = str_len(s);
+    while i < L {
+        let b = str_byte(s, i);
+        if b < 48 { return n; }
+        if b > 57 { return n; }
+        n = n * 10 + (b - 48);
+        i = i + 1;
+    }
+    return n;
+}
+
+// JA3 -> "software_id|confidence" (high/medium/low/unknown)
+// 7c1e207b... = zgrab2 default Go TLS (zcrypto), paired with zgrab UA in
+// public honeypot corpora (ELLIO). Rotation set below = zcrypto multi-hello
+// probing (zgrab2 tls module emits many ClientHello variants; same set
+// published for Stretchoid zgrab2 fleets).
+pub fn identify_ja3(h: String) -> String {
+    if h == "7c1e207beb00684bbbe144f1b0abe1d5" { return "zgrab2|high"; }
+    if h == "9460af62ae0af667130bf0d36514f084" { return "zcrypto-tls-prober|high"; }
+    if h == "db8d4ad49cb378fa370b43a61a9b06b6" { return "zcrypto-tls-prober|high"; }
+    if h == "013c30c8ce44c8b27e9ceb2a14db7283" { return "zcrypto-tls-prober|high"; }
+    if h == "03a3ad27040f733ee5c9915e0903d028" { return "zcrypto-tls-prober|high"; }
+    if h == "a96dc3876784813c57d302241e620acd" { return "zcrypto-tls-prober|high"; }
+    if h == "917fde1bf3bcb67f961b77b18d9ee14a" { return "zcrypto-tls-prober|high"; }
+    if h == "7f9ae904ef5a8d37a4028ce5c57bc099" { return "zcrypto-tls-prober|high"; }
+    if h == "006315b3ad276906ff11527f9594e5ba" { return "zcrypto-tls-prober|high"; }
+    if h == "1289771a3fce256d5fb4cb5c95b43ee6" { return "zcrypto-tls-prober|high"; }
+    if h == "e62a5f4d538cbf169c2af71bec2399b4" { return "zcrypto-tls-prober|medium"; }
+    if h == "19e29534fd49dd27d09234e639c4057e" { return "zcrypto-tls-prober|medium"; }
+    if h == "2196848d251b217de8b2c037e356c11d" { return "go-tls-scanner|medium"; }
+    return "unknown|unknown";
+}
+
+pub fn identify_ua(ua: String) -> String {
+    let u = str_lower(ua);
+    if str_contains(u, "zgrab") { return "zgrab2|high"; }
+    if str_contains(u, "palo alto networks") { return "cortex-xpanse|high"; }
+    if str_contains(u, "xpanse") { return "cortex-xpanse|high"; }
+    if str_contains(u, "curl/7.29.0") { return "curl-legacy-ua|medium"; }
+    if str_contains(u, "curl/") { return "curl|medium"; }
+    if str_contains(u, "python-requests") { return "python-requests|high"; }
+    if str_contains(u, "chrome/") { return "chrome-ua|low"; }
+    if str_contains(u, "masscan") { return "masscan|high"; }
+    if str_contains(u, "nmap") { return "nmap|high"; }
+    return "unknown|unknown";
+}
+
+pub fn identify_proto(p: String) -> String {
+    if p == "rdp-x224" { return "rdp-scanner|high"; }
+    if p == "telnet-iac-do-echo" { return "mirai-telnet-prober|high"; }
+    if p == "telnet-bare-connect" { return "telnet-prober|medium"; }
+    if p == "vnc-connect" { return "vnc-scanner|medium"; }
+    if p == "weblogic-t3" { return "weblogic-t3-prober|high"; }
+    return "unknown|unknown";
+}
+
+pub fn identify_path(p: String) -> String {
+    if str_contains(p, "/.git/config") { return "git-config-prober|high"; }
+    if str_contains(p, "/@fs/") { return "vite-fs-exploit-prober|high"; }
+    if str_contains(p, "/@vite/") { return "vite-fs-exploit-prober|high"; }
+    if str_contains(p, "/.env") { return "env-file-prober|high"; }
+    return "unknown|unknown";
+}
+
+// ASN org / rDNS -> scanner platform identification
+pub fn identify_org(s: String) -> String {
+    let o = str_lower(s);
+    if str_contains(o, "scanner.modat.io") { return "modat|high"; }
+    if str_contains(o, "modat") { return "modat|high"; }
+    if str_contains(o, "censys") { return "censys|high"; }
+    if str_contains(o, "stretchoid") { return "stretchoid|high"; }
+    if str_contains(o, "shadowserver") { return "shadowserver|high"; }
+    if str_contains(o, "binaryedge") { return "binaryedge|high"; }
+    if str_contains(o, "palo alto") { return "cortex-xpanse|medium"; }
+    if str_contains(o, "colocrossing") { return "colocrossing-hosting|low"; }
+    if str_contains(o, "hostpapa") { return "colocrossing-hosting|low"; }
+    return "unknown|unknown";
+}
+
+// SSH username dictionary behavior -> brute-force tooling class
+pub fn ssh_dict_class(distinct_users: Int, attempts: Int) -> String {
+    if distinct_users >= 8 { return "ssh-dictionary-bruteforce|high"; }
+    if attempts >= 5 { return "ssh-bruteforce|medium"; }
+    if attempts >= 1 { return "ssh-probe|low"; }
+    return "unknown|unknown";
+}
+
+// Combined per-source confidence from signal agreement.
+// signals: ja3_id, ua_id, org_id as software ids ("" if none)
+// Returns "software_id|confidence"
+pub fn combine(ja3_id: String, ua_id: String, org_id: String) -> String {
+    if str_len(ja3_id) > 0 {
+        if ja3_id == ua_id { return ja3_id + "|high"; }
+        if str_len(ua_id) > 0 { return ja3_id + "|medium"; }
+        return ja3_id + "|medium";
+    }
+    if str_len(ua_id) > 0 { return ua_id + "|medium"; }
+    if str_len(org_id) > 0 { return org_id + "|medium"; }
+    return "unknown|unknown";
+}
+
+// permille coverage: identified*1000/total, 0 if total==0
+pub fn coverage_permille(identified: Int, total: Int) -> Int {
+    if total == 0 { return 0; }
+    return identified * 1000 / total;
+}
+
+pub fn json_escape(s: String) -> String {
+    let a = str_replace(s, "\\", "\\\\");
+    let b = str_replace(a, "\"", "\\\"");
+    let c = str_replace(b, "\n", " ");
+    return c;
+}
+
+// Self-identifying UAs (vendor scanner banners, zgrab) outrank generic
+// TLS-family attribution: the tool names itself.
+pub fn combine2(ja3_id: String, ua_id: String, org_id: String) -> String {
+    if ua_id == "cortex-xpanse" { return "cortex-xpanse|high"; }
+    if ua_id == "zgrab2" { return "zgrab2|high"; }
+    if ua_id == "masscan" { return "masscan|high"; }
+    if ua_id == "nmap" { return "nmap|high"; }
+    return combine(ja3_id, ua_id, org_id);
+}
+
+// Dossier JSON (siege-intel/v1, kind=software_dossier) per family.
+// Provenance: public corpora + OSS study under license; closed-source
+// entries are black-box observational only.
+pub fn dossier_json(fam: String, hits: Int, srcs: Int) -> String {
+    let mut fp = "";
+    let mut beh = "";
+    let mut sig = "";
+    let mut src = "";
+    let mut dol = "";
+    if fam == "zgrab2" {
+        fp = "\"ja3:7c1e207beb00684bbbe144f1b0abe1d5\",\"ja4:t13i1909h2_9dc949149365_97f8aa674fd9\",\"ua:Mozilla/5.0 zgrab/0.x\"";
+        beh = "\"single-request HTTP/TLS service probing across many ports\",\"Go zcrypto TLS stack\"";
+        sig = "\"suricata: ja3.hash 7c1e207beb00684bbbe144f1b0abe1d5\",\"suricata: http.user_agent zgrab\"";
+        src = "\"OSS: zmap/zgrab2 (Apache-2.0) source study\",\"public corpus: ELLIO honeypot JA3/UA pairing\"";
+        dol = "\"fingerprint tls { ja3: 7c1e207beb00684bbbe144f1b0abe1d5 } => tool zgrab2\"";
+    }
+    if fam == "zcrypto-tls-prober" {
+        fp = "\"ja3-set:9460af62,db8d4ad4,013c30c8,03a3ad27,a96dc387,917fde1b,7f9ae904,006315b3,1289771a,e62a5f4d,19e29534\"";
+        beh = "\"rotating ClientHello variants incl legacy TLS versions\",\"NO_SHARED_CIPHER/BAD_KEY_SHARE error elicitation\",\"paired WebLogic T3 and curl-legacy-UA probes\"";
+        sig = "\"suricata: ja3 in zcrypto-rotation-set\",\"behavioral: >=5 distinct JA3 from one src in 60s\"";
+        src = "\"OSS: zmap/zcrypto (Apache-2.0) TLS probing design\",\"public corpus: ELLIO Stretchoid JA3 set publication\"";
+        dol = "\"window 60s: distinct(ja3) >= 5 => tool zcrypto-tls-prober\"";
+    }
+    if fam == "go-tls-scanner" {
+        fp = "\"ja3:2196848d251b217de8b2c037e356c11d\"";
+        beh = "\"Go crypto/tls ClientHello shared by vendor scanners and exploit probers\",\"browser UA spoofing mismatch\"";
+        sig = "\"suricata: ja3.hash 2196848d251b217de8b2c037e356c11d\",\"mismatch: browser UA + go-tls ja3\"";
+        src = "\"OSS: Go crypto/tls (BSD-3) ClientHello construction\",\"observational: shared by Cortex Xpanse UA and .git prober on CIOS canary\"";
+        dol = "\"fingerprint tls { ja3: 2196848d251b217de8b2c037e356c11d } => family go-tls\"";
+    }
+    if fam == "modat" {
+        fp = "\"rdns:*.scanner.modat.io\",\"asn:AS209334 MODAT-01\"";
+        beh = "\"fleet scanning 70+ source IPs in one ASN\",\"multi-day port accumulation 22-168 ports per IP\"";
+        sig = "\"classifier: rdns suffix scanner.modat.io\",\"behavioral: 7d windowed port accumulation >=20 => scan\"";
+        src = "\"public registry: ARIN AS209334\",\"observational: CIOS enrich rDNS oNNN.scanner.modat.io\"";
+        dol = "\"fingerprint net { rdns_suffix: scanner.modat.io } => platform modat\"";
+    }
+    if fam == "censys" {
+        fp = "\"asn:CENSYS-ARIN-01\"";
+        beh = "\"internet-wide service scanning (zgrab2-based platform)\"";
+        sig = "\"classifier: censys ASN/rDNS attribution\"";
+        src = "\"public registry: ARIN Censys allocations\",\"OSS: zgrab2 is Censys-originated (Apache-2.0)\"";
+        dol = "\"fingerprint net { asn_org: censys } => platform censys\"";
+    }
+    if fam == "cortex-xpanse" {
+        fp = "\"ua:Hello from Palo Alto Networks... Cortex-Xpanse\",\"ja3:2196848d251b217de8b2c037e356c11d\"";
+        beh = "\"self-identifying vendor attack-surface scan\"";
+        sig = "\"suricata: http.user_agent Cortex-Xpanse\"";
+        src = "\"closed-source: black-box UA observation + vendor public scan docs only\"";
+        dol = "\"fingerprint http { ua_contains: Cortex-Xpanse } => tool cortex-xpanse\"";
+    }
+    if fam == "rdp-scanner" {
+        fp = "\"proto:rdp-x224 030000130ee0\"";
+        beh = "\"RDP X.224 connection-request probing on 3389\"";
+        sig = "\"suricata: content |03 00 00 13 0e e0| dport 3389\"";
+        src = "\"public protocol spec: MS-RDPBCGR X.224\",\"observational: CIOS canary payload capture\"";
+        dol = "\"fingerprint proto { rdp_x224 } => tool rdp-scanner\"";
+    }
+    if fam == "mirai-telnet-prober" {
+        fp = "\"proto:telnet IAC DO ECHO fffd01\"";
+        beh = "\"telnet credential-guessing botnet probe (Mirai-family pattern)\"";
+        sig = "\"suricata: content |ff fd 01| dport 23\"";
+        src = "\"public threat research: Mirai telnet negotiation pattern\",\"observational: CIOS canary payload\"";
+        dol = "\"fingerprint proto { telnet_iac_do_echo } => family mirai-telnet\"";
+    }
+    if fam == "vite-fs-exploit-prober" {
+        fp = "\"path:/@vite/client\",\"path:/@fs/etc/passwd\",\"ua:Chrome-spoofed\"";
+        beh = "\"Vite dev-server path traversal exploit probing (CVE-2025-30208 pattern)\"";
+        sig = "\"suricata: http.uri contains /@fs/\",\"suricata: http.uri contains /@vite/\"";
+        src = "\"public CVE research: Vite @fs traversal\",\"observational: CIOS canary request capture\"";
+        dol = "\"fingerprint http { uri_contains: /@fs/ } => tool vite-exploit-prober\"";
+    }
+    if fam == "git-config-prober" {
+        fp = "\"path:/.git/config\"";
+        beh = "\"exposed .git directory harvesting probe\"";
+        sig = "\"suricata: http.uri contains /.git/config\"";
+        src = "\"public detection research: .git exposure scanning\",\"observational: CIOS canary\"";
+        dol = "\"fingerprint http { uri: /.git/config } => tool git-prober\"";
+    }
+    if fam == "weblogic-t3-prober" {
+        fp = "\"proto:t3 12.1.2 AS:2048\"";
+        beh = "\"WebLogic T3 protocol fingerprinting\"";
+        sig = "\"suricata: content t3 12.1.2\"";
+        src = "\"public protocol research: WebLogic T3 handshake\",\"observational: CIOS canary\"";
+        dol = "\"fingerprint proto { weblogic_t3 } => tool t3-prober\"";
+    }
+    if fam == "vnc-scanner" {
+        fp = "\"proto:tcp/5900 bare connect\"";
+        beh = "\"VNC service discovery probing\"";
+        sig = "\"behavioral: 5900 connects from scanner-class src\"";
+        src = "\"observational: CIOS canary\"";
+        dol = "\"fingerprint proto { vnc_connect } => tool vnc-scanner\"";
+    }
+    if fam == "telnet-prober" {
+        fp = "\"proto:tcp/23 bare connect\"";
+        beh = "\"telnet service discovery\"";
+        sig = "\"behavioral: 23 connects from scanner-class src\"";
+        src = "\"observational: CIOS canary\"";
+        dol = "\"fingerprint proto { telnet_connect } => tool telnet-prober\"";
+    }
+    if fam == "curl-legacy-ua" {
+        fp = "\"ua:curl/7.29.0\"";
+        beh = "\"legacy curl UA paired with zcrypto JA3 rotation (UA spoof or ancient libcurl)\"";
+        sig = "\"mismatch: curl/7.29.0 UA + modern TLS1.3 JA3\"";
+        src = "\"OSS: curl (MIT-like license) UA format\",\"observational: CIOS canary JA3/UA mismatch\"";
+        dol = "\"fingerprint http { ua: curl/7.29.0 } => signal ua-spoof\"";
+    }
+    if fam == "chrome-ua" {
+        fp = "\"ua:Chrome/130-131\"";
+        beh = "\"browser UA claim; on canary paired with exploit paths and Go-family JA3 (spoof)\"";
+        sig = "\"mismatch: Chrome UA + non-Chrome JA4 cipher core\"";
+        src = "\"public corpus: Chrome JA4 cipher core 8daaf6152771 (FoxIO)\"";
+        dol = "\"fingerprint http { ua_browser } + tls mismatch => signal ua-spoof\"";
+    }
+    if fam == "colocrossing-hosting" {
+        fp = "\"asn:AS36352 ColoCrossing/HostPapa\"";
+        beh = "\"campaign hosting: 6 IPs, 34-port single-source scan observed\"";
+        sig = "\"behavioral: ASN campaign >=3 IPs scanning => campaign\"";
+        src = "\"public registry: ARIN AS36352\",\"observational: CIOS campaign alerts\"";
+        dol = "\"campaign asn { AS36352 } => actor colocrossing-campaign\"";
+    }
+    if fam == "stretchoid" {
+        fp = "\"rdns:*.stretchoid.com\"";
+        beh = "\"zgrab2 fleet scanning from cloud ASNs\"";
+        sig = "\"classifier: stretchoid rDNS attribution\"";
+        src = "\"public research: Stretchoid scanner identification\",\"observational: CIOS enrich\"";
+        dol = "\"fingerprint net { rdns_suffix: stretchoid.com } => platform stretchoid\"";
+    }
+    if fam == "binaryedge" {
+        fp = "\"asn-org:binaryedge\"";
+        beh = "\"internet scanning platform\"";
+        sig = "\"classifier: binaryedge attribution\"";
+        src = "\"public registry + observational\"";
+        dol = "\"fingerprint net { asn_org: binaryedge } => platform binaryedge\"";
+    }
+    if str_len(fp) == 0 { return ""; }
+    return "{\"schema\":\"siege-intel/v1\",\"kind\":\"software_dossier\",\"software_id\":\"" + fam + "\",\"fingerprints\":[" + fp + "],\"behaviors\":[" + beh + "],\"detection_signatures\":[" + sig + "],\"sources\":[" + src + "],\"observed\":{\"instances\":" + str_format("{}", hits) + ",\"sources\":" + str_format("{}", srcs) + "},\"dolphin_constructs\":[" + dol + "]}";
+}

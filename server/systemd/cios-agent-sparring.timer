@@ -1,0 +1,13 @@
+[Unit]
+Description=CIOS admin agent — offline chat sparring every 4 hours
+
+[Timer]
+OnBootSec=15min
+OnUnitActiveSec=4h
+AccuracySec=1min
+RandomizedDelaySec=120
+Persistent=true
+Unit=cios-agent-sparring.service
+
+[Install]
+WantedBy=timers.target

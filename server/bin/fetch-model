@@ -1,0 +1,187 @@
+#!/bin/bash
+# fetch-model — fetch the Qwen2.5-Coder-7B model file from Hugging Face on demand.
+#
+# The 7B (4.7 GB) lives on Hugging Face Hub (Qwen/Qwen2.5-Coder-7B-Instruct-GGUF).
+# It is fetched on demand before a code/test job and CACHED permanently on disk
+# (Adam's decision 2026-11-29; the old models were deleted to make room).
+# --cleanup below is manual-only now -- no automatic removal runs anywhere.
+# The 3B Coder (the default) stays on disk and is never touched by this script.
+# (Source switched from Google Drive to Hugging Face 2026-11-29 — Adam's choice.
+# The Drive copy is kept as a fallback; it is no longer fetched from.)
+#
+# Usage:
+#   fetch-model [model-file]   fetch (no-op if already on disk with the right sha256)
+#   fetch-model --status       print present/missing + sha256, exit 0/1
+#   fetch-model --cleanup      delete the local 7B (manual only; skips while an llm is running)
+set -euo pipefail
+
+MODEL_DIR="/root/cios/models"
+HF_REPO="Qwen/Qwen2.5-Coder-7B-Instruct-GGUF"
+HF_FILE="qwen2.5-coder-7b-instruct-q4_k_m.gguf"
+HF_URL="https://huggingface.co/${HF_REPO}/resolve/main/${HF_FILE}"
+HF_ENV="/root/.config/cios/hf.env"
+MODEL_FILE="qwen2.5-coder-7b-instruct-q4_k_m.gguf"
+# sha256 / size of the Drive copy (verified 2026-11-29); the HF file must match.
+EXPECTED_SHA256="509287f78cb4d4cf6b3843734733b914b2c158e43e22a7f4bf5e963800894d3c"
+EXPECTED_SIZE=4683073536
+LOCK="/tmp/fetch-model.lock"
+LLM_LOCK="/tmp/llm.lock"
+
+usage() {
+  echo "Usage: fetch-model [model-file] | fetch-model --status | fetch-model --cleanup" >&2
+  exit 2
+}
+
+sha_of() { sha256sum "$1" 2>/dev/null | awk '{print $1}'; }
+
+# Read the HF token from hf.env (same parse as cios-hf-adapter-sync).
+# Prints the token to stdout; never logs it. Empty output = no token.
+hf_token() {
+  python3 - "$HF_ENV" <<'PYEOF'
+import sys
+from pathlib import Path
+env = Path(sys.argv[1])
+if not env.is_file():
+    sys.exit(0)
+for raw in env.read_text(encoding="utf-8").splitlines():
+    line = raw.strip()
+    if not line or line.startswith("#"):
+        continue
+    if line.startswith("export "):
+        line = line[7:].strip()
+    if "=" not in line:
+        continue
+    key, val = line.split("=", 1)
+    key = key.strip()
+    val = val.strip()
+    if len(val) >= 2 and val[0] == val[-1] and val[0] in ("'", '"'):
+        val = val[1:-1]
+    if key in {"HF_TOKEN", "HUGGINGFACE_HUB_TOKEN", "HUGGING_FACE_HUB_TOKEN"} and val:
+        print(val)
+        break
+PYEOF
+}
+
+do_status() {
+  local f="$MODEL_DIR/$MODEL_FILE"
+  if [ -f "$f" ]; then
+    local s; s="$(sha_of "$f")"
+    if [ "$s" = "$EXPECTED_SHA256" ]; then
+      echo "present $f sha256=$s OK"
+      exit 0
+    else
+      echo "present $f sha256=$s MISMATCH"
+      exit 1
+    fi
+  else
+    echo "missing $f (HF: $HF_REPO/$HF_FILE)"
+    exit 1
+  fi
+}
+
+do_cleanup() {
+  local f="$MODEL_DIR/$MODEL_FILE"
+  if [ ! -f "$f" ]; then echo "cleanup: no local $MODEL_FILE"; exit 0; fi
+  # Never delete while an llm is running (it may be reading the file).
+  if ! flock -n "$LLM_LOCK" -c true 2>/dev/null; then
+    echo "cleanup: llm running, skipping removal of $MODEL_FILE"
+    exit 0
+  fi
+  rm -f "$f"
+  echo "cleanup: removed $f"
+  exit 0
+}
+
+# Download the file to $1 (temp path). Uses the HF token when configured
+# (passed via a mode-600 curl config file, never on the command line or in logs).
+# $2 = "resume" to resume a partial download, anything else = fresh download.
+hf_download() {
+  local dest="$1" resume="$2"
+  local cfg=""; cfg="$(mktemp)"
+  chmod 600 "$cfg"
+  local token; token="$(hf_token)"
+  if [ -n "$token" ]; then
+    printf 'header = "Authorization: Bearer %s"\n' "$token" > "$cfg"
+  fi
+  local args=(-fL -sS --retry 3 --retry-delay 5 --connect-timeout 30 --max-time 1800 -K "$cfg")
+  if [ "$resume" = "resume" ]; then args+=(-C -); fi
+  args+=(-o "$dest" "$HF_URL")
+  local rc=0
+  curl "${args[@]}" 2>&1 | tail -3 || rc=$?
+  rm -f "$cfg"
+  return $rc
+}
+
+do_fetch() {
+  local f="$MODEL_DIR/$MODEL_FILE"
+  if [ -f "$f" ]; then
+    if [ "$(sha_of "$f")" = "$EXPECTED_SHA256" ]; then
+      echo "fetch-model: $MODEL_FILE already on disk, sha256 OK"
+      exit 0
+    fi
+    echo "fetch-model: local $MODEL_FILE has wrong sha256; re-downloading" >&2
+    rm -f "$f"
+  fi
+  # Need the file (~4.7 GB) plus 1 GB headroom.
+  local free_kb; free_kb="$(df --output=avail -k "$MODEL_DIR" | tail -1)"
+  if [ "$free_kb" -lt 6000000 ]; then
+    echo "fetch-model: not enough disk free (${free_kb}K < 6000000K) to fetch $MODEL_FILE" >&2
+    exit 1
+  fi
+  echo "fetch-model: downloading $HF_REPO/$HF_FILE ..."
+  local t0; t0="$(date +%s)"
+  local tmp="$f.tmp"
+  # Resume a partial download if one exists, else fresh. Verify by size+sha256;
+  # on mismatch, retry once from scratch.
+  local attempt
+  for attempt in resume fresh; do
+    if [ "$attempt" = "fresh" ]; then rm -f "$tmp"; fi
+    if ! hf_download "$tmp" "$attempt"; then
+      echo "fetch-model: download failed (attempt $attempt)" >&2
+      rm -f "$tmp"
+      if [ "$attempt" = "fresh" ]; then exit 1; fi
+      continue
+    fi
+    if [ ! -f "$tmp" ]; then echo "fetch-model: download produced no file" >&2; rm -f "$tmp"; exit 1; fi
+    local sz; sz="$(stat -c %s "$tmp" 2>/dev/null || echo 0)"
+    if [ "$sz" != "$EXPECTED_SIZE" ]; then
+      echo "fetch-model: size mismatch ($sz != $EXPECTED_SIZE), retrying" >&2
+      rm -f "$tmp"
+      if [ "$attempt" = "fresh" ]; then exit 1; fi
+      continue
+    fi
+    if [ "$(sha_of "$tmp")" != "$EXPECTED_SHA256" ]; then
+      echo "fetch-model: sha256 MISMATCH after download; retrying" >&2
+      rm -f "$tmp"
+      if [ "$attempt" = "fresh" ]; then exit 1; fi
+      continue
+    fi
+    mv "$tmp" "$f"
+    local secs; secs="$(( $(date +%s) - t0 ))"
+    echo "fetch-model: $MODEL_FILE on disk, sha256 OK (${secs}s download)"
+    exit 0
+  done
+  echo "fetch-model: download failed" >&2
+  exit 1
+}
+
+case "${1:-}" in
+  --status) do_status ;;
+  --cleanup) do_cleanup ;;
+  -h|--help) usage ;;
+  "") ;;
+  *) MODEL_FILE="$1" ;;
+esac
+
+# This helper only ever fetches the 7B; refuse anything else (the sha256
+# below belongs to the 7B file).
+if [ "$MODEL_FILE" != "qwen2.5-coder-7b-instruct-q4_k_m.gguf" ]; then
+  echo "fetch-model: only qwen2.5-coder-7b-instruct-q4_k_m.gguf is fetched from Hugging Face (got: $MODEL_FILE)" >&2
+  exit 2
+fi
+
+# Serialize downloads: if another fetch is in progress, wait for it, then
+# re-check (the file may now be present).
+exec 9>"$LOCK"
+flock 9
+do_fetch

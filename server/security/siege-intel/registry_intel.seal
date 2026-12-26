@@ -1,0 +1,108 @@
+// SEAL SIEGE registry intel collector v0.1
+// Usage: sealc run registry_intel.seal <ip>
+// Produces a citation-bearing registry dossier for an IP from public
+// sources only: Team Cymru ASN mapping (DNS), rDNS, RDAP (ARIN, RIPE
+// fallback). Emits MD (stdout) + siege-intel/v1 JSON
+// (cases/registry-<ip>/verdict.json). Feeds banlist intel.
+use "intel_lib.seal";
+
+fn run_cmd(cmd: String) -> Int {
+    let pid = process_spawn(cmd);
+    return process_wait(pid);
+}
+
+fn read_all(path: String) -> String {
+    if path_exists(path) == false { return ""; }
+    let f = file_open(path, "r");
+    let mut out = "";
+    let mut done = 0;
+    while done == 0 {
+        let chunk = file_read(f, 65536);
+        if str_len(chunk) == 0 { done = 1; }
+        out = out + chunk;
+    }
+    file_close(f);
+    return out;
+}
+
+// Extract a JSON string value for "key":"value" (first occurrence).
+// Extract a JSON string value for key (tolerates spaced RDAP format).
+// skip = quoted tokens to skip after the key (vcard fn needs skip=1).
+fn json_str_at(text: String, key: String, skip: Int) -> String {
+    let parts = str_split(text, "\"" + key + "\"");
+    if len(parts) < 2 { return ""; }
+    let toks = str_split(parts[1], "\"");
+    let idx = 1 + skip * 2;
+    if len(toks) <= idx { return ""; }
+    return toks[idx];
+}
+
+fn json_str(text: String, key: String) -> String {
+    return json_str_at(text, key, 0);
+}
+
+fn main() -> Unit {
+    let ip = args_get(0);
+    let dir = "/root/cios/security/siege-intel/cases/registry-" + ip;
+    dir_create(dir);
+    run_cmd("date -u +%Y-%m-%dT%H:%M:%SZ > " + dir + "/ts.txt");
+    run_cmd("timeout 10 dig @1.1.1.1 +time=3 +tries=1 +short TXT " + reverse_ipv4(ip) + ".origin.asn.cymru.com > " + dir + "/cymru_origin.txt 2>/dev/null; true");
+    run_cmd("timeout 10 dig @1.1.1.1 +time=3 +tries=1 +short -x " + ip + " > " + dir + "/rdns.txt 2>/dev/null; true");
+    let rc1 = run_cmd("timeout 20 curl -sL -A 'cios-siege-intel/1.0' 'https://rdap.arin.net/registry/ip/" + ip + "' -o " + dir + "/rdap.json; test -s " + dir + "/rdap.json");
+    let mut rdap_src = "https://rdap.arin.net/registry/ip/" + ip;
+    if rc1 != 0 {
+        run_cmd("timeout 20 curl -sL -A 'cios-siege-intel/1.0' 'https://rdap.db.ripe.net/ip/" + ip + "' -o " + dir + "/rdap.json; true");
+        rdap_src = "https://rdap.db.ripe.net/ip/" + ip;
+    }
+
+    let ts = str_trim(read_all(dir + "/ts.txt"));
+    let origin = str_trim(read_all(dir + "/cymru_origin.txt"));
+    let rdns = str_trim(read_all(dir + "/rdns.txt"));
+    let rdap = read_all(dir + "/rdap.json");
+
+    let mut asn = "";
+    let mut prefix = "";
+    let mut cc = "";
+    let mut registry = "";
+    let mut asn_org = "";
+    if str_len(origin) > 0 {
+        let fields = str_split(str_replace(origin, "\"", ""), "|");
+        if len(fields) >= 4 {
+            asn = str_trim(fields[0]);
+            prefix = str_trim(fields[1]);
+            cc = str_trim(fields[2]);
+            registry = str_trim(fields[3]);
+        }
+        run_cmd("timeout 10 dig @1.1.1.1 +time=3 +tries=1 +short TXT AS" + asn + ".asn.cymru.com > " + dir + "/cymru_asn.txt 2>/dev/null; true");
+        let afields = str_split(str_replace(str_trim(read_all(dir + "/cymru_asn.txt")), "\"", ""), "|");
+        if len(afields) >= 5 { asn_org = str_trim(afields[4]); }
+    }
+
+    let net_name = json_str(rdap, "name");
+    let net_handle = json_str(rdap, "handle");
+    let start_addr = json_str(rdap, "startAddress");
+    let end_addr = json_str(rdap, "endAddress");
+    let org_fn = json_str_at(rdap, "fn", 1);
+    let scanner = is_scanner_org(asn_org);
+    let mut scanner_i = 0;
+    if scanner { scanner_i = 1; }
+
+    print("# Registry dossier — " + ip);
+    print("Collected: " + ts + " (public sources only)");
+    print("- ASN: " + asn + " org=" + asn_org + " prefix=" + prefix + " cc=" + cc + " registry=" + registry);
+    print("- rDNS: " + rdns);
+    print("- RDAP net: name=" + net_name + " handle=" + net_handle + " range=" + start_addr + " - " + end_addr + " org=" + org_fn);
+    print("- scanner_infra: " + str_format("{}", scanner_i));
+    print("Citations: Cymru TXT " + reverse_ipv4(ip) + ".origin.asn.cymru.com; Cymru TXT AS" + asn + ".asn.cymru.com; RDAP " + rdap_src);
+
+    let mut js = "{\"schema\":\"siege-intel/v1\",\"kind\":\"registry_dossier\",\"ts\":\"" + ts + "\",";
+    js = js + "\"subject\":{\"ip\":\"" + ip + "\",\"asn\":\"" + asn + "\",\"asn_org\":\"" + json_escape(asn_org) + "\",\"prefix\":\"" + prefix + "\",\"cc\":\"" + cc + "\",\"registry\":\"" + registry + "\",\"rdns\":\"" + json_escape(rdns) + "\"},";
+    js = js + "\"rdap\":{\"name\":\"" + json_escape(net_name) + "\",\"handle\":\"" + json_escape(net_handle) + "\",\"start\":\"" + start_addr + "\",\"end\":\"" + end_addr + "\",\"org\":\"" + json_escape(org_fn) + "\",\"source\":\"" + rdap_src + "\"},";
+    js = js + "\"scanner_infra\":" + str_format("{}", scanner_i) + ",";
+    js = js + "\"citations\":[\"cymru:" + reverse_ipv4(ip) + ".origin.asn.cymru.com\",\"cymru:AS" + asn + ".asn.cymru.com\",\"rdap:" + rdap_src + "\"],";
+    js = js + "\"dolphin_constructs\":[{\"name\":\"registry-citation-chain\",\"rationale\":\"every range claim carries a resolvable public citation\",\"evidence_refs\":[\"cymru\",\"rdap\"]},{\"name\":\"scanner-infra-signature\",\"rationale\":\"known measurement/scanner ASNs classified distinctly from hostile actors\",\"evidence_refs\":[\"asn_org\"]}]}";
+    let jf = file_open(dir + "/verdict.json", "w");
+    file_write(jf, js);
+    file_close(jf);
+    print("JSON " + js);
+}

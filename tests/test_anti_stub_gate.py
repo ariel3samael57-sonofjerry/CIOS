@@ -94,3 +94,10 @@ def test_docs_and_tests_exempt(tmp_path):
         "tests/test_x.py": "# placeholder fixture\n"
                            "def test_x():\n    assert True\n"})
     assert fails == []
+
+
+def test_server_mirror_exempt(tmp_path):
+    # server/ is a verbatim live mirror (job #17277 sync), not a
+    # generated patch; marker words there must not fail the gate.
+    fails = judge(tmp_path, {"server/queue/mod.py": "# parity stub" + chr(10) + "x = 1" + chr(10)})
+    assert fails == []

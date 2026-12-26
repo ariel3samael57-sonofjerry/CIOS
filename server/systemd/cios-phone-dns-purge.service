@@ -1,0 +1,5 @@
+[Unit]
+Description=Purge phone DNS log hourly (recon privacy, Adam 2026-12-12)
+[Service]
+Type=oneshot
+ExecStart=/bin/sh -c "tail -n 2000 /var/log/cios-phone-dns.log > /tmp/pdns.tmp 2>/dev/null; shred -u /var/log/cios-phone-dns.log 2>/dev/null; mv /tmp/pdns.tmp /var/log/cios-phone-dns.log; chown dnsmasq:root /var/log/cios-phone-dns.log; chmod 660 /var/log/cios-phone-dns.log; systemctl kill -s USR2 dnsmasq 2>/dev/null || true"

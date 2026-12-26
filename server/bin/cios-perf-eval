@@ -1,0 +1,280 @@
+#!/usr/bin/env python3
+"""Daily CIOS performance evaluator (Ubuntu only).
+
+Scores backends/models from /root/cios/state/perf-metrics.*, writes a reversible
+tuning overlay, and appends unique failure lessons to knowledge/dev-practices.md.
+
+Safe knobs only: backend chain order (allowed remotes), timeouts, max tokens,
+retry/backoff, mesh worker count within load/RAM limits. No hard-hold changes,
+no keys, no xAI, no instance-type or port changes, no GitHub push.
+"""
+from __future__ import annotations
+
+import json
+import os
+import shutil
+import sys
+import time
+from pathlib import Path
+
+CIOS = Path(os.environ.get("CIOS", "/root/cios"))
+STATE = Path(os.environ.get("STATE", str(CIOS / "state")))
+Q = CIOS / "queue"
+sys.path.insert(0, str(Q))
+
+import perf_log  # noqa: E402
+
+TUNING = STATE / "perf-tuning.json"
+TUNING_PREV = STATE / "perf-tuning.prev.json"
+TUNING_LOG = STATE / "perf-tuning.log"
+PRACTICES = CIOS / "knowledge" / "dev-practices.md"
+
+ALLOWED = ["groq", "openrouter", "gemini", "speka", "cloudflare", "pollinations"]
+SKIP = {"xai", "github", "github-hard", "electronhub"}
+
+# Bounds — stay inside existing resource policy.
+BOUNDS = {
+    "remote_timeout_sec": (60, 180),
+    "max_tokens": (1024, 4096),
+    "backoff_base_min": (15, 120),
+    "max_remote_workers": (1, 10),
+}
+
+DEFAULTS = {
+    "backend_chain": ["groq", "openrouter", "gemini", "speka", "cloudflare", "pollinations"],
+    "remote_timeout_sec": 150,
+    "max_tokens": 2048,
+    "backoff_base_min": 30,
+    "max_remote_workers": 7,
+}
+
+
+def log(msg: str) -> None:
+    STATE.mkdir(parents=True, exist_ok=True)
+    line = time.strftime("%Y-%m-%d %H:%M:%S %Z") + " perf-eval: " + msg
+    print(line, flush=True)
+    with TUNING_LOG.open("a") as f:
+        f.write(line + "\n")
+
+
+def load_tuning() -> dict:
+    if TUNING.is_file():
+        try:
+            d = json.loads(TUNING.read_text())
+            d.setdefault("history", [])
+            return d
+        except Exception:
+            pass
+    return dict(DEFAULTS, updated=None, history=[])
+
+
+def save_tuning(data: dict, reason: str) -> None:
+    STATE.mkdir(parents=True, exist_ok=True)
+    if TUNING.is_file():
+        shutil.copy2(TUNING, TUNING_PREV)
+    data["updated"] = time.strftime("%Y-%m-%d %H:%M:%S %Z")
+    data["reason"] = reason
+    tmp = TUNING.with_suffix(".tmp")
+    tmp.write_text(json.dumps(data, indent=2) + "\n")
+    os.replace(tmp, TUNING)
+    log("wrote " + str(TUNING) + " (" + reason + ")")
+
+
+def clamp(name: str, value) -> int:
+    lo, hi = BOUNDS[name]
+    return max(lo, min(hi, int(value)))
+
+
+def mem_avail_mb() -> float:
+    for ln in Path("/proc/meminfo").read_text().splitlines():
+        if ln.startswith("MemAvailable:"):
+            return int(ln.split()[1]) / 1024.0
+    return 0.0
+
+
+def load1() -> float:
+    return os.getloadavg()[0]
+
+
+def propose(base: dict, stats: dict) -> tuple[dict, list[str]]:
+    """Return (new_tuning, change reasons). Conservative, reversible tweaks."""
+    new = {
+        "backend_chain": list(base.get("backend_chain") or DEFAULTS["backend_chain"]),
+        "remote_timeout_sec": int(base.get("remote_timeout_sec") or DEFAULTS["remote_timeout_sec"]),
+        "max_tokens": int(base.get("max_tokens") or DEFAULTS["max_tokens"]),
+        "backoff_base_min": int(base.get("backoff_base_min") or DEFAULTS["backoff_base_min"]),
+        "max_remote_workers": int(base.get("max_remote_workers") or DEFAULTS["max_remote_workers"]),
+        "history": list(base.get("history") or []),
+    }
+    # Preserve Ariel/Telegram knobs the evaluator does not retune.
+    bp = base.get("min_pending_backlog", 20)
+    try:
+        bp = int(bp)
+    except (TypeError, ValueError):
+        bp = 20
+    new["min_pending_backlog"] = max(1, min(500, bp))
+    reasons = []
+    by = stats.get("by_backend") or {}
+    # Reorder allowed remotes by pass_rate then sample size; keep unknowns at end.
+    scored = []
+    for b in ALLOWED:
+        rec = by.get(b) or {}
+        n = int(rec.get("n") or 0)
+        rate = rec.get("pass_rate")
+        if n == 0 or rate is None:
+            scored.append((1.0, -n, b))  # untested keep mid/high priority by default order
+        else:
+            scored.append((-(float(rate)), -n, b))
+    # Only reorder when we have at least 3 jobs on 2 backends.
+    qualified = [b for b, r in by.items() if (r.get("n") or 0) >= 3]
+    if len(qualified) >= 2:
+        ordered = [b for _, _, b in sorted(scored)]
+        # Never insert skipped backends.
+        ordered = [b for b in ordered if b in ALLOWED and b not in SKIP]
+        if ordered and ordered != new["backend_chain"]:
+            reasons.append("reorder chain by 24h pass rate: " + ", ".join(ordered))
+            new["backend_chain"] = ordered
+
+    classes = stats.get("by_class") or {}
+    junk = int(classes.get("junk-patch") or 0) + int(classes.get("patch-format") or 0)
+    jobs = int(stats.get("jobs") or 0)
+    if jobs >= 5 and junk / max(jobs, 1) >= 0.5:
+        # High junk: slightly smaller max tokens can reduce rambling; do not go below 1024.
+        nt = clamp("max_tokens", new["max_tokens"] - 256)
+        if nt != new["max_tokens"]:
+            reasons.append(f"high junk rate {junk}/{jobs}; max_tokens {new['max_tokens']} -> {nt}")
+            new["max_tokens"] = nt
+        nb = clamp("backoff_base_min", new["backoff_base_min"] + 15)
+        if nb != new["backoff_base_min"]:
+            reasons.append(f"high junk rate; backoff_base_min {new['backoff_base_min']} -> {nb}")
+            new["backoff_base_min"] = nb
+
+    git_races = int(classes.get("git-race") or 0)
+    if git_races > 0:
+        # Per-job clones should already prevent this; if it still happens, drop workers.
+        nw = clamp("max_remote_workers", min(new["max_remote_workers"], 2 if git_races < 3 else 1))
+        if nw != new["max_remote_workers"]:
+            reasons.append(f"git-race x{git_races}; max_remote_workers {new['max_remote_workers']} -> {nw}")
+            new["max_remote_workers"] = nw
+
+    # Resource cap: honor Ariel 2026-11-26 03:30 ET (7 workers).
+    # Only drop if RAM/load are actually tight on the 4-core / 9 GB box
+    # (LOAD_MAX is 6.0; 2.5 would false-trigger on 7 I/O-bound API slots).
+    if mem_avail_mb() < 2048 or load1() >= 6.0:
+        nw = clamp("max_remote_workers", min(new["max_remote_workers"], 2))
+        if nw != new["max_remote_workers"]:
+            reasons.append(f"live headroom low (mem={mem_avail_mb():.0f}MB load={load1():.2f}); workers {new['max_remote_workers']} -> {nw}")
+            new["max_remote_workers"] = nw
+
+    new["max_remote_workers"] = clamp("max_remote_workers", new["max_remote_workers"])
+    new["remote_timeout_sec"] = clamp("remote_timeout_sec", new["remote_timeout_sec"])
+    new["max_tokens"] = clamp("max_tokens", new["max_tokens"])
+    new["backoff_base_min"] = clamp("backoff_base_min", new["backoff_base_min"])
+    return new, reasons
+
+
+def append_lessons(stats: dict) -> int:
+    """Append unique failure-class lessons to dev-practices.md. Returns how many added."""
+    PRACTICES.parent.mkdir(parents=True, exist_ok=True)
+    existing = PRACTICES.read_text() if PRACTICES.is_file() else ""
+    added = 0
+    day = time.strftime("%Y-%m-%d")
+    header = f"## Mistakes ledger ({day} ET)"
+    lessons = {
+        "junk-patch": (
+            "A usable document must start with a '## ' heading, stay in 100-450 words, "
+            "use plain ASCII punctuation, and avoid code fences. Prefer a mid remote "
+            "over a rushed easy/local path when the last reply was junk."
+        ),
+        "patch-format": (
+            "Code-like jobs must reply with a unified git diff only, context lines copied "
+            "exactly from the source. If a patch does not apply, regenerate; do not write "
+            "a whole-file rewrite unless the file is new and small."
+        ),
+        "git-race": (
+            "Never share one git checkout across parallel jobs. Each job uses work/job-<id>. "
+            "If a shallow-file or index.lock error appears, retry on an isolated clone."
+        ),
+        "host-gate": (
+            "A change is not done until the host gate and tests pass. Fix the failing test "
+            "before retrying a wider prompt."
+        ),
+        "timeout": (
+            "If a backend times out, fail over to the next remote in the chain rather than "
+            "lengthening a single call past the configured cap."
+        ),
+    }
+    classes = stats.get("by_class") or {}
+    chunks = []
+    for cls, text in lessons.items():
+        n = int(classes.get(cls) or 0)
+        if n <= 0:
+            continue
+        mark = f"ledger:{cls}:{day}"
+        if mark in existing or f"class `{cls}`" in existing and day in existing:
+            continue
+        chunks.append(f"- ({mark}) class `{cls}` seen {n} time(s) in the last 24h. {text}")
+    if not chunks:
+        return 0
+    block = "\n\n" + header + "\n\n" + "\n".join(chunks) + "\n"
+    # Keep the file from growing without bound (~100 KB cap).
+    if len(existing) + len(block) > 100_000:
+        log("dev-practices.md over cap; not appending this round")
+        return 0
+    with PRACTICES.open("a") as f:
+        f.write(block)
+    added = len(chunks)
+    log(f"appended {added} lesson(s) to {PRACTICES}")
+    return added
+
+
+def render_baseline(stats: dict) -> str:
+    lines = [
+        f"jobs={stats.get('jobs', 0)} passed={stats.get('passed', 0)} failed={stats.get('failed', 0)} (last {stats.get('hours')}h)",
+    ]
+    for b, rec in (stats.get("by_backend") or {}).items():
+        lines.append(f"  backend {b}: n={rec.get('n')} pass_rate={rec.get('pass_rate')} avg_sec={rec.get('avg_sec')}")
+    if stats.get("by_class"):
+        lines.append("  fail classes: " + ", ".join(f"{k}={v}" for k, v in stats["by_class"].items()))
+    w = stats.get("writer") or {}
+    lines.append(f"  writer: n={w.get('n')} ok={w.get('ok')} avg_sec={w.get('avg_sec')}")
+    return "\n".join(lines)
+
+
+def rollback() -> int:
+    if not TUNING_PREV.is_file():
+        log("no previous tuning file; nothing to roll back")
+        return 1
+    shutil.copy2(TUNING, STATE / ("perf-tuning.bak-" + time.strftime("%Y%m%d%H%M%S")))
+    shutil.copy2(TUNING_PREV, TUNING)
+    log("rolled back to " + str(TUNING_PREV))
+    return 0
+
+
+def main() -> int:
+    os.environ.setdefault("TZ", "America/New_York")
+    time.tzset()
+    if "--rollback" in sys.argv:
+        return rollback()
+    stats = perf_log.recent_baseline(24)
+    log("baseline:\n" + render_baseline(stats))
+    append_lessons(stats)
+    cur = load_tuning()
+    new, reasons = propose(cur, stats)
+    # record history entries
+    if reasons:
+        for r in reasons:
+            new.setdefault("history", []).append({"ts": time.strftime("%Y-%m-%d %H:%M:%S %Z"), "reason": r})
+        new["history"] = new["history"][-40:]
+        save_tuning(new, "; ".join(reasons))
+    else:
+        # Still persist a baseline snapshot so rollback has a floor.
+        if not TUNING.is_file():
+            save_tuning(new, "initial baseline; no changes")
+        log("no safe tuning changes this round")
+    (STATE / "perf-eval-last.json").write_text(json.dumps({"stats": stats, "tuning": load_tuning()}, indent=2, default=str) + "\n")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

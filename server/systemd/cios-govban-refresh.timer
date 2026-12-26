@@ -1,0 +1,7 @@
+[Unit]
+Description=Weekly gov-ban refresh check
+[Timer]
+OnCalendar=Sun 04:00 UTC
+Persistent=true
+[Install]
+WantedBy=timers.target

@@ -1,0 +1,151 @@
+#!/usr/bin/env python3
+"""Start a temporary PRIVATE localhost-only Google sign-in window (127.0.0.1 only).
+
+Binds Xvfb :99, Playwright Chromium (same binary + profile as cios-colab-browser),
+x11vnc, and noVNC/websockify strictly to 127.0.0.1. Never 0.0.0.0.
+"""
+from __future__ import annotations
+import json
+import os
+import shutil
+import signal
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+CIOS = Path(os.environ.get("CIOS", "/root/cios"))
+PROFILE = Path(os.environ.get("CIOS_COLAB_PROFILE", "/root/.config/cios/colab-chrome-profile"))
+STATE = Path(os.environ.get("CIOS_VNC_SIGNIN_STATE", "/root/cios/state/vnc-signin.json"))
+DISPLAY = ":99"
+RFB_PORT = 5999
+WEB_PORT = 6080
+NOVNC_WEB = Path("/usr/share/novnc")
+URL = "https://accounts.google.com"
+
+
+def find_chromium() -> Path:
+    home = Path.home() / ".cache" / "ms-playwright"
+    cands = (
+        sorted(home.glob("chromium-*/chrome-linux64/chrome"))
+        + sorted(home.glob("chromium-*/chrome-linux/chrome"))
+    )
+    if not cands:
+        raise SystemExit("Playwright Chromium not found under ~/.cache/ms-playwright")
+    return cands[-1]
+
+
+def already_listening() -> bool:
+    r = subprocess.run(["ss", "-tlnp"], capture_output=True, text=True)
+    return ":6080" in (r.stdout or "") or ":5999" in (r.stdout or "")
+
+
+def main() -> int:
+    os.environ.setdefault("TZ", "America/New_York")
+    if already_listening() and STATE.is_file():
+        print(f"Sign-in session already recorded in {STATE}. Not starting a second one.")
+        print(STATE.read_text())
+        return 0
+    if not NOVNC_WEB.is_dir() or not (NOVNC_WEB / "vnc.html").is_file():
+        raise SystemExit(f"noVNC web root missing at {NOVNC_WEB}/vnc.html")
+    for exe in ("Xvfb", "x11vnc", "websockify"):
+        if not shutil.which(exe):
+            raise SystemExit(f"{exe} is not installed")
+    chrome = find_chromium()
+    PROFILE.mkdir(parents=True, exist_ok=True)
+    os.chmod(PROFILE, 0o700)
+    STATE.parent.mkdir(parents=True, exist_ok=True)
+
+    logdir = CIOS / "state" / "vnc-signin-logs"
+    logdir.mkdir(parents=True, exist_ok=True)
+
+    def spawn(name: str, cmd: list[str], extra_env: dict | None = None) -> int:
+        logf = open(logdir / f"{name}.log", "ab")
+        env = os.environ.copy()
+        if extra_env:
+            env.update(extra_env)
+        p = subprocess.Popen(
+            cmd,
+            stdout=logf,
+            stderr=subprocess.STDOUT,
+            start_new_session=True,
+            env=env,
+        )
+        return p.pid
+
+    pids: dict[str, int] = {}
+    try:
+        pids["xvfb"] = spawn("xvfb", ["Xvfb", DISPLAY, "-screen", "0", "1280x760x24", "-nolisten", "tcp"])
+        time.sleep(0.4)
+        pids["chromium"] = spawn(
+            "chromium",
+            [
+                str(chrome),
+                f"--user-data-dir={PROFILE}",
+                "--no-sandbox",
+                "--disable-dev-shm-usage",
+                "--window-size=1280,760",
+                "--window-position=0,0",
+                "--no-first-run",
+                "--no-default-browser-check",
+                URL,
+            ],
+            extra_env={"DISPLAY": DISPLAY},
+        )
+        time.sleep(0.6)
+        # -localhost and -listen 127.0.0.1: never 0.0.0.0
+        pids["x11vnc"] = spawn(
+            "x11vnc",
+            [
+                "x11vnc",
+                "-display", DISPLAY,
+                "-localhost",
+                "-listen", "127.0.0.1",
+                "-rfbport", str(RFB_PORT),
+                "-nopw",
+                "-forever",
+                "-shared",
+                "-nolookup",
+                "-ncache", "0",
+            ],
+        )
+        time.sleep(0.5)
+        pids["websockify"] = spawn(
+            "websockify",
+            [
+                "websockify",
+                f"--web={NOVNC_WEB}",
+                "127.0.0.1:6080",
+                "127.0.0.1:5999",
+            ],
+        )
+    except Exception:
+        # best-effort cleanup
+        for name in ("websockify", "x11vnc", "chromium", "xvfb"):
+            pid = pids.get(name)
+            if pid:
+                try:
+                    os.kill(pid, signal.SIGTERM)
+                except Exception:
+                    pass
+        raise
+
+    rec = {
+        "started_et": time.strftime("%Y-%m-%d %H:%M:%S %Z"),
+        "display": DISPLAY,
+        "profile": str(PROFILE),
+        "chromium": str(chrome),
+        "novnc": "http://127.0.0.1:6080/vnc.html",
+        "bind": "127.0.0.1 only",
+        "pids": pids,
+    }
+    STATE.write_text(json.dumps(rec, indent=2) + "\n")
+    STATE.chmod(0o600)
+    print(json.dumps(rec, indent=2))
+    print("Started localhost-only noVNC at http://127.0.0.1:6080/vnc.html")
+    print("Tear down with /root/cios/bin/cios-stop-vnc-signin")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

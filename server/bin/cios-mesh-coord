@@ -1,0 +1,1214 @@
+#!/usr/bin/env python3
+"""Ubuntu mesh coordinator / dispatcher for the CIOS live queue.
+
+Ubuntu is the only job executor and the mesh coordinator. Any free worker
+slot pulls the next pending job. Each slot is pinned to a remote backend in
+proportion to remaining quota (and sooner-reset backends go first). If that
+backend errors, cios-model fails over down the chain. The local model
+(backend `local`, a.k.a. ml2 -- Qwen2.5-Coder-3B by default, 7B for code
+kinds, fetched on demand from Drive) is the final fallback in every
+worker chain, after all remotes fail or back off.
+
+EC2 stays on the t3.micro baseline and does not run this dispatcher or local
+models. No new ports, no sshd/ufw changes: workers are local processes on
+Ubuntu talking to the existing APIs and to queue.db on this host.
+
+Throughput (6 cores Contabo, ~12 GB RAM, headroom for cios-agent + writer):
+  - remote workers per perf-tuning.json max_remote_workers (HARD_MAX 10)
+  - REMOTE load ceiling 10.0 (2026-12-26 C2, measured: load today median
+    5.67, p75 7.48, p90 9.54 on 6 cores with Mellum+bots baseline; the old
+    blanket LOAD_MAX=3.0 blocked 89% of ticks / 2,855 load-skips and only
+    21 mesh dispatches all day). Remote lanes are network-bound; only
+    their git/gate bursts cost local CPU, and MemAvailable + writer caps
+    still gate starts. Ceiling sits above p90 baseline, below the load
+    guard's throttle zone, so remotes spawn at baseline but not in a
+    genuine stampede.
+  - LOCAL load ceiling stays 2.0: local inference is the CPU sink.
+  - require 2048 MB MemAvailable to start a remote slot (3072 if writer busy)
+  - at most 1 local/ml2 worker, and only when remotes are gone, writer is free,
+    load < 2.0, 3072 MB available, and the local circuit breaker is closed
+
+CLI:
+  cios-mesh-coord [--scan-and-run] [--refill] [--json]
+                  [--job ID] [--id-from A --id-to B] [--retry]
+
+scan-and-run (default) reaps dead/stale running rows, then fills free slots
+from pending jobs ordered by priority/phase. --refill is the same scan but
+takes the dispatch flock non-blocking (used when a worker finishes so the
+next job starts immediately instead of waiting for the next cron tick).
+--job / --id-from/--id-to limit the fill to those ids; --retry requeues a
+failed/blocked target to pending first. --json prints a machine-readable
+summary for Telegram.
+
+Does not push or merge. Does not activate xAI. Never starts a job that
+policy_guard refuses.
+"""
+from __future__ import annotations
+
+import argparse
+import fcntl
+import json
+import os
+import subprocess
+import sys
+import time
+from datetime import datetime, timezone, timedelta
+from pathlib import Path
+
+CIOS = Path(os.environ.get("CIOS", "/root/cios"))
+HOME = Path(os.environ.get("HOME", "/root"))
+Q = CIOS / "queue"
+OUT = CIOS / "out" / "cios-queue"
+STATE = CIOS / "state"
+LOCKS = STATE / "locks"
+USAGE = STATE / "model-usage.json"
+CFG_PATH = Q / "config.ini"
+WORKER = Path(os.environ.get("CIOS", "/root/cios")) / "bin" / "cios-job-worker"
+if not WORKER.is_file():
+    WORKER = Q / "worker.py"
+LOG = OUT / "mesh.log"
+WRITER_LOCK = LOCKS / "cios-agent-writer.lock"
+
+# Ubuntu-sized ceilings. EC2 must not run this script.
+HARD_MAX_REMOTE = 10  # TG may persist 1..10 in perf-tuning.json; load/mem still gate starts
+MAX_REMOTE = 7  # default; perf-tuning may raise/lower within 1..HARD_MAX_REMOTE
+MAX_REMOTE_IF_WRITER = 2
+MAX_LOCAL = 2
+LOAD_MAX = 10.0  # REMOTE ceiling 2026-12-26 C2 (was 3.0 blanket; see docstring)
+LOAD_MAX_REMOTE = LOAD_MAX
+STALE_GRACE_SEC = 900.0  # reap running rows with no live PID after this grace (raised 2026-12-03: 60s reaped live cycle-claimed jobs mid-model-call, causing double-claims; proper fix = worker heartbeat, job queued)
+MIN_PENDING_BACKLOG = 20  # perf-tuning may overlay; refill catalog when pending drops below this
+BACKLOG_COOLDOWN_SEC = 3600  # at most one expander run per hour
+LOAD_MAX_LOCAL = 2.0
+MEM_MIN_REMOTE_MB = 2048
+MEM_MIN_WRITER_BUSY_MB = 3072
+MEM_MIN_LOCAL_MB = 3072
+SKIP_BACKENDS = {"xai", "github", "github-hard", "electronhub", "deepseek", "glm"}
+# Conservative caps if config.ini is unreadable. Never print keys.
+DEFAULT_CAPS = {
+    "gemini": 180,
+    "groq": 2000,
+    "openrouter": 450,
+    "cloudflare": 44,  # ~8000 neurons / 180 est, tighter than call cap
+    "speka": 20,
+    "pollinations": 5,
+}
+# Backends whose daily window is UTC midnight (19:00 ET in standard time).
+UTC_MIDNIGHT_BACKENDS = {"groq", "openrouter", "cloudflare", "pollinations", "speka", "deepseek", "glm"}
+
+sys.path.insert(0, str(Q))
+try:
+    import policy_guard
+except Exception:
+    policy_guard = None  # type: ignore
+os.environ.setdefault("TZ", "America/New_York")
+os.environ.setdefault("CIOS_LLM_MODEL", str(CIOS / "models" / "qwen2.5-coder-3b-instruct-q4_k_m.gguf"))
+os.environ.setdefault("CIOS_LLAMA_DIR", str(CIOS / "opt" / "llama.cpp"))
+
+
+def ts() -> str:
+    return time.strftime("%Y-%m-%d %H:%M:%S %Z")
+
+
+def _stdout_is_log() -> bool:
+    """True when stdout is already mesh.log (cron or refill redirect)."""
+    try:
+        if not LOG.is_file():
+            return False
+        out_st = os.fstat(sys.stdout.fileno())
+        log_st = LOG.stat()
+        return out_st.st_ino == log_st.st_ino and out_st.st_dev == log_st.st_dev
+    except Exception:
+        return False
+
+
+def log(msg: str) -> None:
+    OUT.mkdir(parents=True, exist_ok=True)
+    line = f"{ts()} {msg}"
+    print(line, flush=True)
+    # cron and refill Popen already append stdout to mesh.log; don't write twice.
+    if _stdout_is_log():
+        return
+    with LOG.open("a") as f:
+        f.write(line + "\n")
+
+
+def load1() -> float:
+    return os.getloadavg()[0]
+
+
+def mem_avail_mb() -> float:
+    for ln in Path("/proc/meminfo").read_text().splitlines():
+        if ln.startswith("MemAvailable:"):
+            return int(ln.split()[1]) / 1024.0
+    return 0.0
+
+
+def writer_busy() -> bool:
+    try:
+        r = subprocess.run(["fuser", str(WRITER_LOCK)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=5)
+        return r.returncode == 0
+    except Exception:
+        return False
+
+
+def inflight_jobs() -> set[int]:
+    ids: set[int] = set()
+    try:
+        r = subprocess.run(["pgrep", "-af", "queue/worker.py|cios-job-worker"], stdout=subprocess.PIPE, text=True, timeout=5)
+        for ln in (r.stdout or "").splitlines():
+            if "worker.py" not in ln and "cios-job-worker" not in ln:
+                continue
+            parts = ln.split()
+            if "--job" in parts:
+                try:
+                    ids.add(int(parts[parts.index("--job") + 1]))
+                except (ValueError, IndexError):
+                    pass
+    except Exception:
+        pass
+    return ids
+
+
+def worker_start_times() -> list[float]:
+    """Start epochs of live worker processes (mesh --job and cycle workers).
+
+    Cycle workers (dev-cycle A/B/C) claim jobs internally, so their argv
+    carries no --job and inflight_jobs() cannot see them. A running job
+    claimed after a live worker started may belong to that worker and
+    must not be reaped as stale (2026-12-02 #901: reaped at age 81s
+    while its cycle worker was mid-gate).
+    """
+    starts: list[float] = []
+    try:
+        r = subprocess.run(["pgrep", "-f", "queue/worker.py|cios-job-worker"], stdout=subprocess.PIPE, text=True, timeout=5)
+        for ln in (r.stdout or "").splitlines():
+            pid = ln.strip()
+            if not pid.isdigit():
+                continue
+            try:
+                e = subprocess.run(["ps", "-o", "etimes=", "-p", pid], stdout=subprocess.PIPE, text=True, timeout=10)
+                starts.append(time.time() - float((e.stdout or "0").strip() or 0))
+            except Exception:
+                pass
+    except Exception:
+        pass
+    return starts
+
+
+def n_workers() -> int:
+    try:
+        r = subprocess.run(["pgrep", "-af", "queue/worker.py|cios-job-worker"], stdout=subprocess.PIPE, text=True, timeout=5)
+        n = 0
+        for ln in (r.stdout or "").splitlines():
+            if ("queue/worker.py" in ln or "cios-job-worker" in ln) and "pgrep" not in ln:
+                n += 1
+        return n
+    except Exception:
+        return 0
+
+
+def enable_wal(c) -> None:
+    try:
+        mode = c.execute("PRAGMA journal_mode=WAL").fetchone()[0]
+        c.execute("PRAGMA busy_timeout=30000")
+        if str(mode).lower() != "wal":
+            log(f"journal_mode={mode} (wanted WAL)")
+    except Exception as e:
+        log(f"WAL pragma: {type(e).__name__}: {e}")
+
+
+def parse_ini_caps() -> dict[str, int]:
+    caps = dict(DEFAULT_CAPS)
+    try:
+        import configparser
+        cfg = configparser.ConfigParser()
+        cfg.read(CFG_PATH)
+        m = cfg["model"] if "model" in cfg else {}
+        if m.get("gemini_daily_cap"):
+            caps["gemini"] = int(m["gemini_daily_cap"])
+        if m.get("groq_daily_cap"):
+            caps["groq"] = int(m["groq_daily_cap"])
+        if m.get("openrouter_daily_cap"):
+            caps["openrouter"] = int(m["openrouter_daily_cap"])
+        # Cloudflare: neuron budget is the tighter limit.
+        neurons = float(m.get("cloudflare_daily_neurons") or 8000)
+        est = float(m.get("cloudflare_est_neurons_per_call") or 180)
+        if est > 0:
+            caps["cloudflare"] = max(0, int(neurons / est))
+        day_usd = float(m.get("speka_daily_budget_usd") or 0.03)
+        est_usd = float(m.get("speka_est_call_usd") or 0.0015)
+        if est_usd > 0:
+            caps["speka"] = max(0, int(day_usd / est_usd))
+        pollen = float(m.get("pollinations_daily_budget_pollen") or 0.01)
+        est_p = float(m.get("pollinations_est_call_pollen") or 0.002)
+        if est_p > 0:
+            caps["pollinations"] = max(0, int(pollen / est_p))
+    except Exception:
+        pass
+    return caps
+
+
+def usage_counts() -> dict:
+    try:
+        return json.loads(USAGE.read_text())
+    except Exception:
+        return {}
+
+
+def remaining() -> dict[str, int]:
+    caps = parse_ini_caps()
+    data = usage_counts()
+    today = time.strftime("%Y-%m-%d")  # local ET date; usage file uses the provider day key
+    out: dict[str, int] = {}
+    for b, cap in caps.items():
+        if b in SKIP_BACKENDS:
+            continue
+        rec = data.get(b) or {}
+        # Benched / backing-off backends have no usable quota (2026-12-26
+        # C2): they were listed as remaining (openrouter=295 while benched
+        # 6h), so workers pinned to them and failed over every job.
+        if float(rec.get("backoff_until") or 0) > time.time():
+            out[b] = 0
+            continue
+        # If the stored day already rolled, treat count as 0 for remaining.
+        day = str(rec.get("day") or today)
+        count = int(rec.get("count") or 0) if day >= today or b not in UTC_MIDNIGHT_BACKENDS else 0
+        # Cloudflare neuron leftover if present.
+        if b == "cloudflare":
+            bud = data.get("cloudflare_budget") or {}
+            if "neurons" in bud:
+                left_n = max(0.0, 8000.0 - float(bud.get("neurons") or 0))
+                if bud.get("exhausted"):
+                    left_n = 0.0
+                cap = min(cap, int(left_n / 180.0))
+                count = 0  # cap already is leftover
+        if b == "speka":
+            bud = data.get("speka_budget") or {}
+            if bud.get("exhausted"):
+                cap, count = 0, 0
+            else:
+                day_usd = float(bud.get("day_usd") or 0.0)
+                cap = max(0, int((0.03 - day_usd) / 0.0015))
+                count = 0
+        if b == "pollinations":
+            bud = data.get("pollinations_budget") or {}
+            if bud.get("exhausted"):
+                cap, count = 0, 0
+            else:
+                left = max(0.0, 0.01 - float(bud.get("day_spent") or 0.0))
+                cap = max(0, int(left / 0.002))
+                count = 0
+        out[b] = max(0, int(cap) - int(count))
+    return out
+
+
+def next_reset_et(backend: str) -> datetime:
+    """Next daily reset as an aware ET datetime (for logging and urgency)."""
+    et = timezone(timedelta(hours=-5), "EST")
+    now = datetime.now(et)
+    if backend == "gemini":
+        # Midnight Pacific = 03:00 ET (standard time).
+        target = now.replace(hour=3, minute=0, second=0, microsecond=0)
+        if now >= target:
+            target = target + timedelta(days=1)
+        return target
+    if backend == "electronhub":
+        # 21:00 UTC = 16:00 ET
+        target = now.replace(hour=16, minute=0, second=0, microsecond=0)
+        if now >= target:
+            target = target + timedelta(days=1)
+        return target
+    # 00:00 UTC = 19:00 ET
+    target = now.replace(hour=19, minute=0, second=0, microsecond=0)
+    if now >= target:
+        target = target + timedelta(days=1)
+    return target
+
+
+def minutes_to_reset(backend: str) -> float:
+    et = timezone(timedelta(hours=-5), "EST")
+    return (next_reset_et(backend) - datetime.now(et)).total_seconds() / 60.0
+
+
+def weighted_order(rem: dict[str, int]) -> list[str]:
+    """Backends with remaining quota, soon-reset first, then by
+    remaining FRACTION x success rate (2026-12-26 C2; was absolute
+    remaining, which ranked scarce caps by raw calls)."""
+    caps = parse_ini_caps()
+    data = usage_counts()
+    items = [(b, n) for b, n in rem.items() if n > 0]
+    def key(it):
+        b, n = it
+        urgent = 0 if minutes_to_reset(b) <= 30 else 1
+        rec = data.get(b) or {}
+        cap = max(int(caps.get(b) or 0), n + int(rec.get("count") or 0), 1)
+        frac = n / cap
+        succ = int(rec.get("succ") or 0)
+        fail = int(rec.get("fail") or 0)
+        success = (succ + 2.0) / (succ + fail + 4.0)
+        scarce = min(1.0, cap / 100.0)  # reserve scarce caps (see cios-model)
+        return (urgent, -(frac * success * scarce))
+    items.sort(key=key)
+    return [b for b, _ in items]
+
+
+def local_breaker_open() -> bool:
+    """True while cios-model's local circuit breaker is open (C2)."""
+    try:
+        st = json.loads((STATE / "local-breaker.json").read_text())
+        return float(st.get("open_until") or 0) > time.time()
+    except Exception:
+        return False
+
+
+def ramp_lane_cap() -> int | None:
+    """4 while any backend is in its first hour after unbench, else None."""
+    try:
+        data = usage_counts()
+        now = time.time()
+        for rec in data.values():
+            if isinstance(rec, dict) and float(rec.get("ramp_until") or 0) > now:
+                return 4
+    except Exception:
+        pass
+    return None
+
+
+def build_chain(start: str, remotes: list[str], include_local: bool) -> str:
+    rest = [b for b in remotes if b != start]
+    # Also include any remotes from remotes list not already there; start first.
+    ordered = []
+    for b in [start] + rest:
+        if b and b not in ordered and b not in SKIP_BACKENDS and b != "local":
+            ordered.append(b)
+    if include_local:
+        ordered.append("local")
+    return ", ".join(ordered)
+
+
+def deps_allow_run(c, row, cq_mod) -> bool:
+    """Like cq.deps_done(skip_stuck=True), but a split parent also counts as done.
+
+    A split job has already been decomposed into children. Treating it as
+    unfinished deadlocks every dependent (ready_jobs would stay empty).
+    """
+    try:
+        deps = json.loads(row["deps"] or "[]")
+    except Exception:
+        deps = []
+    get = getattr(cq_mod, "get", None)
+    stuck = getattr(
+        cq_mod, "STUCK_DEP_STATES",
+        ("failed", "needs-review", "blocked-needs-bigger-model"),
+    )
+    if get is None:
+        return bool(cq_mod.deps_done(c, row, skip_stuck=True))
+    for d in deps:
+        dep = get(c, d)
+        if dep is None:
+            return False
+        st = dep["state"] or ""
+        if st in ("done", "ready-for-pr", "split") or st in stuck:
+            continue
+        return False
+    return True
+
+
+def ready_jobs(c, skip_ids: set[int]):
+    import cq
+    now = time.time()
+    rows = c.execute(
+        "SELECT * FROM jobs WHERE state='pending' AND paused=0 "
+        "AND (next_try_at IS NULL OR next_try_at<=?) "
+        "ORDER BY IFNULL(priority,0) DESC, morder, COALESCE(parent_id,id), seq, id",
+        (now,),
+    ).fetchall()
+    out = []
+    for r in rows:
+        if r["id"] in skip_ids:
+            continue
+        if cq.is_ask_ariel(r):
+            continue
+        if (r["kind"] or "") == "kbot-selfdev":
+            continue
+        if not deps_allow_run(c, r, cq):
+            continue
+        out.append(r)
+    return out
+
+
+def start_worker(jid: int, chain: str) -> subprocess.Popen:
+    env = os.environ.copy()
+    env["CIOS_BACKEND_CHAIN"] = chain
+    env["HOME"] = str(HOME)
+    env["CIOS"] = str(CIOS)
+    env["TZ"] = "America/New_York"
+    env["CIOS_LLM_MODEL"] = os.environ.get("CIOS_LLM_MODEL", str(CIOS / "models" / "qwen2.5-coder-3b-instruct-q4_k_m.gguf"))
+    env["CIOS_LLAMA_DIR"] = os.environ.get("CIOS_LLAMA_DIR", str(CIOS / "opt" / "llama.cpp"))
+    OUT.mkdir(parents=True, exist_ok=True)
+    logf = (OUT / "mesh.log").open("a")
+    # --force bypasses global backoff so a previous junk-patch streak cannot
+    # idle the mesh while remotes still have quota tonight.
+    cmd = ["nice", "-n", "10", "python3", str(WORKER), "--job", str(jid), "--force"]
+    return subprocess.Popen(cmd, cwd=str(Q), env=env, stdout=logf, stderr=subprocess.STDOUT, start_new_session=True)
+
+
+
+def requeue_stale_running(c, min_age_sec: float = STALE_GRACE_SEC) -> int:
+    """Requeue running jobs whose worker PID is gone (short grace for spawn races)."""
+    import cq
+    now = time.time()
+    live = inflight_jobs()
+    starts = worker_start_times()
+    n = 0
+    rows = c.execute("SELECT id, updated_at, title FROM jobs WHERE state='running'").fetchall()
+    for r in rows:
+        jid = int(r["id"])
+        if jid in live:
+            continue
+        updated = float(r["updated_at"] or 0)
+        if any(s <= updated for s in starts):
+            # A live worker predates the claim: cycle workers claim jobs
+            # without --job in argv, so this job may be theirs. Never
+            # reap a possibly-live job; a truly dead worker's job is
+            # reaped once no predating worker remains.
+            continue
+        age = now - updated
+        if age < min_age_sec:
+            continue
+        c.execute(
+            "UPDATE jobs SET state='pending', next_try_at=NULL, updated_at=? WHERE id=? AND state='running'",
+            (now, jid),
+        )
+        try:
+            cq.event(c, jid, "requeued stale running (no worker, age=%.0fs); next_try cleared" % age)
+        except Exception:
+            pass
+        log("requeued stale running #%s age=%.0fs — %s" % (jid, age, (r["title"] or "")[:70]))
+        n += 1
+    if n:
+        c.commit()
+    return n
+
+
+def apply_perf_tuning():
+    """Overlay reversible daily-eval knobs. Never exceeds HARD_MAX_REMOTE or hard holds."""
+    global MAX_REMOTE
+    path = STATE / "perf-tuning.json"
+    try:
+        data = json.loads(path.read_text())
+    except Exception:
+        return
+    global MIN_PENDING_BACKLOG
+    n = data.get("max_remote_workers")
+    if isinstance(n, int) and 1 <= n <= HARD_MAX_REMOTE:
+        MAX_REMOTE = n
+    elif isinstance(n, int) and n > HARD_MAX_REMOTE:
+        MAX_REMOTE = HARD_MAX_REMOTE
+    bp = data.get("min_pending_backlog")
+    if isinstance(bp, int) and 1 <= bp <= 500:
+        MIN_PENDING_BACKLOG = bp
+    chain = data.get("backend_chain")
+    if isinstance(chain, list) and chain:
+        allowed = {"groq", "openrouter", "gemini", "speka", "cloudflare", "pollinations"}
+        clean = [b for b in chain if b in allowed]
+        if clean and not os.environ.get("CIOS_BACKEND_CHAIN"):
+            os.environ["CIOS_BACKEND_CHAIN_DEFAULT"] = ", ".join(clean)
+
+
+DISPATCH_LOCK = Q / "mesh-dispatch.lock"
+
+
+def acquire_dispatch_lock(nonblocking: bool = False, timeout: float = 15.0):
+    """Exclusive flock so cron ticks and worker-finish refills never double-dispatch."""
+    Q.mkdir(parents=True, exist_ok=True)
+    fd = os.open(DISPATCH_LOCK, os.O_CREAT | os.O_RDWR, 0o644)
+    flags = fcntl.LOCK_EX | fcntl.LOCK_NB
+    if nonblocking:
+        try:
+            fcntl.flock(fd, flags)
+            return fd
+        except BlockingIOError:
+            os.close(fd)
+            return None
+    deadline = time.time() + max(0.0, timeout)
+    while True:
+        try:
+            fcntl.flock(fd, flags)
+            return fd
+        except BlockingIOError:
+            if time.time() >= deadline:
+                os.close(fd)
+                return None
+            time.sleep(0.2)
+
+
+def release_dispatch_lock(fd) -> None:
+    if fd is None:
+        return
+    try:
+        fcntl.flock(fd, fcntl.LOCK_UN)
+    except Exception:
+        pass
+    try:
+        os.close(fd)
+    except Exception:
+        pass
+
+
+def trigger_mesh_refill() -> bool:
+    """Non-blocking spawn of a refill scan. Safe to call from a finishing worker."""
+    if str(os.environ.get("CIOS_MESH_REFILL", "1")).lower() in {"0", "false", "no", "off"}:
+        return False
+    if not Path(__file__).is_file() and not (CIOS / "bin" / "cios-mesh-coord").is_file():
+        return False
+    coord = Path(__file__).resolve() if Path(__file__).is_file() else (CIOS / "bin" / "cios-mesh-coord")
+    OUT.mkdir(parents=True, exist_ok=True)
+    logf = (OUT / "mesh.log").open("a")
+    env = os.environ.copy()
+    env.setdefault("CIOS", str(CIOS))
+    env.setdefault("HOME", str(HOME))
+    env.setdefault("TZ", "America/New_York")
+    subprocess.Popen(
+        [sys.executable, str(coord), "--scan-and-run", "--refill", "--json"],
+        cwd=str(Q),
+        env=env,
+        stdout=logf,
+        stderr=subprocess.STDOUT,
+        start_new_session=True,
+    )
+    return True
+
+
+def _row_get(row, key, default=None):
+    try:
+        return row[key]
+    except (KeyError, IndexError, TypeError):
+        return default
+
+
+def bump_priority(c, jid: int, floor: int = 80) -> int:
+    """Raise a job's priority so the next scan picks it, without exceeding 90."""
+    import cq
+    row = c.execute("SELECT priority FROM jobs WHERE id=?", (jid,)).fetchone()
+    if not row:
+        return 0
+    cur = int(row["priority"] or 0)
+    new = max(cur, min(90, max(floor, cur)))
+    if new == cur and cur >= floor:
+        return cur
+    if cur >= 90:
+        return cur
+    new = max(cur, floor)
+    if new > 90:
+        new = 90
+    c.execute("UPDATE jobs SET priority=?, updated_at=? WHERE id=?", (new, time.time(), jid))
+    try:
+        cq.event(c, jid, "priority bumped %s -> %s (tg/mesh scan)" % (cur, new))
+    except Exception:
+        pass
+    return new
+
+
+def retry_to_pending(c, jid: int) -> str | None:
+    """Requeue a failed/blocked/canceled job to pending. Returns new state or None."""
+    import cq
+    row = c.execute("SELECT state, paused FROM jobs WHERE id=?", (jid,)).fetchone()
+    if not row:
+        return None
+    st = row["state"] or ""
+    retryable = st in {
+        "failed", "blocked-needs-bigger-model", "blocked", "canceled",
+        "needs-review", "review",
+    }
+    if not retryable:
+        return st
+    now = time.time()
+    c.execute(
+        "UPDATE jobs SET state='pending', paused=0, next_try_at=NULL, updated_at=? "
+        "WHERE id=?",
+        (now, jid),
+    )
+    try:
+        cq.event(c, jid, "requeued %s -> pending for mesh run" % st)
+    except Exception:
+        pass
+    return "pending"
+
+
+def range_counts(c, lo: int, hi: int) -> dict:
+    rows = c.execute(
+        "SELECT id, state, paused, priority FROM jobs WHERE id>=? AND id<=? ORDER BY id",
+        (lo, hi),
+    ).fetchall()
+    counts = {
+        "in_range": len(rows),
+        "pending": 0,
+        "running": 0,
+        "done_or_rfp": 0,
+        "failed": 0,
+        "blocked": 0,
+        "other": 0,
+        "missing_ids": max(0, (hi - lo + 1) - len(rows)),
+        "ids_pending": [],
+        "ids_running": [],
+        "ids_done": [],
+    }
+    for r in rows:
+        st = r["state"] or ""
+        if st == "pending" and not r["paused"]:
+            counts["pending"] += 1
+            counts["ids_pending"].append(int(r["id"]))
+        elif st == "running":
+            counts["running"] += 1
+            counts["ids_running"].append(int(r["id"]))
+        elif st in {"done", "ready-for-pr"}:
+            counts["done_or_rfp"] += 1
+            counts["ids_done"].append(int(r["id"]))
+        elif st == "failed":
+            counts["failed"] += 1
+        elif st in {"blocked-needs-bigger-model", "blocked"}:
+            counts["blocked"] += 1
+        else:
+            counts["other"] += 1
+    return counts
+
+
+def _empty_result(**extra) -> dict:
+    rec = {
+        "ok": True,
+        "reaped": [],
+        "started": [],
+        "prioritized": [],
+        "retried": [],
+        "running": 0,
+        "cap": MAX_REMOTE,
+        "slots": 0,
+        "skipped": "",
+        "reason": "",
+        "kind": "",
+        "counts": {},
+    }
+    rec.update(extra)
+    return rec
+
+
+def scan_and_run(
+    *,
+    target_ids: set[int] | None = None,
+    retry: bool = False,
+    bump: bool = False,
+    refill: bool = False,
+) -> dict:
+    """Reap stale running jobs, then fill free worker slots. Returns a summary dict."""
+    apply_perf_tuning()
+    host = os.uname().nodename
+    result = _empty_result(host=host, cap=MAX_REMOTE, refill=refill)
+
+    if Path("/home/ec2-user").exists() and not Path("/root/cios/queue/queue.db").exists():
+        result["ok"] = False
+        result["skipped"] = "ec2"
+        result["reason"] = "mesh coordinator runs on Ubuntu only"
+        log(result["reason"])
+        return result
+
+    import cq
+
+    ld = load1()
+    mem = mem_avail_mb()
+    busy_w = writer_busy()
+    running_n = n_workers()
+    rem = remaining()
+    remotes = weighted_order(rem)
+    result["running"] = running_n
+    result["load"] = round(ld, 2)
+    result["mem_mb"] = int(mem)
+    log(
+        "mesh tick host=%s load=%.2f mem=%.0fMB writer=%s workers=%d remotes=%s remaining=%s%s"
+        % (host, ld, mem, "busy" if busy_w else "free", running_n,
+           ",".join(remotes) or "none",
+           ",".join("%s=%d" % (b, rem[b]) for b in remotes) or "none",
+           " refill" if refill else "")
+    )
+
+    if not Q.is_dir():
+        result["ok"] = False
+        result["skipped"] = "no-queue"
+        result["reason"] = "no queue dir"
+        return result
+
+    c = cq.db()
+    try:
+        reaped = requeue_stale_running(c)
+        if reaped:
+            # Fetch ids just requeued? requeue_stale_running returns a count.
+            # Record the count; ids are in the log.
+            result["reaped_count"] = reaped
+    except Exception as e:
+        log("stale requeue: %s: %s" % (type(e).__name__, e))
+    enable_wal(c)
+
+    # Optional retry / priority bump for targeted ids (before ready_jobs).
+    if target_ids:
+        for jid in sorted(target_ids):
+            row = c.execute("SELECT id, state, paused, priority FROM jobs WHERE id=?", (jid,)).fetchone()
+            if not row:
+                continue
+            st = row["state"] or ""
+            if retry and st in {
+                "failed", "blocked-needs-bigger-model", "blocked", "canceled",
+                "needs-review", "review",
+            }:
+                if retry_to_pending(c, jid) == "pending":
+                    result["retried"].append(jid)
+                    st = "pending"
+            if bump and st == "pending" and not row["paused"]:
+                bump_priority(c, jid)
+                result["prioritized"].append(jid)
+        try:
+            c.commit()
+        except Exception:
+            pass
+
+    try:
+        result["backlog"] = maybe_refill_backlog(c)
+    except Exception as e:
+        log("backlog refill: %s: %s" % (type(e).__name__, e))
+        result["backlog"] = {"triggered": False, "skipped": "error", "reason": str(e)}
+
+    if remotes and ld >= LOAD_MAX_REMOTE:
+        # Remote ceiling only (2026-12-26 C2). When no remotes remain the
+        # local path below applies LOAD_MAX_LOCAL=2.0 instead; a blanket
+        # gate here blocked network lanes at Mellum-baseline load.
+        result["skipped"] = "load"
+        result["reason"] = "load %.2f >= %.1f (remote ceiling)" % (ld, LOAD_MAX_REMOTE)
+        result["slots"] = 0
+        log("skip: " + result["reason"])
+        try:
+            c.close()
+        except Exception:
+            pass
+        return result
+
+    skip = inflight_jobs()
+    for r in c.execute("SELECT id FROM jobs WHERE state='running'").fetchall():
+        skip.add(r["id"])
+
+    jobs = ready_jobs(c, skip)
+    if target_ids:
+        jobs = [j for j in jobs if int(j["id"]) in target_ids]
+
+    max_slots = MAX_REMOTE_IF_WRITER if busy_w else MAX_REMOTE
+    _ramp = ramp_lane_cap()
+    if _ramp is not None:
+        max_slots = min(max_slots, _ramp)  # unbench ramp <=4 lanes (C2)
+    result["cap"] = max_slots
+    include_local = False
+    kind = "remote"
+    mem_need = MEM_MIN_WRITER_BUSY_MB if busy_w else MEM_MIN_REMOTE_MB
+    if remotes:
+        slots = max(0, max_slots - running_n)
+        kind = "remote"
+    else:
+        include_local = True
+        kind = "local"
+        remotes = ["local"]
+        mem_need = MEM_MIN_LOCAL_MB
+        if busy_w:
+            result["skipped"] = "writer"
+            result["reason"] = "remotes exhausted; writer busy — not starting ml2/local"
+            result["slots"] = 0
+            log(result["reason"])
+            try:
+                c.close()
+            except Exception:
+                pass
+            return result
+        if local_breaker_open():
+            result["skipped"] = "local-breaker"
+            result["reason"] = "remotes exhausted; local circuit breaker open, not starting ml2/local"
+            result["slots"] = 0
+            log(result["reason"])
+            try:
+                c.close()
+            except Exception:
+                pass
+            return result
+        if ld >= LOAD_MAX_LOCAL:
+            result["skipped"] = "load"
+            result["reason"] = "remotes exhausted; load %.2f >= %.1f, not starting ml2/local" % (ld, LOAD_MAX_LOCAL)
+            result["slots"] = 0
+            log(result["reason"])
+            try:
+                c.close()
+            except Exception:
+                pass
+            return result
+        slots = 1 if running_n == 0 else 0
+
+    result["slots"] = slots
+    result["kind"] = kind
+
+    if slots <= 0:
+        result["skipped"] = "full"
+        result["reason"] = "all %d worker slots are in use (cap %d%s)" % (
+            running_n, max_slots, ", writer busy" if busy_w else "",
+        )
+        log("skip: " + result["reason"])
+        # Still try spare-cpu local below only when remotes were the cap path? If
+        # remote slots are full, spare local may still start under its own guards.
+        if kind == "remote":
+            _fill_spare_local(c, result)
+        try:
+            c.commit()
+            c.close()
+        except Exception:
+            pass
+        return result
+
+    if not jobs:
+        result["skipped"] = "no-jobs"
+        result["reason"] = "no ready pending jobs" + (" in the requested range" if target_ids else "")
+        log(result["reason"] + " (flagged or unflagged)")
+        try:
+            c.close()
+        except Exception:
+            pass
+        return result
+
+    started = 0
+    used_backends: list[str] = []
+    for job in jobs:
+        if started >= slots:
+            break
+        if policy_guard is not None:
+            why = policy_guard.refuse_job(job)
+            if why:
+                log("policy refuse #%s: %s — %s" % (job["id"], why, (job["title"] or "")[:70]))
+                try:
+                    cq.event(c, job["id"], "policy-refuse: " + why)
+                    c.commit()
+                except Exception:
+                    pass
+                continue
+        if mem_avail_mb() < mem_need:
+            result["skipped"] = result["skipped"] or "mem"
+            result["reason"] = "MemAvailable %.0fMB < %s" % (mem_avail_mb(), mem_need)
+            log("stop filling: " + result["reason"])
+            break
+        _ceil = LOAD_MAX_REMOTE if kind == "remote" else LOAD_MAX_LOCAL
+        if load1() >= _ceil:
+            result["skipped"] = result["skipped"] or "load"
+            result["reason"] = "load %.2f >= %.1f (%s ceiling)" % (load1(), _ceil, kind)
+            log("stop filling: " + result["reason"])
+            break
+        if kind == "remote":
+            # Rotate start pin only among top-2 ranked (plentiful) remotes;
+            # scarce caps stay in chain as failover, not first spend (C2).
+            start_b = remotes[(started + running_n) % min(len(remotes), 2)]
+            chain = build_chain(start_b, remotes, include_local=True)
+        else:
+            start_b = "local"
+            chain = "local"
+        jid = int(job["id"])
+        row = c.execute("SELECT state, paused FROM jobs WHERE id=?", (jid,)).fetchone()
+        if not row or row["state"] != "pending" or row["paused"]:
+            continue
+        log(
+            "dispatch #%s P%s [%s/%s/%s] via %s (%s) start=%s chain=%s — %s"
+            % (jid, job["priority"] or 0, job["size"], job["min_model"], job["kind"],
+               kind, "writer-busy" if busy_w else "writer-free", start_b, chain, (job["title"] or "")[:70])
+        )
+        start_worker(jid, chain)
+        used_backends.append(f"#{jid}:{start_b}")
+        result["started"].append(jid)
+        started += 1
+        time.sleep(0.2)
+
+    log("dispatched %d %s worker(s): %s" % (started, kind, ", ".join(used_backends) or "none"))
+    if started:
+        result["reason"] = "dispatched %d %s worker(s)" % (started, kind)
+        result["skipped"] = ""
+    elif not result["reason"]:
+        result["skipped"] = result["skipped"] or "no-start"
+        result["reason"] = "no worker started (policy, state race, or resource guard)"
+
+    if kind == "remote":
+        _fill_spare_local(c, result, target_ids=target_ids)
+
+    result["running"] = n_workers()
+    try:
+        c.commit()
+        c.close()
+    except Exception:
+        pass
+    return result
+
+
+def _fill_spare_local(c, result: dict, target_ids: set[int] | None = None) -> None:
+    """Optional spare-CPU ml2 workers; never more than MAX_LOCAL, remotes still first."""
+    try:
+        ld = load1()
+        mem = mem_avail_mb()
+        busy_w = writer_busy()
+        running_n = n_workers()
+        started_ids = {int(j) for j in (result.get("started") or [])}
+        running_n = max(running_n, len(inflight_jobs() | started_ids))
+        if (not busy_w) and not local_breaker_open() and ld < LOAD_MAX_LOCAL and mem >= MEM_MIN_LOCAL_MB and running_n < (MAX_REMOTE + MAX_LOCAL):
+            want = min(MAX_LOCAL, max(0, (MAX_REMOTE + MAX_LOCAL) - running_n))
+            if want > 0:
+                skip = inflight_jobs() | started_ids
+                jobs = ready_jobs(c, skip)
+                if target_ids:
+                    jobs = [j for j in jobs if int(j["id"]) in target_ids]
+                started_local = 0
+                for job in jobs:
+                    if started_local >= want:
+                        break
+                    if load1() >= LOAD_MAX_LOCAL or mem_avail_mb() < MEM_MIN_LOCAL_MB or writer_busy():
+                        break
+                    if policy_guard is not None:
+                        why = policy_guard.refuse_job(job)
+                        if why:
+                            log("policy refuse #%s: %s — %s" % (job["id"], why, (job["title"] or "")[:70]))
+                            try:
+                                cq.event(c, job["id"], "policy-refuse: " + why)
+                                c.commit()
+                            except Exception:
+                                pass
+                            continue
+                    jid = int(job["id"])
+                    if jid in skip:
+                        continue
+                    row = c.execute("SELECT state, paused FROM jobs WHERE id=?", (jid,)).fetchone()
+                    if not row or row["state"] != "pending" or row["paused"]:
+                        continue
+                    skip.add(jid)
+                    log("dispatch #%s P%s local/ml2 spare-cpu — %s" % (jid, job["priority"] or 0, (job["title"] or "")[:70]))
+                    start_worker(jid, "local")
+                    result["started"].append(jid)
+                    started_local += 1
+                    time.sleep(0.2)
+                if started_local:
+                    log("dispatched %d spare-cpu local/ml2 worker(s)" % started_local)
+                    if result.get("skipped") in {"full", "no-start"}:
+                        result["skipped"] = ""
+                        result["reason"] = "dispatched %d spare-cpu local/ml2 worker(s)" % started_local
+    except Exception as e:
+        log("spare-cpu local: %s: %s" % (type(e).__name__, e))
+
+
+def pending_ready_count(c) -> int:
+    row = c.execute(
+        "SELECT count(*) FROM jobs WHERE state='pending' AND paused=0"
+    ).fetchone()
+    return int(row[0] if row else 0)
+
+
+def should_refill_backlog(
+    pending: int,
+    last_ts: float | None,
+    now: float,
+    min_pending: int | None = None,
+    cooldown: float | None = None,
+) -> tuple[bool, str]:
+    """Pure decision for low-backlog auto-refill. No I/O."""
+    floor = MIN_PENDING_BACKLOG if min_pending is None else int(min_pending)
+    cool = BACKLOG_COOLDOWN_SEC if cooldown is None else float(cooldown)
+    if pending >= floor:
+        return False, "ok"
+    if last_ts and (now - float(last_ts)) < cool:
+        return False, "cooldown"
+    return True, "low"
+
+
+def _backlog_stamp_path() -> Path:
+    return STATE / "backlog-refill.json"
+
+
+def _backlog_lock_path() -> Path:
+    LOCKS.mkdir(parents=True, exist_ok=True)
+    return LOCKS / "backlog-refill.lock"
+
+
+def maybe_refill_backlog(c=None, *, now: float | None = None, pending: int | None = None) -> dict:
+    """If pending jobs are below the configured floor, spawn cios-queue-expand once per cooldown.
+
+    Uses a dedicated flock (not the dispatch lock) so a refill never blocks job starts.
+    The expander itself honours POLICY caps and never opens a PR or touches secrets.
+    """
+    rec = {"triggered": False, "skipped": "", "pending": pending, "min_pending": MIN_PENDING_BACKLOG}
+    ts_now = time.time() if now is None else float(now)
+    if pending is None and c is not None:
+        try:
+            pending = pending_ready_count(c)
+        except Exception as e:
+            rec["skipped"] = "count-error"
+            rec["reason"] = "%s: %s" % (type(e).__name__, e)
+            return rec
+        rec["pending"] = pending
+    if pending is None:
+        rec["skipped"] = "no-count"
+        return rec
+    stamp_path = _backlog_stamp_path()
+    last_ts = None
+    try:
+        last_ts = float((json.loads(stamp_path.read_text()) or {}).get("ts") or 0) or None
+    except Exception:
+        last_ts = None
+    ok, why = should_refill_backlog(pending, last_ts, ts_now)
+    rec["skipped"] = "" if ok else why
+    if not ok:
+        if why == "cooldown" and last_ts:
+            rec["wait_sec"] = int(max(0, BACKLOG_COOLDOWN_SEC - (ts_now - last_ts)))
+        return rec
+    expand = CIOS / "bin" / "cios-queue-expand"
+    if not expand.is_file():
+        rec["skipped"] = "no-expander"
+        rec["reason"] = "cios-queue-expand is not installed"
+        log("backlog refill skipped: " + rec["reason"])
+        return rec
+    lock_path = _backlog_lock_path()
+    fd = os.open(lock_path, os.O_CREAT | os.O_RDWR, 0o644)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        os.close(fd)
+        rec["skipped"] = "locked"
+        return rec
+    try:
+        STATE.mkdir(parents=True, exist_ok=True)
+        stamp = {
+            "ts": ts_now,
+            "ts_human": time.strftime("%Y-%m-%d %H:%M:%S %Z"),
+            "pending": pending,
+            "min_pending": MIN_PENDING_BACKLOG,
+            "reason": "pending %d < min_pending_backlog %d" % (pending, MIN_PENDING_BACKLOG),
+        }
+        tmp = stamp_path.with_suffix(".tmp")
+        tmp.write_text(json.dumps(stamp, indent=2) + "\n")
+        os.replace(tmp, stamp_path)
+        OUT.mkdir(parents=True, exist_ok=True)
+        logf = (OUT / "queue-expand.log").open("a") if (OUT / "queue-expand.log").parent.is_dir() else (OUT / "mesh.log").open("a")
+        env = os.environ.copy()
+        env.setdefault("CIOS", str(CIOS))
+        env.setdefault("HOME", str(HOME))
+        env.setdefault("TZ", "America/New_York")
+        # Modest burst so a low-backlog tick never floods queue.db (expander also has caps).
+        subprocess.Popen(
+            [sys.executable, str(expand), "--max-add", "40"],
+            cwd=str(Q),
+            env=env,
+            stdout=logf,
+            stderr=subprocess.STDOUT,
+            start_new_session=True,
+        )
+        rec["triggered"] = True
+        rec["skipped"] = ""
+        rec["reason"] = stamp["reason"]
+        log("backlog refill spawned cios-queue-expand --max-add 40 (%s)" % stamp["reason"])
+        return rec
+    except Exception as e:
+        rec["skipped"] = "spawn-error"
+        rec["reason"] = "%s: %s" % (type(e).__name__, e)
+        log("backlog refill failed: " + rec["reason"])
+        return rec
+    finally:
+        try:
+            fcntl.flock(fd, fcntl.LOCK_UN)
+        except Exception:
+            pass
+        try:
+            os.close(fd)
+        except Exception:
+            pass
+
+
+def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
+    p = argparse.ArgumentParser(prog="cios-mesh-coord", add_help=True)
+    p.add_argument("--scan-and-run", action="store_true", help="reap stale running jobs and fill free slots (default)")
+    p.add_argument("--refill", action="store_true", help="same scan, but non-blocking on the dispatch flock")
+    p.add_argument("--json", action="store_true", help="print a JSON summary on stdout")
+    p.add_argument("--job", type=int, action="append", default=[], help="limit to this job id (repeatable)")
+    p.add_argument("--id-from", type=int, default=None, help="inclusive start of an id range")
+    p.add_argument("--id-to", type=int, default=None, help="inclusive end of an id range")
+    p.add_argument("--retry", action="store_true", help="requeue failed/blocked targets to pending first")
+    p.add_argument("--no-bump", action="store_true", help="do not raise priority of targeted jobs")
+    return p.parse_args(argv)
+
+
+def main(argv: list[str] | None = None) -> int:
+    if not Q.is_dir():
+        print("no queue dir", file=sys.stderr)
+        return 2
+    args = parse_args(argv)
+    target_ids: set[int] = set(int(j) for j in (args.job or []) if j)
+    if args.id_from is not None or args.id_to is not None:
+        lo = args.id_from if args.id_from is not None else args.id_to
+        hi = args.id_to if args.id_to is not None else args.id_from
+        if lo is not None and hi is not None:
+            if lo > hi:
+                lo, hi = hi, lo
+            target_ids.update(range(lo, hi + 1))
+    bump = bool(target_ids) and not args.no_bump
+
+    fd = acquire_dispatch_lock(nonblocking=bool(args.refill), timeout=15.0)
+    if fd is None:
+        rec = _empty_result(
+            ok=True,
+            skipped="locked",
+            reason="mesh dispatch already in progress; not double-starting jobs",
+            refill=bool(args.refill),
+            running=n_workers(),
+            cap=MAX_REMOTE,
+        )
+        log(rec["reason"])
+        if args.json:
+            print(json.dumps(rec, default=str))
+        return 0
+    try:
+        rec = scan_and_run(
+            target_ids=target_ids or None,
+            retry=bool(args.retry),
+            bump=bump,
+            refill=bool(args.refill),
+        )
+        if target_ids and Q.is_dir():
+            try:
+                import cq
+                c = cq.db()
+                ids = sorted(target_ids)
+                rec["counts"] = range_counts(c, ids[0], ids[-1]) if ids else {}
+                # For a single --job, also attach that row's state.
+                if args.job and len(args.job) == 1:
+                    row = c.execute(
+                        "SELECT id, state, paused, priority, title FROM jobs WHERE id=?",
+                        (args.job[0],),
+                    ).fetchone()
+                    if row:
+                        rec["job"] = {
+                            "id": int(row["id"]),
+                            "state": row["state"],
+                            "paused": int(row["paused"] or 0),
+                            "priority": int(row["priority"] or 0),
+                            "title": (row["title"] or "")[:120],
+                        }
+                    else:
+                        rec["job"] = {"id": args.job[0], "state": "missing"}
+                c.close()
+            except Exception as e:
+                rec.setdefault("counts_error", "%s: %s" % (type(e).__name__, e))
+        if args.json:
+            print(json.dumps(rec, default=str))
+        return 0 if rec.get("ok", True) else 1
+    finally:
+        release_dispatch_lock(fd)
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main())
+    except Exception as e:
+        log("mesh-coord error: %s: %s" % (type(e).__name__, e))
+        raise

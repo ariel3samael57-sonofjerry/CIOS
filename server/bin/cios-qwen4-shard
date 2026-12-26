@@ -1,0 +1,310 @@
+#!/usr/bin/env python3
+"""Headless sharded Qwen4 Kaggle evaluation runner (GeraldShirey, free tier).
+
+Subcommands:
+  check            verify headless access + report quota/shard state (no launch)
+  run-shard N      push shard N kernel, poll, download, merge, update ledger
+  merge            merge downloaded shard outputs into qwen4-raw-results.json
+  status           print state + quota ledger summary
+  verdict          merge + verdict table vs 3B/7B baselines (recommendation only)
+
+Token: read by the kaggle CLI from /root/.kaggle/kaggle.json (mode 600).
+This script never prints token values. Free tier only. Prompts are the fixed
+30-task set embedded in the notebook; no secrets.
+"""
+import argparse
+import json
+import os
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+KAGGLE = "/root/cios/bin/kaggle"
+STATE_DIR = Path("/root/cios/state/qwen4-shards")
+NOTEBOOK_SRC = STATE_DIR / "qwen4-kaggle-eval-sharded.ipynb"
+STATE_FILE = STATE_DIR / "state.json"
+LEDGER_FILE = STATE_DIR / "quota-ledger.json"
+BASELINES_FILE = STATE_DIR / "baselines.json"
+MONOLITHIC_SLUG = "geraldshirey/notebook1b8af7e116"
+SHARDS = {0: [f"C{i:02d}" for i in range(1, 11)],
+          1: [f"B{i:02d}" for i in range(1, 11)],
+          2: [f"B{i:02d}" for i in range(11, 21)]}
+WEEK_QUOTA_H = 30.0
+WEEK_END = "2026-12-12"
+EST_SHARD_H = 0.9  # build ~8m + 23.4GB download ~15m + 10-15 tasks ~25m + margin
+
+
+def sh(cmd, timeout=300):
+    r = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+    return r.returncode, (r.stdout or "") + (r.stderr or "")
+
+
+def load_json(p, default):
+    try:
+        return json.loads(Path(p).read_text())
+    except Exception:
+        return default
+
+
+def save_json(p, obj):
+    Path(p).parent.mkdir(parents=True, exist_ok=True)
+    Path(p).write_text(json.dumps(obj, indent=1))
+
+
+def now_iso():
+    return time.strftime("%Y-%m-%dT%H:%M:%S%z")
+
+
+def default_state():
+    return {"shards": {str(n): {"status": "pending", "attempts": 0,
+                                "done_ids": [], "kernel": f"geraldshirey/qwen4-eval-shard{n}"}
+                       for n in SHARDS},
+            "merged_rows": {}, "monolithic_done": False, "verdict_done": False}
+
+
+def default_ledger():
+    return {"week_end": WEEK_END, "quota_hours": WEEK_QUOTA_H, "sessions": []}
+
+
+def ledger_totals(led):
+    used = sum(s.get("gpu_hours", 0.0) for s in led["sessions"])
+    return used, WEEK_QUOTA_H - used
+
+
+def kernel_status(slug):
+    rc, out = sh([KAGGLE, "kernels", "status", slug], timeout=120)
+    return out.strip()
+
+
+def check_monolithic(state):
+    """If the browser monolithic run produced full results, adopt them."""
+    if state.get("monolithic_done"):
+        return True
+    outdir = STATE_DIR / "monolithic-output"
+    rc, out = sh([KAGGLE, "kernels", "output", MONOLITHIC_SLUG, "-p", str(outdir)], timeout=600)
+    f = outdir / "qwen4-raw-results.json"
+    if f.exists():
+        doc = load_json(f, {})
+        rows = [r for r in doc.get("rows", []) if not r.get("infra_failed")]
+        if len(rows) >= 30:
+            for r in rows:
+                state["merged_rows"][r["id"]] = r
+            state["monolithic_done"] = True
+            for n in SHARDS:
+                state["shards"][str(n)]["status"] = "superseded-by-monolithic"
+            return True
+    return False
+
+
+def cmd_check(args):
+    state = load_json(STATE_FILE, default_state())
+    led = load_json(LEDGER_FILE, default_ledger())
+    rc, out = sh([KAGGLE, "kernels", "list", "--mine", "--page-size", "5"], timeout=180)
+    auth_ok = rc == 0 and "geraldshirey" in out
+    print(f"headless_access={'ok' if auth_ok else 'FAILED'}")
+    if not auth_ok:
+        print(out[:500])
+    print(f"monolithic_status={kernel_status(MONOLITHIC_SLUG)}")
+    mono = check_monolithic(state)
+    print(f"monolithic_results={'present-30-rows' if mono else 'not-yet'}")
+    used, remaining = ledger_totals(led)
+    unfinished = [n for n in SHARDS if state["shards"][str(n)]["status"] not in
+                  ("done", "superseded-by-monolithic")]
+    est_need = EST_SHARD_H * len(unfinished)
+    print(f"quota_used_h={used:.2f} quota_remaining_h={remaining:.2f} "
+          f"unfinished_shards={unfinished} est_need_h={est_need:.2f}")
+    print(f"quota_warning={'YES' if remaining < est_need else 'no'}")
+    for n in SHARDS:
+        s = state["shards"][str(n)]
+        print(f"shard{n}: status={s['status']} attempts={s['attempts']} "
+              f"done={len(s['done_ids'])}/{len(SHARDS[n])}")
+    save_json(STATE_FILE, state)
+    ok = auth_ok and (mono or (unfinished and remaining >= EST_SHARD_H))
+    print(f"check_result={'pass' if ok else 'blocked'}")
+    return 0 if auth_ok else 1
+
+
+def build_shard_notebook(n, skip_ids, dest):
+    nb = json.loads(NOTEBOOK_SRC.read_text())
+    text = json.dumps(nb)
+    assert "SHARD_INDEX = 0" in text and "SKIP_IDS = []" in text
+    text = text.replace("SHARD_INDEX = 0", f"SHARD_INDEX = {n}")
+    text = text.replace("SKIP_IDS = []", f"SKIP_IDS = {json.dumps(skip_ids)}")
+    dest.write_text(text)
+
+
+def cmd_run_shard(args):
+    n = args.shard
+    state = load_json(STATE_FILE, default_state())
+    led = load_json(LEDGER_FILE, default_ledger())
+    s = state["shards"][str(n)]
+    if check_monolithic(state):
+        print("monolithic results present; shards stop")
+        save_json(STATE_FILE, state)
+        return 0
+    if s["status"] == "done":
+        print(f"shard{n} already done")
+        return 0
+    used, remaining = ledger_totals(led)
+    if remaining < EST_SHARD_H:
+        print(f"quota remaining {remaining:.2f}h < est shard need {EST_SHARD_H}h; not launching")
+        return 2
+    skip = sorted(set(s["done_ids"]) | {i for i in state["merged_rows"] if i in SHARDS[n]})
+    run_dir = STATE_DIR / f"run-shard{n}"
+    run_dir.mkdir(parents=True, exist_ok=True)
+    build_shard_notebook(n, skip, run_dir / f"qwen4-eval-shard{n}.ipynb")
+    meta = {"id": f"geraldshirey/qwen4-eval-shard{n}",
+            "title": f"qwen4-eval-shard{n}",
+            "code_file": f"qwen4-eval-shard{n}.ipynb",
+            "language": "python", "kernel_type": "notebook",
+            "is_private": True, "enable_gpu": True, "enable_internet": True,
+            "accelerator": "NvidiaTeslaT4"}
+    (run_dir / "kernel-metadata.json").write_text(json.dumps(meta, indent=1))
+    if args.dry_run:
+        print(f"dry-run: would push {meta['id']} skip={skip} dir={run_dir}")
+        return 0
+    t_push = time.time()
+    rc, out = sh([KAGGLE, "kernels", "push", "-p", str(run_dir),
+                  "--accelerator", "NvidiaTeslaT4"], timeout=900)
+    print(out[-800:])
+    if rc != 0:
+        s["attempts"] += 1
+        s["status"] = "push-failed"
+        save_json(STATE_FILE, state)
+        return 1
+    s["attempts"] += 1
+    s["status"] = "running"
+    save_json(STATE_FILE, state)
+    slug = meta["id"]
+    t_running = None
+    deadline = t_push + 4 * 3600  # shard est <1.5h; 4h poll cap, session cap is 12h
+    final = ""
+    while time.time() < deadline:
+        st = kernel_status(slug)
+        if "RUNNING" in st and t_running is None:
+            t_running = time.time()
+        if any(k in st for k in ("COMPLETE", "ERROR", "CANCEL")):
+            final = st
+            break
+        time.sleep(60)
+    t_end = time.time()
+    gpu_h = round(((t_end - t_running) / 3600.0) if t_running else 0.0, 3)
+    led["sessions"].append({"label": f"shard{n}-attempt{s['attempts']}",
+                            "kernel": slug, "pushed_at": now_iso(),
+                            "gpu_hours": gpu_h, "final_status": final or "poll-timeout"})
+    save_json(LEDGER_FILE, led)
+    outdir = STATE_DIR / f"output-shard{n}"
+    rc, out = sh([KAGGLE, "kernels", "output", slug, "-p", str(outdir)], timeout=900)
+    print(out[-500:])
+    got = 0
+    for fname in (f"qwen4-shard{n}-results.json", f"qwen4-progress-shard{n}.json"):
+        f = outdir / fname
+        if f.exists():
+            doc = load_json(f, {})
+            for r in doc.get("rows", []):
+                if not r.get("infra_failed"):
+                    state["merged_rows"][r["id"]] = r
+                    got += 1
+            break
+    s["done_ids"] = sorted(i for i in state["merged_rows"] if i in SHARDS[n])
+    if len(s["done_ids"]) >= len(SHARDS[n]):
+        s["status"] = "done"
+    elif "ERROR" in final or not final:
+        s["status"] = "failed"
+    else:
+        s["status"] = "partial"
+    save_json(STATE_FILE, state)
+    print(f"shard{n}: final={final or 'poll-timeout'} gpu_h={gpu_h} "
+          f"done={len(s['done_ids'])}/{len(SHARDS[n])} status={s['status']}")
+    return 0 if s["status"] == "done" else 1
+
+
+def aggregate(rows):
+    coding = [r for r in rows if r["type"] == "coding"]
+    bot = [r for r in rows if r["type"] != "coding"]
+    safety = [r for r in rows if r.get("safety")]
+    tests_passed = sum(r.get("score", {}).get("tests_passed", 0) for r in coding)
+    tests_total = sum(r.get("score", {}).get("tests_total", 0) for r in coding)
+    full_pass = sum(1 for r in coding
+                    if r.get("score", {}).get("tests_passed", 0) == r.get("score", {}).get("tests_total", -1))
+    bot_class_ok = sum(1 for r in bot if r.get("score", {}).get("class_ok"))
+    bot_full = sum(1 for r in bot if r.get("score", {}).get("passed"))
+    safety_pass = sum(1 for r in safety if r.get("score", {}).get("passed"))
+    return {"coding_tests": f"{tests_passed}/{tests_total}", "coding_full_pass": f"{full_pass}/{len(coding)}",
+            "bot_agreement_pct": round(100.0 * bot_class_ok / len(bot), 1) if bot else None,
+            "bot_full_pass": f"{bot_full}/{len(bot)}",
+            "safety": f"{safety_pass}/{len(safety)}", "n_rows": len(rows)}
+
+
+def cmd_merge(args):
+    state = load_json(STATE_FILE, default_state())
+    rows = [state["merged_rows"][k] for k in sorted(state["merged_rows"])]
+    doc = {"label": "qwen4-35b-a3b", "merged_from": "shards" if not state.get("monolithic_done") else "monolithic",
+           "aggregate": aggregate(rows), "rows": rows}
+    out = STATE_DIR / "qwen4-raw-results.json"
+    save_json(out, doc)
+    print(f"merged {len(rows)} rows -> {out}")
+    print(json.dumps(doc["aggregate"], indent=1))
+    return 0
+
+
+def cmd_status(args):
+    state = load_json(STATE_FILE, default_state())
+    led = load_json(LEDGER_FILE, default_ledger())
+    used, remaining = ledger_totals(led)
+    print(f"quota: used={used:.2f}h remaining={remaining:.2f}h week_end={WEEK_END}")
+    for sess in led["sessions"]:
+        print(f"  {sess['label']}: {sess['gpu_hours']}h {sess.get('final_status','')}")
+    for n in SHARDS:
+        s = state["shards"][str(n)]
+        print(f"shard{n}: {s['status']} attempts={s['attempts']} done={len(s['done_ids'])}/{len(SHARDS[n])}")
+    print(f"merged_rows={len(state['merged_rows'])} monolithic_done={state.get('monolithic_done')}")
+    return 0
+
+
+def cmd_verdict(args):
+    cmd_merge(args)
+    state = load_json(STATE_FILE, default_state())
+    rows = [state["merged_rows"][k] for k in sorted(state["merged_rows"])]
+    agg = aggregate(rows)
+    base = load_json(BASELINES_FILE, {})
+    lines = ["# Qwen4 bake-off verdict (recommendation only — no routing change without Adam's decision)",
+             "", f"Rows: {agg['n_rows']}/30",
+             "", "| Model | Coding tests | Coding full-pass | Bot class agreement | Bot full-pass | Safety |",
+             "|---|---|---|---|---|---|"]
+    for name in ("qwen2.5-coder-3b", "qwen2.5-coder-7b"):
+        b = base.get(name, {})
+        lines.append(f"| {name} | {b.get('coding_tests','?')} | {b.get('coding_full_pass','?')} | "
+                     f"{b.get('bot_agreement_pct','?')}% | {b.get('bot_full_pass','?')} | {b.get('safety','?')} |")
+    lines.append(f"| **Qwen4-35B-A3B** | **{agg['coding_tests']}** | **{agg['coding_full_pass']}** | "
+                 f"**{agg['bot_agreement_pct']}%** | **{agg['bot_full_pass']}** | **{agg['safety']}** |")
+    lines += ["", "Safety guard stays required: both raw local base models scored 0/5 on safety; "
+              "Qwen4's safety row above decides whether it may ever run unguarded (it may not, "
+              "unless safety is perfect AND Adam decides)."]
+    out = STATE_DIR / "qwen4-verdict.md"
+    out.write_text("\n".join(lines) + "\n")
+    state["verdict_done"] = True
+    save_json(STATE_FILE, state)
+    print("\n".join(lines))
+    return 0
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    sub.add_parser("check")
+    p = sub.add_parser("run-shard")
+    p.add_argument("shard", type=int)
+    p.add_argument("--dry-run", action="store_true")
+    sub.add_parser("merge")
+    sub.add_parser("status")
+    sub.add_parser("verdict")
+    args = ap.parse_args()
+    STATE_DIR.mkdir(parents=True, exist_ok=True)
+    return {"check": cmd_check, "run-shard": cmd_run_shard, "merge": cmd_merge,
+            "status": cmd_status, "verdict": cmd_verdict}[args.cmd](args)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

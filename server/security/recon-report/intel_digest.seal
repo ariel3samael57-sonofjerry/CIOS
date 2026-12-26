@@ -1,0 +1,356 @@
+// SEAL SIEGE intel digest for the CIOS System Service Report.
+// Reads normalized intel facts (intel_input.txt, gathered by collector.py),
+// computes deltas against the previous digest state, and emits:
+//   - intel_data.recon   (facts for the Recon report formatter)
+//   - intel_digest.json  (siege-intel/v1 machine digest)
+//   - intel-prev.json    (next run's delta baseline, in state dir)
+// Propose-only reporting: no firewall, account, or service state is changed.
+
+fn read_all(path: String) -> String {
+    if path_exists(path) == false { return ""; }
+    let f = file_open(path, "r");
+    let mut out = "";
+    let mut done = 0;
+    while done == 0 {
+        let chunk = file_read(f, 65536);
+        if str_len(chunk) == 0 { done = 1; }
+        out = out + chunk;
+    }
+    file_close(f);
+    return out;
+}
+
+fn parse_int(s: String) -> Int {
+    let mut n = 0;
+    let mut neg = 0;
+    let mut i = 0;
+    let L = str_len(s);
+    if L > 0 {
+        if str_byte(s, 0) == 45 { neg = 1; i = 1; }
+    }
+    while i < L {
+        let b = str_byte(s, i);
+        if b < 48 { return n; }
+        if b > 57 { return n; }
+        n = n * 10 + (b - 48);
+        i = i + 1;
+    }
+    if neg == 1 { return 0 - n; }
+    return n;
+}
+
+fn json_escape(s: String) -> String {
+    let a = str_replace(s, "\\", "\\\\");
+    let b = str_replace(a, "\"", "\\\"");
+    let c = str_replace(b, "\n", " ");
+    return c;
+}
+
+fn recon_escape(s: String) -> String {
+    let a = str_replace(s, "\\", " ");
+    let b = str_replace(a, "\"", "'");
+    let c = str_replace(b, "\n", " ");
+    return c;
+}
+
+fn get_val(m: Any, k: String) -> String {
+    if map_has(m, k) {
+        let v = map_get(m, k);
+        return v;
+    }
+    return "";
+}
+
+fn csv_set(csv: String) -> Any {
+    let mut s = map_new();
+    if str_len(csv) == 0 { return s; }
+    for item in str_split(csv, ",") {
+        let t = str_trim(item);
+        if str_len(t) > 0 { map_set(s, t, 1); }
+    }
+    return s;
+}
+
+fn csv_count(csv: String) -> Int {
+    if str_len(csv) == 0 { return 0; }
+    let mut n = 0;
+    for item in str_split(csv, ",") {
+        if str_len(str_trim(item)) > 0 { n = n + 1; }
+    }
+    return n;
+}
+
+// Returns "count|first5-joined"
+fn csv_new(cur_csv: String, prev_csv: String) -> String {
+    let prev = csv_set(prev_csv);
+    let mut n = 0;
+    let mut shown = "";
+    if str_len(cur_csv) == 0 { return "0|"; }
+    for item in str_split(cur_csv, ",") {
+        let t = str_trim(item);
+        if str_len(t) > 0 {
+            if map_has(prev, t) == false {
+                n = n + 1;
+                if n <= 5 {
+                    if str_len(shown) > 0 { shown = shown + ", "; }
+                    shown = shown + t;
+                }
+            }
+        }
+    }
+    return str_format("{}", n) + "|" + shown;
+}
+
+fn main() -> Unit {
+    let base = "/root/cios/security/recon-report";
+    let state = "/root/cios/state/system-report";
+    dir_create(state);
+    let text = read_all(base + "/intel_input.txt");
+    let mut kv = map_new();
+    for line in str_split(text, "\n") {
+        let t = str_trim(line);
+        if str_len(t) > 0 {
+            let eq = str_split(t, "=");
+            if len(eq) >= 2 {
+                let mut val = eq[1];
+                let mut i = 2;
+                while i < len(eq) { val = val + "=" + eq[i]; i = i + 1; }
+                map_set(kv, eq[0], val);
+            }
+        }
+    }
+
+    let ts = parse_int(get_val(kv, "ts"));
+    let mode = get_val(kv, "mode");
+    let sw_dossiers = parse_int(get_val(kv, "sw_dossiers"));
+    let sw_ids = get_val(kv, "sw_ids");
+    let sw_instances = parse_int(get_val(kv, "sw_instances"));
+    let sw_sources = parse_int(get_val(kv, "sw_observed_sources"));
+    let case_ids = get_val(kv, "case_ids");
+    let campaign_sources = parse_int(get_val(kv, "campaign_sources"));
+    let campaign_attempts = parse_int(get_val(kv, "campaign_attempts"));
+    let campaign_total = parse_int(get_val(kv, "campaign_total"));
+    let campaign_distinct = parse_int(get_val(kv, "campaign_distinct"));
+    let feed_hits = parse_int(get_val(kv, "feed_hits"));
+    let feed_observed = parse_int(get_val(kv, "feed_observed"));
+    let feed_drop_rc = parse_int(get_val(kv, "feed_drop_rc"));
+    let feed_feodo_rc = parse_int(get_val(kv, "feed_feodo_rc"));
+    let prev_sw_instances = parse_int(get_val(kv, "prev_sw_instances"));
+    let prev_campaign_attempts = parse_int(get_val(kv, "prev_campaign_attempts"));
+    let prev_campaign_total = parse_int(get_val(kv, "prev_campaign_total"));
+    let cov_sources = parse_int(get_val(kv, "cov_sources"));
+    let cov_ja3 = parse_int(get_val(kv, "cov_ja3"));
+    let prev_cov_sources = parse_int(get_val(kv, "prev_cov_sources"));
+    let prev_cov_ja3 = parse_int(get_val(kv, "prev_cov_ja3"));
+
+    let new_sw = csv_new(sw_ids, get_val(kv, "prev_sw_ids"));
+    let new_cases = csv_new(case_ids, get_val(kv, "prev_case_ids"));
+    let new_sw_n = parse_int(str_split(new_sw, "|")[0]);
+    let new_sw_list = str_split(new_sw, "|")[1];
+    let new_case_n = parse_int(str_split(new_cases, "|")[0]);
+    let new_case_list = str_split(new_cases, "|")[1];
+    let mut sw_delta = sw_instances - prev_sw_instances;
+    let mut campaign_delta = campaign_attempts - prev_campaign_attempts;
+    let total_cases = csv_count(case_ids);
+    let mut cov_sources_delta = cov_sources - prev_cov_sources;
+    let mut cov_ja3_delta = cov_ja3 - prev_cov_ja3;
+    // First run establishes the baseline; deltas are not evidence yet.
+    let mut baseline = 0;
+    if prev_sw_instances == 0 {
+        if prev_campaign_total == 0 { baseline = 1; }
+    }
+    if baseline == 1 {
+        sw_delta = 0;
+        campaign_delta = 0;
+        cov_sources_delta = 0;
+        cov_ja3_delta = 0;
+    }
+
+    // Changed cases by verdict hash (anomaly cases carry no ts).
+    let mut cases_changed = 0;
+    let prev_hashes = csv_set(get_val(kv, "prev_case_hashes"));
+    let cur_hashes_csv = get_val(kv, "case_hashes");
+    if str_len(cur_hashes_csv) > 0 {
+        for item in str_split(cur_hashes_csv, ",") {
+            let t = str_trim(item);
+            if str_len(t) > 0 {
+                if map_has(prev_hashes, t) == false { cases_changed = cases_changed + 1; }
+            }
+        }
+    }
+    // Campaign total decrease means auth.log rotation/reset, not fewer attacks.
+    let mut rotation = 0;
+    if prev_campaign_total > 0 { if campaign_total < prev_campaign_total { rotation = 1; } }
+    let mut feed_stale = 0;
+    if feed_drop_rc != 0 { feed_stale = 1; }
+    if feed_feodo_rc != 0 { feed_stale = 1; }
+    // Cross-reference: feed-hit source that is also a campaign source.
+    let mut feed_xref = 0;
+    let hit_srcs_csv = get_val(kv, "feed_hit_srcs");
+    let camp_srcs_csv = get_val(kv, "campaign_srcs");
+    if str_len(hit_srcs_csv) > 0 {
+        for item in str_split(hit_srcs_csv, ",") {
+            let t = str_trim(item);
+            if str_len(t) > 0 {
+                if str_contains(camp_srcs_csv, t) { feed_xref = 1; }
+            }
+        }
+    }
+
+    // Intel status: 0 ok, 1 watch, 2 action. Feed hits and campaign growth
+    // raise watch; a large campaign jump raises action for human review.
+    let mut status = 0;
+    if feed_hits > 0 { status = 1; }
+    if campaign_delta > 50 { status = 1; }
+    if campaign_delta > 200 { status = 2; }
+    if new_case_n > 0 { if status == 0 { status = 1; } }
+    if feed_xref == 1 { if status == 0 { status = 1; } }
+    if feed_stale == 1 { if status == 0 { status = 1; } }
+
+    let mut summary = "software dossiers " + str_format("{}", sw_dossiers);
+    if baseline == 1 {
+        summary = summary + " (baseline)";
+    } else {
+        summary = summary + " (+" + str_format("{}", new_sw_n) + " new)";
+    }
+    summary = summary + "; coverage sources " + str_format("{}", cov_sources) + " permille";
+    if baseline == 1 {
+        summary = summary + "; cases " + str_format("{}", total_cases) + " (baseline)";
+    } else {
+        summary = summary + "; cases " + str_format("{}", total_cases) + " (+" + str_format("{}", new_case_n) + " new, " + str_format("{}", cases_changed) + " changed)";
+    }
+    summary = summary + "; campaign attempts " + str_format("{}", campaign_attempts);
+    summary = summary + "; feed hits " + str_format("{}", feed_hits) + "/" + str_format("{}", feed_observed);
+    if feed_xref == 1 { summary = summary + "; feed-listed campaign source present"; }
+    if feed_stale == 1 { summary = summary + "; feed fetch stale"; }
+    if rotation == 1 { summary = summary + "; campaign log rotated/reset"; }
+
+    let mut recon = "# generated by intel_digest.seal — Seal intel digest facts\n";
+    recon = recon + "let INTEL = {status: " + str_format("{}", status);
+    recon = recon + ", baseline: " + str_format("{}", baseline);
+    recon = recon + ", sw_dossiers: " + str_format("{}", sw_dossiers);
+    recon = recon + ", sw_new: " + str_format("{}", new_sw_n);
+    recon = recon + ", sw_instances: " + str_format("{}", sw_instances);
+    recon = recon + ", sw_delta: " + str_format("{}", sw_delta);
+    recon = recon + ", sw_sources: " + str_format("{}", sw_sources);
+    recon = recon + ", cases: " + str_format("{}", total_cases);
+    recon = recon + ", cases_new: " + str_format("{}", new_case_n);
+    recon = recon + ", cases_changed: " + str_format("{}", cases_changed);
+    recon = recon + ", cov_sources: " + str_format("{}", cov_sources);
+    recon = recon + ", cov_sources_delta: " + str_format("{}", cov_sources_delta);
+    recon = recon + ", cov_ja3: " + str_format("{}", cov_ja3);
+    recon = recon + ", cov_ja3_delta: " + str_format("{}", cov_ja3_delta);
+    recon = recon + ", campaign_sources: " + str_format("{}", campaign_sources);
+    recon = recon + ", campaign_attempts: " + str_format("{}", campaign_attempts);
+    recon = recon + ", campaign_delta: " + str_format("{}", campaign_delta);
+    recon = recon + ", campaign_total: " + str_format("{}", campaign_total);
+    recon = recon + ", rotation: " + str_format("{}", rotation);
+    recon = recon + ", feed_hits: " + str_format("{}", feed_hits);
+    recon = recon + ", feed_observed: " + str_format("{}", feed_observed);
+    recon = recon + ", feed_stale: " + str_format("{}", feed_stale);
+    recon = recon + ", feed_xref: " + str_format("{}", feed_xref);
+    recon = recon + ", summary: \"" + recon_escape(summary) + "\"";
+    recon = recon + ", new_sw_list: \"" + recon_escape(new_sw_list) + "\"";
+    recon = recon + ", new_case_list: \"" + recon_escape(new_case_list) + "\"}\n";
+    let rf = file_open(base + "/intel_data.recon", "w");
+    file_write(rf, recon);
+    file_close(rf);
+
+    let mut js = "{\"schema\":\"siege-intel/v1\",\"kind\":\"system_report_intel_digest\"";
+    js = js + ",\"ts\":" + str_format("{}", ts);
+    js = js + ",\"mode\":\"" + json_escape(mode) + "\"";
+    js = js + ",\"status\":" + str_format("{}", status);
+    js = js + ",\"software\":{\"dossiers\":" + str_format("{}", sw_dossiers);
+    js = js + ",\"new\":" + str_format("{}", new_sw_n);
+    js = js + ",\"new_ids\":\"" + json_escape(new_sw_list) + "\"";
+    js = js + ",\"instances\":" + str_format("{}", sw_instances);
+    js = js + ",\"instances_delta\":" + str_format("{}", sw_delta);
+    js = js + ",\"observed_sources\":" + str_format("{}", sw_sources) + "}";
+    js = js + ",\"cases\":{\"total\":" + str_format("{}", total_cases);
+    js = js + ",\"new\":" + str_format("{}", new_case_n);
+    js = js + ",\"changed\":" + str_format("{}", cases_changed);
+    js = js + ",\"new_ids\":\"" + json_escape(new_case_list) + "\"}";
+    js = js + ",\"coverage\":{\"sources_permille\":" + str_format("{}", cov_sources);
+    js = js + ",\"sources_delta\":" + str_format("{}", cov_sources_delta);
+    js = js + ",\"ja3_permille\":" + str_format("{}", cov_ja3);
+    js = js + ",\"ja3_delta\":" + str_format("{}", cov_ja3_delta) + "}";
+    js = js + ",\"campaign\":{\"sources\":" + str_format("{}", campaign_sources);
+    js = js + ",\"attempts\":" + str_format("{}", campaign_attempts);
+    js = js + ",\"attempts_delta\":" + str_format("{}", campaign_delta);
+    js = js + ",\"total_hostile_lines\":" + str_format("{}", campaign_total);
+    js = js + ",\"distinct_sources\":" + str_format("{}", campaign_distinct);
+    js = js + ",\"rotation\":" + str_format("{}", rotation) + "}";
+    js = js + ",\"feeds\":{\"hits\":" + str_format("{}", feed_hits);
+    js = js + ",\"observed\":" + str_format("{}", feed_observed);
+    js = js + ",\"stale\":" + str_format("{}", feed_stale);
+    js = js + ",\"campaign_xref\":" + str_format("{}", feed_xref) + "}";
+    js = js + ",\"summary\":\"" + json_escape(summary) + "\"";
+    js = js + ",\"dolphin_constructs\":[{\"name\":\"intel-digest-delta\",\"rationale\":\"new dossiers/cases and campaign deltas distilled for Dolphin development\",\"evidence_refs\":[\"software\",\"cases\",\"campaign\"]}]}";
+    let jf = file_open(base + "/intel_digest.json", "w");
+    file_write(jf, js);
+    file_close(jf);
+
+    let mut prev = "{\"sw_ids\":[";
+    let mut first = 1;
+    if str_len(sw_ids) > 0 {
+        for item in str_split(sw_ids, ",") {
+            let t = str_trim(item);
+            if str_len(t) > 0 {
+                if first == 0 { prev = prev + ","; }
+                first = 0;
+                prev = prev + "\"" + json_escape(t) + "\"";
+            }
+        }
+    }
+    prev = prev + "],\"case_ids\":[";
+    first = 1;
+    if str_len(case_ids) > 0 {
+        for item in str_split(case_ids, ",") {
+            let t = str_trim(item);
+            if str_len(t) > 0 {
+                if first == 0 { prev = prev + ","; }
+                first = 0;
+                prev = prev + "\"" + json_escape(t) + "\"";
+            }
+        }
+    }
+    prev = prev + "],\"case_hashes\":{";
+    first = 1;
+    if str_len(cur_hashes_csv) > 0 {
+        for item in str_split(cur_hashes_csv, ",") {
+            let t = str_trim(item);
+            if str_len(t) > 0 {
+                let hp = str_split(t, ":");
+                if len(hp) >= 2 {
+                    if first == 0 { prev = prev + ","; }
+                    first = 0;
+                    prev = prev + "\"" + json_escape(hp[0]) + "\":\"" + json_escape(hp[1]) + "\"";
+                }
+            }
+        }
+    }
+    prev = prev + "},\"coverage\":{\"sources\":" + str_format("{}", cov_sources);
+    prev = prev + ",\"ja3\":" + str_format("{}", cov_ja3) + "}";
+    prev = prev + ",\"sw_instances\":" + str_format("{}", sw_instances);
+    prev = prev + ",\"campaign_attempts\":" + str_format("{}", campaign_attempts);
+    prev = prev + ",\"campaign_total\":" + str_format("{}", campaign_total);
+    prev = prev + ",\"feed_hit_srcs\":[";
+    first = 1;
+    if str_len(hit_srcs_csv) > 0 {
+        for item in str_split(hit_srcs_csv, ",") {
+            let t = str_trim(item);
+            if str_len(t) > 0 {
+                if first == 0 { prev = prev + ","; }
+                first = 0;
+                prev = prev + "\"" + json_escape(t) + "\"";
+            }
+        }
+    }
+    prev = prev + "]}";
+    let pf = file_open(state + "/intel-prev.json", "w");
+    file_write(pf, prev);
+    file_close(pf);
+
+    print("INTEL-DIGEST status=" + str_format("{}", status) + " sw_new=" + str_format("{}", new_sw_n) + " cases_new=" + str_format("{}", new_case_n) + " campaign_delta=" + str_format("{}", campaign_delta) + " feed_hits=" + str_format("{}", feed_hits));
+    print(summary);
+}

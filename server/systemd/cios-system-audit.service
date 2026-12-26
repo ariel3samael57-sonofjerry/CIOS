@@ -1,0 +1,5 @@
+[Unit]
+Description=CIOS system audit L1 (Self-Auditing Standard)
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 /root/cios/bin/cios-system-audit.py

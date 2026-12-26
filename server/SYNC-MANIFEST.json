@@ -1,0 +1,3363 @@
+{
+ "excluded": [
+  {
+   "name": "bin/.gitignore",
+   "reason": "not-code"
+  },
+  {
+   "name": "bin/cios-admin-ubuntu.env",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/cios-admin-ubuntu.env.bak-20261128",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/cios-admin.env",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/cios-agent.bak-20261125-1508",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/cios-agent.bak-20261126-014526",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/cios-agent.bak-20261126-015236",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/cios-agent.bak-20261126-022644",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/cios-agent.bak-20261126-023703",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/cios-agent.bak-20261126-025123",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/cios-agent.bak-cache7b-20261129",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/cios-agent.bak-ciosskynet-busybarbara36-20261129-0304",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/cios-agent.bak-qwenc3b-20261129-1020",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/cios-agent.bak-skills-20261205",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/cios-agent.bak-stage1-20261204",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/cios-agent.bak-stalebluf-20261125-231023",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/cios-agent.bak-status-20261125-221033",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/cios-agent.bak-tgredesign-20261204",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/cios-agent.bak-tgtrain-20261201",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/cios-agent.bak-triage-20261203",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/cios-agent.bak-v6swap-20261204",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/cios-agent.bak-wal-20261201",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/cios-agent.bak-xdraft-20261129",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/cios-ask.bak-cache7b-20261129",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/cios-ask.bak-tgtrain-20261201",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/cios-backup-hf-sync.bak-backupfix-20261221153445",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/cios-backup-qemu-test.bak-deferrc-20261201",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/cios-backup-qemu-test.bak-diskguard-20261203",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/cios-backup-qemu-test.bak-falsedeath-20261205",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/cios-backup-qemu-test.bak-gpgcheck-20261130",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/cios-backup-qemu-test.bak-headroom-20261201",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/cios-backup-qemu-test.bak-r4fix-20261201",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/cios-backup-qemu-test.bak-snapdfix-20261201",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/cios-backup-restore-template.sh.bak-r4fix-20261201",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/cios-backup-restore-template.sh.bak-reinstall-20261129",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/cios-bot-status-snapshot.bak-shadow-20261202",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/cios-code-scan.bak-churn-20261205",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/cios-code-scan.bak-sweepclone-20261207",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/cios-colab-pack.bak-wal-20261201",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/cios-daily-server-backup.bak-backupfix-20261221153445",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/cios-daily-server-backup.bak-deferrc-20261201",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/cios-daily-server-backup.bak-pruneolder-20261213",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/cios-daily-server-backup.bak-reinstall-20261129",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/cios-daily-server-backup.bak-samefile-20261201",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/cios-daily-server-backup.bak-sete-fix-20261130",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/cios-daily-server-backup.bak-split-20261129",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/cios-daily-team-report.bak-stocks-20261201",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/cios-daily-team-report.bak-tgtrain-20261201",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/cios-daily-team-report.bak-wal-20261201",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/cios-daily-team-report.bak-yieldscan-20261201",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/cios-decision-watchdog.py.bak-20261226-c3pacer",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/cios-decision-watchdog.py.bak-c4-20261226-175415",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/cios-dev-cycle",
+   "reason": "symlink"
+  },
+  {
+   "name": "bin/cios-dev-cycle.bak-hybrid-20261129",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/cios-dev-cycle.bak-langsync-20261205",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/cios-dev-cycle.bak-prunefix-20261205",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/cios-disk-guard-trend.py.bak-20261221151413",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/cios-drive-balance.bak-ciosskynet-busybarbara36-20261129-0304",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/cios-drive-balance.bak-hourly-changes-20261129",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/cios-hf-adapter-sync.bak-20261221151412",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/cios-hf-transport.bak-backupfix-20261221153445",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/cios-hf-transport.bak-storage-20261202",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/cios-hourly-digest.bak-ciosskynet-busybarbara36-20261129-0304",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/cios-hourly-digest.bak-daily-changes-20261129",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/cios-hourly-digest.bak-hourly-changes-20261129",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/cios-hourly-digest.bak-missedflag-20261205",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/cios-hourly-digest.bak-stocks-20261201",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/cios-hourly-digest.bak-swap-20261129",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/cios-hourly-digest.bak-tgchan-20261129",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/cios-hourly-digest.bak-tgfix-20261129",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/cios-hourly-digest.bak-trailing-20261202",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/cios-hourly-digest.bak-wal-20261201",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/cios-job-worker.bak-cache7b-20261129",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/cios-job-worker.bak-churn-20261205",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/cios-job-worker.bak-hybrid-20261129-cleanup",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/cios-job-worker.bak-preclaim-20261205",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/cios-kaggle-t4.bak-20261127-falsefix",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/cios-kaggle-t4.bak-kaggleacct-20261205",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/cios-kaggle-t4.bak-phoneverified-20261205",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/cios-kaggle-t4.bak-wal-20261201",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/cios-knowledge.bak-20261221151413",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/cios-level-benchmark.bak-wal-20261201",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/cios-load-guard.bak-20261207-postcutover",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/cios-load-guard.bak-bypass-20261203",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/cios-load-guard.bak-claimcap-20261214",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/cios-load-guard.bak-claimfix-20261220",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/cios-load-guard.bak-disk85-20261213",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/cios-load-guard.bak-du-cache-20261129",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/cios-load-guard.bak-guard-workdir-20261129",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/cios-load-guard.bak-langsync-20261205",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/cios-load-guard.bak-loadcap-20261214",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/cios-load-guard.bak-loadguard85-20261130",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/cios-load-guard.bak-maxburn-20261209",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/cios-load-guard.bak-preclaim-20261205",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/cios-load-guard.bak-swapfix-20261201",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/cios-load-guard.py.bak-20261222-burnquota",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/cios-load-guard.py.bak-20261222-tighten",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/cios-manifest.bak-20261206",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/cios-mesh-coord.bak-20261221151413",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/cios-mesh-coord.bak-c2-20261226-174504",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/cios-mesh-coord.bak-c2scarce-20261226-174834",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/cios-mesh-coord.bak-c2start-20261226-175424",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/cios-mesh-coord.bak-glmdeepseek-20261202",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/cios-mesh-coord.bak-grace-20261203",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/cios-mesh-coord.bak-loadmax30-20261129",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/cios-mesh-coord.bak-mesh-3b-20261129",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/cios-mesh-coord.bak-mesh-local-fallback-20261129",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/cios-mesh-coord.bak-persist901-20261202",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/cios-mesh-coord.py.bak-2120",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/cios-mesh-cycle.bak-langsync-20261205",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/cios-mesh-cycle.bak-mesh-3b-20261129",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/cios-model.bak-20261222-402bench",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/cios-model.bak-balance-20261130",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/cios-model.bak-c2-20261226-174446",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/cios-model.bak-c2scarce-20261226-174834",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/cios-model.bak-drought-20261223141123",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/cios-model.bak-glmdeepseek-20261202",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/cios-model.bak-killgroup-20261201",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/cios-model.bak-scanfix-20261220",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/cios-phase-planner.bak-wal-20261201",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/cios-pr-pacer.py.bak-20261209",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/cios-pr-pacer.py.bak-20261226-c3pacer",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/cios-pr-pacer.py.bak-cap500-20261205-160615",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/cios-pr-pacer.py.bak-deadrow-20261214",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/cios-priority-cycle",
+   "reason": "symlink"
+  },
+  {
+   "name": "bin/cios-priority-cycle.bak-20261207-postcutover",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/cios-priority-cycle.bak-hybrid-20261129",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/cios-queue-expand.bak-expandcap-20261201",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/cios-queue-expand.bak-qwenc3b-20261129-1020",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/cios-repo-sync.bak-20261221151413",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/cios-report-drive.bak-resetalign-20261205",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/cios-report-drive.bak-wal-20261201",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/cios-roadmap-sync.bak-20261221151413",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/cios-scheduler.bak-notify-20261130",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/cios-secrets-rebuild",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/cios-self-improve-report.bak-wal-20261201",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/cios-self-improve.bak-0807",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/cios-self-improve.bak-1926",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/cios-self-improve.bak-wal-20261201",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/cios-shadow-scoreboard.py.bak-abv7-20261207",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/cios-shadow-scoreboard.py.bak-guardv2-20261205",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/cios-stampede-watchdog.bak-20261221151958",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/cios-system-audit.py.bak-17275-20261226-1743",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/cios-system-audit.py.bak-17278-20261226",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/cios-t4-auto-ingest.bak-b112ingest-20261222",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/cios-t4-auto-ingest.bak-deploy-20261205",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/cios-t4-auto-ingest.bak-hftransport-20261201",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/cios-t4-auto-ingest.bak-marker-20261201",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/cios-t4-auto-ingest.bak-rotation-20261205",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/cios-t4-auto-ingest.bak-rotation-auto-20261129",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/cios-t4-auto-pack.bak-20261207-counter",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/cios-t4-auto-pack.bak-autoretire-20261208",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/cios-t4-auto-pack.bak-hftransport-20261201",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/cios-t4-auto-pack.bak-lanesfirst-20261207",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/cios-t4-auto-pack.bak-staterefresh-20261225",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/cios-worker-b-cycle.bak-20261207-postcutover",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/cios-worker-b-cycle.bak-langsync-20261205",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/cios-worker-b-cycle.bak-stagger-20261205",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/cios-worker-c-cycle.bak-20261207-postcutover",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/cios-worker-c-cycle.bak-langsync-20261205",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/cios-worker-c-cycle.bak-stagger-20261205",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/cios-worker-d-cycle.bak-20261207-postcutover",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/cios-worker-d-cycle.bak-churn-20261205",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/cios-worker-d-cycle.bak-langsync-20261205",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/cios-worker-d-cycle.bak-preclaim-20261205",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/cios-worker-d-cycle.bak-stagger-20261205",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/cios-worker-e-cycle.bak-20261207-postcutover",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/cios-worker-e-cycle.bak-churn-20261205",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/cios-worker-e-cycle.bak-langsync-20261205",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/cios-worker-e-cycle.bak-preclaim-20261205",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/cios-worker-e-cycle.bak-stagger-20261205",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/cios-worker-f-cycle.bak-20261207-postcutover",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/cios-worker-f-cycle.bak-churn-20261205",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/cios-worker-f-cycle.bak-langsync-20261205",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/cios-worker-f-cycle.bak-preclaim-20261205",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/cios-worker-f-cycle.bak-stagger-20261205",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/cios-worker-g-cycle.bak-20261207-postcutover",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/cios-worker-g-cycle.bak-churn-20261205",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/cios-worker-g-cycle.bak-langsync-20261205",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/cios-worker-g-cycle.bak-preclaim-20261205",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/cios-worker-g-cycle.bak-stagger-20261205",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/cios-worker-h-cycle.bak-20261207-postcutover",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/cios-worker-i-cycle.bak-20261207-postcutover",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/cios-worker-j-cycle.bak-20261207-postcutover",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/cios-worker-k-cycle.bak-20261207-postcutover",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/cios-worker-l-cycle.bak-20261207-postcutover",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/cios-worker-m-cycle.bak-20261207-postcutover",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/cios-worker-n-cycle.bak-20261207-postcutover",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/cq.bak-priority-20261125-210435",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/cq.bak.20261125",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/daily-summary.sh.bak-20261125-ec2copy",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/daily-summary.sh.bak-daily-changes-20261129",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/daily-summary.sh.bak-wal-20261201",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/fetch-model.bak-cache7b-20261129",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/fetch-model.bak-hf-20261129",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/health-watchdog.sh.bak-alerts-20261207",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/hf-rotate-token.py",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/kaggle",
+   "reason": "symlink"
+  },
+  {
+   "name": "bin/krakenbot-postmortem.bak-resetalign-20261205",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/krakenbot-self-dev.bak-wal-20261201",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/lang-sync.sh.bak-20261123",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/llm.bak-17275-20261226-1743",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/llm.bak-20261221151632",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/llm.bak-hf-20261129",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/llm.bak-hybrid-20261129",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/llm.bak-llama3b-20261129-1015",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/llm.bak-threads2-20261202",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/queue-flow-watch.bak-c4-20261226-175440",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/queue-flow-watch.bak-drought-20261201",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/queue-flow-watch.bak-drought2-20261202",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/queue-flow-watch.bak-drought3-20261202",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/queue-flow-watch.bak-events-20261202",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/queue-flow-watch.bak-stall45-20261206",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/queue-planner.bak-approvedpersist-20261205",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/queue-planner.bak-balance-20261130",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/queue-planner.bak-c1claim-20261226-174345",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/queue-planner.bak-corrapprove-20261205",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/queue-planner.bak-dedup-20261130",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/queue-planner.bak-dedupe-20261201",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/queue-planner.bak-engres-20261201",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/queue-planner.bak-ercapproved-20261205",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/queue-planner.bak-loadgate-20261205",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/queue-planner.bak-openedtoday-20261202",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/queue-planner.bak-plannerfix-20261208",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/queue-planner.bak-refill-20261207",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/queue-planner.bak-roadmappr-20261201",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/queue-planner.bak-teamlead1250-20261205",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/queue-planner.bak-throttle-20261203",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/queue-planner.bak-throughput-20261207",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/queue-planner.bak-typeguard-20261212",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/queue-planner.bak-yield-20261203",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/rclone",
+   "reason": "too-large"
+  },
+  {
+   "name": "bin/satan.bak-pythonpath-20261129",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/skynet.bak-20261207-postcutover",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/test-cios-agent.py.bak-20261125-1508",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/test-cios-agent.py.bak-20261126-014526",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/test-cios-agent.py.bak-tgredesign-20261204",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/test-cios-agent.py.bak-xdraft-20261129",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/test_kaggle_t4.py",
+   "reason": "secret-pattern:hf-token"
+  },
+  {
+   "name": "bin/tg-approval.bak-restshield-20261203",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/tg-approvals-handler.bak-approval-relay-20261129",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/tg-notify.bak-restshield-20261203",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/ubuntu-health-watchdog.sh.bak-20261128",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/ubuntu-health-watchdog.sh.bak-phase2-20261205",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/ubuntu-health-watchdog.sh.bak-skipwatch-20261129",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/ubuntu-journal-rotate.sh.bak-20261128",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/ubuntu-lang-sync.sh.bak-20261128",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/ubuntu-security-update.sh.bak-aptlock-20261221153603",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/ubuntu-security-update.sh.bak-secblacklist-20261221",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/xai-burn-loop.sh.bak-0555end-20261203",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/xai-burn-loop.sh.bak-20261222",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/xai-burn-loop.sh.bak-forexlanes-20261207",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/xai-burn-loop.sh.bak-lanes-20261203",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/xai-burn-loop.sh.bak-lanesHK-20261207",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/xai-burn-loop.sh.bak-maxburn-20261209",
+   "reason": "denied-name"
+  },
+  {
+   "name": "botlib/README.md.bak-20261128",
+   "reason": "denied-name"
+  },
+  {
+   "name": "botlib/keyed_datasources.py",
+   "reason": "denied-name"
+  },
+  {
+   "name": "botlib/model_call.py.bak-resetalign-20261205",
+   "reason": "denied-name"
+  },
+  {
+   "name": "botlib/tests/test_apkg_keyed.py",
+   "reason": "denied-name"
+  },
+  {
+   "name": "botlib/tests/test_keyed_datasources.py",
+   "reason": "denied-name"
+  },
+  {
+   "name": "botlib/validate.py.bak-gatepool-20261201",
+   "reason": "denied-name"
+  },
+  {
+   "name": "forexbot/README.md",
+   "reason": "not-code"
+  },
+  {
+   "name": "forexbot/advisory_shadow_score.py.bak-swing17078-20261226",
+   "reason": "denied-name"
+  },
+  {
+   "name": "forexbot/backtest-d-liquid.json",
+   "reason": "denied-name"
+  },
+  {
+   "name": "forexbot/backtest-ema.json",
+   "reason": "denied-name"
+  },
+  {
+   "name": "forexbot/backtest-h4-allfx.json",
+   "reason": "denied-name"
+  },
+  {
+   "name": "forexbot/backtest-h4-liquid.json",
+   "reason": "denied-name"
+  },
+  {
+   "name": "forexbot/backtest-strategy.json",
+   "reason": "denied-name"
+  },
+  {
+   "name": "forexbot/forexbot-evolve.py.bak-878",
+   "reason": "denied-name"
+  },
+  {
+   "name": "forexbot/forexbot-evolve.py.bak-forex7-20261201",
+   "reason": "denied-name"
+  },
+  {
+   "name": "forexbot/forexbot-evolve.py.bak-trailing-20261202",
+   "reason": "denied-name"
+  },
+  {
+   "name": "forexbot/forexbot-evolve.py.bak-yieldfeed-20261201",
+   "reason": "denied-name"
+  },
+  {
+   "name": "forexbot/forexbot-self-dev.py.bak-877",
+   "reason": "denied-name"
+  },
+  {
+   "name": "forexbot/instruments-probe.json",
+   "reason": "denied-name"
+  },
+  {
+   "name": "forexbot/lock_proof.py.bak-trailexempt-20261202",
+   "reason": "denied-name"
+  },
+  {
+   "name": "forexbot/paper_loop.py.bak-875",
+   "reason": "denied-name"
+  },
+  {
+   "name": "forexbot/paper_loop.py.bak-876",
+   "reason": "denied-name"
+  },
+  {
+   "name": "forexbot/paper_loop.py.bak-maintguard-20261205",
+   "reason": "denied-name"
+  },
+  {
+   "name": "forexbot/paper_loop.py.bak-spreadmargin-20261204",
+   "reason": "denied-name"
+  },
+  {
+   "name": "forexbot/paper_loop.py.bak-trailing-20261202",
+   "reason": "denied-name"
+  },
+  {
+   "name": "forexbot/scalp_loop.py.bak-maintguard-20261205",
+   "reason": "denied-name"
+  },
+  {
+   "name": "forexbot/scalp_loop.py.bak-signallog-20261205",
+   "reason": "denied-name"
+  },
+  {
+   "name": "forexbot/scalp_shadow_score.py.bak-signallog-20261205",
+   "reason": "denied-name"
+  },
+  {
+   "name": "forexbot/scalp_shadow_score.py.bak-swing17078-20261226",
+   "reason": "denied-name"
+  },
+  {
+   "name": "forexbot/shadow_sleeve.py.bak-maintguard-20261205",
+   "reason": "denied-name"
+  },
+  {
+   "name": "forexbot/shadow_sleeve.py.bak-replayfix-20261205",
+   "reason": "denied-name"
+  },
+  {
+   "name": "forexbot/sleeve_stop_rule_check.py.bak-swing17078-20261226",
+   "reason": "denied-name"
+  },
+  {
+   "name": "forexbot/stock_loop.py.bak-maintguard-20261205",
+   "reason": "denied-name"
+  },
+  {
+   "name": "forexbot/strategy.py.bak-875",
+   "reason": "denied-name"
+  },
+  {
+   "name": "forexbot/strategy.py.bak-876",
+   "reason": "denied-name"
+  },
+  {
+   "name": "forexbot/strategy.py.bak-trailing-20261202",
+   "reason": "denied-name"
+  },
+  {
+   "name": "krakenbot/cli.py.bak-stocks-20261201",
+   "reason": "denied-name"
+  },
+  {
+   "name": "krakenbot/evolve/backtest.py.bak-kraken-aggr-20261201",
+   "reason": "denied-name"
+  },
+  {
+   "name": "krakenbot/evolve/genome_rules.sky",
+   "reason": "not-code"
+  },
+  {
+   "name": "krakenbot/evolve/genome_rules_test.sky",
+   "reason": "not-code"
+  },
+  {
+   "name": "krakenbot/paper_policy.py.bak-dustreject-20261205",
+   "reason": "denied-name"
+  },
+  {
+   "name": "krakenbot/paper_policy.py.bak-feegate-20261130",
+   "reason": "denied-name"
+  },
+  {
+   "name": "krakenbot/paper_policy.py.bak-kraken-aggr-20261201",
+   "reason": "denied-name"
+  },
+  {
+   "name": "krakenbot/paper_worker.py.bak-feegate-20261130",
+   "reason": "denied-name"
+  },
+  {
+   "name": "krakenbot/paper_worker.py.bak-kraken-aggr-20261201",
+   "reason": "denied-name"
+  },
+  {
+   "name": "krakenbot/paper_worker.py.bak-news-20261129",
+   "reason": "denied-name"
+  },
+  {
+   "name": "krakenbot/replay.py.bak-kraken-aggr-20261201",
+   "reason": "denied-name"
+  },
+  {
+   "name": "krakenbot/research.py.bak-kraken-aggr-20261201",
+   "reason": "denied-name"
+  },
+  {
+   "name": "krakenbot/research.py.bak-resetalign-20261205",
+   "reason": "denied-name"
+  },
+  {
+   "name": "krakenbot/stock_worker.py.bak-dustreject-20261205",
+   "reason": "denied-name"
+  },
+  {
+   "name": "krakenbot/stock_worker.py.bak-overnightopen-20261206",
+   "reason": "denied-name"
+  },
+  {
+   "name": "krakenbot/stock_worker.py.bak-sessionaudit-20261205",
+   "reason": "denied-name"
+  },
+  {
+   "name": "krakenbot/webintel.py.bak-news-20261129",
+   "reason": "denied-name"
+  },
+  {
+   "name": "krakenbot/webintel.py.bak-resetalign-20261205",
+   "reason": "denied-name"
+  },
+  {
+   "name": "queue/.gitignore",
+   "reason": "not-code"
+  },
+  {
+   "name": "queue/LOCAL-MERGES-DEC1.md",
+   "reason": "not-code"
+  },
+  {
+   "name": "queue/LOCAL-MERGES-DEC1.md.bak-borgrebuild-20261203",
+   "reason": "denied-name"
+  },
+  {
+   "name": "queue/TIER1-REGISTRY.md",
+   "reason": "not-code"
+  },
+  {
+   "name": "queue/autodebug.py.bak-20261123",
+   "reason": "denied-name"
+  },
+  {
+   "name": "queue/autodebug.py.bak-463fix-20261201",
+   "reason": "denied-name"
+  },
+  {
+   "name": "queue/backfill-audit-2026-12-03.md",
+   "reason": "not-code"
+  },
+  {
+   "name": "queue/backfill-report-2026-12-02.json",
+   "reason": "denied-name"
+  },
+  {
+   "name": "queue/board-note.md",
+   "reason": "not-code"
+  },
+  {
+   "name": "queue/chores.py.bak-c1claim-20261226-174323",
+   "reason": "denied-name"
+  },
+  {
+   "name": "queue/chores.py.bak-requeue-20261202",
+   "reason": "denied-name"
+  },
+  {
+   "name": "queue/cios-dev-cycle.sh",
+   "reason": "not-code"
+  },
+  {
+   "name": "queue/cios-dev-cycle.sh.bak-cache7b-20261129",
+   "reason": "denied-name"
+  },
+  {
+   "name": "queue/cios-priority-cycle.sh",
+   "reason": "not-code"
+  },
+  {
+   "name": "queue/cios-priority-cycle.sh.bak-cache7b-20261129",
+   "reason": "denied-name"
+  },
+  {
+   "name": "queue/cios-priority-cycle.sh.bak-churn-20261205",
+   "reason": "denied-name"
+  },
+  {
+   "name": "queue/cios-worker-b-cycle.sh",
+   "reason": "not-code"
+  },
+  {
+   "name": "queue/cios-worker-b-cycle.sh.bak-20261130",
+   "reason": "denied-name"
+  },
+  {
+   "name": "queue/cios-worker-b-cycle.sh.bak-churn-20261205",
+   "reason": "denied-name"
+  },
+  {
+   "name": "queue/cios-worker-b-cycle.sh.bak-preclaim-20261205",
+   "reason": "denied-name"
+  },
+  {
+   "name": "queue/cios-worker-c-cycle.sh",
+   "reason": "not-code"
+  },
+  {
+   "name": "queue/cios-worker-c-cycle.sh.bak-20261130",
+   "reason": "denied-name"
+  },
+  {
+   "name": "queue/cios-worker-c-cycle.sh.bak-churn-20261205",
+   "reason": "denied-name"
+  },
+  {
+   "name": "queue/cios-worker-c-cycle.sh.bak-preclaim-20261205",
+   "reason": "denied-name"
+  },
+  {
+   "name": "queue/claim_next.py.bak-20261211",
+   "reason": "denied-name"
+  },
+  {
+   "name": "queue/claim_next.py.bak-c1claim-20261226-174323",
+   "reason": "denied-name"
+  },
+  {
+   "name": "queue/claim_next.py.bak-churn-20261205",
+   "reason": "denied-name"
+  },
+  {
+   "name": "queue/claim_next.py.bak-claimcap-20261214",
+   "reason": "denied-name"
+  },
+  {
+   "name": "queue/claim_next.py.bak-claimfix-20261220",
+   "reason": "denied-name"
+  },
+  {
+   "name": "queue/claim_next.py.bak-docgate-20261205",
+   "reason": "denied-name"
+  },
+  {
+   "name": "queue/claim_next.py.bak-docgate-20261206",
+   "reason": "denied-name"
+  },
+  {
+   "name": "queue/claim_next.py.bak-preclaim-20261205",
+   "reason": "denied-name"
+  },
+  {
+   "name": "queue/claim_next.py.bak-wal-20261201",
+   "reason": "denied-name"
+  },
+  {
+   "name": "queue/claim_next.py.bak-wal2-20261201",
+   "reason": "denied-name"
+  },
+  {
+   "name": "queue/config.ini",
+   "reason": "not-code"
+  },
+  {
+   "name": "queue/config.ini.bak-cap100-20261203",
+   "reason": "denied-name"
+  },
+  {
+   "name": "queue/config.ini.bak-cap1200-20261206",
+   "reason": "denied-name"
+  },
+  {
+   "name": "queue/config.ini.bak-cap200-20261204",
+   "reason": "denied-name"
+  },
+  {
+   "name": "queue/config.ini.bak-cap500-20261205-160615",
+   "reason": "denied-name"
+  },
+  {
+   "name": "queue/config.ini.bak-chainbudget-20261202",
+   "reason": "denied-name"
+  },
+  {
+   "name": "queue/config.ini.bak-glmdeepseek-20261202",
+   "reason": "denied-name"
+  },
+  {
+   "name": "queue/config.ini.bak-hybrid-20261129",
+   "reason": "denied-name"
+  },
+  {
+   "name": "queue/config.ini.bak-localtimeout-20261202",
+   "reason": "denied-name"
+  },
+  {
+   "name": "queue/config.ini.bak-lowercaps-20261202",
+   "reason": "denied-name"
+  },
+  {
+   "name": "queue/config.ini.bak-nocap-20261207",
+   "reason": "denied-name"
+  },
+  {
+   "name": "queue/config.ini.bak-nowaste-20261203",
+   "reason": "denied-name"
+  },
+  {
+   "name": "queue/config.ini.bak-openrouter-20261202",
+   "reason": "denied-name"
+  },
+  {
+   "name": "queue/config.ini.bak-orcap-20261202",
+   "reason": "denied-name"
+  },
+  {
+   "name": "queue/config.ini.bak-prcap-20261201",
+   "reason": "denied-name"
+  },
+  {
+   "name": "queue/config.ini.bak-prcap50-20261202",
+   "reason": "denied-name"
+  },
+  {
+   "name": "queue/config.ini.bak-pre800-20261206",
+   "reason": "denied-name"
+  },
+  {
+   "name": "queue/config.ini.bak-resetalign-20261205",
+   "reason": "denied-name"
+  },
+  {
+   "name": "queue/config.ini.bak-timeout600-20261129",
+   "reason": "denied-name"
+  },
+  {
+   "name": "queue/config.ini.bak-xai-20261130",
+   "reason": "denied-name"
+  },
+  {
+   "name": "queue/config.ini.bak-xaicap-20261201",
+   "reason": "denied-name"
+  },
+  {
+   "name": "queue/config.ini.bak-xaicap50-20261130",
+   "reason": "denied-name"
+  },
+  {
+   "name": "queue/config.ini.bak-xaicap55-20261201",
+   "reason": "denied-name"
+  },
+  {
+   "name": "queue/config.ini.bak-xaicap56-20261201",
+   "reason": "denied-name"
+  },
+  {
+   "name": "queue/config.ini.bak-xaihold-20261220",
+   "reason": "denied-name"
+  },
+  {
+   "name": "queue/config.ini.bak-xaimid-20261203",
+   "reason": "denied-name"
+  },
+  {
+   "name": "queue/config.ini.bak.20261125-quota",
+   "reason": "denied-name"
+  },
+  {
+   "name": "queue/coverage-exceptions.json",
+   "reason": "denied-name"
+  },
+  {
+   "name": "queue/cq.py.bak-20261211",
+   "reason": "denied-name"
+  },
+  {
+   "name": "queue/cq.py.bak-20261211b",
+   "reason": "denied-name"
+  },
+  {
+   "name": "queue/cq.py.bak-20261226-c3pacer",
+   "reason": "denied-name"
+  },
+  {
+   "name": "queue/cq.py.bak-20261226-largejust",
+   "reason": "denied-name"
+  },
+  {
+   "name": "queue/cq.py.bak-backfill-20261202",
+   "reason": "denied-name"
+  },
+  {
+   "name": "queue/cq.py.bak-borgdeps-20261205",
+   "reason": "denied-name"
+  },
+  {
+   "name": "queue/cq.py.bak-c1claim-20261226-174323",
+   "reason": "denied-name"
+  },
+  {
+   "name": "queue/cq.py.bak-c4-20261226-175356",
+   "reason": "denied-name"
+  },
+  {
+   "name": "queue/cq.py.bak-churn-20261205",
+   "reason": "denied-name"
+  },
+  {
+   "name": "queue/cq.py.bak-claimfix-20261220",
+   "reason": "denied-name"
+  },
+  {
+   "name": "queue/cq.py.bak-pre2504-20261206",
+   "reason": "denied-name"
+  },
+  {
+   "name": "queue/cq.py.bak-spin186-20261202",
+   "reason": "denied-name"
+  },
+  {
+   "name": "queue/cq.py.bak-teamlead1250-20261205",
+   "reason": "denied-name"
+  },
+  {
+   "name": "queue/cq.py.bak-wal-20261201",
+   "reason": "denied-name"
+  },
+  {
+   "name": "queue/cycle.lock",
+   "reason": "denied-name"
+  },
+  {
+   "name": "queue/job_worktree.py.bak-20261222-prune",
+   "reason": "denied-name"
+  },
+  {
+   "name": "queue/job_worktree.py.bak-20261222-singlebranch",
+   "reason": "denied-name"
+  },
+  {
+   "name": "queue/job_worktree.py.bak-isolate-20261129",
+   "reason": "denied-name"
+  },
+  {
+   "name": "queue/job_worktree.py.bak-persist901-20261202",
+   "reason": "denied-name"
+  },
+  {
+   "name": "queue/job_worktree.py.bak-prpush-20261201",
+   "reason": "denied-name"
+  },
+  {
+   "name": "queue/job_worktree.py.bak-scanfix-20261220",
+   "reason": "denied-name"
+  },
+  {
+   "name": "queue/mesh-cycle.lock",
+   "reason": "denied-name"
+  },
+  {
+   "name": "queue/mesh-dispatch.lock",
+   "reason": "denied-name"
+  },
+  {
+   "name": "queue/patch_gate.py.bak-20261211-9251",
+   "reason": "denied-name"
+  },
+  {
+   "name": "queue/patch_gate.py.bak-20261226-antistub",
+   "reason": "denied-name"
+  },
+  {
+   "name": "queue/phase1-three-workers.sh",
+   "reason": "not-code"
+  },
+  {
+   "name": "queue/phase2-three-workers.sh",
+   "reason": "not-code"
+  },
+  {
+   "name": "queue/phase2.sh",
+   "reason": "not-code"
+  },
+  {
+   "name": "queue/planner.lock",
+   "reason": "denied-name"
+  },
+  {
+   "name": "queue/policy_guard.py.bak-xai-lift-20261130",
+   "reason": "denied-name"
+  },
+  {
+   "name": "queue/pr-prelude.lock",
+   "reason": "denied-name"
+  },
+  {
+   "name": "queue/pr-resume.lock",
+   "reason": "denied-name"
+  },
+  {
+   "name": "queue/pr_hold.py.bak-20261209",
+   "reason": "denied-name"
+  },
+  {
+   "name": "queue/pr_hold.py.bak-20261226-c3pacer",
+   "reason": "denied-name"
+  },
+  {
+   "name": "queue/pr_hold.py.bak-20261226-reconcile17281",
+   "reason": "denied-name"
+  },
+  {
+   "name": "queue/pr_hold.py.bak-cistatus-20261202",
+   "reason": "denied-name"
+  },
+  {
+   "name": "queue/pr_hold.py.bak-cistatus-20261206",
+   "reason": "denied-name"
+  },
+  {
+   "name": "queue/pr_hold.py.bak-deadrow-20261214",
+   "reason": "denied-name"
+  },
+  {
+   "name": "queue/pr_hold.py.bak-ghfallback-20261223",
+   "reason": "denied-name"
+  },
+  {
+   "name": "queue/pr_hold.py.bak-mergeable-20261205",
+   "reason": "denied-name"
+  },
+  {
+   "name": "queue/pr_hold.py.bak-mergequota-20261204",
+   "reason": "denied-name"
+  },
+  {
+   "name": "queue/pr_hold.py.bak-pacer-20261205",
+   "reason": "denied-name"
+  },
+  {
+   "name": "queue/pr_hold.py.bak-prcounter-20261202",
+   "reason": "denied-name"
+  },
+  {
+   "name": "queue/pr_hold.py.bak-prorder-20261204",
+   "reason": "denied-name"
+  },
+  {
+   "name": "queue/pr_hold.py.bak-prpush-20261201",
+   "reason": "denied-name"
+  },
+  {
+   "name": "queue/pr_hold.py.bak-scanfix-20261220",
+   "reason": "denied-name"
+  },
+  {
+   "name": "queue/pr_hold.py.bak-wal-20261201",
+   "reason": "denied-name"
+  },
+  {
+   "name": "queue/pr_hold.py.bak-wal2-20261201",
+   "reason": "denied-name"
+  },
+  {
+   "name": "queue/priority-cycle.lock",
+   "reason": "denied-name"
+  },
+  {
+   "name": "queue/priority_lane.py.bak-c1claim-20261226-174323",
+   "reason": "denied-name"
+  },
+  {
+   "name": "queue/priority_lane.py.bak-claimcap-20261214",
+   "reason": "denied-name"
+  },
+  {
+   "name": "queue/priority_lane.py.bak-wal-20261201",
+   "reason": "denied-name"
+  },
+  {
+   "name": "queue/queue.db",
+   "reason": "denied-name"
+  },
+  {
+   "name": "queue/queue.db-shm",
+   "reason": "denied-name"
+  },
+  {
+   "name": "queue/queue.db-wal",
+   "reason": "denied-name"
+  },
+  {
+   "name": "queue/queue.db-wal.corrupt-20261207",
+   "reason": "denied-name"
+  },
+  {
+   "name": "queue/queue.db.bak-1850repair-20261205",
+   "reason": "denied-name"
+  },
+  {
+   "name": "queue/queue.db.bak-20261206-0450-repairs",
+   "reason": "denied-name"
+  },
+  {
+   "name": "queue/queue.db.bak-20261206-0850-repairs",
+   "reason": "denied-name"
+  },
+  {
+   "name": "queue/queue.db.bak-20261206-1050-repairs",
+   "reason": "denied-name"
+  },
+  {
+   "name": "queue/queue.db.bak-20261206-1450-stallrepair",
+   "reason": "denied-name"
+  },
+  {
+   "name": "queue/queue.db.bak-20261206-1900-repairs",
+   "reason": "denied-name"
+  },
+  {
+   "name": "queue/queue.db.bak-20261206-pr2416",
+   "reason": "denied-name"
+  },
+  {
+   "name": "queue/queue.db.bak-20261207-0217-v7eval-queue",
+   "reason": "denied-name"
+  },
+  {
+   "name": "queue/queue.db.bak-20261207-045438-reroute-b82-xai",
+   "reason": "denied-name"
+  },
+  {
+   "name": "queue/queue.db.bak-20261207-080824-b84-reroute",
+   "reason": "denied-name"
+  },
+  {
+   "name": "queue/queue.db.bak-20261207-b85reject",
+   "reason": "denied-name"
+  },
+  {
+   "name": "queue/queue.db.bak-20261207-b86verify",
+   "reason": "denied-name"
+  },
+  {
+   "name": "queue/queue.db.bak-20261207-b87rootfix",
+   "reason": "denied-name"
+  },
+  {
+   "name": "queue/queue.db.bak-20261207-egress-proof-queue",
+   "reason": "denied-name"
+  },
+  {
+   "name": "queue/queue.db.bak-20261207-hygiene",
+   "reason": "denied-name"
+  },
+  {
+   "name": "queue/queue.db.bak-20261207-packerfix-100415",
+   "reason": "denied-name"
+  },
+  {
+   "name": "queue/queue.db.bak-20261207-queue-repairs",
+   "reason": "denied-name"
+  },
+  {
+   "name": "queue/queue.db.bak-20261207T042854Z",
+   "reason": "denied-name"
+  },
+  {
+   "name": "queue/queue.db.bak-20261226-c3pacer",
+   "reason": "denied-name"
+  },
+  {
+   "name": "queue/queue.db.bak-20261226-reconcile17281",
+   "reason": "denied-name"
+  },
+  {
+   "name": "queue/queue.db.bak-b76targetfix-20261205",
+   "reason": "denied-name"
+  },
+  {
+   "name": "queue/queue.db.bak-b77verify-20261205",
+   "reason": "denied-name"
+  },
+  {
+   "name": "queue/queue.db.bak-b87verify-20261207114036",
+   "reason": "denied-name"
+  },
+  {
+   "name": "queue/queue.db.bak-borg3571split-20261209-042400",
+   "reason": "denied-name"
+  },
+  {
+   "name": "queue/queue.db.bak-dec6ready-20261205",
+   "reason": "denied-name"
+  },
+  {
+   "name": "queue/queue.db.bak-ercdedupe-20261205",
+   "reason": "denied-name"
+  },
+  {
+   "name": "queue/queue.db.bak-ercdedupe-20261205-shm",
+   "reason": "denied-name"
+  },
+  {
+   "name": "queue/queue.db.bak-ercdedupe-20261205-wal",
+   "reason": "denied-name"
+  },
+  {
+   "name": "queue/queue.db.bak-failed4-20261205",
+   "reason": "denied-name"
+  },
+  {
+   "name": "queue/queue.db.bak-firmware-policy-20261205",
+   "reason": "denied-name"
+  },
+  {
+   "name": "queue/queue.db.bak-prdrain-20261205",
+   "reason": "denied-name"
+  },
+  {
+   "name": "queue/queue.db.bak-provrepair-20261205",
+   "reason": "denied-name"
+  },
+  {
+   "name": "queue/queue.db.bak-repairs-20261206-0254",
+   "reason": "denied-name"
+  },
+  {
+   "name": "queue/queue.db.bak-specfix-20261205",
+   "reason": "denied-name"
+  },
+  {
+   "name": "queue/queue.db.bak-teamlead1250-20261205",
+   "reason": "denied-name"
+  },
+  {
+   "name": "queue/queue.db.bak-unblock-20261205",
+   "reason": "denied-name"
+  },
+  {
+   "name": "queue/queue.db.corrupt-20261207",
+   "reason": "denied-name"
+  },
+  {
+   "name": "queue/reviews-backup-provrepair-20261205.tgz",
+   "reason": "not-code"
+  },
+  {
+   "name": "queue/routing.py.bak-20261125-1850",
+   "reason": "denied-name"
+  },
+  {
+   "name": "queue/routing.py.bak-20261222-xaibench",
+   "reason": "denied-name"
+  },
+  {
+   "name": "queue/routing.py.bak-c2-20261226-174519",
+   "reason": "denied-name"
+  },
+  {
+   "name": "queue/routing.py.bak-glmdeepseek-20261202",
+   "reason": "denied-name"
+  },
+  {
+   "name": "queue/routing.py.bak-qwenc3b-20261129-1020",
+   "reason": "denied-name"
+  },
+  {
+   "name": "queue/routing.py.bak-xai-20261130",
+   "reason": "denied-name"
+  },
+  {
+   "name": "queue/routing.py.bak-xaiburn-20261203",
+   "reason": "denied-name"
+  },
+  {
+   "name": "queue/scores.lock",
+   "reason": "denied-name"
+  },
+  {
+   "name": "queue/seed.py.bak-20261221151413",
+   "reason": "denied-name"
+  },
+  {
+   "name": "queue/seed.py.bak-qwenc3b-20261129-1020",
+   "reason": "denied-name"
+  },
+  {
+   "name": "queue/spec_gate.py.bak-17279-20261226174319",
+   "reason": "denied-name"
+  },
+  {
+   "name": "queue/static-baseline.json",
+   "reason": "denied-name"
+  },
+  {
+   "name": "queue/static-deviations.md",
+   "reason": "not-code"
+  },
+  {
+   "name": "queue/std_gate-WIRING.md",
+   "reason": "not-code"
+  },
+  {
+   "name": "queue/std_merge-WIRING.md",
+   "reason": "not-code"
+  },
+  {
+   "name": "queue/std_merge.py.bak-backfill-20261202",
+   "reason": "denied-name"
+  },
+  {
+   "name": "queue/std_merge.py.bak-honorsreject-20261205",
+   "reason": "denied-name"
+  },
+  {
+   "name": "queue/stdgate-items-457-runlog-2026-11-29.md",
+   "reason": "not-code"
+  },
+  {
+   "name": "queue/sync-reviews.lock",
+   "reason": "denied-name"
+  },
+  {
+   "name": "queue/test_job_worktree.py.bak-persist901-20261202",
+   "reason": "denied-name"
+  },
+  {
+   "name": "queue/test_mesh_coord.py.bak-c2-20261226-175036",
+   "reason": "denied-name"
+  },
+  {
+   "name": "queue/test_mesh_coord.py.bak-persist901-20261202",
+   "reason": "denied-name"
+  },
+  {
+   "name": "queue/test_spec_gate.py.bak-17279-20261226174319",
+   "reason": "denied-name"
+  },
+  {
+   "name": "queue/traceability_backfill.py.bak-dec6ready-20261205",
+   "reason": "denied-name"
+  },
+  {
+   "name": "queue/worker-b-cycle.lock",
+   "reason": "denied-name"
+  },
+  {
+   "name": "queue/worker-c-cycle.lock",
+   "reason": "denied-name"
+  },
+  {
+   "name": "queue/worker-d-cycle.lock",
+   "reason": "denied-name"
+  },
+  {
+   "name": "queue/worker-e-cycle.lock",
+   "reason": "denied-name"
+  },
+  {
+   "name": "queue/worker-f-cycle.lock",
+   "reason": "denied-name"
+  },
+  {
+   "name": "queue/worker-g-cycle.lock",
+   "reason": "denied-name"
+  },
+  {
+   "name": "queue/worker-h-cycle.lock",
+   "reason": "denied-name"
+  },
+  {
+   "name": "queue/worker-i-cycle.lock",
+   "reason": "denied-name"
+  },
+  {
+   "name": "queue/worker-j-cycle.lock",
+   "reason": "denied-name"
+  },
+  {
+   "name": "queue/worker-k-cycle.lock",
+   "reason": "denied-name"
+  },
+  {
+   "name": "queue/worker-l-cycle.lock",
+   "reason": "denied-name"
+  },
+  {
+   "name": "queue/worker-m-cycle.lock",
+   "reason": "denied-name"
+  },
+  {
+   "name": "queue/worker-n-cycle.lock",
+   "reason": "denied-name"
+  },
+  {
+   "name": "queue/worker-o-cycle.lock",
+   "reason": "denied-name"
+  },
+  {
+   "name": "queue/worker-p-cycle.lock",
+   "reason": "denied-name"
+  },
+  {
+   "name": "queue/worker-q-cycle.lock",
+   "reason": "denied-name"
+  },
+  {
+   "name": "queue/worker-r-cycle.lock",
+   "reason": "denied-name"
+  },
+  {
+   "name": "queue/worker-s-cycle.lock",
+   "reason": "denied-name"
+  },
+  {
+   "name": "queue/worker-t-cycle.lock",
+   "reason": "denied-name"
+  },
+  {
+   "name": "queue/worker-u-cycle.lock",
+   "reason": "denied-name"
+  },
+  {
+   "name": "queue/worker-v-cycle.lock",
+   "reason": "denied-name"
+  },
+  {
+   "name": "queue/worker.py.bak-20261123",
+   "reason": "denied-name"
+  },
+  {
+   "name": "queue/worker.py.bak-20261130-3workers",
+   "reason": "denied-name"
+  },
+  {
+   "name": "queue/worker.py.bak-20261207-postcutover",
+   "reason": "denied-name"
+  },
+  {
+   "name": "queue/worker.py.bak-20261207-prburst-guard",
+   "reason": "denied-name"
+  },
+  {
+   "name": "queue/worker.py.bak-20261211",
+   "reason": "denied-name"
+  },
+  {
+   "name": "queue/worker.py.bak-20261226-reconcile17281",
+   "reason": "denied-name"
+  },
+  {
+   "name": "queue/worker.py.bak-backfill-20261202",
+   "reason": "denied-name"
+  },
+  {
+   "name": "queue/worker.py.bak-c1claim-20261226-174323",
+   "reason": "denied-name"
+  },
+  {
+   "name": "queue/worker.py.bak-cache7b-20261129",
+   "reason": "denied-name"
+  },
+  {
+   "name": "queue/worker.py.bak-cap-20261130",
+   "reason": "denied-name"
+  },
+  {
+   "name": "queue/worker.py.bak-churn-20261205",
+   "reason": "denied-name"
+  },
+  {
+   "name": "queue/worker.py.bak-cistatus-20261206",
+   "reason": "denied-name"
+  },
+  {
+   "name": "queue/worker.py.bak-dec6ready-20261205",
+   "reason": "denied-name"
+  },
+  {
+   "name": "queue/worker.py.bak-docgate-20261203",
+   "reason": "denied-name"
+  },
+  {
+   "name": "queue/worker.py.bak-docgate-20261205",
+   "reason": "denied-name"
+  },
+  {
+   "name": "queue/worker.py.bak-docgate-20261206",
+   "reason": "denied-name"
+  },
+  {
+   "name": "queue/worker.py.bak-flip-20261203",
+   "reason": "denied-name"
+  },
+  {
+   "name": "queue/worker.py.bak-guardbypass-20261203",
+   "reason": "denied-name"
+  },
+  {
+   "name": "queue/worker.py.bak-hardblock-20261129",
+   "reason": "denied-name"
+  },
+  {
+   "name": "queue/worker.py.bak-hdoc-20261125",
+   "reason": "denied-name"
+  },
+  {
+   "name": "queue/worker.py.bak-hf-20261129",
+   "reason": "denied-name"
+  },
+  {
+   "name": "queue/worker.py.bak-hybrid-20261129",
+   "reason": "denied-name"
+  },
+  {
+   "name": "queue/worker.py.bak-hybrid-20261129-pin",
+   "reason": "denied-name"
+  },
+  {
+   "name": "queue/worker.py.bak-mergeable-20261205",
+   "reason": "denied-name"
+  },
+  {
+   "name": "queue/worker.py.bak-nowaste-20261203",
+   "reason": "denied-name"
+  },
+  {
+   "name": "queue/worker.py.bak-prcounter-20261202",
+   "reason": "denied-name"
+  },
+  {
+   "name": "queue/worker.py.bak-prpush-20261201",
+   "reason": "denied-name"
+  },
+  {
+   "name": "queue/worker.py.bak-spin186-20261202",
+   "reason": "denied-name"
+  },
+  {
+   "name": "queue/worker.py.bak-stagger-20261205",
+   "reason": "denied-name"
+  },
+  {
+   "name": "queue/worker.py.bak-teamlead1250-20261205",
+   "reason": "denied-name"
+  },
+  {
+   "name": "queue/worker.py.bak-testvectors-20261130",
+   "reason": "denied-name"
+  },
+  {
+   "name": "queue/worker.py.bak-wal-20261201",
+   "reason": "denied-name"
+  },
+  {
+   "name": "security/.ban-telemetry-state.json",
+   "reason": "denied-name"
+  },
+  {
+   "name": "security/.torvpn-refresh.lock",
+   "reason": "denied-name"
+  },
+  {
+   "name": "security/ban-hits-summary.json",
+   "reason": "denied-name"
+  },
+  {
+   "name": "security/ban-hits.jsonl",
+   "reason": "denied-name"
+  },
+  {
+   "name": "security/cios-govban.nft.bak-20261211",
+   "reason": "denied-name"
+  },
+  {
+   "name": "security/cios-govban.nft.bak-quic-20261213",
+   "reason": "denied-name"
+  },
+  {
+   "name": "security/cios-govban.nft.new",
+   "reason": "not-code"
+  },
+  {
+   "name": "security/cios-phone.conf.bak-scscourt-20261213",
+   "reason": "denied-name"
+  },
+  {
+   "name": "security/detect/.collector-state.json",
+   "reason": "denied-name"
+  },
+  {
+   "name": "security/detect/arp-baseline.json",
+   "reason": "denied-name"
+  },
+  {
+   "name": "security/detect/bgp-baseline.json",
+   "reason": "denied-name"
+  },
+  {
+   "name": "security/detect/canary-tokens.txt",
+   "reason": "denied-name"
+  },
+  {
+   "name": "security/detect/classifier.py.bak-20261211-closeout",
+   "reason": "denied-name"
+  },
+  {
+   "name": "security/detect/classifier.py.bak-20261211-pullfix",
+   "reason": "denied-name"
+  },
+  {
+   "name": "security/detect/classifier.py.bak-20261211-pullfix2",
+   "reason": "denied-name"
+  },
+  {
+   "name": "security/detect/classifier.py.bak-20261211-pullfix3",
+   "reason": "denied-name"
+  },
+  {
+   "name": "security/detect/classifier.py.bak-20261214-protect",
+   "reason": "denied-name"
+  },
+  {
+   "name": "security/detect/classifier.py.bak-egress-20261214",
+   "reason": "denied-name"
+  },
+  {
+   "name": "security/detect/collector.py.bak-20261211-closeout",
+   "reason": "denied-name"
+  },
+  {
+   "name": "security/detect/detect-nft.sh.bak-20261211-lofix",
+   "reason": "denied-name"
+  },
+  {
+   "name": "security/detect/detect-nft.sh.bak-20261214-conduct",
+   "reason": "denied-name"
+  },
+  {
+   "name": "security/detect/detect-nft.sh.bak-egress-20261214",
+   "reason": "denied-name"
+  },
+  {
+   "name": "security/detect/spoof-nft.sh.bak-20261214-sysctl",
+   "reason": "denied-name"
+  },
+  {
+   "name": "security/detect/spoof-nft.sh.bak-egress-20261214",
+   "reason": "denied-name"
+  },
+  {
+   "name": "security/dimension-core/pqc_facts.txt",
+   "reason": "not-code"
+  },
+  {
+   "name": "security/gen-govban-nft.py.bak-quic-20261213",
+   "reason": "denied-name"
+  },
+  {
+   "name": "security/gen-govban-nft.py.bak-quicreject-20261212",
+   "reason": "denied-name"
+  },
+  {
+   "name": "security/gov-ip-banlist.txt",
+   "reason": "not-code"
+  },
+  {
+   "name": "security/gov-ip-banlist.txt.new",
+   "reason": "not-code"
+  },
+  {
+   "name": "security/govban-telemetry.json",
+   "reason": "denied-name"
+  },
+  {
+   "name": "security/host-params.json",
+   "reason": "denied-name"
+  },
+  {
+   "name": "security/localgov-domains.txt",
+   "reason": "not-code"
+  },
+  {
+   "name": "security/protect-extra.txt",
+   "reason": "not-code"
+  },
+  {
+   "name": "security/recon-report/collector.json",
+   "reason": "denied-name"
+  },
+  {
+   "name": "security/recon-report/data.recon",
+   "reason": "not-code"
+  },
+  {
+   "name": "security/recon-report/intel_data.recon",
+   "reason": "not-code"
+  },
+  {
+   "name": "security/recon-report/intel_digest.json",
+   "reason": "denied-name"
+  },
+  {
+   "name": "security/recon-report/intel_input.txt",
+   "reason": "not-code"
+  },
+  {
+   "name": "security/recon-report/recon-output.txt",
+   "reason": "not-code"
+  },
+  {
+   "name": "security/recon-report/schedule_notes.json",
+   "reason": "denied-name"
+  },
+  {
+   "name": "security/recon-report/system_service_report.recon",
+   "reason": "not-code"
+  },
+  {
+   "name": "security/recon-scout/collector.json",
+   "reason": "denied-name"
+  },
+  {
+   "name": "security/recon-scout/collector.py.bak-20261211-pullfix",
+   "reason": "denied-name"
+  },
+  {
+   "name": "security/recon-scout/data.recon",
+   "reason": "not-code"
+  },
+  {
+   "name": "security/recon-scout/patrol-output.txt",
+   "reason": "not-code"
+  },
+  {
+   "name": "security/recon-scout/scout_commando_mariner.recon",
+   "reason": "not-code"
+  },
+  {
+   "name": "security/recon-shadow/aggregates.json",
+   "reason": "denied-name"
+  },
+  {
+   "name": "security/recon-shadow/check.txt",
+   "reason": "not-code"
+  },
+  {
+   "name": "security/recon-shadow/classifier.recon",
+   "reason": "not-code"
+  },
+  {
+   "name": "security/recon-shadow/collector-stats.json",
+   "reason": "denied-name"
+  },
+  {
+   "name": "security/recon-shadow/data.recon",
+   "reason": "not-code"
+  },
+  {
+   "name": "security/recon-shadow/recon-output.txt",
+   "reason": "not-code"
+  },
+  {
+   "name": "security/recon-shadow/run-err.txt",
+   "reason": "not-code"
+  },
+  {
+   "name": "security/recon-shadow/runtime.txt",
+   "reason": "not-code"
+  },
+  {
+   "name": "security/siege-intel/cases/campaign-latest/cymru_1.txt",
+   "reason": "not-code"
+  },
+  {
+   "name": "security/siege-intel/cases/campaign-latest/cymru_asn_1.txt",
+   "reason": "not-code"
+  },
+  {
+   "name": "security/siege-intel/cases/campaign-latest/hostile.txt",
+   "reason": "not-code"
+  },
+  {
+   "name": "security/siege-intel/cases/campaign-latest/ts.txt",
+   "reason": "not-code"
+  },
+  {
+   "name": "security/siege-intel/cases/campaign-latest/verdict.json",
+   "reason": "denied-name"
+  },
+  {
+   "name": "security/siege-intel/cases/control-hatch/config_now.txt",
+   "reason": "not-code"
+  },
+  {
+   "name": "security/siege-intel/cases/control-hatch/cymru_asn.txt",
+   "reason": "not-code"
+  },
+  {
+   "name": "security/siege-intel/cases/control-hatch/cymru_origin.txt",
+   "reason": "not-code"
+  },
+  {
+   "name": "security/siege-intel/cases/control-hatch/first_listen.txt",
+   "reason": "not-code"
+  },
+  {
+   "name": "security/siege-intel/cases/control-hatch/hist_key.pub",
+   "reason": "denied-name"
+  },
+  {
+   "name": "security/siege-intel/cases/control-hatch/hist_keyfp.txt",
+   "reason": "denied-name"
+  },
+  {
+   "name": "security/siege-intel/cases/control-hatch/hist_mtime.txt",
+   "reason": "not-code"
+  },
+  {
+   "name": "security/siege-intel/cases/control-hatch/rdns.txt",
+   "reason": "not-code"
+  },
+  {
+   "name": "security/siege-intel/cases/control-hatch/src_lines.txt",
+   "reason": "not-code"
+  },
+  {
+   "name": "security/siege-intel/cases/control-hatch/verdict.json",
+   "reason": "denied-name"
+  },
+  {
+   "name": "security/siege-intel/cases/control-hatch/window.txt",
+   "reason": "not-code"
+  },
+  {
+   "name": "security/siege-intel/cases/control-scanner/config_now.txt",
+   "reason": "not-code"
+  },
+  {
+   "name": "security/siege-intel/cases/control-scanner/cymru_asn.txt",
+   "reason": "not-code"
+  },
+  {
+   "name": "security/siege-intel/cases/control-scanner/cymru_origin.txt",
+   "reason": "not-code"
+  },
+  {
+   "name": "security/siege-intel/cases/control-scanner/first_listen.txt",
+   "reason": "not-code"
+  },
+  {
+   "name": "security/siege-intel/cases/control-scanner/hist_key.pub",
+   "reason": "denied-name"
+  },
+  {
+   "name": "security/siege-intel/cases/control-scanner/hist_keyfp.txt",
+   "reason": "denied-name"
+  },
+  {
+   "name": "security/siege-intel/cases/control-scanner/hist_mtime.txt",
+   "reason": "not-code"
+  },
+  {
+   "name": "security/siege-intel/cases/control-scanner/rdns.txt",
+   "reason": "not-code"
+  },
+  {
+   "name": "security/siege-intel/cases/control-scanner/src_lines.txt",
+   "reason": "not-code"
+  },
+  {
+   "name": "security/siege-intel/cases/control-scanner/verdict.json",
+   "reason": "denied-name"
+  },
+  {
+   "name": "security/siege-intel/cases/control-scanner/window.txt",
+   "reason": "not-code"
+  },
+  {
+   "name": "security/siege-intel/cases/dec7-root/config_now.txt",
+   "reason": "not-code"
+  },
+  {
+   "name": "security/siege-intel/cases/dec7-root/cymru_asn.txt",
+   "reason": "not-code"
+  },
+  {
+   "name": "security/siege-intel/cases/dec7-root/cymru_origin.txt",
+   "reason": "not-code"
+  },
+  {
+   "name": "security/siege-intel/cases/dec7-root/first_listen.txt",
+   "reason": "not-code"
+  },
+  {
+   "name": "security/siege-intel/cases/dec7-root/hist_key.pub",
+   "reason": "denied-name"
+  },
+  {
+   "name": "security/siege-intel/cases/dec7-root/hist_keyfp.txt",
+   "reason": "denied-name"
+  },
+  {
+   "name": "security/siege-intel/cases/dec7-root/hist_mtime.txt",
+   "reason": "not-code"
+  },
+  {
+   "name": "security/siege-intel/cases/dec7-root/rdns.txt",
+   "reason": "not-code"
+  },
+  {
+   "name": "security/siege-intel/cases/dec7-root/src_lines.txt",
+   "reason": "not-code"
+  },
+  {
+   "name": "security/siege-intel/cases/dec7-root/verdict.json",
+   "reason": "denied-name"
+  },
+  {
+   "name": "security/siege-intel/cases/dec7-root/window.txt",
+   "reason": "not-code"
+  },
+  {
+   "name": "security/siege-intel/cases/feed-latest/drop.txt",
+   "reason": "not-code"
+  },
+  {
+   "name": "security/siege-intel/cases/feed-latest/feodo.txt",
+   "reason": "not-code"
+  },
+  {
+   "name": "security/siege-intel/cases/feed-latest/observed.txt",
+   "reason": "not-code"
+  },
+  {
+   "name": "security/siege-intel/cases/feed-latest/ts.txt",
+   "reason": "not-code"
+  },
+  {
+   "name": "security/siege-intel/cases/feed-latest/verdict.json",
+   "reason": "denied-name"
+  },
+  {
+   "name": "security/siege-intel/cases/registry-172.56.29.139/cymru_asn.txt",
+   "reason": "not-code"
+  },
+  {
+   "name": "security/siege-intel/cases/registry-172.56.29.139/cymru_origin.txt",
+   "reason": "not-code"
+  },
+  {
+   "name": "security/siege-intel/cases/registry-172.56.29.139/rdap.json",
+   "reason": "denied-name"
+  },
+  {
+   "name": "security/siege-intel/cases/registry-172.56.29.139/rdns.txt",
+   "reason": "not-code"
+  },
+  {
+   "name": "security/siege-intel/cases/registry-172.56.29.139/ts.txt",
+   "reason": "not-code"
+  },
+  {
+   "name": "security/siege-intel/cases/registry-172.56.29.139/verdict.json",
+   "reason": "denied-name"
+  },
+  {
+   "name": "security/siege-intel/cases/registry-77.239.124.142/cymru_asn.txt",
+   "reason": "not-code"
+  },
+  {
+   "name": "security/siege-intel/cases/registry-77.239.124.142/cymru_origin.txt",
+   "reason": "not-code"
+  },
+  {
+   "name": "security/siege-intel/cases/registry-77.239.124.142/rdap.json",
+   "reason": "denied-name"
+  },
+  {
+   "name": "security/siege-intel/cases/registry-77.239.124.142/rdns.txt",
+   "reason": "not-code"
+  },
+  {
+   "name": "security/siege-intel/cases/registry-77.239.124.142/ts.txt",
+   "reason": "not-code"
+  },
+  {
+   "name": "security/siege-intel/cases/registry-77.239.124.142/verdict.json",
+   "reason": "denied-name"
+  },
+  {
+   "name": "security/siege-intel/nation/group_patterns.tsv",
+   "reason": "not-code"
+  },
+  {
+   "name": "security/siege-intel/nation/group_software.tsv",
+   "reason": "not-code"
+  },
+  {
+   "name": "security/siege-intel/nation/group_techniques.tsv",
+   "reason": "not-code"
+  },
+  {
+   "name": "security/siege-intel/nation/groups.tsv",
+   "reason": "not-code"
+  },
+  {
+   "name": "security/siege-intel/nation/iocs.tsv",
+   "reason": "not-code"
+  },
+  {
+   "name": "security/siege-intel/nation/kev.tsv",
+   "reason": "not-code"
+  },
+  {
+   "name": "security/siege-intel/nation/meta.json",
+   "reason": "denied-name"
+  },
+  {
+   "name": "security/siege-intel/nation/misp_groups.tsv",
+   "reason": "not-code"
+  },
+  {
+   "name": "security/siege-intel/nation/nation_match.seal.bak-10730",
+   "reason": "denied-name"
+  },
+  {
+   "name": "security/siege-intel/nation/nation_match.seal.bak-otan-20261223030041",
+   "reason": "denied-name"
+  },
+  {
+   "name": "security/siege-intel/nation/nation_match.seal.bak-otan-adaptive-20261226153011",
+   "reason": "denied-name"
+  },
+  {
+   "name": "security/siege-intel/nation/nation_reduce.seal.bak-10730",
+   "reason": "denied-name"
+  },
+  {
+   "name": "security/siege-intel/nation/nation_reduce.seal.bak-otan-adaptive-20261226153011",
+   "reason": "denied-name"
+  },
+  {
+   "name": "security/siege-intel/nation/run_match.sh.bak-10730",
+   "reason": "denied-name"
+  },
+  {
+   "name": "security/siege-intel/nation/run_match.sh.bak-otan-20261223030041",
+   "reason": "denied-name"
+  },
+  {
+   "name": "security/siege-intel/nation/run_match.sh.bak-otan-adaptive-20261226153011",
+   "reason": "denied-name"
+  },
+  {
+   "name": "security/siege-intel/nation/telemetry_domains.tsv",
+   "reason": "not-code"
+  },
+  {
+   "name": "security/siege-intel/nation/telemetry_fps.tsv",
+   "reason": "not-code"
+  },
+  {
+   "name": "security/siege-intel/nation/telemetry_ips.tsv",
+   "reason": "not-code"
+  },
+  {
+   "name": "security/siege-intel/swintel/canary-ec2.jsonl",
+   "reason": "denied-name"
+  },
+  {
+   "name": "security/siege-intel/swintel/canary-kamatera.jsonl",
+   "reason": "denied-name"
+  },
+  {
+   "name": "security/siege-intel/swintel/dossiers.jsonl",
+   "reason": "denied-name"
+  },
+  {
+   "name": "security/siege-intel/swintel/observed.tsv",
+   "reason": "not-code"
+  },
+  {
+   "name": "security/siege-intel/swintel/swintel-err.txt",
+   "reason": "not-code"
+  },
+  {
+   "name": "security/siege-intel/swintel/swintel-out.txt",
+   "reason": "not-code"
+  },
+  {
+   "name": "security/siege/baseline-fingerprints.txt",
+   "reason": "not-code"
+  },
+  {
+   "name": "security/siege/bughunt/findings.txt",
+   "reason": "not-code"
+  },
+  {
+   "name": "security/siege/bughunt/hosts.json",
+   "reason": "denied-name"
+  },
+  {
+   "name": "security/siege/bughunt/input.txt",
+   "reason": "not-code"
+  },
+  {
+   "name": "security/siege/shadow/chunks/contabo-govban-7d-00",
+   "reason": "not-code"
+  },
+  {
+   "name": "security/siege/shadow/chunks/contabo-sshd-7d-00",
+   "reason": "not-code"
+  },
+  {
+   "name": "security/siege/shadow/chunks/contabo-sshd-7d-01",
+   "reason": "not-code"
+  },
+  {
+   "name": "security/siege/shadow/chunks/contabo-sshd-7d-02",
+   "reason": "not-code"
+  },
+  {
+   "name": "security/siege/shadow/chunks/ec2-sshd-7d-00",
+   "reason": "not-code"
+  },
+  {
+   "name": "security/siege/shadow/chunks/ec2-sshd-7d-01",
+   "reason": "not-code"
+  },
+  {
+   "name": "security/siege/shadow/chunks/ec2-sshd-7d-02",
+   "reason": "not-code"
+  },
+  {
+   "name": "security/siege/shadow/chunks/phone-dns-00",
+   "reason": "not-code"
+  },
+  {
+   "name": "security/siege/shadow/contabo-govban-7d.log",
+   "reason": "denied-name"
+  },
+  {
+   "name": "security/siege/shadow/contabo-sshd-7d.log",
+   "reason": "denied-name"
+  },
+  {
+   "name": "security/siege/shadow/ec2-sshd-7d.log",
+   "reason": "denied-name"
+  },
+  {
+   "name": "security/siege/shadow/phone-dns.log",
+   "reason": "denied-name"
+  },
+  {
+   "name": "security/timecore/clock_step_response.recon",
+   "reason": "not-code"
+  },
+  {
+   "name": "security/timecore/time_data.recon",
+   "reason": "not-code"
+  },
+  {
+   "name": "security/timecore/time_facts.txt",
+   "reason": "not-code"
+  },
+  {
+   "name": "security/tor-exit-v6.txt",
+   "reason": "not-code"
+  },
+  {
+   "name": "security/tor-exit-v6.txt.bak",
+   "reason": "denied-name"
+  },
+  {
+   "name": "security/tor-exit.txt",
+   "reason": "not-code"
+  },
+  {
+   "name": "security/tor-exit.txt.bak",
+   "reason": "denied-name"
+  },
+  {
+   "name": "security/torvpn-refresh-state.json",
+   "reason": "denied-name"
+  },
+  {
+   "name": "security/vpn-asns.txt",
+   "reason": "not-code"
+  },
+  {
+   "name": "security/vpn-egress-static.txt",
+   "reason": "not-code"
+  },
+  {
+   "name": "security/vpn-egress-v6.txt",
+   "reason": "not-code"
+  },
+  {
+   "name": "security/vpn-egress-v6.txt.bak",
+   "reason": "denied-name"
+  },
+  {
+   "name": "security/vpn-egress.txt",
+   "reason": "not-code"
+  },
+  {
+   "name": "security/vpn-egress.txt.bak",
+   "reason": "denied-name"
+  }
+ ],
+ "files": {
+  "bin/README.md": "d42a189275b3a02295157cb60fe251ff82ca200f16866e175c176bcbe261afae",
+  "bin/backend-reset-report.py": "959c9041c6b098e54565676cd182441d67f4c5ba6cc53e3abfcba184d3aafc20",
+  "bin/backup-prune.sh": "769983a4c58dfaa000de15fc4310f7d06f774aefa35099ba9552c21651b39de2",
+  "bin/bench-realtime.py": "76fad2460c487dfda39d49d61151c90dee264457ec4fd74dbb3ac9a75051dda6",
+  "bin/bench-remote-chat.py": "455172df8fe5aa5ae4dfde836d3002a2712bbe44cbe9a113a1c5cc241c2d9d55",
+  "bin/build-krakenbot-paper-stats": "e9b7d09a2563befe1f94de084f8e37b0e7583df2eb861160450373cfbe64e3fa",
+  "bin/cios-agent": "24190ad800e505a929cf38a0e51c9a27e218cb6698531deb89a9662af0c12f20",
+  "bin/cios-agent-eval": "da730cbf19b43810b53636fd69d8a2744610e7ddd9d7a35a10388bdb2a361e94",
+  "bin/cios-agent-eval-direct": "57738e319561e22a23421a5c662674efc1e33268d2e34358d16bec735571750f",
+  "bin/cios-agent-eval-rerun": "f8d7096ce04010a9fbd039b45c8e61de055e6ecdf6cd2c929a2b14c948c06501",
+  "bin/cios-agent-eval-subset": "2fba6566ccf364d9d1d6df69dbc3d99912c885aede3e3869e9826c3ae2c9508a",
+  "bin/cios-agent-reflect": "da6dda75d73cf31bba3e3799725396f3d1c81ea35260f80c5b1ad7bf8fa1a6cc",
+  "bin/cios-agent-shadow": "de0c124acab8c29043f9cf10a5fec8f4af65af66b116275675a727756bbb3f34",
+  "bin/cios-agent-sparring": "2cfbe240704df4218f32145619c685dcc5414d000c4e8f6b5d9a92897cef1e8e",
+  "bin/cios-agent-watch": "a1298092eaaaa42e32ac7acd271b65f92325c6fdb52093fef17f70adaa291e66",
+  "bin/cios-agent.service": "8bdccefdd4c0154192352ec1f651fa4f6ecd562b547b49ac7692f5028e14b37d",
+  "bin/cios-ask": "7391da97d44494a3a6b99137a0ed1b1ef520b1585b0f6fe8eb400b2592f668e1",
+  "bin/cios-attack-log": "cc2b061985a751c19ff800add967296b9bfe0b46c05589493d283105567fccbd",
+  "bin/cios-backup-hf-sync": "12cb8b891215b8348576d15b1d2e7d0e967287ca424a7c67ee0ee10a092aface",
+  "bin/cios-backup-qemu-test": "52b34b43fb376b71a1c5f82980f3e9ae055edcd997495224cdcb6b98f773949d",
+  "bin/cios-backup-restore-template.sh": "8ac40f71661901bf0230b9a4d56fadebc9aed1d8b555b22b05409780cf44b15d",
+  "bin/cios-behavior-analysis.py": "3ecad5213e7af975e90b26146aef48658116dae97265c1dfc868a17f74c1ad45",
+  "bin/cios-board-summary.py": "c0dc6fd0bab6be001ac0d669d8a211b9e3fc7f574bc1c49be9b173e8a329e606",
+  "bin/cios-bot-status-snapshot": "da11185560f3e4e84af8d4d3a8f62f8c1aace2e4e2eb10789a528f3fed80e0c3",
+  "bin/cios-code-scan": "b40497de508e80f65fb645f48293ceb9fbf8ee4c82a520cadb3603aa1c689645",
+  "bin/cios-codeberg-sync.sh": "518a7209fb3d8aa5f7f6d809dfe662a7dad0b43d75eb7d0529575ae87ead1c27",
+  "bin/cios-colab-browser": "08eae8ade8e59a19349645af951338427ae8baf850bcd62553af5932f7b461ef",
+  "bin/cios-colab-combine": "908f9d0f2bb685f247e4cbaddf8c6a99c65a42123afbe2aff858d381dcdf6158",
+  "bin/cios-colab-pack": "0f3b1400d057f53f54cdd6dd556df182d00bbefb102d6033ceaf0315e13219e7",
+  "bin/cios-daily-server-backup": "0905459a022284b0f7f497121a24e6e722ce4ea64b9630bb3a2beefbec6f5778",
+  "bin/cios-daily-team-report": "b11b2a959ab85de19c7fb25b49ea83354acc6ccc7ea97bb883ab3d410bbd0eea",
+  "bin/cios-decision-watchdog.py": "10aee47088fc5cb106844355b18c099ec7d5c23ea9ff3d6b84bf496e6677b010",
+  "bin/cios-disk-guard-trend.py": "d1732d8d5c434b4843b1dc007a74273f7fe0bc306ca415fe5fbc4769889d5ab8",
+  "bin/cios-drive-balance": "6b6358786f1ca6eb7217aeb16a1d31b8a1dd0ed86dd6d9c10a4256171ddd58a6",
+  "bin/cios-drive-sync": "b9a393e5a76d7666cef4e63b2fc1f723e9773a5a897cd3664c5446d64d891ea8",
+  "bin/cios-dshield-export": "d91aa4f6dd02a4ca597633038e054d9d8767a8d07a53c88948b87fa6100e9d4c",
+  "bin/cios-enable-xai": "c437709fb949f448a27673934c40fe43696648c293fb6e5ee6fb64283068c302",
+  "bin/cios-error-learn": "a81fe706ff6e29779457f2b9a9ce069f8cc371539aa0afae324450e04518a8e7",
+  "bin/cios-fix-memory": "3b0048567b993d078bb1482ac40d56d7bf30af05317e35db50f7acf242364030",
+  "bin/cios-grok-timers": "4deea9456beb79d78abef6b23d74e18956e4b4106d65977ef11f85603f27904d",
+  "bin/cios-hf-adapter-sync": "ba2d1cc99ef0aae2d6381c70af4869c2f813bb6eeca0fdebc28da076dd7b5a1a",
+  "bin/cios-hf-transport": "037b2482cc1ab552c90bac15cdf769a8a920201f20fa3c4308cb298a94790edb",
+  "bin/cios-hourly-digest": "4da97fc1b742fa9d1b16356913059b8df2f41cfaf1e506b8b1c60fb4bd4cd35c",
+  "bin/cios-job-watch.py": "39395ee97aedb781b06b09c7f9f6f027fc84144d6db77c0419b089500114a01e",
+  "bin/cios-job-worker": "bcd45ab1d7a4f61fc1d51e8a14725ffd2d00693cad26e08f7296be7946f9d75d",
+  "bin/cios-kaggle-t4": "5db21ce9c59ddc3f3b04169c3436c562c1f5ef2e513dafabbe5192f251c5f0bc",
+  "bin/cios-kb-sync": "45105ee2edb721522a15b5f582850ea3412ef0148c569353f407d2a20d400938",
+  "bin/cios-knowledge": "fa0bf8825f6804119d3e60557b4a526c9eb163b392fd8c949e31f1d9f5cbe7b2",
+  "bin/cios-knowledge-pr": "cf750090eb31fd0bc82670bfd72e904cfa359ce2127df21e1cf320c8d7879dad",
+  "bin/cios-level-benchmark": "d8a1e10888568410367d0c16ff4d888bdd8c147c656d4817ae20e5d072e0ac10",
+  "bin/cios-live-repo-sync.py": "928a0ab14db7057049e2178e9dabcca2588e6c16bbade0fc70684180c3692407",
+  "bin/cios-llama-reaper": "03b0cf741b7a60289cf455a94e9e8518d261fd4d9a6c779b8df8baddd02a22b1",
+  "bin/cios-llm-admission": "4efa5b2b13b27fa1d4c1bdf960fc48d0baaeb4991b785708dafdd001598c287f",
+  "bin/cios-load-guard": "a87150dd39f6cb1e79b790082627c588a1221249e2c214f4b909add45b36d693",
+  "bin/cios-load-guard.py": "24e5bd53bccfc3b36673dbd7b8ca7ace0f398a924bab0afe9fa6662f2cbf0cdf",
+  "bin/cios-manifest": "bf73ba2ee6f9a6ffc211971a96cf339b888d4e3111aa2fe9f8babf463e47fcfd",
+  "bin/cios-manifest-audit": "0d4e4cd3b5cae9af66a0d2c17510c40ea116de983b239fa389ce5b9b28861eb8",
+  "bin/cios-mesh-coord": "b63948f8bc5d091a5003d8641611f114930da8aac28e0cdec462a353e48f3847",
+  "bin/cios-mesh-cycle": "20e86f398078134aa9c980a8015dc7b293c64bde7db725e13e7dda5af11ea94a",
+  "bin/cios-model": "e03417c71a6a1aafd7aef9946a6988900f3c26382e4ad3fd950ed1cc3ee32da4",
+  "bin/cios-nightly-sync": "68e025dc2c97776cf1b467f1499840a4a11d3ce009c31aa849c15779aa614349",
+  "bin/cios-otan-proof-gate.py": "49f0f0810ebbaaec4fe05f15f323e8518322741357d06b10fe29e14fea3f188d",
+  "bin/cios-perf-eval": "56261d400e9beab91b676299037dbee31452d0faf080739f8303c37b956bb3c9",
+  "bin/cios-phase-planner": "20f90bb794e5d5713ce37b37326f910317e81241ae26e930971dd1f740dcb17b",
+  "bin/cios-phone-tunnel-watch.sh": "073d27d5f93f0e6feebf8c0a7aa7355829fe64b33102bf8c3f52527de8e2526a",
+  "bin/cios-pr-pacer.py": "5830bd116856cd85e12c5eaa13de825141c3e474bf24b17c46799e2ea0e64d36",
+  "bin/cios-prep-reptilian-dataset": "bdd85580403e3eaa269f59c48a90bf094910b25dfe6a47aed43e8ba436ed323b",
+  "bin/cios-public-flip-finish.sh": "121819dbc88c2e7608e3f9d20edbf8e67f042a13419e6a4397a9db43e08be184",
+  "bin/cios-publish-branding-pages": "613f9a318d5b30cf375af252a54bd94e225b2218d2f26c83d335204db5c61080",
+  "bin/cios-queue-expand": "bcf948f5dbcd75da393f3bced2f5e86f4b0e12700afc386081a05145a7ee89f1",
+  "bin/cios-qwen4-shard": "c259495740e0264ab5d43dd855ac2697faadbf6fe173652bb2af9fe6a7d7aa82",
+  "bin/cios-reference-fsck-watch": "3afb9f0107f252df1f9854f01335cab2eda45d0140ec11ee85587b18642c983d",
+  "bin/cios-reference-sync": "0b3998f9f7ae58a3b27fc8e297f68daa4f04e8fb899720b78e1fd9e717d5db2e",
+  "bin/cios-repo-sync": "d3cf32eefb493f9e4b56f1672ee321fd6b619aa9cca80cdb0368cab4b9b12553",
+  "bin/cios-report-drive": "c10a46f65f461cda6b9ad636c0762d190b6908104af12c813e6826ad1d538881",
+  "bin/cios-research-queue": "7cb22d8ade24b0300bbbf55c8b07ad42faee40a7de946640103d62b3e07a4d73",
+  "bin/cios-rest-digest": "2e7c3367d784b6359e986ea9546acc35d82c5cab468050d4eddaa37fd0421bb8",
+  "bin/cios-roadmap-sync": "38725cb1e151de988a28a39501753ab8fb9db35d2917c6def9e276b0dbbc2f14",
+  "bin/cios-scheduler": "0a779909d023a8ceddd520521666d3cae4a7d1682c8abecdcad17bf101277e3d",
+  "bin/cios-self-improve": "d0694a1f052a6067e4ea65d2011ca704b992beb07653e1f4f0ddcb81179be40a",
+  "bin/cios-self-improve-report": "cfa99de5593c32a2dec439c3e0f3610dd6444749945196bde4d8767b20f01721",
+  "bin/cios-shadow-scoreboard.py": "83e068215ec524fa63d3be082f9610698940a6608720a8b89632091d668507c5",
+  "bin/cios-stampede-watchdog": "7072e0e0ce788e89e045911c88273c647c1f387d21fb634958787f87759f306b",
+  "bin/cios-start-vnc-signin": "b4c0e0b16ee70cd0f2bc3143d35999f943b69ede0b94f6114edf49e1dbc474e8",
+  "bin/cios-stop-vnc-signin": "bbd1ae817312abf4e123f87891988d17c982651292037cdb2a5173faf87081a1",
+  "bin/cios-sweep-20261206.py": "60745c7ad5e82f0e4256a554373477786e8e1e1c0cb2ae42e5a9bb53b7acdd25",
+  "bin/cios-system-audit.py": "eb40aadc4a5c423dfff03a78470dad546149bad1cb0066060a192c75ffe2c6df",
+  "bin/cios-system-manager-health.py": "a25c5f95b9a4fb55f047953bc5a2a381812f7f21bb21792194a0469a03ff3431",
+  "bin/cios-system-manager.py": "7becb4b82f5a714796febbd67de9b504ec4313dea13e53451f62655b11342b5e",
+  "bin/cios-t4-auto-ingest": "3c10297403676ada2794f4678a2f5691c7b82d3caa4d6626b2fa964681d387d8",
+  "bin/cios-t4-auto-pack": "133e1995af5cbbb30fe757d45d3ca146c89772805de63745ca5da755eb39f622",
+  "bin/cios-telegram-chat": "777fe054ad9b46465599516587d98c32253c9fe4c63f02628f308d447ea23c5f",
+  "bin/cios-toolchain": "736c0f0922f8aea58b48d8c82e62054046103805eeb2174cf6348bf1e9ce51db",
+  "bin/cios-ubuntu-feeder": "18cafdb8fc574583c3e8ea3acde2e43a44899271c3143ef0f998658020524659",
+  "bin/cios-vast-minute-watch": "c43af3006f31830cd22b6a6ac7741e44dfbaf6c8b84c234337715608424f3f2e",
+  "bin/cios-vault-hf-mirror": "447b78f87b8ea110e42e48469b402099480a3764bf19c7ae9a7501f82466f01d",
+  "bin/cios-vault-migrate": "f2286de6a4e7607858ed497e9d945f557a5cbbe71c51c9fb25d75a4987447fcb",
+  "bin/cios-w1-lockdown": "e59356a483f21b2d09ae37ef74f1c334ecb016aed7d34333ad6ca04c49022295",
+  "bin/cios-worker-b-cycle": "043e7b545f9b5a3b80f9ea6c961641c1dae9ac0c5f8d15286dba53ff29b5c779",
+  "bin/cios-worker-c-cycle": "c6df76c6de0878eb4053a654b57b121a706e38f412032bcd31d989c84785454f",
+  "bin/cios-worker-d-cycle": "3d10408b6c0b71855bed0ca74dc502399fe105728887c6f7f63690deb574ce62",
+  "bin/cios-worker-e-cycle": "41d16d1326aad2deace58b8bf0215f1486dc1ca4a97c7159dba145455998c0cc",
+  "bin/cios-worker-f-cycle": "386de5d2fa2dee445f37d8f6535fc6207c31bc64dd9037523e1e6b55fb781f72",
+  "bin/cios-worker-g-cycle": "ff42fab10087c895df24367db19190c6442bd975eb29e3351eeb772ad09768f9",
+  "bin/cios-worker-h-cycle": "4a816fd38aa94cd4a61b84ca5cb98decd017c35bb2946176ddba8afca571089e",
+  "bin/cios-worker-i-cycle": "301197a2d36881adc4e5cb23576dcd1f81ad032e5c5c753e8c32c52f0413bfe6",
+  "bin/cios-worker-j-cycle": "a21e2830c4fb10586bcee8ea88448a07cc4a5a366265d1386d900fd948db9ac6",
+  "bin/cios-worker-k-cycle": "6c5aeff4e2ffedbc7725cfac4712210abcfde4880881c5558792562df7803a88",
+  "bin/cios-worker-l-cycle": "959a0f8cbf8a36119f3503a1642bf42b4041d644dbf8e1946fd74ce7eac61726",
+  "bin/cios-worker-m-cycle": "d33ebaa44b2734ddf70c7636942a9c1fbf94b9c5fb0932c23e4eb5615d0ef151",
+  "bin/cios-worker-n-cycle": "288f4456a4fcc7bd6ddd6f872168f968247fdf9667ae62062e0c69937d15dbea",
+  "bin/cios-worker-o-cycle": "253d41d1d1e2b076bef606759b600258e763907b3358c2906795c0c7ddfb0a40",
+  "bin/cios-worker-p-cycle": "b1a9cedac63ff8a54bd04000930884b40069ba99305e2a027762a535dd142004",
+  "bin/cios-worker-q-cycle": "12a77d587d09fb321752576c9de34652e62f1bd761b865ffbb23e499aff9eb43",
+  "bin/cios-worker-r-cycle": "f2055f744eb7d1b6145fed3ce6e613dfaa653d155c15c5c3813948d536daa1b4",
+  "bin/cios-worker-s-cycle": "4f9e36fbcd1b09a32975031a48d15fdd45e48e65ff353f02f8aa10c9a66130d3",
+  "bin/cios-worker-t-cycle": "0ff2f92d5e855dbee956c3ba66f42524215423ca464057d19a03d1b61ab6d5ef",
+  "bin/cios-worker-u-cycle": "be803251de6c92d44ee8f95cbfeab46c0f776c7cae950b9708b333aed0e0bd46",
+  "bin/cios-worker-v-cycle": "626c56df0554a90a04fc8ddd4f8f724adb5d2ee2ec0dd59d045c173f9ff4027e",
+  "bin/cios-yield-scan": "7ab73a48c3a2ebfc17f53393133eda9c628d471c51aa6ef2215d832b2000aff3",
+  "bin/cios_changes.py": "8ebbaf5cd751c9c46dfae739bff42e6bed36b3d4ac75a02849c279002fc34d96",
+  "bin/cios_cron_watch.py": "e09a560777f0e4b32f2f6254bf93f2e4204f6bda1460b9d4db3c57272528cca6",
+  "bin/cios_paper_guard.py": "168b9accf14b3561a8d20da93d6de81c1757e17236a3a4a137ae716baeb82122",
+  "bin/collab-board-mirror.sh": "e16cd87c0ac57597dab639c478f956f12a509204a8909420bee651f50bbb2f22",
+  "bin/collab-telegram-mirror.py": "36cd1b5ef9a80b7d86e77a2f2c9cd49eac2088be6962ff754c952f599fd6d440",
+  "bin/cost-check.sh": "e7bd169fd716d8d110e6f911ab552437ec62c6455ddf491a82a779d86b07951e",
+  "bin/cq": "3b2d6d5c965283817fcb1e30b3ebb2402720ace2a12236a33ffcd67bc11df5af",
+  "bin/cron-wrap": "e86c891c5c3122e1c023e153b043414caf1659f13a8bf2aabee00f5661f19f71",
+  "bin/daily-summary.sh": "bbdcd79f552d4c170504ddf5133ce349e5e28fb90d39ca970a38f67095bd8157",
+  "bin/evolve-cron.sh": "f4077a944b537d1045fe998bdba7aabc083169d2034c0d17de2b363faa9e3aa7",
+  "bin/fetch-model": "7e09ccfa1396b6ea5e3f8dac173d2ff50c6828ad11fd588b631d9d73de1f32bf",
+  "bin/gofundme-watch.py": "9209ca896bbe8fa6bcbde97ffcdd430d3db20302bc883f41086755f46db2340a",
+  "bin/health-watchdog.sh": "b090dbe6b2fc1b161cf26605315ef2c484ac76280f8cffb9615af7b4498e23f5",
+  "bin/krakenbot-intel": "d05425628a04168de6b53a472dd8e310b9c589665182e9b064f5d26f141d014b",
+  "bin/krakenbot-journal-rotate.sh": "bed6279e10a1ccce2dbc4f89799a3805e95abb789b1373b08b10e12c24e9f849",
+  "bin/krakenbot-news-validate": "06225a9d498c1026d64693f1579cc670f2f19e8bb634f0c0d830c12dbe888eed",
+  "bin/krakenbot-postmortem": "0cd19d0561cd4f125c1949ed0a7faf3cb44b132b161a502cdd7ea9ec0c0e3cc8",
+  "bin/krakenbot-research": "4ea6046d51742c0bde530a51c66d57f28866df334defb04e048e37290f8fa4d7",
+  "bin/krakenbot-self-dev": "ffa6f24e62bde81f4ce40b749a6896f9441b9c35c8d00bf4899750b609e42b19",
+  "bin/lang-sync.sh": "620be09bba3cdfbd7cde466ed752ae8adf3c2f68f568c8db1db9147485530d01",
+  "bin/llm": "e4555fc4f8252cd4dc40fe96f9843ba725dd7885267d98a2addf2fa481552c8c",
+  "bin/queue-flow-watch": "7e018716274ec793eda77145ed8976364709410370d6b3abb049eee218c0f09b",
+  "bin/queue-planner": "aacdada14977a8b5f8955a747185e32b9de183792a6ff2c877ae201613b8f376",
+  "bin/queue-scores": "e127ce7c1a4c7fcb9b04014b6ab6e0e2969ff0357da0b898a7132c493b97ff1f",
+  "bin/refresh-krakenbot-paper-stats": "1d86270207644eb7c93b9edb90a44d07f3776cafea7cbc328ba276acbb11e5a2",
+  "bin/rest_shield.py": "bcd7c9529720c1add43c8140eb817e124a0ef89c725c0f6ee5724d4e397f9c02",
+  "bin/satan": "ce0f2ebcec17eca4692f3ad00db9a5ae014615397e1f455c1262ff7e5ab5ff9c",
+  "bin/security-update.sh": "974d883d0cf04ee4b0b02b15c6d616d57e677350df153a9e19e02f86286ed9b4",
+  "bin/skynet": "94e9d52657eefb470ab123f064e81e60253f60654cf5fbaf282c23bcddfb4da0",
+  "bin/smoke-cios-agent-fresh.py": "3d237ed0365afbbb91ac688fd2aec3d1e06c78da21d78ce00fd4179e736b6f80",
+  "bin/test-all.sh": "bb318188129ab62b8ba0fbf838e208c937390af5289e835a9860bd3b2878e455",
+  "bin/test-autodebug": "919a244b08ae883de9ac5df7a84b46a859a54b6a09af25fff0b85f080c0b3bbd",
+  "bin/test-cios-agent.py": "b7571083131253aec9c97c370e9b96ab3ef8a24525415c3ea09812ed42a05ffd",
+  "bin/test-cios-cron-watch.py": "dcd63523c23b085bc54d631b3068c5c85c8e570e1208063368eff602fef3ca3e",
+  "bin/test-cios-scheduler.py": "edec507788de0a2db3ee9403f42cee009646d680914db51515f6564fc8d7bf07",
+  "bin/test-llm-admission.py": "fb2438376d701f2c2121ce4010469280289e4eb5c1bb0540e57633adf95c9061",
+  "bin/test-readonly-reports.py": "11a5ea8ef9d86907faa193068e2e047351f7276b8448c4ec6ed08e09813f9a49",
+  "bin/test_tg_approval_triage.py": "5c7c6f19b416a6b13549714a08d922392c44171bcef526bb1f8545fb229da932",
+  "bin/test_tg_control.py": "8b46e388739bc7333434e5eb80406150a34d1f6d772b3b6463691f45b9de7fbd",
+  "bin/tg-approval": "ce4ca955658ad8ee8353cabba163f6230334beeea945a8a71fb481a78f51e4f4",
+  "bin/tg-approvals-handler": "fa62a8a66d8235582074224c0b9da01077e998787f358f78a3c9f6f0665bd4e7",
+  "bin/tg-notify": "8fd4a49bb64544a19baef3d0fa1e145287c66d8818659744a6b1aa00e7c327aa",
+  "bin/ubuntu-backup-prune.sh": "ff77e0da6a92ed75f0aa26ba8eecea5c7e254e5fb42eac3babdce2f361f7f3f5",
+  "bin/ubuntu-cost-check.sh": "de52ee2a5599d78dbff3178ccfe08665ed319eb9b09020abefd69c8a05d01989",
+  "bin/ubuntu-health-watchdog.sh": "e21dbc173f77b7cd9838b6b250d1a3f4f5f21fa3a2bffa02f9571fef7a6bdfc0",
+  "bin/ubuntu-journal-rotate.sh": "3a99c61100b72149dfa539328d17db754974d2b764f8bfb07eb89598e2b8dbcd",
+  "bin/ubuntu-lang-sync.sh": "def303896a145dc1c75286d5f4d5fa697fd0923fac2742922f9d54b06e250db9",
+  "bin/ubuntu-perf-eval.sh": "77f13b7274369966cc4332dbcc7dfa60a989d74609215ba1a4f3ff9fd37b9dab",
+  "bin/ubuntu-security-update.sh": "4768c4acd8317bb2f80bee5779694aa24b665144497b354be02e073504ca63a7",
+  "bin/xai-burn-loop.sh": "49c768acaf5a92cdd8cadb1c541a6c6cb68409c562451da43060655f21ed8ec4",
+  "bin/xai-burn-pend.py": "009f6db101deda1b9d47c00b275165c1a84ca207bfe22f7051c5fc206f8a04ff",
+  "bin/xai-burn-xai.py": "ee4d76cf1bfeea35c199fa5864352bcff322d1bd234d7e80e62df300b0c7874d",
+  "botlib/FREE_API_APPROVAL_RULE.md": "3723eb0b4fc9c3a348b2db840239c3b609ccd4bbd0d7a1c8dfc376f0996eaf93",
+  "botlib/README.md": "08c08e2accf450dff9defb86524965996430310af1763ced98343ba4a0218a42",
+  "botlib/__init__.py": "2535ede29800d9e28f494d248d3f2eb4ef3c3dfbe8fadbcd32ae8747d02d5b34",
+  "botlib/advanced.py": "870a8b838b8170701d2308bb68da5113778ebaf16d7475c53205f4b7475e842b",
+  "botlib/backtest.py": "0c7ab5198701c0bffbe5e1c9e92bd6899d68434805d9557f5143fba349336401",
+  "botlib/datasources.py": "23316e7d98ae9cad970c9d20b8c79650d92c73701337f621b9ef0844254c233c",
+  "botlib/event_study.py": "269ff72cdbb5c1ff184f7fd330c46f17d483b0cfbe5db9a48ff26535446a2a0e",
+  "botlib/failure_analysis.py": "327e629239a94f2f9a51ef72600250acab51d5e1c714adcce01c14a017ec2d6c",
+  "botlib/flows.py": "fbcb945ef29b992b9039d9c0c151d0bef53af425788ae017608b2d051568b201",
+  "botlib/indicators.py": "531880ba817e92fc85944ffa79bd28c46b64115c08f61912d3cfa196380d1d01",
+  "botlib/misinformation.py": "50e0cd10b019805c7bc7169dc78583b9bf7c3b6d7a59bfb6389ce123b404738c",
+  "botlib/model_call.py": "4e5884f07b8fd1b06dc7b05124868735fa0f709fc571eb1b019f5f00646b41b6",
+  "botlib/news_strategy.py": "c1ef878ff17ef90799e71a1d582168f6eac92ec3ebabdf3fed1661f43a90a9a5",
+  "botlib/relationships.py": "511ac3e63d47da145bbd6b737349e828588faa606b593af4a1b59e2951381395",
+  "botlib/run_flows_analysis.py": "c72dfa516fcd9255245659d8e1c1a79c02831a193b80de7376e6f24568710402",
+  "botlib/run_real_event_study.py": "518a9391dfcfcc7f30635f8dcd86e7f7bfad4d6008d03bfdb86377459fcdd1fb",
+  "botlib/run_relationship_study.py": "a1ceaefa3d6f8352ffbf9c1fd3723e5efb3249efee91605b3f1311a26fe10c69",
+  "botlib/run_social_check.py": "ffc7a3236d904472d33c0de41f1fc512a211d72e21b3666967baf7545c3b86e2",
+  "botlib/scrapers.py": "99c3602f25beb2e7ff73758a0fc446c7a6f7886534b4095f8b91b936becc5bbb",
+  "botlib/self_analysis.py": "399c477da3f1ceaed74d47cddf91a49a1d2dcba7fc0cf7538001afb2f624510c",
+  "botlib/sentiment.py": "766c8ecd1c629416e45761cc5f4d63f53871579b218de7e2e6f9008ae78adbf9",
+  "botlib/social.py": "8ae55635f79e69d1a1561dd247d0edc18936ef792dece853a7402d49ca4d04c0",
+  "botlib/strategies.py": "361593fe9fc9da467249e67d686d5aa3e68307c1073f24b9594f0ee9fb6413d9",
+  "botlib/tests/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "botlib/tests/test_apkg_datasources.py": "61607ad6649422d1258a5287e4513305f4abce660dc9b9c2be9d121b94055b60",
+  "botlib/tests/test_apkg_flows.py": "354a17d7eac8de7e748f46f5225a0d5fbd12fca86261557b58047a39d48cb54c",
+  "botlib/tests/test_apkg_misinformation.py": "59abff2935e4869cbe4276a14a58518fb6dd0caf7142b1d4971ad165a1cb484e",
+  "botlib/tests/test_apkg_sentiment.py": "f8c6e138c61941b8ecc976e6fe2ed2b126b6c6a31b72ed5b8ad9b4a1de3424d3",
+  "botlib/tests/test_apkg_social.py": "eece4f496a692d6e21f982e5a4d79cbedfbc1eacc8b90409507fdd56fcbdfaa0",
+  "botlib/tests/test_botlib.py": "8690060c88577d394cbff3dee31bad8ed8e6e00f1a97a74d881408c90316cf48",
+  "botlib/tests/test_datasources.py": "2b089b436f8e01defefd90cf0017e02f540e96bb7629e1d5cad26cc82f9ff8c1",
+  "botlib/tests/test_failure_analysis.py": "470005902088ac29229d5ae5d46eb0e7de12dc5a4aa01b4d387ace9162c847c2",
+  "botlib/tests/test_flows.py": "278b39b68c5fec50a9211a922720ea8d6c9ebc364063be1cb90d48533f2c178d",
+  "botlib/tests/test_misinformation.py": "efa2bfa2333c9c361752946a425d5c4ca4f2f217a70fba4304fc5e8b2eb459d8",
+  "botlib/tests/test_relationships.py": "fbb8c67b1b2a1e36d90c9050490a3404dd022973ca4596c60c2cd8b447f6ef1c",
+  "botlib/tests/test_sentiment.py": "2ee52a494060c39950ff6b764f8b3028cd32ed4ad1dc358357b78a61d0d0262a",
+  "botlib/tests/test_social.py": "ee680aac38e1914749e7aed983edeaf271c4f7c86b984d93d85d653f6a784fe8",
+  "botlib/tests/test_strategy_classes.py": "8c324adbf34af3bc0065ddecd9c3647d31383ef43980e726666bfec16eb4e1ca",
+  "botlib/tests/test_trials.py": "aac99fd6604e4d214e8ccca46c10f72ba4778b20c2e40e1e41d08f2164117e74",
+  "botlib/tests/test_validate_returns_pooling.py": "e5f82a811e5fbf8f373bbf607a238cc5b4e22d01fd20e8e50f816447c9dda9f2",
+  "botlib/tests/test_valuation.py": "a23ba5544767dda2586fb16164f8c5d6614e8bc911ca8b34ddd11ce2078e13c2",
+  "botlib/tests/test_zrunners.py": "32cef4c4ec6009c41b0be9efb154c09f0ba883051cc913a82a0a309f8289c42d",
+  "botlib/trials.py": "1917971b965007da47cfc660779df06c5cfb8d00ed99cd6d60acbae71c8ae340",
+  "botlib/validate.py": "5df5e305eb71bf06c739189fa02489c0d7beb2b64bd6260d1d8e5ca1d4d91730",
+  "botlib/valuation.py": "4c1c1adc111472dd468753d593f86ab4c5e8f5a6fee6eb2f3fce5324a6973abe",
+  "botlib/verify.py": "23a217ef4d918d6fe104956ac13b0a6210e050a8670fcc71ca44732f1722ca49",
+  "forexbot/advisory_shadow.py": "4d81b0a1a00c17a82a5d9cedb11447135ea703877625a72223c1ed7aa45e252b",
+  "forexbot/advisory_shadow_score.py": "fd1ab1f57a451a3f976c3dab297f160c2951d1b1fc2865bff7ec35400d8901b7",
+  "forexbot/exit_replay.py": "24ece30c683cfefa137d66c48c5e1c7e33241c89b684d95ad48241e2c8567102",
+  "forexbot/forexbot-evolve.py": "2c60772d4236dfa9588e1f21b78dcaa3f451f1dba098f214464067a65d1c49bb",
+  "forexbot/forexbot-self-dev.py": "b73546b9b55353b060b90bb4e0e71f363d36abafc78bf0fdb98c066ff645fb49",
+  "forexbot/forexbot-stock-evolve.py": "b7c0007bde61a9e11c1ab320fb0b1c8f5b665500fbeeaebc0c2c484234f7529e",
+  "forexbot/instruments.py": "13c1b9ed87f2e160844bb70dfa5a86cafb1cf9adbd2ef3212872dbbfe6eebf1e",
+  "forexbot/lock_proof.py": "38247c22731053f7072bee5fe9c4a93e91e7aac21a9b32b85994561b796086ee",
+  "forexbot/maintenance_common.py": "0bce8606f6ae89c192eee6ea5d1706953d426c27c75fd7e44aa46d51fd5b3fa1",
+  "forexbot/maintenance_guard.py": "7432340b0b433c60d93c642e29b92cf8030b1ba6c25b03f0633791f6941652b5",
+  "forexbot/maintenance_healthcheck.py": "516c48927e71891185ab354864edb70c384fa10ec390c45583eb6c3459bf2f07",
+  "forexbot/maintenance_snapshot.py": "816374d8e3073833f5f15c4210be2319798ee92ddc3cba1c9463f3775d084aad",
+  "forexbot/oanda_client.py": "ea10fa4e9d16139311f33c869e9f8cb4b191f3ad9ba8e92795744990bc2a0c19",
+  "forexbot/paper_guard.py": "872cedfc69add924227d4c7d45157f688cc6dc4bdc222c58f09d164b5c6679e5",
+  "forexbot/paper_loop.py": "505f02afed8d798ceebbb43f9788277967a586db447a54a8d1e77b81d9b1df5d",
+  "forexbot/patch_maintguard.py": "70f204c2228245deee42e28bef886a9e008f0ee7a015b16de5f9267248c1e9ac",
+  "forexbot/scalp_backtest.py": "e884b631449dddb36f04ec96abdb091271c0077fe1cd24d42efdc5ccba6a967b",
+  "forexbot/scalp_loop.py": "a8351803c4d92ee62d895d89346631f02bcf31432060a96a5443bf9baab5f343",
+  "forexbot/scalp_reconstruct_signals.py": "0d95d17772d1dfccadb7d0672869eb55a33af581ceb0fd0078f04978faa4fe00",
+  "forexbot/scalp_shadow_score.py": "c935feea70345e596e32e4bc019a04179ed7e8c57a5cd92cacaa5f3b6dd45af8",
+  "forexbot/scalp_strategy.py": "6ce702f3d14abd64c70c94fcb34b999e5957310f5e59bbbd4b5134795718a69e",
+  "forexbot/shadow_sleeve.py": "c5e919facfd533ebff6dff1f94ab13ccb22c5e8a314fa64b1a7dff25a560dfe5",
+  "forexbot/sleeve_stop_rule_check.py": "cf63b5c019b9f5e83f201ccc062611b9bd82fbc81a6feed704028ab6568e9123",
+  "forexbot/stock_loop.py": "5320f9496effffb65db6ae5b7f84497594a00d8ceb59d026ec025cf1e5aa613d",
+  "forexbot/strategy.py": "8a5ccacb97a3e5686ee21c9b1b20e64f8a51e2ea7d1f2449e7a942e7764703ce",
+  "forexbot/swing_sleeve.py": "d9df78c2a519a751e4fa0c54c723dc75086169d0d2086f505ac6b3a4e1e10869",
+  "forexbot/test_atr_stops.py": "35856bd4626ff10185df96cf4344ee56a3ed776f2dc631d40db06b49b85e0665",
+  "forexbot/test_correlation_guard.py": "ed66154baf3af73140098e0ad6bb216fad4ca46354265b0d746107fa6e43098a",
+  "forexbot/test_llm_advisor.py": "7520aa81b1d167a5997682de4aab8a40c20df9e00c4f5a5a478eba0b92066833",
+  "forexbot/test_lock_proof_gate.py": "28cb4fce36bf41a11b3630933e12fc08a0c2422ae515dd12ca6d3dae22e1f683",
+  "forexbot/test_maintenance_guard.py": "3c4c05d5f973711aafcb041badd5822c89d1ba7de5b1831792d7b008a13aaf31",
+  "forexbot/test_paperguard.py": "f717a7a36af7fc7e45b966099914d7a8bd6e2769c7713b355b1e37cedf9c57ee",
+  "forexbot/test_perception.py": "c396a0a85c024ec1fc2fb98987f1437affca3b451291e91a6bbe5d12e346007f",
+  "forexbot/test_scalp_signal_logging.py": "735b6a2531da1209ec4d93b95b3fae89445b12d62a4cb3864300a8aa23c5c36b",
+  "forexbot/test_scalp_strategy.py": "9edef256db932b7389033f8ba7d86f0133ceb3bf2bf2f359e251662fd892f460",
+  "forexbot/test_stock_loop.py": "305da3e8a21f2fcf4ae187f48db7a8dea934011ec99aff0d283d4cec9f3ab38f",
+  "forexbot/test_swing_sleeve.py": "f280d22ebb24fd5dc40ecbd86bfd1c3d8ad9d53798d527e350a773c1c3cd92f5",
+  "forexbot/test_trailing_lock.py": "beec72b5eebbe5f446b16d25571c12329a7e8db9faa2a19898d4eca03287e7a2",
+  "forexbot/test_units_cap.py": "a47eec537b2af454ca5afcc5aa3ca8395f9b3788c8fe7db5faa6977fd646f620",
+  "krakenbot/__init__.py": "b8cd4d23071f7a418b2a5899fd227be05e63c4a779787e84ed5b9b74684d2d50",
+  "krakenbot/api.py": "9f7aeb7438b75193b94f513cde2d1785fe7c1f175390b195f281d28b71ae9234",
+  "krakenbot/bus.py": "29e35f1d78ab1e3963967c8021483ac2fca5d454ac7cd53f37f51b9990bd6a57",
+  "krakenbot/cli.py": "a9c267e977c210db65770fdd28c32607e896bc7ba24a45d9d283580e0978d784",
+  "krakenbot/config.py": "9ac944d925f05dcf9430a013ad964b963df9ae180753cb3be9f7d47424ba55bb",
+  "krakenbot/decision_feedback.py": "f8f458c555b7ccccb56e73cea67f6b91e6b0a7b5bf829d26e244a2a58456325d",
+  "krakenbot/evolve/__init__.py": "065fd7c75d161c5a9dc03b76e5981d3cd0c56d700d0507772658a615d6587826",
+  "krakenbot/evolve/__main__.py": "d8240f04681e314b15a201283137f665b9699c3936a2f87309319caa30f34f91",
+  "krakenbot/evolve/backtest.py": "e24c183edd7ab0956b1ad5af57c9045ad6d1b1a9d0cb45ad6d9aba5cd2e7d759",
+  "krakenbot/evolve/data.py": "dd89f4a2f93f29db1ef7014a012b4443dfc3b1fe5a2ea74f51653ab9c0b8a116",
+  "krakenbot/evolve/effects.py": "6f86929bc01b49335efb94262d026fa7d095e20cdecaa70dfc4496903915a3d1",
+  "krakenbot/evolve/genome.py": "d12182cc6c9ea585eb5b290a0f3915fd217624fc328ea015696b615207d5a462",
+  "krakenbot/evolve/llm_advisor.py": "681fbaf160c25cd951e9b37eb8b8d139f48ff78c0729884da24efd742be1ed14",
+  "krakenbot/evolve/runner.py": "3806a380381d6a2970aa736850145f15eb1e28d102f7fa7c16e3cba3fc92761f",
+  "krakenbot/evolve/seal.py": "bb1b90b4ba1dcd1cce4814463826b918f69d8a0fe8b36be41b524dbe08018474",
+  "krakenbot/evolve/skynet_bridge.py": "495b7fd888ec3333bebd794079dc9e1a0cc44b25c6e6a020a4142210fbed756b",
+  "krakenbot/evolve/strategy.py": "ea09e14375bae5ff2a953e8c5b2c1456f96f842b2b9312a881584ee6251ff97e",
+  "krakenbot/execution.py": "c5b290a7e0b46916ffe73af474f516b4c84c1439968585a2f17bdce4ac860d79",
+  "krakenbot/fear_greed.py": "c8caf106d3f7722876e0dd63a6da04f4c8ffc8aefa36b3f7224a1a890e798c79",
+  "krakenbot/indicators.py": "7110dce5c531163903ae18df2ce3df46535c7c43b1b14fce23efabd00830adc5",
+  "krakenbot/journal.py": "4de39afd3aafab8e451688c08037fc228dbeb9ba2a2e603c69cf4af11166c556",
+  "krakenbot/macrointel.py": "90c2b394260e99d4f4b8a6bd497ad1b1e4b62224fe416d677da8f20462b28482",
+  "krakenbot/market.py": "285a7a61237f2e781f46713e8948453560439ea80b3f25523a36fe7ace1a7e51",
+  "krakenbot/netfetch.py": "5016755a89d99a7468388bb132f1ead718f383fd264a3fc33ffd92ab0ae45b8b",
+  "krakenbot/news_signal.py": "eb9ff7131ccb966eeb95ea1df555f2871a462c4d9346f523f11dd13cf3dd283b",
+  "krakenbot/news_validate.py": "13556f01f1a400c8de6d367a70837a02310019a4bc115b89c6382e93cb262194",
+  "krakenbot/nonce.py": "c0f1de6f0a752b4c31510ff3b80fd97bfef06b9d76c26a545f379854cf7deee2",
+  "krakenbot/paper.py": "c3e21962991ee31000cd6f81ee4379fafb229253137f77d3e0b7527f23980ec5",
+  "krakenbot/paper_policy.py": "43352a13707d730e662b60fe73f867c4648f42dccdb212c6208c1e10b1a6b7e4",
+  "krakenbot/paper_worker.py": "f96de6aca17bd65548b463c8877b244dfc2ab92f9c0b4bd25bf1cdfe8d6931f3",
+  "krakenbot/paperbook.py": "0fd85bf74a5f30ba22355127563def7ce434a9c418c1da1f512ec1147166747f",
+  "krakenbot/perception.py": "f23fa05521eaf65cfc9f35e8897e6628cb2a39cd76f6810718afc33b44d8c764",
+  "krakenbot/reconcile.py": "24fd9b22982f86dbddd84c6ad6fb792167c2ebd22aaada300929ca4811284786",
+  "krakenbot/replay.py": "ea8c0b350d290dd599cc5769b56d3d53005846f8fff68accbfcf9497c6a48de3",
+  "krakenbot/research.py": "9034ab17fb884a9d6a9af05a67428fc32e1f1af32f206ab6ee4bc467919a0ebd",
+  "krakenbot/research_bus.py": "33459f6cf353a28024a4af4a0ef01d16719746d244cb733a5fc6bf5e86619b23",
+  "krakenbot/risk.py": "4a35bcb3bca8c1f941a1f76a741d250b72267cf88a18ac4b92a73e771d831774",
+  "krakenbot/scanner.py": "e6e1bdcc017719f41984aa9c77f0bebac61a87eec81a28bba1e5fd073828cddf",
+  "krakenbot/signal_filter.py": "c46cadf44861d0db4adf31d068e82adaee43ee5168d392c114f2ac4f335c12ce",
+  "krakenbot/stock_evolve.py": "042b0e0beb15eb0ebf058d6cd277b6c833892f0bbbd9311d820b75789f01ea43",
+  "krakenbot/stock_worker.py": "264867554c5750a35fc0c16937c71758133d5f21d7c9ff51e9c5bc8ee26f3014",
+  "krakenbot/strategies.py": "1f06e8c9e79a910b533b9688789dc4d9ba804ebe1b76857dc264ef999c8963f9",
+  "krakenbot/webintel.py": "56a73ca1e9169926ab0278aea43b9a659527a56b2fa86430be9acd6bf86fc75f",
+  "krakenbot/worker.py": "37163e98c1ccb3970bd7c20441f7188986f95832269bd6796b808c42df497d1f",
+  "krakenbot/yield_scanner.py": "c76476673605db01f2e8361e85b08804ab5128513b566ee999ff2576f287254c",
+  "queue/autodebug.py": "18184ae4e0c12b70654a0e1856ad4bf4e01494221028e8994e45f4b5dd0f6cb9",
+  "queue/chores.py": "95f17edd14e335c49b0122fbed62053e467ef6aa3e2612a8064dc2c5e8de6703",
+  "queue/claim_next.py": "90f17f19d85ce68419a093246fa8ce151debfd204e04404633741f30aa51a54f",
+  "queue/cq.py": "6f1b1b5be01e8944a34de1c208eed7da4dd958226b8285ff401d294ed77406c9",
+  "queue/diagnose.py": "f6cc1daaabaf353f8f9c6a5122e83924a5c73df1145fcfe948c97cde3acd683f",
+  "queue/gh_fallback.py": "24ee40d2f524b354430d9b83f6e331fa06632009bed162c9c3651f5fe7ec658d",
+  "queue/job_worktree.py": "9aa8ddbb97a977915b3d5bcc4575da55738cbbf6d2a01d854350034ec0cddd62",
+  "queue/manual-host-gate.py": "d08b39a4dae8a12f16b9f84e7105047d5f6df95d74eb0c8445b6635a25615fe3",
+  "queue/paced_open.py": "a543ad69e94d1717bc526196607862045f190ed5c457f9d2fad0136f992456c6",
+  "queue/patch_gate.py": "6fd70dfb46054d38a5e65e172e5c5e19676f609195a6ca485830bfa17b7e30e9",
+  "queue/patch_worker.py": "4c79dd88e38049383c61b79aaf84fb5e8570438f4a50c43196fd53faabb2781a",
+  "queue/patch_worker2.py": "35392b8e26540ca04574bd41b4e98ee935c05a73848d1a03508256540b4306ab",
+  "queue/perf_log.py": "90814b66ba1f2a17eed1eb5f1abc8b03a2c1dff86bf6b98f88e3537aee340998",
+  "queue/policy_guard.py": "35d3f34a7e2a96b867dfda51dbeb45e501e2613f67bb1a096803fad007a21f8b",
+  "queue/pr_hold.py": "78319ea6bcaac62b70a170535efab6d5d572cdba5ba043544755068e05943fe5",
+  "queue/priority_lane.py": "863ce110f7a9ec83bc408761ee9822bfbf9c99203564bfb71aeeb110466e05f0",
+  "queue/repos_needed.py": "e6b147150293bb318e8fb00ea71dcabb34f6b407f4dcf85be4d2a9080678cee8",
+  "queue/roadmap.py": "9d036fd23fb77888ce5c9f720b0e5c0579c8ac6ab758de16fefe942df353b82f",
+  "queue/routing.py": "5085028e54a8d666d3644c2398c34ef81ef82114687bf75b11bfcc922ab1c179",
+  "queue/run_backfill.py": "a3f9361a6ae0683146d59511b8849ddb904514afb5426c029acf6ab6ae9f79c1",
+  "queue/scheduler.py": "171bbd9de373c46ffcc290265320e4aaba71e0ef3bc520664752bf365d5a5cd6",
+  "queue/seed.py": "6f72aaec76b8cea5b34990f262fd68484c4af62bf82bf001eb26776a472a5456",
+  "queue/spec_gate.py": "960f11dc68344753037cb78e4774f25c3bc86e9efd22ed9bbe7b788494555cea",
+  "queue/std_gate.py": "de063bde8b979c293ed7ebbd0e587c23ef83f71db13d3dc8d50cd7012bc968a2",
+  "queue/std_merge.py": "08ee4b094b9efb511f23b0a7fed0799e18dd05abbb32fc974c67e3bfa39fcac1",
+  "queue/test-diagnose.py": "914653998248644e42c8c459d4501433e9563f0843e80a8d82997a84dd9bca88",
+  "queue/test_c2_backend_rules.py": "110afc97c0dacf628a12f360cd671e90864c0fd448069d97fc8fece0ffb85b60",
+  "queue/test_claim_order_priority.py": "cba2b13eb8004dffd1adf52491b8e959e67e98431d434bc3a4610f57786f538a",
+  "queue/test_done_proof_gate.py": "988a0228e64446ab13f6e7e58a4d7e4918efc408f88d6d5f8bc34a8afc2815b0",
+  "queue/test_gh_fallback.py": "3352f42d1d080b0018cb2ee0c0fe723b7a2f7a6e61d34ef031b8d4f950af4526",
+  "queue/test_job_worktree.py": "68051af2ef0a39f5d20b017bd701596e45ac40aab4a8a4a048a274bee1cb3137",
+  "queue/test_mesh_coord.py": "00c43adff2f0220200cad09a506f821b90b924a1fe5ce17fa28473dacbd8654f",
+  "queue/test_meta_isolation.py": "4da4a710a4cdf1276a18fda0ca57d0e87b846cc8f5418a0567ddd8e84044e0c0",
+  "queue/test_patch_gate.py": "3b87441e19b55b0e2c93682c06bc47889db5360868fd3f4367709234d37df6a0",
+  "queue/test_policy_guard.py": "de93622b2ec695713832d0346d69f8fa3e805c176cfc6a87196f30f0e2ee90fd",
+  "queue/test_pr_hold_quarantine.py": "c58d527319620513944301def65db772dab9544e2949d40d55e9f5004b6a146c",
+  "queue/test_pr_hold_ready.py": "e26d0568d2969f87a6e1d5c6214b11b181bcde6b8f16951b5434619a7a9ad67a",
+  "queue/test_queue_decision_rules.py": "faefc47aab8af06f568b6c31848a2d857adb70301219de5c7d3b1759dc9cbd8b",
+  "queue/test_row_compat.py": "e9b36b55ab17aa09a1b60bb2cda59bbd685e80059098b66641f1dcebca31d3ba",
+  "queue/test_spec_gate.py": "6c71044957c1685722f0157ac801fa049bbd27cd13d46cef1f2097206505b090",
+  "queue/traceability_backfill.py": "7d21296a1a9dbb880f058566d1ea3c317b03f1b942dcff7f12590e2f9395b9af",
+  "queue/worker.py": "7b318fe950b6b0deb2527115165f3574b1d50d91b13781a0371856cb0d7febcf",
+  "scheduler/schedule.ini": "4aca14d85fe5da09b9c9be00b1089ed5ef98e2aa07752cd428c30871b87ffc59",
+  "security/add-phone-peer.sh": "a42c7ecd816e18ee3190b52446e847ea74b4a781547a898327f624c485f60b10",
+  "security/apply_host.sh": "b20b2cf7480f404fc6eb69cd1b61bfdbf1d388ca572e7ae8d4748398eff129cc",
+  "security/ban-hits-weekly.md": "1f6d1cbf2191e4574c62b783621e4b8c5a92905c21e63c6b6cac0697d9364c14",
+  "security/ban_telemetry.py": "d92b29beffa55a9342001abb6729e80d4a4686c8e23e17d67f1249d6fcb77312",
+  "security/cios-govban-apply.nft": "976559c7f3ea94c87e44bf5a754536478feb2068c011cb7284aef9409230866d",
+  "security/cios-govban.nft": "f4697151c3cd9233f9ad0c6d8beaf194307c718d4e0d311862f5d67ddb3a4c43",
+  "security/cios-mss.nft": "d076764c927ead79d4426c17c6b69f16fd7e99928614886ea0ba792b1d013439",
+  "security/detect/arp-watch.py": "c9b73e11a87fe96f252dd28e631d39507a11549524e897dd03c07e9ea11050c9",
+  "security/detect/bgp-watch.py": "58fd780bb4e516aac3f60079bbdca588e778d1e6827632ea4dd913e588f08160",
+  "security/detect/canary.py": "e661e12d3569122abff9745985cb1c7ca68edc68cf08720126668f42aa28e1d5",
+  "security/detect/classifier.py": "44636f0b42cabf380fa92a7541d345545467ec76343b964483617ff428ca8233",
+  "security/detect/collector.py": "f8cfdb40215d8b26902c02af2ffec2e09d785dbd4f0391fb2d7ca32b3a795bfb",
+  "security/detect/conduct-state.py": "be9ef35140b973d5176696f7a405ef32426107ea47a8cfdfbc0e1fb03aad4e2c",
+  "security/detect/detect-nft.sh": "d3bc99944293fe38ba2474af16e199cd9fbf6671780e1b30c0e71ad9cb73713d",
+  "security/detect/detect-rollback.sh": "ad544ac0224f74861ce34c6c65c9f2a7470a221373d7b324d020cd617324a2c6",
+  "security/detect/detect-timer-watchdog.sh": "6ae7656571aa44773a63bdeec56cb2bdae36717ade227b8d294af03b0f7097e1",
+  "security/detect/feed-refresh.py": "cacaf4daacece7e25aaced4eb766e506699d09366f6a2be635bb87db14aafefc",
+  "security/detect/feed.nft": "f79c21b1cd675a815a6cca7921478599b6c4d54e709bbb3578fc5fce64d4e6ec",
+  "security/detect/spoof-nft.sh": "159ac533b45ab81c74827ddfa0eddb6649c555277bb5cf38b17baa5f98338aa9",
+  "security/detect/tcp-watch.py": "4d9e65393d271500b6df6fbe87d721e17900fa3e69697c5f7d27d3a18aac7795",
+  "security/dimension-core/pqc_dossier.seal": "35ca7b5913705fbab6d4b254e4114ef6bef8e54af6ef714f343683d8ebe755a8",
+  "security/dimension-core/pqc_gather.py": "bf2a6ef35abd4e2a28ddaa6ae58bfbc9a2603dc26ea9850c0160d3ae6716cfc3",
+  "security/dimension-core/pqc_lib.seal": "db43613a362739f798c4ddaf26e82f5cafebfaed7f5390929d2663b6b75e0a94",
+  "security/dimension-core/test_pqc_lib.seal": "04b0c6af0a2191c46f9c4d91fdd1520843f1bec685e6faba0e3f3f5720ad4c19",
+  "security/gen-govban-nft.py": "e1d89a4f88e26d4231baf375568cc779a5ee0960d4fafad74f099b0e3f68cad4",
+  "security/gov-ban-rollback.sh": "894aef3f36bf9ca880887512f00ae3d3ef3904bd24a21f77784586c787e31dce",
+  "security/govban-probe.py": "3ab21344d7cf4e5f46bbc8d8c7c0ee850d59313405e11c25bd2ece4dcb2ab5fa",
+  "security/govban-refresh-20261211.md": "e7ccb10fce0fccbb9c0f2816df7e03bc2c87bf4c300fd0f6dcdadfc0a1088ddc",
+  "security/govban-refresh-20261212.md": "d8b3fa799bdf24774cb9e4047c114f8607de8e77413483aff6265ed134ba7cc7",
+  "security/govban-refresh-20261213.md": "9dee335c41d68a07182376f1dbacf1d57aa75719b92605dbfa5d6a401abddd62",
+  "security/govban-refresh-20261220.md": "b10c6fa8be0a8766000b9254bfe61d1ce70a9108ebce7f42d9d14e8f840f11e0",
+  "security/govban-restore.sh": "c6af81dbb65326defe937de1325d54d62a64b7a81510c152f89230e4605326ed",
+  "security/govban_refresh.py": "32055c9c158ffaebb0888222a32aa383ce38e4710452cdb3880d17c94e590d98",
+  "security/kali-defense-2026-12-09.md": "ff0f566d125454b16b47b3854b4b122de76a1be13df8173fc8ea89dcc9a6c5c1",
+  "security/localgov_watch.py": "cb04c83d29cc621ae74b17fcd726ea1f8dfd86c6cdbc74bce6d8a87a204c44bd",
+  "security/phone-path-rollback.sh": "0dacc0e32015641e297c0e7cbfb38072af09c5bf4bf95fd530a3afb284b7ed1f",
+  "security/recon-report/collector.py": "5d425b24dbff19d1da22bed4f5cdbfb2574b195e6ca7718d45f7c736b07ec13c",
+  "security/recon-report/intel_digest.seal": "e90e82b544b9d17628f13dc9b3896bcdc19a6464e64b12bf0ce144a5912c87c4",
+  "security/recon-report/run.sh": "710f82fc01647b9d778ed9f5ca79888f1accbd10bef0b93b919a2432de28aaf5",
+  "security/recon-report/send_report.py": "8f6deb9ff44c7af5bd0348433dcd95d5545168e83741e8f602f45c08c6b53249",
+  "security/recon-scout/collector.py": "be15d11a19a30568ff1a07c93566d00a29cdbd90ff64e422f6689a95dee9d2fb",
+  "security/recon-scout/report.py": "b84f7e558cc1c6e1f03205cdc40e3466f754a7c32fca2b2c4959dd5438d3662d",
+  "security/recon-scout/run.sh": "6c44f6cd45db7a18634584ee8943acd5a73cf3e488ef307e5e968e5ac7586f38",
+  "security/recon-shadow/collector.py": "0608c67d753621c356690cfd3620131a8133bd77e44ea42be90f5a31f4d2ae28",
+  "security/recon-shadow/compare.py": "91a033a7d0966ebe83d6411fb8f05fe31ba70c8b910851b552330fb10155158d",
+  "security/recon-shadow/report-2026-12-11.md": "cdf1d30e4643d64349dfdb1420d7168305902aa7a1b6a63fdfdb3e6d97144735",
+  "security/siege-intel/anomaly_investigator.seal": "13898fbb3699107b4a46afddfc8be7776ef7ec5d218875ecd5d9b733b484065f",
+  "security/siege-intel/campaign_dossier.seal": "310d85d039e4f5d581937b8595fdedfe05445d388268024e3e8e9ab47535dcd1",
+  "security/siege-intel/cases/control-hatch/dossier.md": "14ebb5f6aae15eb2dd0436e9a87406480e7ed4aeef6c8100594e46e1a9b4246f",
+  "security/siege-intel/cases/control-scanner/dossier.md": "d1dc81083defc981e39dfca4b4f9429f5e9f66e7adb9324df3e733820239ad03",
+  "security/siege-intel/cases/dec7-root/dossier.md": "2b1e110f9e5564dd7becd95dedd4d9714c4e454a70ebc6e142896fae5953a5e6",
+  "security/siege-intel/feed_correlator.seal": "cd9d6866a4e8e7b7c66ee764a343e8fd35c5e5582bce43efdd51619d3a8c4d6b",
+  "security/siege-intel/intel_lib.seal": "0e9870ac0cc266d4f8f3962fb443ca4734961d62ce565ad3e8420967e0670860",
+  "security/siege-intel/nation/gather_nation.py": "311a03cb05e95c729f0f300fbe390ceedc105850fd2a0a176bcdc4bb1d6fcafd",
+  "security/siege-intel/nation/nation_alert.py": "a54f660075267619e298b34e49b7544feea4405fbf6d979a3326285576418547",
+  "security/siege-intel/nation/nation_dossiers.seal": "94762c923e2d0fd4f374106e883f28030bdb768971aee7b35768eb39806dea1d",
+  "security/siege-intel/nation/nation_lib.seal": "ba60be2d9643146bcd21be57407a4b3c49d0c548e5a9119c26e7c74dddcc596d",
+  "security/siege-intel/nation/nation_match.seal": "55149898272339e7609f20c93265353870cd047355750b43e3d56a2c21b2d4bb",
+  "security/siege-intel/nation/nation_reduce.seal": "246480328f551ac6fd49aef0fd50291f4380a9eca98fb501c3d304913b4081b5",
+  "security/siege-intel/nation/nation_report.py": "aeb4eea6a06ce48c14a181f1e5021eeddae4de91e7c39f1bcb8abbbd6b213949",
+  "security/siege-intel/nation/run_intel.sh": "c4154b1838ebcc92517b3a4966a8aa36a8635baba0a93566699a959cd25b2102",
+  "security/siege-intel/nation/run_match.sh": "148551b583b2da4b8fd1225f39cbe0090c5317f730c0b8888e1552aaf9bc4be7",
+  "security/siege-intel/nation/run_report.sh": "04a4888b1fbc4339bcc16e144f416193b765770f27ef36623a07e459ead2b45d",
+  "security/siege-intel/nation/test_nation_lib.seal": "b231dfe5519991fe48f55f1c7ab3b31f6dbc31588c12a067ffab121660da658a",
+  "security/siege-intel/registry_intel.seal": "40b0ea15f120c6c30586906013489212bf856bb4ba4a0b17eac1a482981cc6a0",
+  "security/siege-intel/swintel/gather_observed.py": "ff4a30f285117540019d4d356512743b740c57af6cbf64c6d963c96fadf9fed6",
+  "security/siege-intel/swintel/signature-proposals.rules": "87275e76a450a675ddb8bab2c97b073d7875b90bd475f026576c926f189ad74a",
+  "security/siege-intel/swintel/software_intel.seal": "781f00deed3f0e63fdfe4586d30eaf1bec73e8243db992f21f19f517f7e3b8af",
+  "security/siege-intel/swintel/swintel_lib.seal": "69e3c1e9b37fc40f639bdc15bc0d88ace0517852043b836be551ba6ccd008505",
+  "security/siege-intel/swintel/test_swintel_lib.seal": "1b41239825f605784768dd7ba774acf21579b62f6f7dc0de708b91f249ec2541",
+  "security/siege-intel/test_intel_lib.seal": "7dfb1efe3a10d56896e20bb65d51dc0fb65d915619f52e33c03e2797590e8dc5",
+  "security/siege/bughunt/bughunt_check.seal": "56a5f9dc300deb448c1888a58ec385bac2af1ff4ed28e8664dcb0492c643ae29",
+  "security/siege/bughunt/collect.py": "cb6e9064b7e4ec30a40f53aab6c8ff140a32738b6cf976f648f2ee4a3890a8e7",
+  "security/siege/canary/canary.py": "e061a885613f89e2303404f414e8947dd50e78d06fb592cfe19ee4a46828ac85",
+  "security/siege/siege_aggregate.seal": "c3a91e9fa1acd3d25da18850ae43454ad84dbe03860aca8372b9ae86cb87cc80",
+  "security/siege/siege_classify.seal": "2f5e3279fb5b674eb54c73f9189d63d4591d2ad0a6a3accd04085c0db63304f5",
+  "security/siege/siege_lib.seal": "bb79b870eca806e6fd8cef8adb1cbd40d3772b6fd972a166d20f01edf5521d3d",
+  "security/siege/siege_portcount.seal": "7522951f067700bd705c43091ca9cc3b0e9d2b168687aa018827735594178309",
+  "security/siege/siege_verdicts.seal": "f061f38f98874fab0ff844725a92cc837ea4271fb0ba7343ed490e2c45736085",
+  "security/siege/test_siege_lib.seal": "dad851dcc378401834691d73cfadf3660269c64140b22ddf4b818bc05e2102e7",
+  "security/timecore/run.sh": "e9fbaaee5591933ff3490d9a1aa55d2ff7f548643219cf5aa3a4d87009740df6",
+  "security/timecore/test_time_lib.seal": "f2217b063ce38d401e4824b2770ddffe06185d61397bf810d10a88cbdc348f54",
+  "security/timecore/time_lib.seal": "2d9784a54638cbec222fb8a06796680791b6322ee51a001e1cc877db8c89bf99",
+  "security/timecore/time_verdict.seal": "235c3b5a2f44deba908812b7947d11c7e2b9b952e27e0aaf502391f9cea597c7",
+  "security/timecore/timecore.py": "85c19709653ac14ae426b21954dc8a4d7359994c4a5d11422e839b7062f66fc6",
+  "security/torvpn_refresh.py": "042cc0d859e528bd8b283e9d79c4c6a293e33c752bf2619b698533ba9952e613",
+  "systemd/cios-agent-remind-med.service": "a4a8b16a8727dcb5d90ae102019e6d379fcc41cbeeac5ab05dddf92f97e56433",
+  "systemd/cios-agent-remind-med.timer": "3f42d4537b1f08a23a54cdda5f60a3dc29bfe880ab464313454dfc0c0ce012fd",
+  "systemd/cios-agent-remind-med.timer.d/jitter.conf": "bcc022b0df3b367972dc81cb4fb147d2ca49b0e29fda91a525de8c9d2fbf9da9",
+  "systemd/cios-agent-remind-shower.service": "86947b8924547b95bcd06a2dd164295d13a249f9d9a2a1c82b5a9c4f22b434cb",
+  "systemd/cios-agent-remind-shower.timer": "f26f225c47c4e7028043cf46d4e23e78876db5c58b710cc2934f75cb8b4253df",
+  "systemd/cios-agent-remind-shower.timer.d/jitter.conf": "bcc022b0df3b367972dc81cb4fb147d2ca49b0e29fda91a525de8c9d2fbf9da9",
+  "systemd/cios-agent-research.service": "6d1affbfe93e97a4c322c774f3ce3e2a9d8143b168cc9faf9e11d7b1dc749f0c",
+  "systemd/cios-agent-research.timer": "463aa8b7260ad8d7880363c702ed4bb03e856e8cc2016e074f2121019ce2b812",
+  "systemd/cios-agent-research.timer.d/jitter.conf": "bcc022b0df3b367972dc81cb4fb147d2ca49b0e29fda91a525de8c9d2fbf9da9",
+  "systemd/cios-agent-sparring.service": "40af17c2acc417980e36b6eeded415b4fdbf9c4d05053ed655d270f0ff0b6d72",
+  "systemd/cios-agent-sparring.timer": "c57f3c93170eb0092aadb9f4df7373c6adc6a70ce4b971eb180505139fae196d",
+  "systemd/cios-agent-x-draft.service": "bbe3903cc89f7dc42962ccb3123fca4424c008206773a6c0e2917d646b49fa15",
+  "systemd/cios-agent-x-draft.timer": "01bdd2a2d77144b4a0ae1c7ea16b7c7f6904852e4fcc1d7aba8b27b34464aa64",
+  "systemd/cios-agent-x-draft.timer.d/jitter.conf": "bcc022b0df3b367972dc81cb4fb147d2ca49b0e29fda91a525de8c9d2fbf9da9",
+  "systemd/cios-agent.service": "3d49687a3583fbdeb76810291bd67e770ec391dc741b8c9b1e201107d827f5fc",
+  "systemd/cios-arp.service": "6b8cbdb4ac6c13bd6a103b29c716ac4207fbc0140d629b6f6c246cacfe61fc8b",
+  "systemd/cios-arp.timer": "27a4d202d6ea8ea1a8c5822646910101dd3223352fa09894498427137f060489",
+  "systemd/cios-bgp.service": "4f564297d90a304533389567f9b3e40caf0cdc0063c91c0e8af12b33c2ca2e9d",
+  "systemd/cios-bgp.timer": "18a8093b8c559d8bcce2cf54889b7a8d8de666e29b85d5eaae149f2bb6068017",
+  "systemd/cios-clone-heal.service": "0a49668350d01b3db6b24831b097e179eee518f68d8107d85610b16537d98b25",
+  "systemd/cios-clone-heal.timer": "c43a46a75549695a2b60f6c349692560ca3dd573ffa64425ad692268b3826235",
+  "systemd/cios-clone-heal.timer.d/jitter.conf": "bcc022b0df3b367972dc81cb4fb147d2ca49b0e29fda91a525de8c9d2fbf9da9",
+  "systemd/cios-codeberg-sync.service": "e2c95f7674b5fba78914e18235e6c29b8b7f2ad76a57a6a06babb0c894a0cd7c",
+  "systemd/cios-codeberg-sync.timer": "548b62878ca1f69b749e6060bb4488be325e7c96b2aa348151bb49b95848bca5",
+  "systemd/cios-codeberg-sync.timer.d/jitter.conf": "bcc022b0df3b367972dc81cb4fb147d2ca49b0e29fda91a525de8c9d2fbf9da9",
+  "systemd/cios-conduct-save.service": "ba19c1cddafc8c5aaa14e0d184759773e25a35e7b3cf9e95eaf0159789ade614",
+  "systemd/cios-conduct-save.timer": "376fc955b2ea89198c1e2817d273b0ad663a3178195352a4f12eb8b47063f8c6",
+  "systemd/cios-conduct-save.timer.d/jitter.conf": "bcc022b0df3b367972dc81cb4fb147d2ca49b0e29fda91a525de8c9d2fbf9da9",
+  "systemd/cios-decision-watchdog.service": "4823f6eaa9a7f9507e9e1bbb7cb413648ffdecf1aa0fed0911c789a8b4d8fbf2",
+  "systemd/cios-decision-watchdog.timer": "4dfbf26d7374b311843d91468ea715aa732f3fd305fada4b93e732260ebb91c2",
+  "systemd/cios-detect-nft.service": "0cba9db74e59eeb396b69a9bac3c80a5ab776eeb2267a7db3de291191c53ac15",
+  "systemd/cios-detect-watchdog.service": "6a33e024a607e227d141aaee613038ca7227016e4a08da54016c4fd329d0ad33",
+  "systemd/cios-detect-watchdog.timer": "674d8857babe5398c0b2f4bd9e6ecc932f165fab488ebc8176a30af8f050bc68",
+  "systemd/cios-detect.service": "2c874205d6c87b380bf7a70454c620a494ac1bbe9fae125d1bcfc6235b9bb2e2",
+  "systemd/cios-detect.timer": "36697e8e4e7c8668136782f67eb58e211784dddd0235fed16a2628a0cf2929fa",
+  "systemd/cios-feed.service": "5dace061bf4d87c65410403a7076ca09de2ed20c76e631c2031ddd892e037563",
+  "systemd/cios-feed.timer": "cf69f321f3d8f76d86cd1d7612e5d66e384982b9733f78c6b71a0ffd9150fe98",
+  "systemd/cios-govban-refresh.service": "50735391afa6f7d0691b8a36091702d0267e12eaa014fba90714c2e150db2955",
+  "systemd/cios-govban-refresh.timer": "589729fc6016d81b7985515cc302d1d226ef21aafcf19e5f0952e2069d2d4aa1",
+  "systemd/cios-govban-telemetry.service": "df7d0ce19014506023481691bcf620d459dec5d90f8c6f38444c8c719548d8c9",
+  "systemd/cios-govban-telemetry.timer": "21560b334e840d72d1281dffca341f31834a92d841a24f2f9278536ad0e9fa98",
+  "systemd/cios-govban-tor.service": "0edc197acd4388394fb8545584799cd51a9b2ec7125aa9806888761e07df3e0c",
+  "systemd/cios-govban-tor.timer": "6b08628f87799b9213df79186b672beb262cc6dcf0ad40b57ff37bc4fb767fe5",
+  "systemd/cios-govban-vpn.service": "d82e45bb23f1e7d57667356369e76d4a42ec9d89659b9023665250eef233a0b1",
+  "systemd/cios-govban-vpn.timer": "e3765df5d5b0fc23b4c57d6fbf2ba8c35260ee1815591ebea41a5cacc88ff946",
+  "systemd/cios-govban.service": "0d0e921d040e0fc496cfc06efa5371edb4036a4c58542c6186a13de56fa08f9d",
+  "systemd/cios-hf-adapter-sync.service": "76f9f7c8f7540d1321a91081dfc63234948cffa2a66c7631773a25983b530774",
+  "systemd/cios-hf-adapter-sync.timer": "7424267e1ff6fc4650ca87eddae9c681165f1e9b6debcd5c6351167aad460be4",
+  "systemd/cios-live-repo-sync.service": "04075fdf9ff22f85031787ca6824fd00a2914c7a0173d8799499e554b59dba71",
+  "systemd/cios-live-repo-sync.timer": "4c169e5458569229aebcf2b4ec6b0e433b4edd19925772eb787ccc49a4f804d7",
+  "systemd/cios-load-guard.service": "2a80f290e1db1b61d1aee123d2205416d4d959d31a8f576406c5eca8f5f38568",
+  "systemd/cios-load-guard.timer": "fbfd5a7a2199f6e1cf938ee065f150294a73b3b1d80eeb08bcd2e9a1318df3a2",
+  "systemd/cios-localgov-watch.service": "586bf5c9fda9444021bad8cf49608230b53dd84f8654819e045155cf154f05ad",
+  "systemd/cios-localgov-watch.timer": "3ad8b21bae0fc8d7046cce6157adff8da60e3bf2fd9a48afb80786f8c3f3863c",
+  "systemd/cios-mss.service": "cbf7569a127d4601e9bd184423ad051768abf6e2528825efedd3058e68781c9c",
+  "systemd/cios-otan-intel.service": "5857e795a90a17ee9b884a97991de88411e0cc994dd4929ea20ecc97ed66f601",
+  "systemd/cios-otan-intel.timer": "87aea1aecef0bc25280d075a05d91b9124610d9bcb583b70885790f5dc172321",
+  "systemd/cios-otan-match.service": "ebceca6cd6297c13ff624d63ba463b4e42c2a8cef74e22484396cb2e46f97a14",
+  "systemd/cios-otan-match.timer": "4136360d1fe25add80bfdb58a3586ffeabd09cc341d28383a10adfa98f4a2ed3",
+  "systemd/cios-otan-proof-gate.service": "eb4d896e6182269ee5bde0f47825a6bbc1d8f155f484b5d3a630629b703ce6b5",
+  "systemd/cios-otan-proof-gate.timer": "14a07647450d975131eea7f8b6032e660ae8d4f0909f4a8b91db6263f05c342b",
+  "systemd/cios-otan-report.service": "31b919d0dfbfab53b45ff3a8df702374cc22f5581e5a575a8f8b173389192738",
+  "systemd/cios-otan-report.timer": "0c38ffd2ed78a4f535bb219ab649c85a28393c2a5108b9c32c94132c8346459e",
+  "systemd/cios-phone-dns-purge.service": "328c32893eb63d36fabf5fb3ee4ee2754b97b659208d9bfaf8747b5134db3633",
+  "systemd/cios-phone-dns-purge.timer": "ac0ee1e4c1767ad14dae49e8f98f208f41d1d0e5a2ba592425a1a2430c0590d2",
+  "systemd/cios-phone-tunnel-watch.service": "e3d7ad9ac19a9e8002a68d9814285ddb7512cf4839cd9cefcbc9e30b2f3c4e2c",
+  "systemd/cios-phone-tunnel-watch.timer": "32151dce2db397b1402f30ab9a017efc164a16e8be823c125e84cb081ca453ae",
+  "systemd/cios-pr-reconcile.service": "c109e3412dcecde6c2a7f1a636fcc69e8b49f87d939ca5ccbaa377aa4929ee6f",
+  "systemd/cios-pr-reconcile.timer": "684ecbbeb08620b1dba2cddf6f9ce04715b712a55023b218ac8993d0840338ae",
+  "systemd/cios-scout-dafna.service": "76f6523e43fcb0a45ae5eadab687e96f70bf4206b6cc362b7538c474c84dc707",
+  "systemd/cios-scout-dafna.timer": "431b47d3a49376fd9c6ab2121a1dda57f5454556733deedfcda4ef8e40647244",
+  "systemd/cios-seal-siege-canary.service": "dc9ad07e8bfefcfaaa781e76fce3cf16e961a81911886d9c055e9786d0bbdc6c",
+  "systemd/cios-seal-siege-canary.timer": "610ca3607d167ba50880a4a489a9d4f84d326a59a444e4647d2ee514da11e68a",
+  "systemd/cios-stage6b.service": "e1d412c81f3f2f8f9c9734c9912898721f692f6438db8d8bc8680253b87fdc8b",
+  "systemd/cios-stage6b.service.d/tune.conf": "892639d513ad5b128f9567187b12212a943a93239e1d5684ff2e9557fb40662e",
+  "systemd/cios-stampede-watchdog.service": "595310c1a6374c407684d491a56d544d9ec457a603027e3b822a1474b8a9ef42",
+  "systemd/cios-stampede-watchdog.timer": "ffb76e1a92ff2c0cd6056213c61b42c9bfa928ae080b3b00fb955d3e027327c3",
+  "systemd/cios-system-audit.service": "19fcd1a84dea782529050939a2833ef644cf07433b9447ad1916c6001e1a578f",
+  "systemd/cios-system-audit.timer": "e73051150a6266097b3696f314a1a6eeacc382dced8c625c404782554169da21",
+  "systemd/cios-system-manager-health.service": "cee9a4d2fc5eb21d1fa35fd198c9df3f535a881b721f8c9b5466ed7fafd4dd64",
+  "systemd/cios-system-manager-health.timer": "4e60b2aed5fb870fceedb26a82310a2d89495ea5ed88e04d609c781c58ce02fe",
+  "systemd/cios-system-manager.service": "758ba88215bc8840b52797ea2cce2bface523fdb1d1c748e944fea876283cf1b",
+  "systemd/cios-system-report-daily.timer": "9fdf355da0772e1e17ce6f79f685dd11468131f539e876c4620b622542ed7bd2",
+  "systemd/cios-system-report-daily.timer.d/jitter.conf": "bcc022b0df3b367972dc81cb4fb147d2ca49b0e29fda91a525de8c9d2fbf9da9",
+  "systemd/cios-system-report-weekly.service": "80c7dee711fc3c20477137be08a88295aafcdca3d66c4bc01fdf495b361e464e",
+  "systemd/cios-system-report-weekly.timer": "6acf6f467d1162bc2261fa90afd36d841a149c92face148521a2003608208052",
+  "systemd/cios-system-report-weekly.timer.d/jitter.conf": "bcc022b0df3b367972dc81cb4fb147d2ca49b0e29fda91a525de8c9d2fbf9da9",
+  "systemd/cios-system-report.service": "2ba5e127c7d266c888b7495d248f3e621766e375cdce6c808e080af77798f924",
+  "systemd/cios-telegram-chat.service": "b32fe83bbcaf117fd90c5b52082be6bc0fe4bfecf85b67f4bf29492c5670fb26",
+  "systemd/cios-timecore.service": "55b503468fd0c55091ab3b6671effc31640ccda0d9ebcdf092a65257b7cdda67",
+  "systemd/cios-timecore.timer": "2fee3207d68dfd524cacec3a429a9ed4219f3b0fb0dcb949bdb14d34b8c0711d",
+  "systemd/cios-ubuntu-feeder.service": "71dd22de283c465f2799f9b6e1a59dd08ebbd12712397dcac781e9285a8af423",
+  "systemd/cios-ubuntu-feeder.timer": "0bce333e533f4b36e5aea83b473ab4dd18d2c9baf3935d27aad0a77308a08f57",
+  "systemd/cios-ubuntu-feeder.timer.d/jitter.conf": "bcc022b0df3b367972dc81cb4fb147d2ca49b0e29fda91a525de8c9d2fbf9da9",
+  "systemd/cios-uniswap-lp-scanner.service": "cca9fd239e1242ef3c370cd928036f6dd7ff5a257dc5bc1386c49260b6b1d329",
+  "systemd/cios-uniswap-lp-scanner.timer": "205c90ada18bc3c9ff2b04ec081738a4ceafe13f9481370309bcf381d4f22a76",
+  "systemd/cios-uniswap-lp-trial.service": "35ac24ee1f331123073558df8d893c79cfe0e955a0a5a45f55256894d4d01e83",
+  "systemd/cios-uniswap-lp-trial.timer": "a2d506d2c8f383d0ac71c51a9b8c28610a4ca33b581c715e01cc3937fc2d2238",
+  "systemd/cios-vast-minute-watch.service": "8190fe2146f9562c970e72ef953144c5df89cec55786c853455cc34187ec77cd",
+  "systemd/cios-wg0-qos.service": "4c55a2aba89da1dca476ad292e9d3a1f565c04bca4b2de2d12557385e7d2eade"
+ },
+ "job": 17277,
+ "source": "allowlisted live trees on Contabo -> server/"
+}

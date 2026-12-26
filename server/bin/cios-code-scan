@@ -1,0 +1,625 @@
+#!/usr/bin/env python3
+"""cios-code-scan: automated scan of the CIOS project for code errors, bad
+linkages and broken references. Read-only: it never modifies project files,
+the repo, queue.db or any config. It only reads the live tree and writes its
+own report/state files under /root/cios/out/cios-code-scan/ and
+/root/cios/state/code-scan.json.
+
+Scope is the LIVE tree only. Copies and snapshots are excluded, otherwise
+every finding is reported once per copy and the report is noise:
+  excluded: out/, backups/, repo/ (git checkout copy), workspace/ (copies),
+  opt/ (third-party tools + venvs), queue/work/ (per-job worktrees),
+  any dir named CIOS-sync* (dated sync snapshots), venvs, site-packages,
+  node_modules, .git, __pycache__.
+Import checks run only on the Ubuntu-runnable infrastructure
+(bin, queue, scheduler, colab, krakenbot, krakenbot-offload) — language
+programs and GPU (kaggle-runs) code resolve their imports elsewhere.
+
+Run every 2h at :48 ET so the report is fresh for the team-lead review at :50.
+"""
+import ast
+import importlib.util
+import json
+import os
+import re
+import subprocess
+import sys
+from datetime import datetime, timedelta
+
+try:
+    from zoneinfo import ZoneInfo
+    ET = ZoneInfo("America/New_York")
+except Exception:
+    ET = None
+
+ROOT = "/root/cios"
+OUT_DIR = os.path.join(ROOT, "out", "cios-code-scan")
+STATE_PATH = os.path.join(ROOT, "state", "code-scan.json")
+SKIP_DIRS = {".venv", "venv", "__pycache__", ".git", "node_modules",
+             "site-packages", "dist-packages"}
+# Top-level dirs that are copies/snapshots/third-party, never live code.
+EXCLUDE_TOP = {"out", "backups", "repo", "workspace", "opt", "sweep-clone"}
+SECRET_RE = re.compile(r"(\.env|secret|credential|private|\.pem|\.key|token)", re.I)
+# Capture the whole token, including template/glob characters, so the
+# template filter below can reject it instead of reporting a truncated path.
+PATH_RE = re.compile(r"(/root/cios/[A-Za-z0-9_.\-/{}*?\[\]<>]+|~/(?:cios/)?[A-Za-z0-9_.\-/{}*?\[\]<>]+)")
+BRANCH_RE = re.compile(r"\b(?:ec2|cios|feature|fix|hotfix|release)/[A-Za-z0-9_.\-/]+")
+DATE_RE = re.compile(r"(\d{4})-(\d{2})-(\d{2})")
+# Characters that mean "template / glob / format string", not a literal path.
+TEMPLATE_CHARS = set("{}*?[]<>")
+# Dirs whose contents are runtime state (created on demand) or transient
+# job output (worktrees / run logs, pruned by design) — not broken links.
+SKIP_REF_PREFIXES = ("/root/cios/state/",)
+# Runtime artifact suffixes under out/ (logs, pid/lock/tmp files).
+RUNTIME_SUFFIXES = (".log", ".pid", ".lock", ".tmp")
+# Transient job dirs: a ref at, under, or truncated just before one of these
+# is a pruned worktree / run log, not a broken link.
+TRANSIENT_PREFIXES = ("/root/cios/queue/work", "/root/cios/queue/runs")
+# Infrastructure whose imports must resolve on this Ubuntu worker.
+INFRA_DIRS = ["bin", "queue", "scheduler", "colab", "krakenbot", "krakenbot-offload"]
+
+# Findings reviewed and accepted (team-lead triage 2026-12-05). Each entry
+# suppresses one narrow, named false positive / accepted-prune class; a
+# finding matching none of these is still reported. Keep entries specific
+# (category + exact ref fragment) so real breakage cannot hide behind them.
+ALLOWLIST = [
+    # agent-training merge/build scripts reference candidate-distill-v1..v6
+    # dirs pruned 2026-12-05 (historical per-version scripts; live v6 q4
+    # model present, shadow unaffected). Accepted prune; do not restore.
+    {"category": "missing_file", "ref_contains": "/agent-training/candidate-distill-",
+     "reason": "pruned historical distill candidate dirs (accepted 2026-12-05)"},
+    # Same prune: historical v4/v5/v6-q8 gguf build outputs deleted.
+    {"category": "missing_file", "ref_contains": "/models/qwen2.5-coder-3b-distill-v",
+     "reason": "pruned historical distill gguf builds (accepted 2026-12-05)"},
+    # Shadow eval resume script points at a per-run candidate.json that
+    # only exists during an eval run (transient artifact).
+    {"category": "missing_file", "ref_contains": "/agent-training/shadow/eval-runs/candidate.json",
+     "reason": "transient per-run eval artifact"},
+]
+
+
+def _allowlisted(category, ref):
+    for entry in ALLOWLIST:
+        if entry["category"] == category and entry["ref_contains"] in ref:
+            return True
+    return False
+
+
+def now_et():
+    if ET is not None:
+        return datetime.now(ET)
+    return datetime.utcnow()
+
+
+def is_secret(path):
+    return bool(SECRET_RE.search(os.path.basename(path)))
+
+
+def _prune(dirpath, dirnames):
+    """Drop excluded dirs in place during os.walk."""
+    keep = []
+    for d in dirnames:
+        if d in SKIP_DIRS:
+            continue
+        if d.startswith("CIOS-sync") or d.startswith("bak-"):
+            continue
+        rel = os.path.relpath(os.path.join(dirpath, d), ROOT)
+        top = rel.split(os.sep)[0]
+        if top in EXCLUDE_TOP:
+            continue
+        if rel == os.path.join("queue", "work") or rel.startswith("queue" + os.sep + "work" + os.sep):
+            continue
+        keep.append(d)
+    dirnames[:] = keep
+
+
+def iter_live_files(exts, roots=None):
+    """Yield files under the live tree with one of the given extensions."""
+    roots = roots or [ROOT]
+    for root in roots:
+        if not os.path.isdir(root):
+            continue
+        for dirpath, dirnames, filenames in os.walk(root):
+            _prune(dirpath, dirnames)
+            for fn in filenames:
+                if any(fn.endswith(e) for e in exts):
+                    p = os.path.join(dirpath, fn)
+                    if not is_secret(p):
+                        yield p
+
+
+def iter_live_scripts():
+    """Yield extensionless files with a python/bash shebang (the live entry
+    points such as /root/cios/bin/cios-dev-cycle, llm, cios-agent)."""
+    for dirpath, dirnames, filenames in os.walk(os.path.join(ROOT, "bin")):
+        _prune(dirpath, dirnames)
+        for fn in filenames:
+            if "." in fn:
+                continue
+            p = os.path.join(dirpath, fn)
+            if is_secret(p):
+                continue
+            try:
+                with open(p, errors="replace") as fh:
+                    first = fh.readline().strip()
+            except OSError:
+                continue
+            if first.startswith("#!") and ("python" in first or "bash" in first or first.endswith("/sh")):
+                yield p, first
+
+
+def find_line(path, needle, start=1):
+    try:
+        with open(path, errors="replace") as fh:
+            for i, line in enumerate(fh, 1):
+                if i < start:
+                    continue
+                if needle in line:
+                    return i
+    except OSError:
+        pass
+    return None
+
+
+def _compile_py(path, findings):
+    try:
+        with open(path, "rb") as fh:
+            compile(fh.read(), path, "exec")
+    except SyntaxError as exc:
+        findings.append({
+            "category": "code_error", "file": path, "line": exc.lineno,
+            "detail": "SyntaxError: %s" % (exc.msg or exc),
+        })
+    except OSError as exc:
+        findings.append({
+            "category": "code_error", "file": path, "line": None,
+            "detail": "Unreadable: %s" % exc,
+        })
+
+
+def _bash_n(path, findings):
+    try:
+        r = subprocess.run(["bash", "-n", path], capture_output=True,
+                           text=True, timeout=30)
+    except Exception as exc:
+        findings.append({"category": "code_error", "file": path, "line": None,
+                         "detail": "bash -n failed to run: %s" % exc})
+        return
+    if r.returncode != 0:
+        findings.append({
+            "category": "code_error", "file": path, "line": None,
+            "detail": "bash -n: %s" % (r.stderr.strip() or r.stdout.strip()),
+        })
+
+
+def check_syntax(findings):
+    """Code errors: .py must compile, .sh must pass bash -n, extensionless
+    entry points are checked by their shebang."""
+    for path in iter_live_files((".py",)):
+        _compile_py(path, findings)
+    for path in iter_live_files((".sh",)):
+        _bash_n(path, findings)
+    for path, first in iter_live_scripts():
+        if "python" in first:
+            _compile_py(path, findings)
+        else:
+            _bash_n(path, findings)
+
+
+def module_locations():
+    """Map module name -> set of dirs that provide it (<name>.py or a
+    <name>/ package with __init__.py), over the live tree only."""
+    locs = {}
+    for dirpath, dirnames, filenames in os.walk(ROOT):
+        _prune(dirpath, dirnames)
+        for fn in filenames:
+            if fn.endswith(".py"):
+                locs.setdefault(fn[:-3], set()).add(dirpath)
+        for d in list(dirnames):
+            if os.path.exists(os.path.join(dirpath, d, "__init__.py")):
+                locs.setdefault(d, set()).add(dirpath)
+    return locs
+
+
+def venv_modules():
+    """Top-level names installed in any venv under the tree (e.g. pytest
+    and python-dotenv in krakenbot/.venv) — resolvable when the code runs
+    under that venv, even though the scan itself runs under system python."""
+    names = set()
+    for dirpath, dirnames, _ in os.walk(ROOT):
+        dirnames[:] = [d for d in dirnames if d not in ("__pycache__", ".git")]
+        if os.path.basename(dirpath) == "site-packages":
+            try:
+                for name in os.listdir(dirpath):
+                    if name.endswith(".py"):
+                        names.add(name[:-3])
+                    elif os.path.isdir(os.path.join(dirpath, name)) and not name.endswith(
+                            (".dist-info", ".egg-info")):
+                        names.add(name)
+            except OSError:
+                pass
+    return names
+
+
+_SYSPATH_RE = re.compile(
+    r"sys\.path\.(?:insert|append)\(\s*(?:\d+\s*,\s*)?"
+    r"(?:os\.environ\.get\(\s*[\x27\x22][^\x27\x22]+[\x27\x22]\s*,\s*)?"
+    r"[\x27\x22]([^\x27\x22]+)[\x27\x22]")
+
+
+def _syspath_dirs(path):
+    """Dirs a file adds to sys.path with a literal (or env-default literal),
+    e.g. sys.path.insert(0, os.environ.get("CIOS_STOCKS_ROOT", "/root/cios/stocks")).
+    Imports resolved from those dirs are real linkages, not broken ones
+    (xstocks false positive, team-lead triage 2026-12-05)."""
+    try:
+        with open(path, errors="replace") as fh:
+            text = fh.read()
+    except OSError:
+        return set()
+    dirs = set()
+    for m in _SYSPATH_RE.finditer(text):
+        d = os.path.expanduser(m.group(1))
+        if os.path.isabs(d):
+            dirs.add(d)
+    return dirs
+
+
+def check_imports(findings, locs):
+    """Bad linkages: static imports in the infra code that resolve nowhere.
+
+    A module resolves if it is stdlib / installed (system python or any venv
+    under the tree), or if it is provided by the importing file's own dir,
+    one of its ancestor dirs, or one of the project's sys.path roots (bin,
+    queue, scheduler, colab, krakenbot, krakenbot-offload). A module that
+    merely exists somewhere else in the tree (e.g. a sibling tool dir) does
+    NOT count — that is a real broken linkage, not a false positive.
+    """
+    stdlib = set(getattr(sys, "stdlib_module_names", set()))
+    venv = venv_modules()
+    roots = [os.path.join(ROOT, d) for d in INFRA_DIRS]
+    for path in iter_live_files((".py",), roots):
+        try:
+            with open(path, "rb") as fh:
+                tree = ast.parse(fh.read(), path)
+        except (SyntaxError, OSError, ValueError):
+            continue  # syntax errors are already reported by check_syntax
+        fdir = os.path.dirname(path)
+        ancestors = set()
+        d = fdir
+        while d.startswith(ROOT):
+            ancestors.add(d)
+            if d == ROOT:
+                break
+            d = os.path.dirname(d)
+        candidate_roots = {fdir} | ancestors | set(roots) | _syspath_dirs(path)
+        seen = set()
+        for node in ast.walk(tree):
+            mods = []
+            if isinstance(node, ast.Import):
+                mods = [(a.name.split(".")[0], node.lineno) for a in node.names]
+            elif isinstance(node, ast.ImportFrom):
+                if node.level and node.level > 0:
+                    continue  # relative import: resolves inside its own package
+                if node.module:
+                    mods = [(node.module.split(".")[0], node.lineno)]
+            for mod, lineno in mods:
+                if mod in seen:
+                    continue
+                seen.add(mod)
+                if mod in stdlib or mod in venv:
+                    continue
+                if locs.get(mod, set()) & candidate_roots:
+                    continue
+                try:
+                    if importlib.util.find_spec(mod) is not None:
+                        continue
+                except (ImportError, ValueError, AttributeError):
+                    pass
+                findings.append({
+                    "category": "broken_import", "file": path, "line": lineno,
+                    "detail": "import '%s' resolves to nothing (not stdlib, installed, "
+                              "or on this file's import path)" % mod,
+                })
+
+
+def _is_transient(expanded):
+    """True if the ref points at (or is a truncated prefix of) a transient
+    job dir — worktrees and run logs are pruned by design."""
+    for t in TRANSIENT_PREFIXES:
+        if expanded.startswith(t) or t.startswith(expanded):
+            return True
+    return False
+
+
+def _is_literal_path(ref):
+    """False for templates/globs/format strings, runtime state files, and
+    runtime artifacts under out/ (logs, pid/lock/tmp files, created on
+    demand). Operates on the expanded absolute path."""
+    if any(c in ref for c in TEMPLATE_CHARS):
+        return False
+    for prefix in SKIP_REF_PREFIXES:
+        if ref.startswith(prefix):
+            return False
+    if ref.startswith("/root/cios/out/") and ref.endswith(RUNTIME_SUFFIXES):
+        return False
+    return True
+
+
+def check_missing_paths(findings):
+    """Bad linkages: literal /root/cios/... or ~/... paths that do not exist."""
+    for path in iter_live_files((".py", ".sh", ".ini")):
+        try:
+            with open(path, errors="replace") as fh:
+                lines = fh.readlines()
+        except OSError:
+            continue
+        seen = set()
+        for i, line in enumerate(lines, 1):
+            for m in PATH_RE.finditer(line):
+                ref = m.group(1).rstrip(".,;:)'\"")
+                if ref in seen:
+                    continue
+                seen.add(ref)
+                # ~/workspace/ lives on the Muse VM, not on Ubuntu.
+                if ref.startswith("~/workspace/"):
+                    continue
+                expanded = os.path.expanduser(ref)
+                if _is_transient(expanded) or not _is_literal_path(expanded):
+                    continue
+                if _allowlisted("missing_file", expanded):
+                    continue
+                if not os.path.exists(expanded):
+                    findings.append({
+                        "category": "missing_file", "file": path, "line": i,
+                        "detail": "referenced path does not exist: %s" % ref,
+                    })
+
+
+# Interpreters: when a cron command runs one of these, the following script
+# path is read by the interpreter and does not need the +x bit (existence is
+# still checked — a missing script is a real finding).
+INTERPRETER_NAMES = ("bash", "sh", "dash", "perl", "ruby", "node")
+# Redirect operators: the token after one of these is a log/output file, not
+# a script. Includes the fd-prefixed forms (2>, 2>>).
+REDIRECT_OPS = {">", ">>", "2>", "2>>", "1>", "1>>", "&>", "&>>", "<", "<<"}
+
+
+def _is_interpreter(tok):
+    base = os.path.basename(tok)
+    return base.startswith("python") or base in INTERPRETER_NAMES
+
+
+def check_cron_timer_targets(findings):
+    """Bad linkages: crontab / systemd units invoking scripts that are not there."""
+    try:
+        r = subprocess.run(["crontab", "-l"], capture_output=True, text=True, timeout=30)
+        lines = r.stdout.splitlines() if r.returncode == 0 else []
+    except Exception:
+        lines = []
+    for line in lines:
+        line = line.strip()
+        if not line or line.startswith("#"):
+            continue
+        parts = line.split()
+        if not parts or "=" in parts[0]:
+            continue
+        # Walk the command tokens (everything after the 5 schedule fields;
+        # env VAR=value assignments may precede the command). Track redirect
+        # targets and interpreter invocation so that:
+        #   * a log file after >> (or >) is not mistaken for a script, and
+        #   * a script run via /usr/bin/python3 is not required to be +x
+        #     (the interpreter reads it; existence is still checked).
+        expect_redirect_target = False
+        interpreter_invoked = False
+        for tok in parts:
+            # Attached redirect: '>>/path' or '2>>/path' — the path after
+            # the operator is a log/output file, not a script.
+            if re.match(r"^(?:\d*)>{1,2}/.+$", tok) or re.match(r"^&>{1,2}/.+$", tok):
+                expect_redirect_target = False
+                interpreter_invoked = False
+                continue
+            if tok in REDIRECT_OPS:
+                expect_redirect_target = True
+                interpreter_invoked = False
+                continue
+            if expect_redirect_target:
+                # This token is the redirect target (a log/output file).
+                expect_redirect_target = False
+                interpreter_invoked = False
+                continue
+            if _is_interpreter(tok):
+                # The next path token is read by the interpreter.
+                interpreter_invoked = True
+                continue
+            if tok.startswith("/") and ("/cios/" in tok or tok.startswith("/root/")):
+                _check_target(findings, "crontab", tok, interpreter_invoked)
+                interpreter_invoked = False
+    unit_dir = "/etc/systemd/system"
+    try:
+        units = [f for f in os.listdir(unit_dir) if f.startswith("cios-")]
+    except OSError:
+        units = []
+    for unit in units:
+        upath = os.path.join(unit_dir, unit)
+        try:
+            with open(upath, errors="replace") as fh:
+                text = fh.read()
+        except OSError:
+            continue
+        for m in re.finditer(r"^(?:ExecStart|ExecStop|ExecReload)\s*=\s*(\S+)", text, re.M):
+            _check_target(findings, "systemd %s" % unit, m.group(1))
+
+
+def _check_target(findings, source, tok, interpreter_invoked=False):
+    tok = tok.strip().strip('"').strip("'")
+    if not tok.startswith("/"):
+        return
+    if not os.path.exists(tok):
+        findings.append({
+            "category": "cron_timer", "file": source, "line": None,
+            "detail": "invokes missing script: %s" % tok,
+        })
+    elif (not interpreter_invoked and tok.endswith((".sh", ".py"))
+            and not os.access(tok, os.X_OK)):
+        findings.append({
+            "category": "cron_timer", "file": source, "line": None,
+            "detail": "invokes non-executable script: %s" % tok,
+        })
+
+
+def check_board_refs(findings, limitations):
+    """Broken references: /root/cios paths in recent board files.
+
+    Recency is judged by the DATE IN THE FILENAME (not mtime — the mirror
+    rewrites files and mtime lies). Template placeholders (YYYY-MM-DD) are
+    not real references and are skipped.
+    """
+    collab = os.path.join(ROOT, "collab")
+    if not os.path.isdir(collab):
+        limitations.append("collab board dir %s not present; board-reference check skipped" % collab)
+        return
+    today = now_et().date()
+    recent = []
+    for fn in os.listdir(collab):
+        if not fn.endswith(".md"):
+            continue
+        m = DATE_RE.search(fn)
+        if not m:
+            continue
+        try:
+            fdate = datetime(int(m.group(1)), int(m.group(2)), int(m.group(3))).date()
+        except ValueError:
+            continue
+        if (today - fdate) <= timedelta(days=7):
+            recent.append(os.path.join(collab, fn))
+    branches = None
+    try:
+        r = subprocess.run(["git", "-C", ROOT, "rev-parse", "--is-inside-work-tree"],
+                           capture_output=True, text=True, timeout=30)
+        if r.returncode == 0 and r.stdout.strip() == "true":
+            b = subprocess.run(["git", "-C", ROOT, "branch", "--list", "--format=%(refname:short)"],
+                               capture_output=True, text=True, timeout=30)
+            branches = set(b.stdout.split())
+            rb = subprocess.run(["git", "-C", ROOT, "branch", "-r", "--list", "--format=%(refname:short)"],
+                                capture_output=True, text=True, timeout=30)
+            branches |= {x.split("/", 1)[1] for x in rb.stdout.split() if "/" in x}
+    except Exception:
+        branches = None
+    if branches is None:
+        limitations.append("branch checks skipped: %s is not a git work tree" % ROOT)
+    for path in recent:
+        try:
+            with open(path, errors="replace") as fh:
+                lines = fh.readlines()
+        except OSError:
+            continue
+        seen = set()
+        for i, line in enumerate(lines, 1):
+            for m in PATH_RE.finditer(line):
+                ref = m.group(1).rstrip(".,;:)'\"")
+                if ref in seen:
+                    continue
+                # ~/workspace/ lives on the Muse VM, not on Ubuntu.
+                if ref.startswith("~/workspace/"):
+                    continue
+                expanded = os.path.expanduser(ref)
+                # Transient job dirs (worktrees / run logs) are pruned by
+                # design; a board post pointing at one is not a broken link.
+                if _is_transient(expanded):
+                    continue
+                if not _is_literal_path(expanded) or "YYYY" in ref:
+                    continue
+                seen.add(ref)
+                if not os.path.exists(expanded):
+                    findings.append({
+                        "category": "dangling_ref", "file": path, "line": i,
+                        "detail": "board references missing path: %s" % ref,
+                    })
+            for m in BRANCH_RE.finditer(line):
+                ref = m.group(0).rstrip(".,;:)'\"")
+                if ref in seen or branches is None:
+                    continue
+                seen.add(ref)
+                if ref not in branches:
+                    findings.append({
+                        "category": "dangling_ref", "file": path, "line": i,
+                        "detail": "board references unknown branch: %s" % ref,
+                    })
+
+
+def main():
+    ts = now_et()
+    findings = []
+    limitations = [
+        "~/workspace/ references point at the Muse VM, not Ubuntu — not checked",
+    ]
+    check_syntax(findings)
+    locs = module_locations()
+    check_imports(findings, locs)
+    check_missing_paths(findings)
+    check_cron_timer_targets(findings)
+    check_board_refs(findings, limitations)
+
+    counts = {
+        "code_errors": sum(1 for f in findings if f["category"] == "code_error"),
+        "broken_imports": sum(1 for f in findings if f["category"] == "broken_import"),
+        "missing_files": sum(1 for f in findings if f["category"] == "missing_file"),
+        "cron_timer_issues": sum(1 for f in findings if f["category"] == "cron_timer"),
+        "dangling_refs": sum(1 for f in findings if f["category"] == "dangling_ref"),
+    }
+    summary = ("scan: %(code_errors)d errors, %(broken_imports)d broken imports, "
+               "%(missing_files)d missing files, %(cron_timer_issues)d cron/timer issues, "
+               "%(dangling_refs)d dangling refs" % counts)
+
+    os.makedirs(OUT_DIR, exist_ok=True)
+    stamp = ts.strftime("%Y-%m-%d-%H%M")
+    lines = [
+        "# CIOS code scan — %s ET" % ts.strftime("%Y-%m-%d %H:%M"),
+        "",
+        summary,
+        "",
+    ]
+    if limitations:
+        lines.append("## Limitations (things this scan could not check)")
+        for lim in limitations:
+            lines.append("- %s" % lim)
+        lines.append("")
+    if findings:
+        lines.append("## Findings (%d)" % len(findings))
+        # Same issue in several files is one finding: show it once with the
+        # file count, so the report stays triageable.
+        grouped = {}
+        for f in findings:
+            grouped.setdefault((f["category"], f["detail"]), []).append(f)
+        for (cat, detail), group in sorted(grouped.items()):
+            first = group[0]
+            loc = first["file"] + (":%d" % first["line"] if first["line"] else "")
+            extra = (" (+%d more files)" % (len(group) - 1)) if len(group) > 1 else ""
+            lines.append("- [%s] %s%s — %s" % (cat, loc, extra, detail))
+    else:
+        lines.append("No findings. (Limitations above, if any, still apply.)")
+    report = "\n".join(lines) + "\n"
+    with open(os.path.join(OUT_DIR, "latest.md"), "w") as fh:
+        fh.write(report)
+    with open(os.path.join(OUT_DIR, "%s.md" % stamp), "w") as fh:
+        fh.write(report)
+
+    state = {
+        "timestamp_et": ts.strftime("%Y-%m-%d %H:%M:%S %Z"),
+        "summary": summary,
+        "counts": counts,
+        "total_findings": len(findings),
+        "limitations": limitations,
+        "findings": findings,
+    }
+    os.makedirs(os.path.dirname(STATE_PATH), exist_ok=True)
+    with open(STATE_PATH, "w") as fh:
+        json.dump(state, fh, indent=2)
+    print(summary)
+    print("report: %s/latest.md" % OUT_DIR)
+    print("state: %s" % STATE_PATH)
+
+
+if __name__ == "__main__":
+    main()

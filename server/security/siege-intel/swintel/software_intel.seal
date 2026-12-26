@@ -1,0 +1,161 @@
+// SEAL SIEGE software-intelligence collector v0.1
+// Usage: sealc run software_intel.seal <observed.tsv>
+// Input lines: kind|value|src|host|ts  (kinds: ja3 ua tcp proto http_path
+// asn_org rdns scanner_attrib ssh_user)
+// Output sections: ==VERDICTS== per-observation identifications,
+// ==SOURCES== per-source combined software attribution,
+// ==COVERAGE== identified/total per kind (permille),
+// ==DOSSIERS== siege-intel/v1 software_dossier JSON lines for matched
+// families, ==SIGNATURES== Suricata-style detection proposals (gated:
+// proposals only, never auto-deployed).
+// Bounds: OSS fingerprints from public corpora/source study under license;
+// closed-source identified by black-box observation only. Propose-only.
+use "swintel_lib.seal";
+
+fn id_of(pair: String) -> String {
+    let p = str_split(pair, "|");
+    if p[0] == "unknown" { return ""; }
+    return p[0];
+}
+
+fn conf_of(pair: String) -> String {
+    let p = str_split(pair, "|");
+    return p[1];
+}
+
+fn main() -> Unit {
+    let f = file_open(args_get(0), "r");
+    let mut carry = "";
+    let mut done = 0;
+    let mut total = map_new();
+    let mut ident = map_new();
+    let mut src_ja3 = map_new();
+    let mut src_ua = map_new();
+    let mut src_org = map_new();
+    let mut src_proto = map_new();
+    let mut src_path = map_new();
+    let mut src_users = map_new();
+    let mut src_seen = map_new();
+    let mut fam_hits = map_new();
+    let mut fam_srcs = map_new();
+    print("==VERDICTS==");
+    while done == 0 {
+        let chunk = file_read(f, 65536);
+        if str_len(chunk) == 0 { done = 1; }
+        let lines = str_split(carry + chunk, "\n");
+        let n = len(lines);
+        let mut i = 0;
+        while i < n {
+            let line = lines[i];
+            let mut last = 0;
+            if i == n - 1 { last = 1; }
+            if last == 1 { if done == 0 { carry = line; } }
+            if last == 0 || done == 1 {
+                if str_len(line) > 0 {
+                    let p = str_split(line, "|");
+                    if len(p) >= 3 {
+                        let kind = p[0];
+                        let value = p[1];
+                        let src = p[2];
+                        map_set(src_seen, src, 1);
+                        let mut t = 0;
+                        if map_has(total, kind) { t = map_get(total, kind); }
+                        map_set(total, kind, t + 1);
+                        let mut verdict = "unknown|unknown";
+                        if kind == "ja3" { verdict = identify_ja3(value); }
+                        if kind == "ua" { verdict = identify_ua(value); }
+                        if kind == "proto" { verdict = identify_proto(value); }
+                        if kind == "http_path" { verdict = identify_path(value); }
+                        if kind == "asn_org" { verdict = identify_org(value); }
+                        if kind == "rdns" { verdict = identify_org(value); }
+                        if kind == "scanner_attrib" { verdict = identify_org(value); }
+                        let sid = id_of(verdict);
+                        if str_len(sid) > 0 {
+                            let mut c = 0;
+                            if map_has(ident, kind) { c = map_get(ident, kind); }
+                            map_set(ident, kind, c + 1);
+                            let mut fh = 0;
+                            if map_has(fam_hits, sid) { fh = map_get(fam_hits, sid); }
+                            map_set(fam_hits, sid, fh + 1);
+                            map_set(fam_srcs, sid + "@" + src, 1);
+                            if kind == "ja3" { map_set(src_ja3, src, sid); }
+                            if kind == "ua" { map_set(src_ua, src, sid); }
+                            if kind == "proto" { map_set(src_proto, src, sid); }
+                            if kind == "http_path" { map_set(src_path, src, sid); }
+                            if kind == "asn_org" { map_set(src_org, src, sid); }
+                            if kind == "rdns" { map_set(src_org, src, sid); }
+                            print(kind + "|" + value + "|" + src + "|" + verdict);
+                        }
+                        if kind == "ssh_user" {
+                            let mut u = 0;
+                            if map_has(src_users, src) { u = map_get(src_users, src); }
+                            map_set(src_users, src, u + 1);
+                        }
+                    }
+                }
+            }
+            i = i + 1;
+        }
+    }
+    file_close(f);
+    print("==SOURCES==");
+    let mut srcs_identified = 0;
+    let mut srcs_total = 0;
+    for src in map_keys(src_seen) {
+        srcs_total = srcs_total + 1;
+        let mut j = "";
+        let mut u = "";
+        let mut o = "";
+        let mut pr = "";
+        let mut pa = "";
+        if map_has(src_ja3, src) { j = map_get(src_ja3, src); }
+        if map_has(src_ua, src) { u = map_get(src_ua, src); }
+        if map_has(src_org, src) { o = map_get(src_org, src); }
+        if map_has(src_proto, src) { pr = map_get(src_proto, src); }
+        if map_has(src_path, src) { pa = map_get(src_path, src); }
+        let mut combined = combine2(j, u, o);
+        if str_len(pr) > 0 { combined = pr + "|high"; }
+        if str_len(pa) > 0 { combined = pa + "|high"; }
+        let mut users = 0;
+        if map_has(src_users, src) { users = map_get(src_users, src); }
+        if users > 0 {
+            let sc = ssh_dict_class(users, users);
+            if str_len(id_of(combined)) == 0 { combined = sc; }
+        }
+        if str_len(id_of(combined)) > 0 {
+            srcs_identified = srcs_identified + 1;
+            print(src + "|" + combined + "|ja3=" + j + " ua=" + u + " org=" + o + " proto=" + pr + " path=" + pa + " ssh_users=" + str_format("{}", users));
+        }
+    }
+    print("==COVERAGE==");
+    for kind in map_keys(total) {
+        let t = map_get(total, kind);
+        let mut c = 0;
+        if map_has(ident, kind) { c = map_get(ident, kind); }
+        print(kind + "|" + str_format("{}", c) + "|" + str_format("{}", t) + "|" + str_format("{}", coverage_permille(c, t)));
+    }
+    print("sources|" + str_format("{}", srcs_identified) + "|" + str_format("{}", srcs_total) + "|" + str_format("{}", coverage_permille(srcs_identified, srcs_total)));
+    print("==FAMILIES==");
+    for fam in map_keys(fam_hits) {
+        print(fam + "|" + str_format("{}", map_get(fam_hits, fam)));
+    }
+    print("==DOSSIERS==");
+    for fam in map_keys(fam_hits) {
+        let mut ns = 0;
+        for k in map_keys(fam_srcs) {
+            if str_starts_with(k, fam + "@") { ns = ns + 1; }
+        }
+        let d = dossier_json(fam, map_get(fam_hits, fam), ns);
+        if str_len(d) > 0 { print(d); }
+    }
+    print("==SIGNATURES==");
+    print("# SEAL SIEGE software-intel signature PROPOSALS - gated, not auto-deployed");
+    print("alert tls any any -> any any (msg:\"SEAL-SWINTEL zgrab2 JA3\"; ja3.hash; content:\"7c1e207beb00684bbbe144f1b0abe1d5\"; sid:9100001; rev:1;)");
+    print("alert http any any -> any any (msg:\"SEAL-SWINTEL zgrab UA\"; http.user_agent; content:\"zgrab\"; sid:9100002; rev:1;)");
+    print("alert http any any -> any any (msg:\"SEAL-SWINTEL Vite fs traversal\"; http.uri; content:\"/@fs/\"; sid:9100003; rev:1;)");
+    print("alert http any any -> any any (msg:\"SEAL-SWINTEL git config probe\"; http.uri; content:\"/.git/config\"; sid:9100004; rev:1;)");
+    print("alert tcp any any -> any 3389 (msg:\"SEAL-SWINTEL RDP X224 probe\"; content:\"|03 00 00 13 0e e0|\"; sid:9100005; rev:1;)");
+    print("alert tcp any any -> any 23 (msg:\"SEAL-SWINTEL telnet IAC DO ECHO\"; content:\"|ff fd 01|\"; sid:9100006; rev:1;)");
+    print("alert tcp any any -> any any (msg:\"SEAL-SWINTEL WebLogic T3\"; content:\"t3 12.1.2\"; sid:9100007; rev:1;)");
+    print("alert http any any -> any any (msg:\"SEAL-SWINTEL Xpanse UA\"; http.user_agent; content:\"Cortex-Xpanse\"; sid:9100008; rev:1;)");
+}

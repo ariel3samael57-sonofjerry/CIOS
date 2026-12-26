@@ -367,6 +367,31 @@ def _tests_for(repo, files):
     return sorted(dict.fromkeys(tests))
 
 
+
+def _anti_stub(wt, base):
+    """Enforced anti-stub gate (#16970/#17086), pre-PR half.
+
+    Runs the repo checker (tools/anti_stub_gate.py, landed via PR #13639)
+    against base..working-tree. No-op until the checker exists in the
+    worktree (i.e. until that PR merges to main). Findings are unfixable:
+    a stub diff must be rewritten, not auto-corrected.
+    """
+    checker = Path(wt) / "tools" / "anti_stub_gate.py"
+    if not checker.is_file():
+        return []
+    try:
+        r = _run([sys.executable, "-B", str(checker), "--repo", wt,
+                  "--base", base, "--worktree"], wt, timeout=120)
+    except subprocess.TimeoutExpired:
+        return [{"file": "tools/anti_stub_gate.py", "kind": "anti-stub",
+                 "msg": "checker timeout", "fixable": False}]
+    if r.returncode == 0:
+        return []
+    out = (r.stdout + r.stderr).strip().splitlines()
+    fails = [ln[5:] for ln in out if ln.startswith("FAIL ")] or out[-3:]
+    return [{"file": ln.split(":")[0], "kind": "anti-stub", "msg": ln,
+             "fixable": False} for ln in fails]
+
 def run_gate2(worktree, base="origin/main", job_id=None, fix=True, max_passes=4, run_tests=True,
               test_timeout=300, metrics_path=None):
     wt = str(worktree)
@@ -384,6 +409,7 @@ def run_gate2(worktree, base="origin/main", job_id=None, fix=True, max_passes=4,
             if passes < max_passes:
                 continue
         break
+    findings += _anti_stub(wt, base)
     tests_run = []
     if run_tests and not [x for x in findings if not x["fixable"]]:
         for tf in _tests_for(repo, ctx.get("files", [])):
