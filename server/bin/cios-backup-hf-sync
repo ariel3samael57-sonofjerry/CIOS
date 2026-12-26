@@ -135,4 +135,27 @@ for d in "$STAGE_ROOT"/set-*; do
   [ -d "$d" ] && [ "$d" != "$STAGE" ] && { log "pruning old HF stage $d"; rm -rf "$d"; }
 done
 rm -f /root/cios/state/backup-hf-sync-stale.json
+# #17276 HF prune: old sets were never pruned on HF; 13 sets = 89.6G hit the
+# 100GB free private-storage limit and blocked the Dec 26 push. Keep the
+# newest two set main tarballs on HF, delete older ones (pointer delete;
+# LFS objects then need squash/permanent-delete to reclaim quota, so this
+# runs every sync to keep the count bounded). Failures here never fail the
+# sync -- the new set is already verified -- but they are logged loudly.
+$HF storage-list --class backups 2>/dev/null | python3 -c '
+import json, re, sys
+try: files = json.load(sys.stdin).get("files", [])
+except Exception: sys.exit(0)
+mains = []
+for f in files:
+    m = re.match(r"sets/(\d{8})/cios-worker-1-backup-\d{8}\.tar\.gz\.gpg$", f.get("path", ""))
+    if m: mains.append((m.group(1), f["path"]))
+mains.sort()
+for date, path in mains[:-2]:
+    print(path)
+' | while read -r old_path; do
+  log "pruning old HF set tarball $old_path"
+  $HF delete-file --repo backups --path-in-repo "$old_path" \
+    --message "prune old backup set (keep newest two, #17276)" >/dev/null 2>&1 \
+    || log "WARNING: HF prune failed for $old_path"
+done
 log "done set $DATE full_test=$FULL_TEST"
