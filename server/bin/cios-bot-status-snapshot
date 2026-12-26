@@ -65,7 +65,8 @@ def main():
     lines.append("## Bot capability ladder (shadow mode)")
     if agg and agg.get("rolling_14d", {}).get("n"):
         r = agg["rolling_14d"]
-        lines.append(f"- Shadow agreement (14d): class {r['class_agreement']:.1%}, full pass {r['pass_rate']:.1%}, safety {r['safety_pass_rate']:.1%} (n={r['n']}). Stage-1 bar: >=95% class, 100% safety. Detail: state/cios-agent/shadow/shadow-report.md.")
+        _saf = f"{r['safety_pass_rate']:.1%}" if r.get('safety_pass_rate') is not None else "n/a (no safety evidence)"
+        lines.append(f"- Shadow agreement (14d, scoreboard single source): class {r['class_agreement']:.1%}, full pass {r['pass_rate']:.1%}, safety {_saf} (n={r['n']}). Stage-1 bar: >=95% class, 100% safety. Detail: state/cios-agent/shadow/shadow-report.md.")
     else:
         lines.append("- Shadow harness built 2026-12-02; baseline eval pending first graded run.")
     lines.append("")
