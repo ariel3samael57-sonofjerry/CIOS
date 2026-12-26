@@ -1,0 +1,6 @@
+# Draft Numerics Rigor Spec For Cios Fixed
+
+<!-- drafted by the CIOS dev queue (job #5440, model tier large); merged on green CI, reported -->
+## Draft numerics rigor spec for CIOS fixed-point library
+
+This section defines requirements for a paper-only fixed-point arithmetic library usable across CIOS kernel sources in kernel/. The library targets freestanding C11 environments on x86-64, aarch64, and riscv64 without floating-point hardware assumptions. All operations remain confined to test vectors and simulation runs. Model selection follows the ordered fallback chain of cios-model, gemini, groq, openrouter, then local execution. Implementation must pass host gate verification and all scheduled tests before any merge. Existing modules such as paper_fitness.c, monte_carlo.c, and kernel/pareto.c supply reference patterns for deterministic numeric behavior. Fixed-point formats use explicit bit widths and saturation rules to eliminate overflow ambiguity during multi-objective fitness calculations. Validation occurs solely through paper backtest flows and walk-forward anchors. Changes remain additive and limited to the minimal set of functions required for regime detection and risk budgeting stubs. Every numeric routine receives coverage by the single existing test_vectors success case before wider integration.
