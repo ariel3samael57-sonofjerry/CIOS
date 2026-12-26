@@ -88,9 +88,13 @@ def landed(c, seconds: float) -> int:
     metadata writes (e.g. the 2026-12-02 traceability backfill touching
     877 specs) bump updated_at and blinded drought detection for ~24h.
     """
+    # JOIN jobs + exclude retired/superseded: a job retired after a
+    # false 'done' event (2026-12-26 retirements) is not landed work.
     return c.execute(
-        "SELECT COUNT(DISTINCT job_id) FROM events WHERE ts >= ? "
-        "AND (msg LIKE 'state=ready-for-pr%' OR msg LIKE 'state=done%')",
+        "SELECT COUNT(DISTINCT e.job_id) FROM events e "
+        "JOIN jobs j ON j.id=e.job_id "
+        "WHERE e.ts >= ? AND j.state NOT IN ('retired','superseded') "
+        "AND (e.msg LIKE 'state=ready-for-pr%' OR e.msg LIKE 'state=done%')",
         (time.time() - seconds,),
     ).fetchone()[0]
 
@@ -98,8 +102,9 @@ def landed(c, seconds: float) -> int:
 def last_landing_age_min(c):
     """Minutes since the most recent landing event, or None if none ever."""
     row = c.execute(
-        "SELECT MAX(ts) FROM events "
-        "WHERE (msg LIKE 'state=ready-for-pr%' OR msg LIKE 'state=done%')"
+        "SELECT MAX(e.ts) FROM events e JOIN jobs j ON j.id=e.job_id "
+        "WHERE j.state NOT IN ('retired','superseded') "
+        "AND (e.msg LIKE 'state=ready-for-pr%' OR e.msg LIKE 'state=done%')"
     ).fetchone()
     if not row or row[0] is None:
         return None

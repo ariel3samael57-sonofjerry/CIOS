@@ -1288,7 +1288,7 @@ def resume_batch(now=None, cfg=None, c=None, push_fn=None, gh_fn=None, limit=Non
             c.close()
 
 
-def merge_green(now=None, cfg=None, c=None, gh_fn=None):
+def merge_green(now=None, cfg=None, c=None, gh_fn=None, time_budget=480):
     """Squash-merge queued PRs whose Actions runs are green. No-op while held."""
     cfg = cfg or load_cfg()
     if is_held(now=now, cfg=cfg):
@@ -1326,7 +1326,10 @@ def merge_green(now=None, cfg=None, c=None, gh_fn=None):
             "SELECT * FROM ready_for_pr WHERE status='pr-opened' AND pr_number IS NOT NULL "
             "ORDER BY COALESCE(mergeable_checked_at,0) ASC, id DESC LIMIT 120"
         ).fetchall()
+        _merge_deadline = time.time() + int(time_budget)
         for row in rows:
+            if time.time() >= _merge_deadline:
+                break  # bounded sweep: wave must finish + log within scheduler timeout
             item = dict(row)
             # Quota conservation: a PR GitHub already called DIRTY
             # (conflicted) cannot merge until rebased/superseded.

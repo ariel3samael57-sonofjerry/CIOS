@@ -3,7 +3,9 @@
 
 States: pending, running, review, ready-for-pr, failed, blocked-needs-bigger-model, done,
         split, research-proposed, ask-Ariel (an M/L/XL parent that has been decomposed into S children;
-        it becomes done only when every child is done, i.e. merged).
+        it becomes done only when every child is done, i.e. merged),
+        retired, superseded (terminal, NOT landed: `cq retire <id> --reason ...` /
+        `cq supersede <id> --by <keeper-id>`; excluded from done/landed counts).
 """
 import argparse, json, os, sqlite3, sys, time, re
 from pathlib import Path
@@ -11,8 +13,13 @@ from pathlib import Path
 HOME = Path.home()
 QROOT = Path(os.environ.get("CIOS_QUEUE_ROOT", HOME / "cios/queue"))
 DB = QROOT / "queue.db"
-STATES = ["pending", "running", "review", "ready-for-pr", "failed", "blocked-needs-bigger-model", "done", "split", "research-proposed", "ask-Ariel", "needs-review", "merged-unproven"]
-KNOWN_STATES = set(STATES) | {"superseded"}  # valid at insert/export; superseded is set by supersede tooling, not set_state
+STATES = ["pending", "running", "review", "ready-for-pr", "failed", "blocked-needs-bigger-model", "done", "split", "research-proposed", "ask-Ariel", "needs-review", "merged-unproven", "retired", "superseded"]
+KNOWN_STATES = set(STATES)
+# Terminal non-landed states (2026-12-26): a retired/superseded job was
+# duplicate / superseded / already-existing / garbage -- it must never
+# count as done/landed anywhere, never be claimed, and never be
+# resurrected by retry/done/set_state. Only retire_job() enters them.
+RETIRED_STATES = ("retired", "superseded")
 SIZES = ["S", "M", "L", "XL"]
 TIERS = {"tiny": 0, "mid": 1, "large": 2}
 
@@ -93,13 +100,18 @@ def watchdog_metrics(c, now_ts=None):
         "unproven_done_7d": unproven_done_count(c, 7),
         "review_total": q("SELECT COUNT(*) FROM jobs WHERE state IN ('review','needs-review')"),
         "review_sla_breach_48h": q("SELECT COUNT(*) FROM jobs WHERE state IN ('review','needs-review') AND created_at<?", t - 48*3600),
-        "done_parents_open_children": q("SELECT COUNT(DISTINCT p.id) FROM jobs p JOIN jobs ch ON ch.parent_id=p.id WHERE p.state='done' AND ch.state!='done'"),
+        "done_parents_open_children": q("SELECT COUNT(DISTINCT p.id) FROM jobs p JOIN jobs ch ON ch.parent_id=p.id WHERE p.state='done' AND ch.state NOT IN ('done','retired','superseded')"),
+        "retired": q("SELECT COUNT(*) FROM jobs WHERE state='retired'"),
+        "superseded": q("SELECT COUNT(*) FROM jobs WHERE state='superseded'"),
     }
 
 def retry_job(c, jid, keep_model=False):
     """Rule 4: retry resets large->mid (re-derive; instant re-block otherwise)
     unless keep_model. Returns (old_model, new_model)."""
     row = get(c, jid)
+    if row and row.get("state") in RETIRED_STATES:
+        raise ValueError(f"#{jid} is {row['state']} (terminal, not landed); "
+                         "queue a new job instead of retrying it")
     old = (row or {}).get("min_model") or "tiny"
     new = old if keep_model or old != "large" else "mid"
     kw = {"attempts": 0, "next_try_at": 0}
@@ -126,7 +138,8 @@ CREATE TABLE IF NOT EXISTS jobs(
   deps TEXT DEFAULT '[]', spec TEXT DEFAULT '{}', paused INTEGER DEFAULT 0,
   attempts INTEGER DEFAULT 0, next_try_at REAL DEFAULT 0,
   branch TEXT, pr_url TEXT, pr_number INTEGER, log_dir TEXT, result TEXT,
-  created_at REAL, updated_at REAL, priority INTEGER DEFAULT 0);
+  created_at REAL, updated_at REAL, priority INTEGER DEFAULT 0,
+  retire_reason TEXT, superseded_by INTEGER);
 CREATE TABLE IF NOT EXISTS events(id INTEGER PRIMARY KEY, job_id INTEGER, ts REAL, msg TEXT);
 CREATE TABLE IF NOT EXISTS meta(k TEXT PRIMARY KEY, v TEXT);
 CREATE INDEX IF NOT EXISTS idx_jobs_claim ON jobs(state, paused, morder, parent_id, seq, id);
@@ -180,7 +193,22 @@ def db():
     c.execute("PRAGMA synchronous=NORMAL")
     c.row_factory = sqlite3.Row
     c.executescript(SCHEMA)
+    _migrate(c)
     return c
+
+
+def _migrate(c):
+    """Add retire_reason/superseded_by to pre-2026-12-26 DBs. Idempotent;
+    a concurrent connection winning the ALTER race is not an error."""
+    cols = {r[1] for r in c.execute("PRAGMA table_info(jobs)")}
+    for col, ddl in (("retire_reason", "ALTER TABLE jobs ADD COLUMN retire_reason TEXT"),
+                     ("superseded_by", "ALTER TABLE jobs ADD COLUMN superseded_by INTEGER")):
+        if col not in cols:
+            try:
+                c.execute(ddl)
+            except sqlite3.OperationalError as e:
+                if "duplicate column" not in str(e).lower():
+                    raise
 
 
 def slugify(s):
@@ -261,6 +289,19 @@ def add_job(c, title, size="S", min_model="tiny", kind="doc", milestone="M0", mo
         morder = min(int(morder or 0), _floor)
         if _floor == -15:
             priority = max(int(priority or 0), 1)
+    # Priority inheritance at birth (2026-12-26 item8): splitter children
+    # inherited morder but not the priority flag, leaving watchdog R4 to
+    # reflag after the fact. Inherit here so every child-creation path
+    # (apply_children, worker auto-debug split, follow-ups) is born right.
+    if parent_id:
+        try:
+            _par = c.execute("SELECT priority FROM jobs WHERE id=?",
+                             (parent_id,)).fetchone()
+            if _par is not None:
+                priority = max(int(priority or 0),
+                               int(row_get(_par, "priority", 0) or 0))
+        except Exception:
+            pass  # pre-priority-column DB; morder floor still applies
     t = now()
     cur = _write(c,
         "INSERT INTO jobs(parent_id,seq,milestone,morder,title,slug,size,min_model,kind,state,deps,spec,created_at,updated_at)"
@@ -369,6 +410,13 @@ def recurrence_count(c, title, spec, hours=72):
 
 def set_state(c, jid, state, **kw):
     assert state in STATES
+    if state in RETIRED_STATES:
+        raise ValueError("retired/superseded are entered only via retire_job() "
+                         "(cq retire / cq supersede), never set_state")
+    _cur = get(c, jid)
+    if _cur and _cur.get("state") in RETIRED_STATES:
+        raise ValueError(f"#{jid} is {_cur['state']} (terminal, not landed); "
+                         f"refusing set_state -> {state}")
     if state == "done":
         _row = get(c, jid)
         _res = kw.get("result", (_row or {}).get("result"))
@@ -460,8 +508,21 @@ def deps_done(c, row, skip_stuck=False):
         r = get(c, d)
         if r is None:
             return False
-        if r["state"] in ("done", "ready-for-pr", "merged-unproven"):
+        if r["state"] in ("done", "ready-for-pr", "merged-unproven", "retired"):
             continue
+        if r["state"] == "superseded":
+            # Satisfied only when the keeper's work is in (or there is no
+            # keeper recorded, legacy rows). Dependents are normally
+            # repointed to the keeper at supersede time; this covers deps
+            # created afterwards.
+            keeper = row_get(r, "superseded_by")
+            if not keeper:
+                continue
+            k = get(c, keeper)
+            if k and k["state"] in ("done", "ready-for-pr", "merged-unproven",
+                                    "retired", "superseded"):
+                continue
+            return False
         if skip_stuck and r["state"] in STUCK_DEP_STATES:
             # A stuck-state dep with a future next_try_at is a deliberate
             # park/gate (e.g. Borg gate 1878), not a stuck failure: never
@@ -493,12 +554,107 @@ def rollup(c):
             ch = children(c, p["id"])
             if not ch:
                 continue
-            if not all(x["state"] in LANDED for x in ch):
+            if not all(x["state"] in LANDED + RETIRED_STATES for x in ch):
+                continue
+            if not any(x["state"] in LANDED for x in ch):
+                # Every child retired/superseded: the parent did no landed
+                # work either -- retire it, never count it done.
+                retire_job(c, p["id"],
+                           "all children retired/superseded (rollup)")
+                changed = True
                 continue
             if p["kind"] == "code" and not any(
                     x["kind"] in IMPL_KINDS and x["state"] in LANDED for x in ch):
                 continue
             set_state(c, p["id"], "done", result="all children done (proof-gated rollup)"); changed = True
+
+
+def retire_job(c, jid, reason, superseded_by=None):
+    """Terminal non-landed transition (2026-12-26).
+
+    state='retired', or 'superseded' when superseded_by names the keeper
+    job that carries the work. Records retire_reason + superseded_by,
+    clears paused, and repoints dependents' deps from jid to the keeper
+    (supersede only; a plain retire satisfies deps as-is). Refuses a
+    running job (a lane owns it) and a missing/retired keeper. Correcting
+    a false 'done' is allowed: done -> retired removes it from every
+    done/landed count. Idempotent: re-retiring with the same outcome is
+    a no-op returning the current state. Returns the resulting state.
+    Caller owns the transaction (commit/rollback)."""
+    reason = str(reason or "").strip()
+    if not reason:
+        raise ValueError("retire/supersede requires a non-empty --reason")
+    row = get(c, jid)
+    if row is None:
+        raise ValueError(f"no job #{jid}")
+    state = "superseded" if superseded_by else "retired"
+    if row["state"] in RETIRED_STATES:
+        if row["state"] == state and \
+                (row_get(row, "superseded_by") or None) == (superseded_by or None):
+            return row["state"]  # idempotent no-op, no duplicate event
+        if row["state"] == "retired" and state == "superseded":
+            pass  # upgrade: keeper identified after plain retirement
+        else:
+            raise ValueError(f"#{jid} is already {row['state']} "
+                             f"(reason: {row_get(row, 'retire_reason')!r}); "
+                             "terminal states do not change")
+    if row["state"] == "running":
+        raise ValueError(f"#{jid} is running; retire it after the lane "
+                         "releases it (pause first if it must stop)")
+    if superseded_by:
+        if int(superseded_by) == int(jid):
+            raise ValueError("a job cannot supersede itself")
+        keeper = get(c, superseded_by)
+        if keeper is None:
+            raise ValueError(f"no keeper job #{superseded_by}")
+        if keeper["state"] in RETIRED_STATES:
+            raise ValueError(f"keeper #{superseded_by} is {keeper['state']}; "
+                             "supersede by the job that carries the work")
+    result = (f"superseded by #{superseded_by}: {reason}" if superseded_by
+              else f"retired: {reason}")
+    # Conditional UPDATE on the state we just read: if a lane claimed the
+    # job (pending -> running) in between, rowcount is 0 and nothing was
+    # retired under the lane.
+    cur = _write(c,
+        "UPDATE jobs SET state=?, retire_reason=?, superseded_by=?, "
+        "result=?, paused=0, updated_at=? WHERE id=? AND state=?",
+        (state, reason, superseded_by, result, now(), jid, row["state"]))
+    if cur.rowcount != 1:
+        raise ValueError(f"#{jid} changed state concurrently "
+                         f"(was {row['state']}); re-check and retry")
+    event(c, jid, f"state={state} superseded_by={superseded_by} "
+                  f"from={row['state']} reason={reason}")
+    if superseded_by:
+        _repoint_dependents(c, jid, int(superseded_by))
+    return state
+
+
+def _repoint_dependents(c, jid, keeper_id):
+    """Move deps on a superseded job to its keeper, so dependents wait
+    for the work that will actually land. Terminal dependents untouched."""
+    n = 0
+    for r in c.execute("SELECT id,state,deps FROM jobs WHERE deps LIKE ?",
+                       (f"%{jid}%",)).fetchall():
+        if r["id"] == jid or r["state"] in RETIRED_STATES + ("done",):
+            continue
+        try:
+            deps = json.loads(r["deps"] or "[]")
+        except Exception:
+            continue
+        if jid not in deps:
+            continue
+        new = []
+        for d in deps:
+            d = keeper_id if d == jid else d
+            if d == r["id"] or d in new:
+                continue  # never self-dep, never duplicate
+            new.append(d)
+        _write(c, "UPDATE jobs SET deps=?, updated_at=? WHERE id=?",
+               (json.dumps(new), now(), r["id"]))
+        event(c, r["id"], f"dep #{jid} superseded by #{keeper_id}; "
+                          "dep repointed to keeper")
+        n += 1
+    return n
 
 
 def meta_get(c, k, d=None):
@@ -591,7 +747,8 @@ def apply_children(c, plan_path):
             deps = list(pdeps)  # all children inherit parent deps (job 2157 intent)
             if dep_prev and prev:
                 deps.append(prev)
-            prev = add_job(c, title, "S", mm, kind, par["milestone"], par["morder"], pid, seq, deps, spec)
+            prev = add_job(c, title, "S", mm, kind, par["milestone"], par["morder"], pid, seq, deps, spec,
+                           priority=int(row_get(par, "priority", 0) or 0))
             made_ids.append((prev, kind))
             made += 1
         n_kids = len(kids)
@@ -607,7 +764,8 @@ def apply_children(c, plan_path):
                                "Acceptance: real logic in the target (no stubs, comment-only or "
                                "scaffolding diffs), tests that fail without the change, host gate + CI green.").strip()}
             add_job(c, "Implement: " + par["title"], "S", mm, "code", par["milestone"], par["morder"],
-                    pid, seq, list(pdeps) + design_ids, spec)
+                    pid, seq, list(pdeps) + design_ids, spec,
+                    priority=int(row_get(par, "priority", 0) or 0))
             made += 1
             n_kids += 1
         set_state(c, pid, "split", result=f"decomposed into {n_kids} S jobs")
@@ -658,6 +816,11 @@ def main(argv=None):
     sp.add_parser("status", help="queue status summary")
     d = sp.add_parser("done", help="mark done; ops/security/code need --proof or --waiver else merged-unproven"); d.add_argument("id", type=int)
     d.add_argument("--proof", default=""); d.add_argument("--waiver", default="")
+    rt = sp.add_parser("retire", help="terminal non-landed retirement (duplicate/garbage/already-existing); excluded from done/landed counts")
+    rt.add_argument("id", type=int); rt.add_argument("--reason", required=True)
+    su = sp.add_parser("supersede", help="terminal non-landed: this job's work is carried by keeper --by; dependents repoint to keeper")
+    su.add_argument("id", type=int); su.add_argument("--by", type=int, required=True)
+    su.add_argument("--reason", default="")
     sp.add_parser("next", help="show what the worker would try next")
     sp.add_parser("pr-status", help="ready/quarantine PR row counts (pr_hold)")
     pz = sp.add_parser("pr-reconcile-zombies",
@@ -686,7 +849,7 @@ def main(argv=None):
             if args.milestone: q += " AND milestone=?"; v.append(args.milestone)
             if args.top: q += " AND parent_id IS NULL"
             elif not (args.all or args.state or args.size or args.milestone):
-                q += " AND state NOT IN ('done')"
+                q += " AND state NOT IN ('done','retired','superseded')"
             q += " ORDER BY priority DESC,morder,COALESCE(parent_id,id),parent_id IS NOT NULL,seq,id"
             for row in c.execute(q, v):
                 print(fmt(row))
@@ -707,7 +870,10 @@ def main(argv=None):
             for e in c.execute("SELECT * FROM events WHERE job_id=? ORDER BY id DESC LIMIT 15", (args.id,)):
                 print(time.strftime("  %m-%d %H:%M ", time.localtime(e["ts"])) + e["msg"][:200])
         elif args.cmd == "retry":
-            _old, _new = retry_job(c, args.id, keep_model=args.keep_model)
+            try:
+                _old, _new = retry_job(c, args.id, keep_model=args.keep_model)
+            except ValueError as _e:
+                sys.exit(str(_e))
             print(f"#{args.id} -> pending" + (f" (min_model {_old} -> {_new})" if _old != _new else ""))
         elif args.cmd in ("pause", "resume"):
             val = 1 if args.cmd == "pause" else 0
@@ -716,11 +882,26 @@ def main(argv=None):
             else:
                 c.execute("UPDATE jobs SET paused=? WHERE id=? OR parent_id=?", (val, args.id, args.id))
                 event(c, args.id, args.cmd); print(f"#{args.id} {args.cmd}d (with its children)")
+        elif args.cmd in ("retire", "supersede"):
+            try:
+                if args.cmd == "retire":
+                    _st = retire_job(c, args.id, args.reason)
+                else:
+                    _st = retire_job(c, args.id,
+                                     args.reason or f"duplicate/superseded; keeper #{args.by} carries the work",
+                                     superseded_by=args.by)
+            except ValueError as _e:
+                sys.exit(str(_e))
+            rollup(c); print(f"#{args.id} -> {_st}")
         elif args.cmd == "done":
             _r = "marked done by hand"
             if args.proof: _r += f"; proof: {args.proof}"
             if args.waiver: _r += f"; waiver: {args.waiver}"
-            _st = set_state(c, args.id, "done", result=_r); rollup(c); print(f"#{args.id} -> {_st}")
+            try:
+                _st = set_state(c, args.id, "done", result=_r)
+            except ValueError as _e:
+                sys.exit(str(_e))
+            rollup(c); print(f"#{args.id} -> {_st}")
         elif args.cmd in ("counts", "status"):
             print("size  " + "".join(f"{s[:12]:>13}" for s in STATES) + "    total")
             for z in SIZES:
