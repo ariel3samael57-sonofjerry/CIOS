@@ -1,0 +1,12 @@
+[Unit]
+Description=CIOS  paper LP trial (MYST/USDC vs Base WETH/USDC)
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 /root/cios/uniswap-lp/paper_trial.py
+CPUQuota=20%
+MemoryMax=256M
+Nice=10
+StandardOutput=append:/root/cios/out/uniswap-lp-trial.log
+StandardError=append:/root/cios/out/uniswap-lp-trial.log

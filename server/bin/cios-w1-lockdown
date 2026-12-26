@@ -1,0 +1,92 @@
+#!/bin/bash
+# W1 SSH hardening for cios-worker-1 with a 10-minute auto-rollback.
+# Does NOT change authorized_keys.
+# Does NOT restrict port 22 to WireGuard-only: Muse's hatch key comes from
+# hundreds of rotating 87.81/104.29 addresses, and cios-centcomm has no
+# observed source IP. Public-IP key SSH must keep working.
+set -euo pipefail
+export TZ=America/New_York
+export PATH="/usr/sbin:/usr/bin:/bin"
+
+STAMP=$(date +%Y%m%d-%H%M%S)
+BAK="/root/cios/state/w1-lockdown-backup-$STAMP"
+mkdir -p "$BAK"
+cp -a /etc/ssh/sshd_config "$BAK/sshd_config"
+cp -a /etc/ufw/user.rules "$BAK/user.rules" 2>/dev/null || true
+cp -a /etc/ufw/user6.rules "$BAK/user6.rules" 2>/dev/null || true
+ufw status verbose > "$BAK/ufw-status-before.txt"
+sshd -T > "$BAK/sshd-T-before.txt"
+sha256sum /root/.ssh/authorized_keys > "$BAK/authorized_keys.sha256"
+# fingerprints only
+ssh-keygen -l -f /root/.ssh/authorized_keys > "$BAK/authorized_keys.fp" 2>/dev/null || true
+
+cat > "$BAK/rollback.sh" << 'RB'
+#!/bin/bash
+set -euo pipefail
+export TZ=America/New_York
+BAK_DIR="$(cd "$(dirname "$0")" && pwd)"
+logger -t cios-w1 "ROLLBACK starting from $BAK_DIR"
+cp -a "$BAK_DIR/sshd_config" /etc/ssh/sshd_config
+rm -f /etc/ssh/sshd_config.d/99-cios-w1.conf
+if [ -f "$BAK_DIR/user.rules" ]; then cp -a "$BAK_DIR/user.rules" /etc/ufw/user.rules; fi
+if [ -f "$BAK_DIR/user6.rules" ]; then cp -a "$BAK_DIR/user6.rules" /etc/ufw/user6.rules; fi
+ufw reload || true
+if sshd -t; then
+  systemctl reload ssh || systemctl reload sshd || systemctl reload ssh.service || true
+  logger -t cios-w1 "ROLLBACK sshd+ufw restored"
+else
+  logger -t cios-w1 "ROLLBACK sshd -t failed; left previous files in place as copied"
+fi
+echo "$(date '+%F %T %Z') W1 rollback applied" >> "$BAK_DIR/rollback.log"
+RB
+chmod 700 "$BAK/rollback.sh"
+
+# 10-minute auto-rollback unless cancelled
+systemctl reset-failed cios-w1-rollback.service cios-w1-rollback.timer 2>/dev/null || true
+systemctl stop cios-w1-rollback.timer cios-w1-rollback.service 2>/dev/null || true
+systemd-run --unit=cios-w1-rollback --on-active=10min --description="CIOS W1 sshd/ufw auto-rollback" "$BAK/rollback.sh"
+echo "$BAK" > /root/cios/state/w1-lockdown-latest-backup
+echo "ROLLBACK_UNIT=cios-w1-rollback.timer"
+echo "BACKUP=$BAK"
+date "+ROLLBACK_DEADLINE=%Y-%m-%d %H:%M:%S %Z" --date="+10 minutes"
+
+# Apply sshd drop-in and enable Include
+# Current Include line is commented; uncomment or append.
+if grep -qE '^#Include /etc/ssh/sshd_config.d/\*\.conf' /etc/ssh/sshd_config; then
+  sed -i 's|^#Include /etc/ssh/sshd_config.d/\*\.conf|Include /etc/ssh/sshd_config.d/*.conf|' /etc/ssh/sshd_config
+elif ! grep -qE '^Include /etc/ssh/sshd_config.d/' /etc/ssh/sshd_config; then
+  printf '\nInclude /etc/ssh/sshd_config.d/*.conf\n' >> /etc/ssh/sshd_config
+fi
+mkdir -p /etc/ssh/sshd_config.d
+cat > /etc/ssh/sshd_config.d/99-cios-w1.conf << 'CFG'
+# CIOS W1 lockdown (2026-11-25). Key-only root. authorized_keys is not touched.
+# Port 22 remains reachable (key-only + fail2ban); not narrowed to WireGuard
+# because admin keys arrive from rotating public IPs as well as 10.8.0.0/24.
+PasswordAuthentication no
+KbdInteractiveAuthentication no
+ChallengeResponseAuthentication no
+PermitEmptyPasswords no
+PermitRootLogin prohibit-password
+PubkeyAuthentication yes
+X11Forwarding no
+MaxAuthTries 4
+LoginGraceTime 30
+CFG
+chmod 644 /etc/ssh/sshd_config.d/99-cios-w1.conf
+
+# ufw: already deny in, allow 22/tcp and 51820/udp only. Re-assert, do not drop 22-from-anywhere.
+ufw default deny incoming
+ufw default allow outgoing
+ufw allow 22/tcp comment 'SSH key-only (W1; not WG-only)'
+ufw allow 51820/udp comment 'WireGuard (do not remove)'
+ufw --force enable
+ufw status verbose > "$BAK/ufw-status-after-apply.txt"
+
+if ! sshd -t; then
+  echo "sshd -t FAILED — running rollback now" >&2
+  "$BAK/rollback.sh"
+  exit 2
+fi
+systemctl reload ssh || systemctl reload sshd
+sshd -T > "$BAK/sshd-T-after.txt"
+echo "APPLY_OK"

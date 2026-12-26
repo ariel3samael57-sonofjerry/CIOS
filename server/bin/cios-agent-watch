@@ -1,0 +1,105 @@
+#!/usr/bin/env python3
+"""cios-agent proactive watch: speak up ONLY for genuinely important events.
+
+Reads existing watchers' state (queue-flow-watch.json, security-monitor.json,
+t4-auto-pack.json, bot paper stats, open-items.json). Dedupe + cooldowns in
+state/cios-agent/memory/watch-state.json. Quiet hours 23:00-07:00 ET except
+security. Sends via tg-notify. No secrets read or printed.
+Events: flow alert / landing drought, security alert, batch staged awaiting
+approval (new batch only), open item stale beyond its threshold, paper bot
+service down. One message per event per cooldown window.
+"""
+from __future__ import annotations
+import json, subprocess, sys
+from datetime import datetime, timedelta
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+ET = ZoneInfo("America/New_York")
+CIOS = Path("/root/cios")
+MEM = CIOS / "state/cios-agent/memory"
+WSTATE = MEM / "watch-state.json"
+TG = CIOS / "bin/tg-notify"
+
+def load(p, default=None):
+    try:
+        return json.loads(Path(p).read_text())
+    except Exception:
+        return default
+
+def send(text):
+    try:
+        subprocess.run([str(TG), "--kind", "alert"], input=text.encode(), capture_output=True, timeout=30)
+    except Exception:
+        pass
+
+def main():
+    now = datetime.now(ET)
+    quiet = now.hour >= 23 or now.hour < 7
+    state = load(WSTATE, {}) or {}
+    fired = state.get("fired", {})
+    def due(key, cooldown_h):
+        last = fired.get(key)
+        if not last:
+            return True
+        try:
+            return datetime.fromisoformat(last) + timedelta(hours=cooldown_h) <= now
+        except Exception:
+            return True
+    def fire(key, text, cooldown_h, security=False):
+        if quiet and not security:
+            return
+        if due(key, cooldown_h):
+            send(text)
+            fired[key] = now.isoformat()
+
+    # 1. Queue flow alert / landing drought (reuse queue-flow-watch)
+    flow = load(CIOS / "state/queue-flow-watch.json", {}) or {}
+    if flow.get("alert"):
+        fire("flow-alert", f"Queue flow alert: {flow.get('alert_reason','see queue-flow-watch')} (runnable {flow.get('runnable','?')}, landed 2h {flow.get('landed_2h','?')}).", 4)
+    elif flow.get("landed_2h") == 0 and (flow.get("runnable") or 0) > 0:
+        fire("landing-drought", f"Landing drought: 0 landed in 2h with {flow.get('runnable')} runnable. Worth a look.", 6)
+
+    # 2. Security monitor (reuse its state; alert only on fresh critical markers)
+    sec = load(CIOS / "state/security-monitor.json", {}) or {}
+    crit = sec.get("last_critical") or sec.get("critical_alert")
+    if crit:
+        fire("security", f"Security monitor: {str(crit)[:300]}", 2, security=True)
+
+    # 3. Batch staged awaiting approval (new batch number only)
+    pack = load(CIOS / "state/t4-auto-pack.json", {}) or {}
+    batch = pack.get("staged_batch")
+    if batch and state.get("last_batch") != batch:
+        fire(f"batch-{batch}", f"Colab batch {batch} staged ({pack.get('job_count','?')} jobs, transport {pack.get('transport','?')}). Awaiting your approval + account pick.", 24)
+        state["last_batch"] = batch
+
+    # 4. Paper bot services down
+    for svc in ("krakenbot-paper.service",):
+        try:
+            r = subprocess.run(["systemctl", "is-active", svc], capture_output=True, text=True, timeout=10)
+            if r.stdout.strip() != "active":
+                fire(f"svc-{svc}", f"{svc} is not active ({r.stdout.strip()}). Paper bot needs attention.", 2)
+        except Exception:
+            pass
+
+    # 5. Open items stale
+    items = load(MEM / "open-items.json", []) or []
+    for it in items:
+        try:
+            since = datetime.fromisoformat(str(it.get("since"))).replace(tzinfo=ET)
+            age_h = (now - since).total_seconds() / 3600
+            if age_h > float(it.get("stale_after_h", 48)):
+                fire(f"stale-{it.get('id')}", f"Still open ({int(age_h)}h): {it.get('title')} — {it.get('where','')}.", 48)
+        except Exception:
+            continue
+
+    state["fired"] = fired
+    state["last_run"] = now.isoformat()
+    try:
+        WSTATE.write_text(json.dumps(state, indent=1))
+    except OSError:
+        pass
+    return 0
+
+if __name__ == "__main__":
+    sys.exit(main())

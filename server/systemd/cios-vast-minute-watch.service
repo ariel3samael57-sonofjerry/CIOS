@@ -1,0 +1,10 @@
+[Unit]
+Description=CIOS Vast minute watch
+After=network.target
+[Service]
+ExecStart=/root/cios/bin/cios-vast-minute-watch
+Restart=always
+Nice=10
+MemoryMax=128M
+[Install]
+WantedBy=multi-user.target

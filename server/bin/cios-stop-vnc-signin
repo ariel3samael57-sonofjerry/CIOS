@@ -1,0 +1,67 @@
+#!/usr/bin/env python3
+"""Tear down the temporary localhost-only Ubuntu Google sign-in VNC session."""
+from __future__ import annotations
+import json
+import os
+import signal
+import sys
+import time
+from pathlib import Path
+
+STATE = Path(os.environ.get("CIOS_VNC_SIGNIN_STATE", "/root/cios/state/vnc-signin.json"))
+
+
+def _kill(pid: int, name: str) -> str:
+    if pid <= 1:
+        return f"skip {name}: invalid pid {pid}"
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return f"{name} pid {pid} already gone"
+    except PermissionError:
+        return f"{name} pid {pid}: permission denied"
+    try:
+        os.kill(pid, signal.SIGTERM)
+    except ProcessLookupError:
+        return f"{name} pid {pid} already gone"
+    except Exception as e:
+        return f"{name} pid {pid}: {e}"
+    for _ in range(20):
+        time.sleep(0.1)
+        try:
+            os.kill(pid, 0)
+        except ProcessLookupError:
+            return f"stopped {name} pid {pid}"
+    try:
+        os.kill(pid, signal.SIGKILL)
+        return f"killed {name} pid {pid}"
+    except ProcessLookupError:
+        return f"stopped {name} pid {pid}"
+
+
+def main() -> int:
+    if not STATE.is_file():
+        print(f"No sign-in session state at {STATE}")
+        return 0
+    try:
+        data = json.loads(STATE.read_text())
+    except Exception as e:
+        print(f"Could not read {STATE}: {e}")
+        return 1
+    # Stop in reverse start order
+    order = ["websockify", "x11vnc", "chromium", "xvfb"]
+    pids = data.get("pids") or {}
+    for name in order:
+        pid = pids.get(name)
+        if pid:
+            print(_kill(int(pid), name))
+    try:
+        STATE.unlink()
+    except Exception:
+        pass
+    print("localhost-only VNC sign-in session torn down.")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

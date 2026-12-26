@@ -1,0 +1,14 @@
+[Unit]
+Description=CIOS-7B stage6b teacher harvest + v1.1 finalize (resumable)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+ExecStart=/root/cios/agent-training/pipeline6b.sh
+Restart=on-failure
+RestartSec=60
+Nice=5
+
+[Install]
+WantedBy=multi-user.target

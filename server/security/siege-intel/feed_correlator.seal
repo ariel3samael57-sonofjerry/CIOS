@@ -1,0 +1,125 @@
+// SEAL SIEGE threat-feed correlator v0.1
+// Usage: sealc run feed_correlator.seal
+// Correlates public threat feeds (Spamhaus DROP, abuse.ch Feodo) against
+// sources observed in own telemetry (hostile auth sources + govban hits).
+// Emits MD (stdout) + siege-intel/v1 JSON
+// (cases/feed-latest/verdict.json). Public feeds only; propose-only.
+use "intel_lib.seal";
+
+fn run_cmd(cmd: String) -> Int {
+    let pid = process_spawn(cmd);
+    return process_wait(pid);
+}
+
+fn read_all(path: String) -> String {
+    if path_exists(path) == false { return ""; }
+    let f = file_open(path, "r");
+    let mut out = "";
+    let mut done = 0;
+    while done == 0 {
+        let chunk = file_read(f, 65536);
+        if str_len(chunk) == 0 { done = 1; }
+        out = out + chunk;
+    }
+    file_close(f);
+    return out;
+}
+
+fn looks_ipv4(s: String) -> Bool {
+    let p = str_split(s, ".");
+    if len(p) != 4 { return false; }
+    let b0 = str_byte(p[0], 0);
+    if b0 < 48 { return false; }
+    if b0 > 57 { return false; }
+    return true;
+}
+
+fn map_str(m: Any, k: String) -> String {
+    let v = map_get(m, k);
+    return v;
+}
+
+fn main() -> Unit {
+    let dir = "/root/cios/security/siege-intel/cases/feed-latest";
+    dir_create(dir);
+    run_cmd("date -u +%Y-%m-%dT%H:%M:%SZ > " + dir + "/ts.txt");
+    let rc_drop = run_cmd("timeout 30 curl -sL -A 'cios-siege-intel/1.0' 'https://www.spamhaus.org/drop/drop.txt' -o " + dir + "/drop.txt; test -s " + dir + "/drop.txt");
+    let rc_feodo = run_cmd("timeout 30 curl -sL -A 'cios-siege-intel/1.0' 'https://feodotracker.abuse.ch/downloads/ipblocklist.txt' -o " + dir + "/feodo.txt; test -s " + dir + "/feodo.txt");
+    run_cmd("grep -hE 'Failed password|Failed publickey|Invalid user|authentication failure' /var/log/auth.log | grep -oE 'from [0-9]+\\.[0-9]+\\.[0-9]+\\.[0-9]+' | cut -d' ' -f2 | sort -u > " + dir + "/observed.txt 2>/dev/null; grep -oE '\"src\": \"[0-9.]+\"' /root/cios/security/ban-hits.jsonl | grep -oE '[0-9]+\\.[0-9]+\\.[0-9]+\\.[0-9]+' | sort -u >> " + dir + "/observed.txt 2>/dev/null; sort -u " + dir + "/observed.txt -o " + dir + "/observed.txt; true");
+
+    let ts = str_trim(read_all(dir + "/ts.txt"));
+    let drop_text = read_all(dir + "/drop.txt");
+    let feodo_text = read_all(dir + "/feodo.txt");
+    let observed = read_all(dir + "/observed.txt");
+
+    // Bucket DROP entries by first octet: entries joined by ";" so
+    // per-IP matching stays far under the interpreter statement cap.
+    let mut drop_buckets = map_new();
+    let mut drop_count = 0;
+    for line in str_split(drop_text, "\n") {
+        let t = str_trim(line);
+        if str_len(t) > 0 {
+            if str_starts_with(t, ";") == false {
+                let first = str_split(t, " ")[0];
+                if str_contains(first, "/") {
+                    drop_count = drop_count + 1;
+                    let cp = str_split(first, "/");
+                    let bits = parse_int(cp[1]);
+                    let div = pow2(32 - bits);
+                    let netint = ipv4_int(cp[0]) / div;
+                    let octet = str_split(cp[0], ".")[0];
+                    let entry = str_format("{}", netint) + "|" + str_format("{}", div) + "|" + first;
+                    if map_has(drop_buckets, octet) {
+                        let prev = map_str(drop_buckets, octet);
+                        map_set(drop_buckets, octet, prev + ";" + entry);
+                    } else { map_set(drop_buckets, octet, entry); }
+                }
+            }
+        }
+    }
+    let mut feodo_ips = map_new();
+    for line in str_split(feodo_text, "\n") {
+        let t = str_trim(line);
+        if looks_ipv4(t) { map_set(feodo_ips, t, 1); }
+    }
+
+    let mut obs_count = 0;
+    let mut hits = vec_new(8);
+    let mut js_hits = "";
+    for line in str_split(observed, "\n") {
+        let ip = str_trim(line);
+        if looks_ipv4(ip) {
+            obs_count = obs_count + 1;
+            let mut hit_feed = "";
+            if map_has(feodo_ips, ip) { hit_feed = "feodo"; }
+            if str_len(hit_feed) == 0 {
+                let octet = str_split(ip, ".")[0];
+                if map_has(drop_buckets, octet) {
+                    let bucket = map_str(drop_buckets, octet);
+                    let ipint = ipv4_int(ip);
+                    for entry in str_split(bucket, ";") {
+                        let ep = str_split(entry, "|");
+                        if len(ep) >= 3 {
+                            if ipint / parse_int(ep[1]) == parse_int(ep[0]) { hit_feed = "spamhaus-drop:" + ep[2]; }
+                        }
+                    }
+                }
+            }
+            if str_len(hit_feed) > 0 {
+                vec_push(hits, ip + "|" + hit_feed);
+                if vec_len(hits) > 1 { js_hits = js_hits + ","; }
+                js_hits = js_hits + "{\"src\":\"" + ip + "\",\"feed\":\"" + json_escape(hit_feed) + "\"}";
+            }
+        }
+    }
+
+    print("# Threat-feed correlation — " + ts);
+    print("feeds: spamhaus_drop_entries=" + str_format("{}", drop_count) + " (rc=" + str_format("{}", rc_drop) + ") feodo_entries=" + str_format("{}", len(map_keys(feodo_ips))) + " (rc=" + str_format("{}", rc_feodo) + ")");
+    print("observed_sources=" + str_format("{}", obs_count) + " feed_hits=" + str_format("{}", vec_len(hits)));
+    for h in hits { print("- HIT " + h); }
+    let js = "{\"schema\":\"siege-intel/v1\",\"kind\":\"feed_correlation\",\"ts\":\"" + ts + "\",\"feeds\":{\"spamhaus_drop\":{\"entries\":" + str_format("{}", drop_count) + ",\"fetch_rc\":" + str_format("{}", rc_drop) + "},\"feodo\":{\"entries\":" + str_format("{}", len(map_keys(feodo_ips))) + ",\"fetch_rc\":" + str_format("{}", rc_feodo) + "}},\"observed_sources\":" + str_format("{}", obs_count) + ",\"hits\":[" + js_hits + "],\"dolphin_constructs\":[{\"name\":\"feed-hit-escalation\",\"rationale\":\"observed source on a public C2/drop feed raises campaign priority\",\"evidence_refs\":[\"hits\"]}]}";
+    let jf = file_open(dir + "/verdict.json", "w");
+    file_write(jf, js);
+    file_close(jf);
+    print("JSON " + js);
+}

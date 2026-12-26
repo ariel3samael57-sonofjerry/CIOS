@@ -1,0 +1,7 @@
+[Unit]
+Description=Daily CIOS threat feed refresh
+[Timer]
+OnCalendar=daily
+RandomizedDelaySec=1800
+[Install]
+WantedBy=timers.target

@@ -1,0 +1,7 @@
+[Unit]
+Description=Hourly gov-ban telemetry
+[Timer]
+OnCalendar=hourly
+Persistent=true
+[Install]
+WantedBy=timers.target

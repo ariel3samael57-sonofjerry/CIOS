@@ -1,0 +1,401 @@
+#!/usr/bin/env python3
+"""Send a short CIOS status or alert to Ariel's Telegram channel.
+
+Reads ~/.config/cios/telegram.env (mode 600). Never prints or logs the token.
+Redacts with cios-model.redact plus Telegram-token patterns, truncates to
+4000 characters, rate-limits to about 20 sends per hour, and fails quietly.
+
+Auto-discovers TELEGRAM_CHAT_ID from getUpdates if it is missing, preferring
+channel_post chat ids (typically starting with -100), then my_chat_member or
+chat_member updates for a channel. Private DMs are not used as the destination.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import re
+import sys
+import time
+import urllib.error
+import urllib.request
+from pathlib import Path
+
+ENV_PATH = Path.home() / ".config" / "cios" / "telegram.env"
+CIOS = Path(os.environ.get("CIOS") or str(Path.home() / "cios"))
+STATE = Path(os.environ.get("STATE") or str(CIOS / "state"))
+LOG = Path(os.environ.get("ADMIN_LOG") or str(CIOS / "out" / "admin" / "admin.log"))
+TG_LOG = CIOS / "out" / "admin" / "tg-notify.log"
+RATE_PATH = STATE / "tg-notify-rate.json"
+DEDUPE_PATH = STATE / "tg-notify-dedupe.json"
+MAX_CHARS = 4000
+RATE_MAX = 20
+RATE_WINDOW = 3600
+DEDUPE_COOLDOWN = 6 * 3600
+API = "https://api.telegram.org/bot"
+
+# Extra patterns on top of cios-model, so a raw token in a URL cannot leak.
+_EXTRA_REDACT = [
+    re.compile(r"https?://api\.telegram\.org/bot[^/\s]+"),
+    re.compile(r"\b\d{6,}:AA[A-Za-z0-9_-]{20,}"),
+    re.compile(r"(?i)TELEGRAM_BOT_TOKEN\s*=\s*\S+"),
+]
+
+
+def _log(msg: str) -> None:
+    line = time.strftime("%Y-%m-%d %H:%M:%S %Z") + " tg-notify: " + redact_text(str(msg))
+    try:
+        TG_LOG.parent.mkdir(parents=True, exist_ok=True)
+        with TG_LOG.open("a") as f:
+            f.write(line + "\n")
+    except Exception:
+        pass
+    try:
+        print(line, flush=True)
+    except Exception:
+        pass
+
+
+def load_env() -> dict:
+    vals = {}
+    if not ENV_PATH.is_file():
+        return vals
+    try:
+        for raw in ENV_PATH.read_text().splitlines():
+            line = raw.strip()
+            if not line or line.startswith("#") or "=" not in line:
+                continue
+            k, v = line.split("=", 1)
+            vals[k.strip()] = v.strip().strip("\"'")
+    except Exception:
+        return {}
+    return vals
+
+
+def save_env(vals: dict) -> None:
+    """Rewrite telegram.env with token + chat id. Mode 600. Never logs values."""
+    ENV_PATH.parent.mkdir(parents=True, exist_ok=True)
+    lines = []
+    token = vals.get("TELEGRAM_BOT_TOKEN") or ""
+    chat = vals.get("TELEGRAM_CHAT_ID")
+    if token:
+        lines.append("TELEGRAM_BOT_TOKEN=" + token)
+    if chat not in (None, ""):
+        lines.append("TELEGRAM_CHAT_ID=" + str(chat))
+    data = ("\n".join(lines) + "\n").encode()
+    tmp = ENV_PATH.with_name("telegram.env.tmp")
+    fd = os.open(str(tmp), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    try:
+        os.write(fd, data)
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+    os.chmod(tmp, 0o600)
+    os.replace(tmp, ENV_PATH)
+    os.chmod(ENV_PATH, 0o600)
+
+
+def _cios_redact(text: str) -> str:
+    try:
+        import importlib.machinery
+        import importlib.util
+
+        path = CIOS / "bin" / "cios-model"
+        loader = importlib.machinery.SourceFileLoader("cios_model_redact", str(path))
+        spec = importlib.util.spec_from_loader(loader.name, loader)
+        mod = importlib.util.module_from_spec(spec)
+        loader.exec_module(mod)
+        if callable(getattr(mod, "redact", None)):
+            return mod.redact(text)
+    except Exception:
+        pass
+    fallback = [
+        re.compile(r"(?i)(api[_-]?key|secret|password|token|authorization)\s*[=:]\s*\S+"),
+        re.compile(r"(?i)bearer\s+[a-z0-9._\-]+"),
+        re.compile(r"\b(ghp|gho|ghu|ghs|ghr|github_pat)_[A-Za-z0-9_]+"),
+        re.compile(r"\bsk-[A-Za-z0-9_\-]{10,}"),
+        re.compile(r"\bAIza[0-9A-Za-z\-_]{20,}"),
+        re.compile(r"\bxai-[A-Za-z0-9_\-]{10,}"),
+        re.compile(r"\bgsk_[A-Za-z0-9]{10,}"),
+        re.compile(r"\bek-[A-Za-z0-9_\-]{10,}"),
+        re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----.*?-----END [A-Z ]*PRIVATE KEY-----", re.S),
+        re.compile(r"-----BEGIN OPENSSH PRIVATE KEY-----.*?-----END [A-Z ]*PRIVATE KEY-----", re.S),
+        re.compile(r"(?i)(private[_ ]key|privkey)\s*[=:]\s*[0-9a-fA-F]{64}"),
+        re.compile(r"(?i)(0x)?[0-9a-fA-F]{64}\s+#?\s*(?:private|wif|secret)"),
+    ]
+    for rx in fallback:
+        text = rx.sub("[REDACTED]", text)
+    return text
+
+
+def redact_text(text: str, token: str | None = None) -> str:
+    if text is None:
+        return ""
+    text = str(text)
+    if token:
+        text = text.replace(token, "[REDACTED]")
+    text = _cios_redact(text)
+    for rx in _EXTRA_REDACT:
+        text = rx.sub("[REDACTED]", text)
+    return text
+
+
+def truncate(text: str, limit: int = MAX_CHARS) -> str:
+    text = text.strip()
+    if len(text) <= limit:
+        return text
+    return text[: limit - 1].rstrip() + "…"
+
+
+def _load_json(path: Path, default):
+    try:
+        return json.loads(path.read_text())
+    except Exception:
+        return default
+
+
+def _save_json(path: Path, obj) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(".tmp")
+    tmp.write_text(json.dumps(obj) + "\n")
+    os.chmod(tmp, 0o600)
+    os.replace(tmp, path)
+
+
+def under_rate_limit() -> bool:
+    now = time.time()
+    rec = _load_json(RATE_PATH, {"sends": []})
+    sends = [float(t) for t in rec.get("sends") or [] if now - float(t) < RATE_WINDOW]
+    rec["sends"] = sends
+    _save_json(RATE_PATH, rec)
+    return len(sends) < RATE_MAX
+
+
+def record_send() -> None:
+    now = time.time()
+    rec = _load_json(RATE_PATH, {"sends": []})
+    sends = [float(t) for t in rec.get("sends") or [] if now - float(t) < RATE_WINDOW]
+    sends.append(now)
+    rec["sends"] = sends
+    _save_json(RATE_PATH, rec)
+
+
+def dedupe_ok(key: str | None) -> bool:
+    if not key:
+        return True
+    now = time.time()
+    rec = _load_json(DEDUPE_PATH, {})
+    # drop stale keys
+    rec = {k: float(v) for k, v in rec.items() if now - float(v) < DEDUPE_COOLDOWN * 4}
+    last = rec.get(key)
+    _save_json(DEDUPE_PATH, rec)
+    if last is not None and now - last < DEDUPE_COOLDOWN:
+        return False
+    return True
+
+
+def record_dedupe(key: str | None) -> None:
+    if not key:
+        return
+    rec = _load_json(DEDUPE_PATH, {})
+    rec[key] = time.time()
+    _save_json(DEDUPE_PATH, rec)
+
+
+def api_json(token: str, method: str, payload: dict | None = None, query: str = "") -> dict:
+    url = API + token + "/" + method
+    if query:
+        url += "?" + query
+    body = None
+    headers = {}
+    if payload is not None:
+        body = json.dumps(payload).encode()
+        headers["Content-Type"] = "application/json"
+    req = urllib.request.Request(url, data=body, headers=headers, method="POST" if body else "GET")
+    try:
+        with urllib.request.urlopen(req, timeout=25) as r:
+            return json.load(r)
+    except urllib.error.HTTPError as e:
+        try:
+            data = json.loads(e.read().decode("utf-8", "replace"))
+        except Exception:
+            data = {"ok": False, "error": type(e).__name__, "status": e.code}
+        return data
+    except Exception as e:
+        return {"ok": False, "error": type(e).__name__}
+
+
+def _chat_from(obj: dict | None) -> dict | None:
+    if not obj:
+        return None
+    chat = obj.get("chat") if isinstance(obj, dict) else None
+    if not isinstance(chat, dict) or chat.get("id") is None:
+        return None
+    return {
+        "id": chat.get("id"),
+        "type": chat.get("type"),
+        "title": chat.get("title"),
+        "username": chat.get("username"),
+    }
+
+
+def discover_channel(token: str) -> dict | None:
+    """Prefer channel_post chat ids, then channel membership updates."""
+    data = api_json(token, "getUpdates", query="timeout=0")
+    if not data.get("ok"):
+        _log("getUpdates failed: " + redact_text(str(data.get("description") or data.get("error") or "unknown"), token))
+        return None
+    posts = []
+    members = []
+    for u in data.get("result") or []:
+        if not isinstance(u, dict):
+            continue
+        chat = _chat_from(u.get("channel_post") or u.get("edited_channel_post"))
+        if chat and (chat.get("type") == "channel" or str(chat.get("id")).startswith("-100")):
+            posts.append(chat)
+        mcm = u.get("my_chat_member") or u.get("chat_member")
+        chat = _chat_from(mcm)
+        if chat and chat.get("type") == "channel":
+            members.append(chat)
+    if posts:
+        return posts[-1]
+    if members:
+        return members[-1]
+    return None
+
+
+def resolve_chat_id(vals: dict, token: str) -> str | None:
+    existing = str(vals.get("TELEGRAM_CHAT_ID") or "").strip()
+    if existing:
+        return existing
+    found = discover_channel(token)
+    if not found:
+        return None
+    chat_id = str(found["id"])
+    vals["TELEGRAM_CHAT_ID"] = chat_id
+    try:
+        save_env(vals)
+        _log("saved channel chat id from %s (%s)" % (
+            "channel_post" if True else "discover",
+            found.get("title") or "channel",
+        ))
+    except Exception:
+        _log("failed to persist chat id")
+    return chat_id
+
+
+def send_message(token: str, chat_id: str, text: str) -> tuple[bool, str]:
+    """Send with up to 3 tries on transient errors (URLError, timeout, 429, 5xx). Fix 2026-11-28."""
+    desc = "send failed"
+    for attempt in range(3):
+        data = api_json(token, "sendMessage", payload={
+            "chat_id": chat_id,
+            "text": text,
+            "disable_web_page_preview": True,
+        })
+        if data.get("ok"):
+            return True, "sent" if attempt == 0 else "sent after retry %d" % attempt
+        desc = redact_text(str(data.get("description") or data.get("error") or "send failed"), token)
+        code = data.get("error_code") or data.get("status")
+        err = str(data.get("error") or "")
+        transient = (isinstance(code, int) and (code == 429 or code >= 500)) or (
+            not code and err in ("URLError", "TimeoutError", "timeout", "ConnectionResetError",
+                                 "RemoteDisconnected", "SSLError", "gaierror"))
+        if not transient or attempt == 2:
+            break
+        wait = (data.get("parameters") or {}).get("retry_after") or (4, 12)[attempt]
+        time.sleep(min(int(wait), 30))
+    return False, desc
+
+
+def main(argv: list[str] | None = None) -> int:
+    os.environ.setdefault("TZ", "America/New_York")
+    if hasattr(time, "tzset"):
+        time.tzset()
+
+    p = argparse.ArgumentParser(description="Send a short CIOS message to the Telegram reporting channel.")
+    p.add_argument("message", nargs="?", help="Message text. If omitted, stdin is read.")
+    p.add_argument("--kind", default="info", help="report, daily, alert, or test.")
+    p.add_argument("--dedupe", metavar="KEY", help="Skip if this key was sent within 6 hours.")
+    p.add_argument("--discover", action="store_true", help="Discover and save the channel chat id, then exit.")
+    p.add_argument("--force", action="store_true", help="Bypass the rest-hours shield (digest + breakthrough sends).")
+    args = p.parse_args(argv)
+
+    try:
+        vals = load_env()
+        token = vals.get("TELEGRAM_BOT_TOKEN") or ""
+        if not token:
+            _log("skip: no TELEGRAM_BOT_TOKEN in env file")
+            return 0
+
+        chat = None
+        if args.discover:
+            found = discover_channel(token)
+            if not found:
+                _log("no channel_post or channel membership yet; add the bot as channel admin and post in the channel")
+                return 0
+            vals["TELEGRAM_CHAT_ID"] = str(found["id"])
+            save_env(vals)
+            _log("discovered channel %s id_prefix=%s" % (
+                found.get("title") or found.get("type") or "channel",
+                str(found["id"])[:4],
+            ))
+            return 0
+
+        if args.dedupe and not dedupe_ok(args.dedupe):
+            _log("skip: deduped kind=%s" % args.kind)
+            return 0
+        if not under_rate_limit():
+            _log("skip: rate limit 20/hour")
+            return 0
+
+        chat = resolve_chat_id(vals, token)
+        if not chat:
+            _log("skip: no channel chat id; add the bot as channel admin and post in the channel")
+            return 0
+
+        if args.message is not None:
+            raw = args.message
+        else:
+            raw = sys.stdin.read()
+        text = truncate(redact_text(raw or "", token))
+        if not text:
+            _log("skip: empty message")
+            return 0
+
+        # Rest-hours shield (Adam 2026-12-03): hold non-urgent sends during
+        # the rest window; urgent security alerts break through.
+        if not args.force:
+            try:
+                import importlib.machinery as _m
+                import importlib.util as _u
+                _ld = _m.SourceFileLoader("rest_shield_mod", str(CIOS / "bin" / "rest_shield.py"))
+                _sp = _u.spec_from_loader(_ld.name, _ld)
+                _sh = _u.module_from_spec(_sp)
+                _ld.exec_module(_sh)
+                _hold, _cat = _sh.should_hold(text, args.kind)
+                if _hold:
+                    _sh.hold_item("tg-notify", args.kind, text)
+                    _log("held by rest shield kind=%s" % args.kind)
+                    return 0
+                if _cat:
+                    _log("rest shield breakthrough category=%s" % _cat)
+            except Exception as _e:
+                _log("rest shield check failed (sending anyway): " + type(_e).__name__)
+
+        ok, detail = send_message(token, chat, text)
+        if ok:
+            record_send()
+            if args.dedupe:
+                record_dedupe(args.dedupe)
+            _log("sent kind=%s chars=%d" % (args.kind, len(text)))
+            return 0
+        _log("send failed: " + detail)
+        return 1
+    except Exception as e:
+        _log("error: " + type(e).__name__)
+        return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

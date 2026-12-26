@@ -1,0 +1,10 @@
+[Unit]
+Description=Run CIOS  paper LP trial hourly
+
+[Timer]
+OnCalendar=hourly
+Persistent=true
+RandomizedDelaySec=180
+
+[Install]
+WantedBy=timers.target

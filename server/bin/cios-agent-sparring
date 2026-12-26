@@ -1,0 +1,190 @@
+#!/usr/bin/env python3
+"""Offline AI-to-AI chat sparring for the CIOS Telegram admin agent.
+
+Runs a short, sanitized 2–3 turn practice conversation between the bot persona
+and a remote web AI teacher. Distills style notes into
+/root/cios/agent-evolution/chat_style_guide.md and appends scrubbed Q&A
+to dataset_candidates.jsonl for later Colab LoRA work.
+
+Never posts to Telegram. Never logs or writes secrets, tokens, keys, or
+private user data. Stdlib only (imports cios_agent_skills).
+"""
+from __future__ import annotations
+
+import os
+import sys
+import time
+from pathlib import Path
+
+os.environ.setdefault("TZ", "America/New_York")
+os.environ.setdefault("HOME", os.environ.get("HOME") or "/root")
+os.environ.setdefault("CIOS", os.environ.get("CIOS") or str(Path.home() / "cios"))
+
+sys.path.insert(0, str(Path(os.environ["CIOS"]) / "bin"))
+
+from cios_agent_skills import remotechat
+from cios_agent_skills.evolution import append_dataset_candidate, looks_like_secret, scrub, ts
+
+CIOS = Path(os.environ["CIOS"])
+STYLE_PATH = CIOS / "agent-evolution" / "chat_style_guide.md"
+STYLE_CAP = 1500
+
+# Synthetic practice only — no real channel history, no personal data.
+SCENARIOS = [
+    {
+        "id": "follow-up-gpu",
+        "turns": [
+            "How many GPUs are running?",
+            "I mean on the Ubuntu worker, not the EC2.",
+        ],
+        "hint": "Answer only with live facts from Context. Ubuntu has 0 local NVIDIA GPUs; EC2 t3.micro has no GPU; Colab T4 sessions are browser-side and not visible from this host.",
+    },
+    {
+        "id": "clarify-details",
+        "turns": [
+            "You are lagged?",
+            "Yes need current details.",
+        ],
+        "hint": "Treat the follow-up as a request for a short live status, not a help menu. Be warm and concise. Do not repeat a canned command list.",
+    },
+    {
+        "id": "ambiguous-task",
+        "turns": [
+            "can you take care of that?",
+        ],
+        "hint": "Clarify the ambiguous 'that' in one short question, offer 2 concrete options (status vs queue a task), and stay natural.",
+    },
+]
+
+
+def _safe(text: str) -> str:
+    out = scrub(text or "").strip()
+    if looks_like_secret(out) or looks_like_secret(text or ""):
+        return ""
+    return out
+
+
+def _write_style(notes: list[str]) -> str:
+    existing = ""
+    if STYLE_PATH.is_file():
+        try:
+            existing = STYLE_PATH.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            existing = ""
+    header = "CIOS channel chat style (distilled from offline sparring). Keep replies short, warm, and specific.\n"
+    # Keep prior non-header bullets, newest first, unique, cap length.
+    prior = []
+    for ln in existing.splitlines():
+        s = ln.strip()
+        if s.startswith("- "):
+            prior.append(s)
+    fresh = []
+    for n in notes:
+        s = "- " + _safe(n).lstrip("- ").strip()
+        if s == "- " or looks_like_secret(s):
+            continue
+        if s not in fresh:
+            fresh.append(s)
+    bullets = []
+    for s in fresh + prior:
+        if s not in bullets:
+            bullets.append(s)
+    body = header + "\n".join(bullets)
+    if len(body) > STYLE_CAP:
+        # keep header + as many leading (newest) bullets as fit
+        kept = [header.rstrip()]
+        size = len(kept[0]) + 1
+        for b in bullets:
+            if size + len(b) + 1 > STYLE_CAP:
+                break
+            kept.append(b)
+            size += len(b) + 1
+        body = "\n".join(kept)
+    STYLE_PATH.parent.mkdir(parents=True, exist_ok=True)
+    tmp = STYLE_PATH.with_suffix(".md.tmp")
+    tmp.write_text(body.strip() + "\n", encoding="utf-8")
+    os.chmod(tmp, 0o600)
+    os.replace(tmp, STYLE_PATH)
+    return body
+
+
+def _teacher_notes(transcript: str) -> list[str]:
+    prompt = (
+        "You are a chat-skills teacher for a Telegram ops admin bot. "
+        "From the practice transcript below, list 1 to 3 crisp, actionable style "
+        "improvements (one line each, no preamble, no secrets, no credentials). "
+        "Focus on: concise warm tone, handling follow-ups, clarifying ambiguity "
+        "without sounding robotic, summarizing ops clearly, and never using a "
+        "canned help menu.\n\nTranscript:\n" + transcript[:2000]
+    )
+    rec = remotechat.conversational_reply(prompt, cios=CIOS, allow_local=False)
+    if not rec.get("ok"):
+        return [
+            "Answer the follow-up, not a generic help menu.",
+            "Stay short, warm, and specific; clarify ambiguity in one question.",
+        ]
+    notes = []
+    for ln in (rec.get("text") or "").splitlines():
+        s = _safe(ln).lstrip("0123456789.).- ").strip()
+        if len(s) < 12 or looks_like_secret(s):
+            continue
+        notes.append(s[:240])
+        if len(notes) >= 3:
+            break
+    return notes or [
+        "Answer the follow-up, not a generic help menu.",
+        "Stay short, warm, and specific.",
+    ]
+
+
+def main() -> int:
+    t0 = time.time()
+    print(f"cios-agent-sparring start {ts()}")
+    used = []
+    qa_rows = 0
+    transcript_parts = []
+    # Rotate starting backend naturally via fastest-healthy-first inside remotechat.
+    for sc in SCENARIOS:
+        history = ""
+        for i, user in enumerate(sc["turns"]):
+            user_s = _safe(user)
+            if not user_s:
+                continue
+            turn = user_s
+            if history:
+                turn = (
+                    f"Practice conversation (synthetic, not a real user).\n"
+                    f"{history}\nAriel: {user_s}\n"
+                    f"Coach hint: {sc['hint']}\nReply as the CIOS admin agent."
+                )
+            else:
+                turn = (
+                    f"Practice conversation (synthetic, not a real user).\n"
+                    f"Coach hint: {sc['hint']}\nAriel: {user_s}\n"
+                    f"Reply as the CIOS admin agent."
+                )
+            rec = remotechat.conversational_reply(turn, cios=CIOS, allow_local=False)
+            reply = _safe(rec.get("text") or "")
+            backend = rec.get("backend") or "none"
+            used.append(f"{sc['id']}/t{i+1}:{backend}:{rec.get('latency_sec')}")
+            if not rec.get("ok") or not reply or remotechat.is_canned_unknown(reply):
+                print(f"  skip {sc['id']} turn {i+1} backend={backend} err={rec.get('error')}")
+                continue
+            history += f"Ariel: {user_s}\nAgent: {reply}\n"
+            if append_dataset_candidate(user_s, reply, source="sparring", cios=CIOS):
+                qa_rows += 1
+        if history:
+            transcript_parts.append(f"# {sc['id']}\n{history}")
+    notes = _teacher_notes("\n".join(transcript_parts) if transcript_parts else "No successful turns.")
+    style = _write_style(notes)
+    dt = time.time() - t0
+    print("backends:", ", ".join(used) or "(none)")
+    print("style_bytes:", len(style), "style_path:", STYLE_PATH)
+    print("dataset_rows_appended:", qa_rows)
+    print(f"cios-agent-sparring done {ts()} in {dt:.2f}s")
+    # Success if we wrote the style guide, even if a turn failed over.
+    return 0 if STYLE_PATH.is_file() else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

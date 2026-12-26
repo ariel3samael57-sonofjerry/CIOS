@@ -1,0 +1,373 @@
+#!/usr/bin/env python3
+"""Queue-flow monitor: watch the planner formula, keep work flowing 24/7.
+
+Runs every 2h at :45 ET (after the planner's :30 run). Measures runnable
+work, jobs landed, the roadmap backlog, and the last planner run. If runnable
+is 0 it runs the planner live once (flock-protected) to refill; if runnable
+is STILL 0 afterwards it raises an alert in the state file. It never changes
+the planner formula (thresholds, caps, room math) — it records the data so
+tuning is done deliberately.
+
+Usage: queue-flow-watch [--dry-run]   # dry-run: measure + log only, no planner run
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import re
+import subprocess
+import sys
+import time
+from datetime import datetime
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+ET = ZoneInfo("America/New_York")
+CIOS = Path(os.environ.get("CIOS", "/root/cios"))
+Q = CIOS / "queue"
+STATE = CIOS / "state" / "queue-flow-watch.json"
+LOG = CIOS / "out" / "cios-queue" / "queue-flow-watch.log"
+PLANNER = CIOS / "bin" / "queue-planner"
+PLANNER_LOG = CIOS / "out" / "cios-queue" / "planner.log"
+
+sys.path.insert(0, str(Q))
+import cq  # noqa: E402
+
+
+def now_et() -> datetime:
+    return datetime.now(ET)
+
+
+def _stdout_is_log() -> bool:
+    """True when cron already redirects stdout into the watch log."""
+    try:
+        a, b = os.fstat(sys.stdout.fileno()), os.stat(LOG)
+        return (a.st_dev, a.st_ino) == (b.st_dev, b.st_ino)
+    except Exception:
+        return False
+
+
+def log(msg: str) -> None:
+    # Avoid double lines: written here AND via cron's >> redirect (same fix
+    # as queue-planner 2026-11-17).
+    line = now_et().strftime("%Y-%m-%d %H:%M:%S %Z ") + msg
+    LOG.parent.mkdir(parents=True, exist_ok=True)
+    if not _stdout_is_log():
+        with LOG.open("a") as f:
+            f.write(line + "\n")
+    print(line, flush=True)
+
+
+def runnable_count(c) -> int:
+    """Mirror worker.ready_jobs at tier='large' (covers all min_model ranks):
+    pending + unpaused + next_try_at due + deps done/ready-for-pr, skipping
+    ask-Ariel and kbot-selfdev. Reuses cq.is_ask_ariel / cq.deps_done."""
+    now = time.time()
+    rows = c.execute(
+        "SELECT * FROM jobs WHERE state='pending' AND paused=0 "
+        "AND (next_try_at IS NULL OR next_try_at<=?)",
+        (now,),
+    ).fetchall()
+    n = 0
+    for r in rows:
+        if cq.is_ask_ariel(r):
+            continue
+        if (r["kind"] or "") == "kbot-selfdev":
+            continue
+        if not cq.deps_done(c, r):
+            continue
+        n += 1
+    return n
+
+
+def landed(c, seconds: float) -> int:
+    """Jobs that reached done or ready-for-pr in the last `seconds`.
+
+    Counted from state-transition events, not jobs.updated_at: bulk
+    metadata writes (e.g. the 2026-12-02 traceability backfill touching
+    877 specs) bump updated_at and blinded drought detection for ~24h.
+    """
+    return c.execute(
+        "SELECT COUNT(DISTINCT job_id) FROM events WHERE ts >= ? "
+        "AND (msg LIKE 'state=ready-for-pr%' OR msg LIKE 'state=done%')",
+        (time.time() - seconds,),
+    ).fetchone()[0]
+
+
+def last_landing_age_min(c):
+    """Minutes since the most recent landing event, or None if none ever."""
+    row = c.execute(
+        "SELECT MAX(ts) FROM events "
+        "WHERE (msg LIKE 'state=ready-for-pr%' OR msg LIKE 'state=done%')"
+    ).fetchone()
+    if not row or row[0] is None:
+        return None
+    return round((time.time() - row[0]) / 60, 1)
+
+
+def queue_paused(c) -> bool:
+    try:
+        row = c.execute("SELECT value FROM meta WHERE key='paused'").fetchone()
+        return bool(row and str(row[0]) == "1")
+    except Exception:
+        return False
+
+
+def last_planner_run():
+    """(timestamp string, epoch or None) of the last planner metric line."""
+    try:
+        lines = PLANNER_LOG.read_text(errors="replace").splitlines()
+    except Exception:
+        return None, None
+    for ln in reversed(lines):
+        if "throughput" in ln or "planner done" in ln:
+            m = re.match(r"(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2})", ln)
+            if m:
+                ts = m.group(1)
+                try:
+                    dt = datetime.strptime(ts, "%Y-%m-%d %H:%M:%S").replace(tzinfo=ET)
+                    return ts + " EST", dt.timestamp()
+                except Exception:
+                    return ts, None
+            return ln[:40], None
+    return None, None
+
+
+def planner_thresholds() -> dict:
+    """Read the formula being monitored straight from the planner source."""
+    try:
+        src = PLANNER.read_text(errors="replace")
+    except Exception:
+        return {}
+    out: dict = {}
+    m = re.search(r"unused < (\d+)", src)
+    if m:
+        out["expansion_unused_lt"] = int(m.group(1))
+    m = re.search(r"MAX_NEW_PER_DAY\s*=\s*(\d+)", src)
+    if m:
+        out["max_new_per_day"] = int(m.group(1))
+    for ln in src.splitlines():
+        s = ln.strip()
+        if s.startswith("refill ="):
+            out["refill_rule"] = s
+        if s.startswith("room ="):
+            out["room_rule"] = s
+    return out
+
+
+def unused_backlog(c):
+    """Number of unused roadmap bullets the planner can enqueue from.
+    Reuses the planner's own unused_roadmap_items_list; None on failure."""
+    try:
+        from importlib.machinery import SourceFileLoader
+        qp = SourceFileLoader("qp_watch", str(PLANNER)).load_module()
+        existing = qp.existing_titles(c)
+        return len(qp.unused_roadmap_items_list(c, existing))
+    except Exception as e:
+        log(f"backlog read failed: {type(e).__name__}: {e}")
+        return None
+
+
+def run_planner_live():
+    """Run the planner once (live, not dry-run). It takes a flock, so this is
+    safe if the cron planner is already running. Returns (rc, enqueued, out)."""
+    try:
+        p = subprocess.run([str(PLANNER)], capture_output=True, text=True, timeout=1200)
+        out = (p.stdout or "") + (p.stderr or "")
+        m = re.search(r"enqueued (\d+) jobs", out)
+        enq = int(m.group(1)) if m else None
+        return p.returncode, enq, out
+    except subprocess.TimeoutExpired:
+        return -1, None, "TIMEOUT"
+    except Exception as e:
+        return -2, None, f"{type(e).__name__}: {e}"
+
+
+def measure(c) -> dict:
+    now = time.time()
+    pending = c.execute("SELECT COUNT(*) FROM jobs WHERE state='pending'").fetchone()[0]
+    pending_unpaused = c.execute(
+        "SELECT COUNT(*) FROM jobs WHERE state='pending' AND paused=0"
+    ).fetchone()[0]
+    runnable = runnable_count(c)
+    l2 = landed(c, 2 * 3600)
+    l6 = landed(c, 6 * 3600)
+    l24 = landed(c, 24 * 3600)
+    l45 = landed(c, 45 * 60)
+    landing_age = last_landing_age_min(c)
+    paused = queue_paused(c)
+    # Review queue surfacing (#17285, C4): was invisible to flow-watch.
+    # SLA age = created_at (updated_at is bumped hourly by conflict re-checks).
+    _rv = c.execute("SELECT id,state,kind,title,pr_number,result,created_at FROM jobs "
+                    "WHERE state IN ('review','needs-review') ORDER BY created_at").fetchall()
+    review_queue = {
+        "count": len(_rv),
+        "needs_review": sum(1 for r in _rv if r["state"] == "needs-review"),
+        "conflicted": sum(1 for r in _rv if "conflicted" in (r["result"] or "")),
+        "oldest_age_h": round((now - _rv[0]["created_at"]) / 3600, 1) if _rv else None,
+        "sla_breach_48h": sum(1 for r in _rv if now - r["created_at"] > 48 * 3600),
+        "triage_oldest": [{"id": r["id"], "state": r["state"], "kind": r["kind"],
+                           "pr": r["pr_number"], "age_h": round((now - r["created_at"]) / 3600, 1),
+                           "title": (r["title"] or "")[:90]} for r in _rv[:20]],
+    }
+    try:
+        _tp = CIOS / "state" / "review-triage.json"
+        _tp.write_text(json.dumps({"updated": now, **review_queue,
+            "all": [{"id": r["id"], "state": r["state"], "kind": r["kind"], "pr": r["pr_number"],
+                     "age_h": round((now - r["created_at"]) / 3600, 1),
+                     "title": (r["title"] or "")[:120]} for r in _rv]}, indent=1) + "\n")
+    except Exception:
+        pass
+    last_ts, last_epoch = last_planner_run()
+    age_min = round((now - last_epoch) / 60, 1) if last_epoch else None
+    return {
+        "ts": now_et().strftime("%Y-%m-%d %H:%M:%S %Z"),
+        "runnable": runnable,
+        "pending": pending,
+        "pending_unpaused": pending_unpaused,
+        "landed_2h": l2,
+        "landed_6h": l6,
+        "landed_24h": l24,
+        "landed_45m": l45,
+        "last_landing_age_min": landing_age,
+        "queue_paused": paused,
+        "last_planner_run": last_ts,
+        "last_planner_run_age_min": age_min,
+        "unused_roadmap": unused_backlog(c),
+        "thresholds": planner_thresholds(),
+        "review_queue": review_queue,
+        "merged_unproven": c.execute(
+            "SELECT COUNT(*) FROM jobs WHERE state='merged-unproven'").fetchone()[0],
+    }
+
+
+def main(argv=None) -> int:
+    ap = argparse.ArgumentParser(description="Queue-flow monitor")
+    ap.add_argument("--dry-run", action="store_true",
+                    help="measure + log only; do not run the planner")
+    args = ap.parse_args(argv)
+    c = cq.db()
+    m = measure(c)
+    m["alert"] = False
+    m["alert_reason"] = ""
+    m["warnings"] = []
+    m["corrective"] = None
+    # Never-again watchdog (2026-12-26): decision-rule invariants.
+    try:
+        m["watchdog"] = cq.watchdog_metrics(c)
+        m["blocked_candidates"] = cq.blocked_report(c, threshold_hours=24)[:20]
+        _w = m["watchdog"]
+        if _w["format_failure_escalations"] > 0:
+            m["alert"] = True
+            m["alert_reason"] = (f"INVARIANT VIOLATED: {_w['format_failure_escalations']} format-failure "
+                                 "tier escalations (must stay 0) - queue decision logic regressed")
+        if _w["blocked_zero_attempts"] > 0:
+            m["warnings"].append(f"{_w['blocked_zero_attempts']} blocked jobs with 0 attempts "
+                                 "(must stay 0; large-by-guess regression or legacy backlog)")
+        if _w["blocked_over_24h"] > 0:
+            m["warnings"].append(f"{_w['blocked_over_24h']} jobs blocked >24h - needs decomposition/Muse backend, see blocked_candidates")
+    except Exception as e:
+        m["warnings"].append(f"watchdog metrics failed: {type(e).__name__}")
+    _rq = m.get("review_queue") or {}
+    if _rq.get("sla_breach_48h"):
+        m["warnings"].append(
+            f"review queue SLA: {_rq['count']} in review/needs-review, "
+            f"{_rq['sla_breach_48h']} older than 48h (oldest {_rq['oldest_age_h']}h, "
+            f"{_rq['conflicted']} PR-conflicted, {_rq['needs_review']} needs-review) "
+            "- triage oldest-first: state/review-triage.json")
+    if m.get("merged_unproven"):
+        m["warnings"].append(
+            f"{m['merged_unproven']} merged-unproven jobs await proof/waiver (cq done --proof)")
+    if m["unused_roadmap"] is not None and m["unused_roadmap"] == 0:
+        m["warnings"].append(
+            "roadmap backlog empty (unused=0); expansion should fire on next planner run")
+    # Landing drought (2026-12-01, team-lead consult): work is runnable
+    # but nothing lands — a backend outage or worker stall, distinct from
+    # runnable==0 (a planner-refill problem, alerted below). The Dec 1
+    # outage ran ~5h with runnable>0 before anyone flagged it because the
+    # old warning needed a full 6h of zero landings and never alerted.
+    # Warn at 2h, alert at 6h, only while runnable work exists.
+    if m["runnable"] > 50 and m["landed_2h"] < 25:
+        m["warnings"].append(
+            f"landing drought: {m['runnable']} runnable but only {m['landed_2h']} landed in 2h "
+            "- backends or worker may be stalled (check model-usage caps/backoffs)")
+    elif m["runnable"] > 0 and m["landed_2h"] == 0:
+        m["warnings"].append(
+            f"landing drought: {m['runnable']} runnable but 0 landed in 2h "
+            "— backends or worker may be stalled (check model-usage caps/backoffs)")
+    # Stall alert (2026-12-06, reference-repo clone stall): the 6h rule
+    # below was blind for the first hours of a stall because landed_2h
+    # still counted pre-stall landings. Alert when runnable work exists
+    # but nothing has landed for >45 min. A deliberately paused queue
+    # is exempt (no landings expected).
+    if (m["runnable"] > 0 and not m.get("queue_paused")
+            and m.get("last_landing_age_min") is not None
+            and m["last_landing_age_min"] > 45):
+        m["alert"] = True
+        m["alert_reason"] = (
+            f"worker stall: {m['runnable']} runnable but no landing in "
+            f"{m['last_landing_age_min']} min (>45) — check worker lanes, "
+            "worktree/clone setup, and backend caps")
+    if m["runnable"] > 0 and m["landed_6h"] == 0:
+        m["alert"] = True
+        m["alert_reason"] = (
+            f"landing drought: {m['runnable']} runnable but 0 landed in 6h "
+            "— backend outage or worker stall")
+    elif m["landed_6h"] == 0:
+        m["warnings"].append("no jobs landed in last 6h — worker may be stalled")
+    if m["last_planner_run_age_min"] is not None and m["last_planner_run_age_min"] > 180:
+        m["warnings"].append(
+            f"planner has not run in {m['last_planner_run_age_min']} min")
+    log(
+        f"flow runnable={m['runnable']} pending={m['pending']} "
+        f"pending_unpaused={m['pending_unpaused']} landed_2h={m['landed_2h']} landed_6h={m['landed_6h']} "
+        f"landed_24h={m['landed_24h']} unused_roadmap={m['unused_roadmap']} "
+        f"last_planner={m['last_planner_run']} ({m['last_planner_run_age_min']} min ago) "
+        f"thresholds={m['thresholds']}"
+    )
+    for w in m["warnings"]:
+        log("WARN " + w)
+    if m["alert"] and m["runnable"] > 0:
+        log("ALERT " + m["alert_reason"])
+    if m["runnable"] == 0:
+        if args.dry_run:
+            log("DRY-RUN runnable=0 — would run planner live once (skipped)")
+            m["corrective"] = {
+                "action": "would run planner (dry-run, skipped)",
+                "enqueued": None, "runnable_after": None,
+            }
+        else:
+            log("runnable=0 — running planner live once to refill")
+            rc, enq, out = run_planner_live()
+            c2 = cq.db()
+            r2 = runnable_count(c2)
+            m["corrective"] = {
+                "action": "ran planner live once",
+                "rc": rc, "enqueued": enq, "runnable_after": r2,
+            }
+            log(f"planner run rc={rc} enqueued={enq} runnable_after={r2}")
+            if r2 == 0:
+                if "skipped by load guard" in out or "load guard" in out:
+                    reason = "planner skipped by load guard (high load) — refill not attempted"
+                elif rc != 0:
+                    reason = f"planner run failed (rc={rc})"
+                elif enq == 0 or enq is None:
+                    reason = "planner could not refill — no candidates"
+                else:
+                    reason = "planner enqueued jobs but runnable still 0 (deps/backoff?)"
+                m["alert"] = True
+                m["alert_reason"] = reason
+                log("ALERT " + reason)
+            else:
+                m["runnable"] = r2
+    try:
+        STATE.parent.mkdir(parents=True, exist_ok=True)
+        STATE.write_text(json.dumps(m, indent=2) + "\n")
+    except Exception as e:
+        log(f"state write failed: {e}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

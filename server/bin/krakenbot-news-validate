@@ -1,0 +1,24 @@
+#!/bin/bash
+# Kraken news re-validation (PAPER ONLY, offline). Scheduler (cios-scheduler):
+#   weekly Sundays 07:00 ET — re-validates the webintel news features via
+#   replay/shadow. The verdict expires after 7 days; without re-validation
+#   the news weight drops to 0 and the news term stops influencing decisions.
+# Light: nice 15 / idle IO, 700 MB vm cap, 30 min timeout, flock, disk + load guard.
+# Never loads .env; keys are not in this environment. Pattern from krakenbot-intel.
+set -u
+BOT=/root/cios/krakenbot
+OUT=/root/cios/out/krakenbot-news-validate
+mkdir -p "$OUT"
+LOG="$OUT/news-validate.log"
+exec 9>/tmp/krakenbot-news-validate.lock
+flock -n 9 || { echo "$(date '+%F %T %Z') skip: previous run active" >>"$LOG"; exit 0; }
+USE=$(df --output=pcent / | tail -1 | tr -dc 0-9)
+if [ "${USE:-0}" -gt 85 ]; then echo "$(date '+%F %T %Z') skip: disk ${USE}% full" >>"$LOG"; exit 0; fi
+if ! python3 /root/cios/bin/cios-load-guard >/dev/null 2>&1; then echo "$(date '+%F %T %Z') skip: load guard" >>"$LOG"; exit 0; fi
+cd "$BOT" || exit 1
+echo "=== $(date '+%F %T %Z') news-validate" >>"$LOG"
+env -i PATH=/usr/bin:/bin HOME=/root LANG=C.UTF-8 PYTHONPATH=. TZ=America/New_York \
+  LIVE_TRADING=false EXECUTE_ORDERS=false \
+  bash -c 'ulimit -v 700000; exec timeout 30m nice -n 15 ionice -c3 .venv/bin/python -m krakenbot.news_validate' >>"$LOG" 2>&1
+echo "exit $?" >>"$LOG"
+if [ "$(stat -c %s "$LOG")" -gt 2000000 ]; then tail -c 1000000 "$LOG" >"$LOG.tmp" && mv "$LOG.tmp" "$LOG"; fi

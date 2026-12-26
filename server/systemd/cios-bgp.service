@@ -1,0 +1,5 @@
+[Unit]
+Description=CIOS BGP origin watcher
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 /root/cios/security/detect/bgp-watch.py

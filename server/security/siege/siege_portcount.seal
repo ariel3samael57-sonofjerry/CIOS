@@ -1,0 +1,45 @@
+// SEAL SIEGE portcount phase: distinct dst ports per src from event lines.
+// Usage: sealc run siege_portcount.seal <events>  Output: src|count (count>=3 only)
+fn main() -> Unit {
+    let f = file_open(args_get(0), "r");
+    let mut seen = map_new();
+    let mut carry = "";
+    let mut done = 0;
+    while done == 0 {
+        let chunk = file_read(f, 65536);
+        if str_len(chunk) == 0 { done = 1; }
+        let lines = str_split(carry + chunk, "\n");
+        let n = len(lines);
+        let mut i = 0;
+        while i < n {
+            let line = lines[i];
+            let mut last = 0;
+            if i == n - 1 { last = 1; }
+            if last == 1 { if done == 0 { carry = line; } }
+            if last == 0 || done == 1 {
+                if str_len(line) > 0 {
+                    let p = str_split(line, "|");
+                    if len(p) >= 4 {
+                        if str_len(p[1]) > 0 {
+                            if str_len(p[3]) > 0 { map_set(seen, p[1] + "|" + p[3], 1); }
+                        }
+                    }
+                }
+            }
+            i = i + 1;
+        }
+    }
+    file_close(f);
+    let mut pc = map_new();
+    let keys = map_keys(seen);
+    for k in keys {
+        let parts = str_split(k, "|");
+        let src = parts[0];
+        if map_has(pc, src) { map_set(pc, src, map_get(pc, src) + 1); } else { map_set(pc, src, 1); }
+    }
+    let pkeys = map_keys(pc);
+    for k in pkeys {
+        let c = map_get(pc, k);
+        if c >= 3 { print(k + "|" + str_format("{}", c)); }
+    }
+}

@@ -1,0 +1,8 @@
+[Unit]
+Description=CIOS System Service Report (weekly deep) - Recon formatter + Seal intel digest
+After=network-online.target cios-scout-dafna.service
+
+[Service]
+Type=oneshot
+ExecStart=/root/cios/security/recon-report/run.sh weekly
+TimeoutStartSec=600

@@ -1,0 +1,10 @@
+[Unit]
+Description=CIOS agent timer: Nightly shower reminder (23:15 ET)
+
+[Timer]
+OnCalendar=*-*-* 23:15:00 America/New_York
+Persistent=true
+Unit=cios-agent-remind-shower.service
+
+[Install]
+WantedBy=timers.target

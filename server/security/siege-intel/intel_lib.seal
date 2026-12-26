@@ -1,0 +1,137 @@
+// SEAL SIEGE intelligence library v0.1
+// Pure scoring logic for anomaly resolution. No I/O, no firewall access.
+// Facts are gathered by anomaly_investigator.seal; this library scores
+// competing hypotheses from evidence facts and returns a verdict.
+// Identity-class verdicts are propose-only: they go to Adam, never act.
+
+pub fn parse_int(s: String) -> Int {
+    let mut n = 0;
+    let mut i = 0;
+    let L = str_len(s);
+    while i < L {
+        let b = str_byte(s, i);
+        if b < 48 { return n; }
+        if b > 57 { return n; }
+        n = n * 10 + (b - 48);
+        i = i + 1;
+    }
+    return n;
+}
+
+// Seconds since midnight from an ISO timestamp token "2026-12-07T23:35:05..."
+pub fn ts_seconds(ts: String) -> Int {
+    let parts = str_split(ts, "T");
+    if len(parts) < 2 { return 0; }
+    let hms = str_split(parts[1], ":");
+    if len(hms) < 3 { return 0; }
+    return parse_int(hms[0]) * 3600 + parse_int(hms[1]) * 60 + parse_int(hms[2]);
+}
+
+pub fn ts_date(ts: String) -> String {
+    let parts = str_split(ts, "T");
+    return parts[0];
+}
+
+// Facts bundle is passed as positional ints to keep the lib pure and testable.
+// Order: failed_preamble, accepted_count, normal_disconnect, carrier_match,
+// key_bootstrap_match, concurrent_baseline, fresh_host, followon_hostile,
+// baseline_fp_auth, distinct_users, session_seconds
+pub fn score_owner(failed_preamble: Int, accepted_count: Int, normal_disconnect: Int, carrier_match: Int, key_bootstrap_match: Int, concurrent_baseline: Int, fresh_host: Int, followon_hostile: Int, baseline_fp_auth: Int) -> Int {
+    let mut s = 0;
+    s = s + 3 * key_bootstrap_match;
+    s = s + 2 * carrier_match;
+    s = s + 2 * baseline_fp_auth;
+    if failed_preamble == 0 { s = s + 2; }
+    s = s + normal_disconnect;
+    s = s + concurrent_baseline;
+    s = s + fresh_host;
+    if followon_hostile > 0 { s = s - 2; }
+    return s;
+}
+
+pub fn score_stuffing(failed_preamble: Int, accepted_count: Int, distinct_users: Int, followon_hostile: Int, key_bootstrap_match: Int, carrier_match: Int) -> Int {
+    let mut s = 0;
+    if failed_preamble >= 5 { s = s + 3; }
+    if failed_preamble >= 1 { s = s + 1; }
+    if distinct_users >= 3 { s = s + 2; }
+    if accepted_count == 0 { if failed_preamble > 0 { s = s + 1; } }
+    if followon_hostile > 0 { s = s + 2; }
+    s = s - 3 * key_bootstrap_match;
+    s = s - carrier_match;
+    return s;
+}
+
+pub fn score_insider(baseline_fp_auth: Int, followon_hostile: Int, accepted_count: Int, failed_preamble: Int) -> Int {
+    let mut s = 0;
+    if baseline_fp_auth == 1 { if followon_hostile > 0 { s = s + 3; } }
+    if accepted_count > 0 { if failed_preamble == 0 { if baseline_fp_auth == 0 { s = s + 1; } } }
+    return s;
+}
+
+// Returns "verdict|confidence|disposition"
+pub fn verdict_of(owner: Int, stuffing: Int, insider: Int, accepted_count: Int) -> String {
+    if stuffing >= 4 {
+        if stuffing > owner {
+            if accepted_count > 0 { return "hostile-success|high|escalate"; }
+            return "hostile-probe|high|watch";
+        }
+    }
+    if owner >= 5 {
+        if owner > stuffing + 2 {
+            if owner - stuffing >= 6 { return "owner-activity|high|baseline"; }
+            return "owner-activity|medium|baseline";
+        }
+    }
+    if insider >= 3 { return "possible-insider|medium|escalate"; }
+    return "unknown|low|escalate";
+}
+
+pub fn json_escape(s: String) -> String {
+    let a = str_replace(s, "\\", "\\\\");
+    let b = str_replace(a, "\"", "\\\"");
+    let c = str_replace(b, "\n", " ");
+    return c;
+}
+
+// IPv4 dotted quad -> 32-bit int (as Int)
+pub fn ipv4_int(ip: String) -> Int {
+    let p = str_split(ip, ".");
+    if len(p) < 4 { return 0; }
+    return parse_int(p[0]) * 16777216 + parse_int(p[1]) * 65536 + parse_int(p[2]) * 256 + parse_int(p[3]);
+}
+
+pub fn pow2(n: Int) -> Int {
+    let mut r = 1;
+    let mut i = 0;
+    while i < n { r = r * 2; i = i + 1; }
+    return r;
+}
+
+// True if ip is inside cidr "a.b.c.d/n"
+pub fn cidr_contains(cidr: String, ip: String) -> Bool {
+    let p = str_split(cidr, "/");
+    if len(p) < 2 { return false; }
+    let bits = parse_int(p[1]);
+    if bits == 0 { return true; }
+    let div = pow2(32 - bits);
+    return ipv4_int(p[0]) / div == ipv4_int(ip) / div;
+}
+
+// Reversed octets for Cymru origin query: 172.56.29.139 -> 139.29.56.172
+pub fn reverse_ipv4(ip: String) -> String {
+    let p = str_split(ip, ".");
+    if len(p) < 4 { return ip; }
+    return p[3] + "." + p[2] + "." + p[1] + "." + p[0];
+}
+
+pub fn is_scanner_org(org: String) -> Bool {
+    let o = str_lower(org);
+    if str_contains(o, "modat") { return true; }
+    if str_contains(o, "shodan") { return true; }
+    if str_contains(o, "censys") { return true; }
+    if str_contains(o, "shadowserver") { return true; }
+    if str_contains(o, "binaryedge") { return true; }
+    if str_contains(o, "stretchoid") { return true; }
+    if str_contains(o, "internet-measurement") { return true; }
+    return false;
+}

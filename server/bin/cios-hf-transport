@@ -1,0 +1,491 @@
+#!/root/.config/cios/hf-venv/bin/python
+"""Hugging Face transport for CIOS Colab T4 batches.
+
+Moves the batch inbox (zip + .sha256 + batch-manifest.json) and outbox
+(per-job reply trios + batch summary) between Ubuntu and Colab via two
+PRIVATE Hugging Face dataset repos, replacing the Google Drive mount
+(Adam, 2026-12-01: no Drive approval needed for Colab runs).
+
+Repos:
+  inbox:  arielsamael/cios-colab-inbox   (continuous-coder-batch.zip,
+          .sha256 sidecar, batch-manifest.json; archive copies under
+          batches/bN/; notebook under notebook/)
+  outbox: arielsamael/cios-colab-outbox  (coder-replies/job-* trios,
+          continuous-coder-batch-summary.json)
+
+Token: parsed from /root/.config/cios/hf.env (mode 600), same pattern as
+cios-hf-adapter-sync. The token is never printed or logged.
+
+Every subcommand prints one JSON object to stdout. Errors go to stderr
+with exit 1.
+"""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import os
+import sys
+import tempfile
+from pathlib import Path
+
+HF_ENV = Path("/root/.config/cios/hf.env")
+INBOX_REPO = "arielsamael/cios-colab-inbox"
+OUTBOX_REPO = "arielsamael/cios-colab-outbox"
+REPOS = {"inbox": INBOX_REPO, "outbox": OUTBOX_REPO}
+
+# HF-primary storage classes (Adam 2026-12-02: Drive + server space limited).
+# All private dataset repos. Backups class: ENCRYPTED sets only (main tarball
+# holds live credential files; encrypt before upload, verify before trust).
+STORAGE_REPOS = {
+    "corpus": "arielsamael/cios-corpus",
+    "vault": "arielsamael/cios-vault-mirror",
+    "backups": "arielsamael/cios-backups",
+    "models": "arielsamael/cios-models",
+    "media": "arielsamael/cios-media",
+    "training": "arielsamael/cios-training-data",
+}
+REPOS.update(STORAGE_REPOS)
+ZIP_NAME = "continuous-coder-batch.zip"
+SHA_NAME = ZIP_NAME + ".sha256"
+MANIFEST_NAME = "batch-manifest.json"
+
+
+def load_token() -> str:
+    for key in ("HF_TOKEN", "HUGGINGFACE_HUB_TOKEN", "HUGGING_FACE_HUB_TOKEN"):
+        val = os.environ.get(key)
+        if val:
+            return val
+    if not HF_ENV.is_file():
+        raise RuntimeError("Hugging Face env file is missing")
+    for raw in HF_ENV.read_text(encoding="utf-8").splitlines():
+        line = raw.strip()
+        if not line or line.startswith("#"):
+            continue
+        if line.startswith("export "):
+            line = line[7:].strip()
+        if "=" not in line:
+            continue
+        key, val = line.split("=", 1)
+        key = key.strip()
+        val = val.strip()
+        if len(val) >= 2 and val[0] == val[-1] and val[0] in ("'", '"'):
+            val = val[1:-1]
+        if key in {"HF_TOKEN", "HUGGINGFACE_HUB_TOKEN", "HUGGING_FACE_HUB_TOKEN"} and val:
+            return val
+    raise RuntimeError("Hugging Face token is not configured")
+
+
+def get_api():
+    from huggingface_hub import HfApi
+
+    return HfApi(token=load_token())
+
+
+def sha256_file(p: Path) -> str:
+    h = hashlib.sha256()
+    with p.open("rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def ensure_private(api, repo_id: str) -> dict:
+    api.create_repo(repo_id=repo_id, repo_type="dataset", private=True, exist_ok=True)
+    info = api.repo_info(repo_id=repo_id, repo_type="dataset")
+    if getattr(info, "private", None) is not True:
+        api.update_repo_visibility(repo_id=repo_id, repo_type="dataset", private=True)
+        info = api.repo_info(repo_id=repo_id, repo_type="dataset")
+        if getattr(info, "private", None) is not True:
+            raise RuntimeError(f"refusing to use {repo_id}: repo is not private")
+    return {"repo_id": repo_id, "private": True, "revision": getattr(info, "sha", None)}
+
+
+def cmd_ensure_repos(_args) -> dict:
+    api = get_api()
+    return {"inbox": ensure_private(api, INBOX_REPO), "outbox": ensure_private(api, OUTBOX_REPO)}
+
+
+def cmd_upload_inbox(args) -> dict:
+    from huggingface_hub import CommitOperationAdd
+
+    api = get_api()
+    ensure_private(api, INBOX_REPO)
+    zpath, spath, mpath = Path(args.zip), Path(args.sha_file), Path(args.manifest)
+    for p in (zpath, spath, mpath):
+        if not p.is_file():
+            raise RuntimeError(f"missing upload source {p}")
+    local_sha = sha256_file(zpath)
+    sidecar_sha = spath.read_text().split()[0].strip().lower()
+    if local_sha != sidecar_sha:
+        raise RuntimeError(f"local zip sha {local_sha} != sidecar {sidecar_sha}; refusing upload")
+    batch = args.batch
+    ops = [
+        CommitOperationAdd(path_in_repo=ZIP_NAME, path_or_fileobj=str(zpath)),
+        CommitOperationAdd(path_in_repo=SHA_NAME, path_or_fileobj=str(spath)),
+        CommitOperationAdd(path_in_repo=MANIFEST_NAME, path_or_fileobj=str(mpath)),
+        CommitOperationAdd(path_in_repo=f"batches/{batch}/{ZIP_NAME}", path_or_fileobj=str(zpath)),
+        CommitOperationAdd(path_in_repo=f"batches/{batch}/{SHA_NAME}", path_or_fileobj=str(spath)),
+        CommitOperationAdd(path_in_repo=f"batches/{batch}/{MANIFEST_NAME}", path_or_fileobj=str(mpath)),
+    ]
+    commit = api.create_commit(
+        repo_id=INBOX_REPO,
+        repo_type="dataset",
+        operations=ops,
+        commit_message=f"Stage Colab batch {batch} (sha256 {local_sha[:12]})",
+    )
+    oid = getattr(commit, "oid", None) or getattr(commit, "commit_id", None)
+    return {
+        "batch": batch,
+        "sha256": local_sha,
+        "commit_oid": oid,
+        "commit_url": getattr(commit, "commit_url", None),
+        "revision": oid,
+    }
+
+
+def cmd_verify_inbox(args) -> dict:
+    from huggingface_hub import hf_hub_download
+
+    api = get_api()
+    token = load_token()
+    info = api.repo_info(repo_id=INBOX_REPO, repo_type="dataset")
+    files = list(api.list_repo_files(repo_id=INBOX_REPO, repo_type="dataset"))
+    if ZIP_NAME not in files:
+        return {"present": False, "revision": getattr(info, "sha", None)}
+    with tempfile.TemporaryDirectory() as td:
+        zpath = hf_hub_download(INBOX_REPO, ZIP_NAME, repo_type="dataset", token=token, local_dir=td)
+        got = sha256_file(Path(zpath))
+        sidecar = None
+        if SHA_NAME in files:
+            spath = hf_hub_download(INBOX_REPO, SHA_NAME, repo_type="dataset", token=token, local_dir=td)
+            sidecar = Path(spath).read_text().split()[0].strip().lower()
+        manifest = None
+        if MANIFEST_NAME in files:
+            mpath = hf_hub_download(INBOX_REPO, MANIFEST_NAME, repo_type="dataset", token=token, local_dir=td)
+            try:
+                manifest = json.loads(Path(mpath).read_text())
+            except (OSError, json.JSONDecodeError):
+                manifest = None
+    ok = sidecar is not None and got == sidecar
+    if args.expected_sha:
+        ok = ok and got == args.expected_sha.strip().lower()
+    return {
+        "present": True,
+        "sha256": got,
+        "sidecar_sha256": sidecar,
+        "ok": ok,
+        "revision": getattr(info, "sha", None),
+        "manifest": manifest,
+    }
+
+
+def cmd_list_outbox(_args) -> dict:
+    api = get_api()
+    info = api.repo_info(repo_id=OUTBOX_REPO, repo_type="dataset")
+    files = list(api.list_repo_files(repo_id=OUTBOX_REPO, repo_type="dataset"))
+    return {"files": files, "revision": getattr(info, "sha", None)}
+
+
+def cmd_download_outbox(args) -> dict:
+    from huggingface_hub import hf_hub_download
+
+    token = load_token()
+    dest = Path(args.dest)
+    dest.mkdir(parents=True, exist_ok=True)
+    names = [n.strip() for n in args.files.split(",") if n.strip()]
+    downloaded = []
+    with tempfile.TemporaryDirectory() as td:
+        for name in names:
+            p = hf_hub_download(OUTBOX_REPO, name, repo_type="dataset", token=token, local_dir=td)
+            out = dest / Path(name).name
+            out.write_bytes(Path(p).read_bytes())
+            downloaded.append(out.name)
+    return {"downloaded": downloaded, "dest": str(dest)}
+
+
+def cmd_upload_file(args) -> dict:
+    api = get_api()
+    repo = REPOS[args.repo]
+    ensure_private(api, repo)
+    commit = api.upload_file(
+        path_or_fileobj=args.src,
+        path_in_repo=args.path_in_repo,
+        repo_id=repo,
+        repo_type="dataset",
+        commit_message=args.message or f"Upload {args.path_in_repo}",
+    )
+    oid = getattr(commit, "oid", None) or getattr(commit, "commit_id", None)
+    return {"repo_id": repo, "path_in_repo": args.path_in_repo, "commit_oid": oid,
+            "commit_url": getattr(commit, "commit_url", None)}
+
+
+def cmd_delete_file(args) -> dict:
+    api = get_api()
+    repo = REPOS[args.repo]
+    commit = api.delete_file(
+        path_in_repo=args.path_in_repo,
+        repo_id=repo,
+        repo_type="dataset",
+        commit_message=args.message or f"Delete {args.path_in_repo}",
+    )
+    oid = getattr(commit, "oid", None) or getattr(commit, "commit_id", None)
+    return {"repo_id": repo, "deleted": args.path_in_repo, "commit_oid": oid}
+
+
+def cmd_repo_info(args) -> dict:
+    api = get_api()
+    repo = REPOS[args.repo]
+    info = api.repo_info(repo_id=repo, repo_type="dataset")
+    return {
+        "repo_id": repo,
+        "private": getattr(info, "private", None),
+        "revision": getattr(info, "sha", None),
+        "files": list(api.list_repo_files(repo_id=repo, repo_type="dataset")),
+    }
+
+
+
+def _storage_repo(api, cls: str) -> str:
+    if cls not in STORAGE_REPOS:
+        raise RuntimeError(f"unknown storage class {cls}; choose from {sorted(STORAGE_REPOS)}")
+    repo = STORAGE_REPOS[cls]
+    ensure_private(api, repo)
+    return repo
+
+
+def cmd_storage_ensure(_args) -> dict:
+    api = get_api()
+    return {cls: ensure_private(api, repo) for cls, repo in STORAGE_REPOS.items()}
+
+
+def cmd_storage_push(args) -> dict:
+    """Push a file or directory tree to a storage class repo.
+
+    Files: uploaded at --path, sha256 returned.
+    Directories: uploaded under --path prefix via upload_folder, plus a
+    manifest.json (relpath -> sha256,size) at <prefix>/manifest.json.
+    """
+    api = get_api()
+    repo = _storage_repo(api, args.cls)
+    src = Path(args.src)
+    if not src.exists():
+        raise RuntimeError(f"missing push source {src}")
+    prefix = args.path.strip("/")
+    if src.is_file():
+        digest = sha256_file(src)
+        commit = api.upload_file(
+            path_or_fileobj=str(src),
+            path_in_repo=prefix,
+            repo_id=repo,
+            repo_type="dataset",
+            commit_message=args.message or f"storage push {prefix} sha256 {digest[:12]}",
+        )
+        oid = getattr(commit, "oid", None) or getattr(commit, "commit_id", None)
+        return {"class": args.cls, "repo_id": repo, "path_in_repo": prefix,
+                "sha256": digest, "size": src.stat().st_size, "commit_oid": oid}
+    manifest = {}
+    for p in sorted(src.rglob("*")):
+        if p.is_file():
+            rel = str(p.relative_to(src))
+            manifest[rel] = {"sha256": sha256_file(p), "size": p.stat().st_size}
+    commit = api.upload_folder(
+        folder_path=str(src),
+        path_in_repo=prefix,
+        repo_id=repo,
+        repo_type="dataset",
+        commit_message=args.message or f"storage push dir {prefix} ({len(manifest)} files)",
+    )
+    oid = getattr(commit, "oid", None) or getattr(commit, "commit_id", None)
+    man_bytes = json.dumps({"prefix": prefix, "files": manifest}, indent=1).encode()
+    api.upload_file(
+        path_or_fileobj=man_bytes,
+        path_in_repo=f"{prefix}/manifest.json",
+        repo_id=repo,
+        repo_type="dataset",
+        commit_message=f"manifest for {prefix}",
+    )
+    return {"class": args.cls, "repo_id": repo, "prefix": prefix,
+            "files": len(manifest), "bytes": sum(v["size"] for v in manifest.values()),
+            "commit_oid": oid}
+
+
+def cmd_storage_pull(args) -> dict:
+    """Pull a single file (--path) or a prefix tree (--prefix) to --dest."""
+    from huggingface_hub import hf_hub_download, snapshot_download
+
+    api = get_api()
+    repo = _storage_repo(api, args.cls)
+    dest = Path(args.dest)
+    dest.mkdir(parents=True, exist_ok=True)
+    if args.path:
+        p = hf_hub_download(repo, args.path, repo_type="dataset", token=load_token(), local_dir=str(dest))
+        return {"class": args.cls, "repo_id": repo, "pulled": args.path, "local": str(p),
+                "sha256": sha256_file(Path(p))}
+    prefix = args.prefix.strip("/")
+    local = snapshot_download(repo, repo_type="dataset", token=load_token(),
+                              allow_patterns=[f"{prefix}/*"], local_dir=str(dest))
+    return {"class": args.cls, "repo_id": repo, "pulled_prefix": prefix, "local": str(local)}
+
+
+def _lfs_sha256(info) -> str | None:
+    lfs = getattr(info, "lfs", None)
+    if lfs is None:
+        return None
+    if isinstance(lfs, dict):
+        return lfs.get("sha256")
+    return getattr(lfs, "sha256", None)
+
+
+def _disk_tempdir() -> tempfile.TemporaryDirectory:
+    # /tmp is a small tmpfs (5.9G); downloading a 24-27G backup file there
+    # fails ENOSPC. Any unavoidable download goes to disk-backed storage.
+    base = Path("/root/cios/out/tmp-verify")
+    base.mkdir(parents=True, exist_ok=True)
+    return tempfile.TemporaryDirectory(dir=str(base))
+
+
+def cmd_storage_verify(args) -> dict:
+    """Verify a stored file by hash, or a whole prefix against its manifest.
+
+    LFS files are verified from HF metadata (BlobLfsInfo.sha256) with NO
+    download. Only non-LFS files are downloaded, to disk-backed temp.
+    """
+    from huggingface_hub import hf_hub_download
+
+    api = get_api()
+    repo = _storage_repo(api, args.cls)
+    tok = load_token()
+    if args.path:
+        expected = args.sha256.strip().lower()
+        infos = api.get_paths_info(repo, [args.path], repo_type="dataset", expand=True)
+        if not infos:
+            return {"class": args.cls, "path": args.path, "sha256": None,
+                    "expected": expected, "ok": False, "method": "metadata-missing"}
+        info = infos[0]
+        got = _lfs_sha256(info)
+        method = "metadata-lfs"
+        if got is None:
+            with _disk_tempdir() as td:
+                p = hf_hub_download(repo, args.path, repo_type="dataset", token=tok, local_dir=td)
+                got = sha256_file(Path(p))
+            method = "download-disk"
+        return {"class": args.cls, "path": args.path, "sha256": got,
+                "size": getattr(info, "size", None),
+                "expected": expected, "ok": bool(expected) and got == expected,
+                "method": method}
+    prefix = args.prefix.strip("/")
+    with _disk_tempdir() as td:
+        mp = hf_hub_download(repo, f"{prefix}/manifest.json", repo_type="dataset", token=tok, local_dir=td)
+        manifest = json.loads(Path(mp).read_text())
+        files = manifest.get("files", {})
+        if len(files) > args.max_files:
+            raise RuntimeError(f"manifest has {len(files)} files > --max-files {args.max_files}; raise the cap explicitly")
+        paths = [f"{prefix}/{rel}" for rel in sorted(files)]
+        infos = {i.path: i for i in api.get_paths_info(repo, paths, repo_type="dataset", expand=True)}
+        bad = []
+        for rel, meta in sorted(files.items()):
+            info = infos.get(f"{prefix}/{rel}")
+            got = _lfs_sha256(info) if info is not None else None
+            if got is None:
+                if info is None:
+                    bad.append(rel)
+                    continue
+                p = hf_hub_download(repo, f"{prefix}/{rel}", repo_type="dataset", token=tok, local_dir=td)
+                got = sha256_file(Path(p))
+            if got != meta["sha256"]:
+                bad.append(rel)
+    return {"class": args.cls, "prefix": prefix, "files": len(files),
+            "mismatched": bad, "ok": not bad, "method": "metadata-lfs+download-disk"}
+
+
+def cmd_storage_list(args) -> dict:
+    api = get_api()
+    repo = _storage_repo(api, args.cls)
+    info = api.repo_info(repo_id=repo, repo_type="dataset", files_metadata=True)
+    files = []
+    for f in getattr(info, "siblings", []) or []:
+        files.append({"path": f.rfilename, "size": getattr(f, "size", None)})
+    return {"class": args.cls, "repo_id": repo, "private": getattr(info, "private", None),
+            "revision": getattr(info, "sha", None), "files": files,
+            "total_bytes": sum(f["size"] or 0 for f in files)}
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description=__doc__)
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    sub.add_parser("ensure-repos")
+    p = sub.add_parser("upload-inbox")
+    p.add_argument("--zip", required=True)
+    p.add_argument("--sha-file", required=True)
+    p.add_argument("--manifest", required=True)
+    p.add_argument("--batch", required=True)
+    p = sub.add_parser("verify-inbox")
+    p.add_argument("--expected-sha", default="")
+    sub.add_parser("list-outbox")
+    p = sub.add_parser("download-outbox")
+    p.add_argument("--dest", required=True)
+    p.add_argument("--files", required=True)
+    p = sub.add_parser("upload-file")
+    p.add_argument("--repo", choices=sorted(REPOS), required=True)
+    p.add_argument("--src", required=True)
+    p.add_argument("--path-in-repo", required=True)
+    p.add_argument("--message", default="")
+    p = sub.add_parser("delete-file")
+    p.add_argument("--repo", choices=sorted(REPOS), required=True)
+    p.add_argument("--path-in-repo", required=True)
+    p.add_argument("--message", default="")
+    sub.add_parser("storage-ensure")
+    p = sub.add_parser("storage-push")
+    p.add_argument("--class", dest="cls", required=True)
+    p.add_argument("--src", required=True)
+    p.add_argument("--path", required=True, help="path_in_repo (file) or prefix (dir)")
+    p.add_argument("--message", default="")
+    p = sub.add_parser("storage-pull")
+    p.add_argument("--class", dest="cls", required=True)
+    p.add_argument("--path", default="")
+    p.add_argument("--prefix", default="")
+    p.add_argument("--dest", required=True)
+    p = sub.add_parser("storage-verify")
+    p.add_argument("--class", dest="cls", required=True)
+    p.add_argument("--path", default="")
+    p.add_argument("--sha256", default="")
+    p.add_argument("--prefix", default="")
+    p.add_argument("--max-files", type=int, default=200)
+    p = sub.add_parser("storage-list")
+    p.add_argument("--class", dest="cls", required=True)
+    p = sub.add_parser("repo-info")
+    p.add_argument("--repo", choices=sorted(REPOS), required=True)
+    args = ap.parse_args()
+    dispatch = {
+        "ensure-repos": cmd_ensure_repos,
+        "upload-inbox": cmd_upload_inbox,
+        "verify-inbox": cmd_verify_inbox,
+        "list-outbox": cmd_list_outbox,
+        "download-outbox": cmd_download_outbox,
+        "upload-file": cmd_upload_file,
+        "delete-file": cmd_delete_file,
+        "repo-info": cmd_repo_info,
+        "storage-ensure": cmd_storage_ensure,
+        "storage-push": cmd_storage_push,
+        "storage-pull": cmd_storage_pull,
+        "storage-verify": cmd_storage_verify,
+        "storage-list": cmd_storage_list,
+    }
+    try:
+        result = dispatch[args.cmd](args)
+    except Exception as exc:  # noqa: BLE001 - CLI boundary; redact token
+        text = str(exc)
+        try:
+            tok = load_token()
+            if tok:
+                text = text.replace(tok, "[REDACTED]")
+        except Exception:
+            pass
+        print(f"ERROR: {type(exc).__name__}: {text[:500]}", file=sys.stderr)
+        return 1
+    print(json.dumps(result))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

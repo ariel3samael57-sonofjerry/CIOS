@@ -1,0 +1,118 @@
+// SEAL SIEGE classification library v0.2
+// Pure classification logic for attempt telemetry. No I/O, no firewall access.
+
+pub fn parse_int(s: String) -> Int {
+    let mut n = 0;
+    let mut i = 0;
+    let L = str_len(s);
+    while i < L {
+        let b = str_byte(s, i);
+        if b < 48 { return n; }
+        if b > 57 { return n; }
+        n = n * 10 + (b - 48);
+        i = i + 1;
+    }
+    return n;
+}
+
+pub fn is_ipv4(s: String) -> Bool {
+    let L = str_len(s);
+    if L < 7 { return false; }
+    let b0 = str_byte(s, 0);
+    if b0 < 48 { return false; }
+    if b0 > 57 { return false; }
+    return str_contains(s, ".");
+}
+
+pub fn is_baseline_src(src: String) -> Bool {
+    if str_starts_with(src, "87.81.") { return true; }
+    if str_starts_with(src, "10.8.0.") { return true; }
+    if src == "127.0.0.1" { return true; }
+    return false;
+}
+
+// Returns "src|dst|dpt" extracted in a single token pass.
+pub fn extract_fields(line: String) -> String {
+    if str_contains(line, "SRC=") {
+        let parts = str_split(line, " ");
+        let mut src = "";
+        let mut dst = "";
+        let mut dpt = "";
+        for p in parts {
+            if str_starts_with(p, "SRC=") {
+                let kv = str_split(p, "=");
+                if len(kv) > 1 { src = kv[1]; }
+            }
+            if str_starts_with(p, "DST=") {
+                let kv2 = str_split(p, "=");
+                if len(kv2) > 1 { dst = kv2[1]; }
+            }
+            if str_starts_with(p, "DPT=") {
+                let kv3 = str_split(p, "=");
+                if len(kv3) > 1 { dpt = kv3[1]; }
+            }
+        }
+        return src + "|" + dst + "|" + dpt;
+    }
+    if str_contains(line, " from ") {
+        let parts = str_split(line, " ");
+        let mut i = 0;
+        let n = len(parts);
+        while i < n {
+            if parts[i] == "from" {
+                if i + 1 < n {
+                    if is_ipv4(parts[i + 1]) { return parts[i + 1] + "||"; }
+                }
+                return "||";
+            }
+            i = i + 1;
+        }
+    }
+    return "||";
+}
+
+pub fn extract_fp(line: String) -> String {
+    let parts = str_split(line, " ");
+    for p in parts {
+        if str_starts_with(p, "SHA256:") { return p; }
+    }
+    return "";
+}
+
+pub fn classify_line(line: String, src: String, dpt: String, fps: Any) -> String {
+    if str_contains(line, "GOVBAN-") {
+        if str_contains(line, "-IN") {
+            if parse_int(dpt) == 22 { return "auth-probe"; }
+            return "fingerprint-probe";
+        }
+        return "policy-hit";
+    }
+    if str_contains(line, "Accepted publickey") {
+        let mut known = 0;
+        if is_baseline_src(src) { known = 1; }
+        if map_has(fps, extract_fp(line)) { known = 1; }
+        if known == 1 { return "benign-baseline"; }
+        return "auth-anomaly";
+    }
+    if str_contains(line, "Accepted password") { return "auth-anomaly"; }
+    if str_contains(line, "Failed password") || str_contains(line, "Failed publickey") || str_contains(line, "Invalid user") || str_contains(line, "authentication failure") {
+        return "auth-probe";
+    }
+    if str_contains(line, "dnsmasq") {
+        if str_contains(line, " is 0.0.0.0") || str_contains(line, " is ::") || str_contains(line, "config ") {
+            return "canary";
+        }
+        if str_contains(line, "NXDOMAIN") { return "fingerprint-probe"; }
+        if str_contains(line, "query[") || str_contains(line, "reply ") || str_contains(line, "forwarded ") {
+            return "benign-baseline";
+        }
+        return "unclassified";
+    }
+    if str_contains(line, "banner exchange") || str_contains(line, "Connection closed") || str_contains(line, "Disconnected from") || str_contains(line, "Received disconnect") {
+        return "fingerprint-probe";
+    }
+    if str_contains(line, "session opened") || str_contains(line, "session closed") || str_contains(line, "Server listening") {
+        return "benign-baseline";
+    }
+    return "unclassified";
+}

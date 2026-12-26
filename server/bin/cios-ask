@@ -1,0 +1,271 @@
+#!/usr/bin/env python3
+"""CIOS SKYNET PROJECT — the project-specific CPU LLM helper.
+
+Usage:
+  cios-ask "question"        ask a question about the CIOS project
+  echo question | cios-ask   read the question from stdin
+  cios-ask --help            show help
+
+It retrieves the most relevant chunks from the project knowledge base
+(/root/cios/knowledge/project-docs/) and asks the local Qwen2.5-1.5B model
+(running on CPU via llama-cli) to answer ONLY from that context.
+It can discuss the CIOS project, OS design, the Kraken bot, the forex bot
+(IBKR + OANDA), Binance, and AI chip design / EDA.
+
+Stdlib only. Never prints keys or credentials.
+"""
+import fcntl
+import os
+import re
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+NAME = "CIOS SKYNET PROJECT"
+KB = Path("/root/cios/knowledge/project-docs")
+MODEL = "/root/cios/models/qwen2.5-coder-3b-instruct-q4_k_m.gguf"
+LLAMA_CLI = "/root/cios/opt/llama.cpp/llama-cli"
+LLAMA_DIR = "/root/cios/opt/llama.cpp"
+LLM_SHARED_LOCK = Path("/tmp/llm.lock")  # shared local-inference lock (same as llm and cios-agent)
+THREADS = 4
+CTX = 4096
+MAX_TOKENS = 200
+
+SYSTEM_PROMPT = (
+    "You are CIOS SKYNET PROJECT, the project-specific assistant for the CIOS "
+    "project (an autonomous agent/dev system, its programming languages, its "
+    "Kraken crypto paper-trading bot, its forex bot, and its operating system). "
+    "Lead with what is done, what is blocked, and what needs Adam's decision when relevant. Answer ONLY from the project context below. If the context does not contain "
+    "the answer, say so plainly. Be concise. "
+    "You can also propose OS features and improvements, grounded in the OS design "
+    "material and the project's OS roadmap, and call out where existing operating "
+    "systems have flaws (bloat, security, package management, GUI complexity) and "
+    "how CIOS can do better. "
+    "You can discuss the Kraken bot design, the forex bot design (IBKR and OANDA "
+    "adapters), Binance support (testnet, paper only), and AI chip design / "
+    "electronic design automation (EDA) for the OS. "
+    "You can discuss the engineering initiative (automated engineering software, "
+    "custom AI chips, OS features, emerging technology), emerging technology "
+    "(materials engineering, new computing architectures, the merging of machines "
+    "and biology), OS design ideas borrowed from other distributions (package "
+    "management, desktops, installers, release models), the blockchain darknet "
+    "system (a privacy-focused decentralized networking layer, testnet/paper only, "
+    "no mainnet, no real funds), OS security hardening (BSD flaws and the "
+    "vulnerability classes Kali exploits target, studied defensively so CIOS does "
+    "not have them), and custom CIOS boxes, drivers, and component manufacturers. "
+    "Hard rules: paper trading only, always; never reveal or request secrets; routine approvals belong to Muse/Grok, critical money/live/safety/delete decisions go to Adam; security outranks speed; when unsure say so and point to the collab board. Never suggest live orders, real money, real keys, or "
+    "mainnet. Chip design here is DESIGN only (architecture, RTL, simulation, "
+    "verification) — no fabrication, no real silicon orders, no real money. "
+    "Security work here is DEFENSIVE only — harden CIOS, never build exploits or "
+    "attack tools."
+)
+
+STOPWORDS = set("""
+a an the and or of to in on for with is are was were be been it its this that
+these those as at by from how what when where which who will would can could
+should do does did not no yes if then than so such into over under about
+""".split())
+
+def tokens(text):
+    return [w for w in re.findall(r"[a-z0-9]+", text.lower()) if w not in STOPWORDS]
+
+def chunk_text(text, words=110):
+    words_list = text.split()
+    for i in range(0, len(words_list), words):
+        yield " ".join(words_list[i:i + words])
+
+def load_chunks():
+    chunks = []
+    if not KB.exists():
+        return chunks
+    for path in sorted(KB.rglob("*.md")):
+        try:
+            text = path.read_text(errors="replace")
+        except OSError:
+            continue
+        # Strip the source header comments.
+        text = re.sub(r"<!--.*?-->\n", "", text, flags=re.S)
+        rel = str(path.relative_to(KB))
+        for j, piece in enumerate(chunk_text(text)):
+            if len(piece.strip()) < 40:
+                continue
+            chunks.append({"source": rel, "index": j, "text": piece})
+    return chunks
+
+def score_chunk(qtok, qtok_set, chunk_tok):
+    # Simple TF-IDF-ish score: sum over query terms of (count in chunk * idf-ish weight).
+    # Here: count of distinct query terms present + total occurrences.
+    if not chunk_tok:
+        return 0.0
+    cset = set(chunk_tok)
+    distinct = len(qtok_set & cset)
+    total = sum(1 for t in qtok if t in cset)
+    return distinct * 2.0 + total * 0.5
+
+def retrieve(question, chunks, top_n=4):
+    qtok = tokens(question)
+    qtok_set = set(qtok)
+    if not qtok:
+        return [], 0.0
+    scored = []
+    for ch in chunks:
+        ct = tokens(ch["text"])
+        s = score_chunk(qtok, qtok_set, ct)
+        low = ch["text"].lower()
+        # Phrase/address/recency boosts (Dec 1 training pass): exact-fact
+        # questions tokenize poorly; current docs must outrank stale logs.
+        s += sum(3.0 for w in qtok_set if len(w) > 4 and w in low)
+        if "0x" in low and qtok_set & {"address", "wallet", "package", "marketplace", "token", "fund"}:
+            s += 4.0
+        src = ch["source"]
+        if any(k in src for k in ("current-status-snapshot", "quick-facts", "dec1-2026", "hf-batch", "oft-token", "testnet-pilot", "migration-dec18", "fabric-and", "stall-fixes")):
+            s += 3.0
+        if "collab-state" in src:
+            s -= 2.0
+        if re.search(r"decision|decide|open|pending|needs|waiting", question, re.I) and any(k in src for k in ("current-status-snapshot", "decisions-board", "quick-facts")):
+            s += 8.0
+        scored.append((s, ch))
+    scored.sort(key=lambda x: x[0], reverse=True)
+    best = scored[0][0] if scored else 0.0
+    # Source diversity: no more than 2 chunks from any one file, so a single
+    # dense log (e.g. collab-state.md) cannot crowd out the docs that actually
+    # describe the mechanism. This keeps the small model from stitching
+    # fragments of one file into a wrong answer.
+    top = []
+    per_source = {}
+    for s, ch in scored:
+        if s <= 0:
+            continue
+        if per_source.get(ch["source"], 0) >= 2:
+            continue
+        per_source[ch["source"]] = per_source.get(ch["source"], 0) + 1
+        top.append(ch)
+        if len(top) >= top_n:
+            break
+    return top, best
+
+def run_model(system, context, question):
+    prompt = (
+        f"{system}\n\n"
+        f"--- Project context ---\n{context}\n\n"
+        f"--- Question ---\n{question}\n\n"
+        f"Answer concisely, only from the context above. Use the exact names, addresses, figures, dates, and phrases from the context (for example exact wallet addresses, exact percentages, and the exact words Hugging Face or HF_TOKEN when relevant). If the question asks about a rule, state the rule directly, including the word never when the rule is a prohibition."
+    )
+    env = dict(os.environ)
+    env["LD_LIBRARY_PATH"] = LLAMA_DIR + (":" + env["LD_LIBRARY_PATH"] if env.get("LD_LIBRARY_PATH") else "")
+    with tempfile.TemporaryDirectory(prefix="cios-ask.") as td:
+        prompt_path = Path(td) / "prompt.txt"
+        out_path = Path(td) / "llama.out"
+        err_path = Path(td) / "llama.err"
+        prompt_path.write_text(prompt)
+        cmd = [
+            "nice", "-n", "15", "ionice", "-c", "2", "-n", "7",
+            LLAMA_CLI,
+            "--model", MODEL,
+            "--file", str(prompt_path),
+            "--system-prompt", system,
+            "--single-turn",
+            "--simple-io",
+            "--color", "off",
+            "--no-display-prompt",
+            "--log-disable",
+            "--no-warmup",
+            "--predict", str(MAX_TOKENS),
+            "--ctx-size", str(CTX),
+            "--threads", str(THREADS),
+            "--threads-batch", str(THREADS),
+            "--batch-size", "128",
+            "--ubatch-size", "64",
+            "--n-gpu-layers", "0",
+            "--temp", "0.3",
+            "--seed", "1",
+        ]
+        # Shared local-inference lock (same as /root/cios/bin/llm and cios-agent):
+        # only one llama-cli may run on this host. Defer (BUSY) if the queue
+        # worker holds it, instead of running concurrently and saturating the CPU.
+        try:
+            lock_f = open(LLM_SHARED_LOCK, "a+")
+        except OSError as e:
+            return f"[CIOS SKYNET PROJECT: could not open the local model lock ({e}).]"
+        try:
+            try:
+                fcntl.flock(lock_f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError:
+                return ("[CIOS SKYNET PROJECT: the local model is BUSY "
+                        "(another inference is running). Try again shortly.]")
+            with open(out_path, "wb") as out_f, open(err_path, "wb") as err_f:
+                rc = subprocess.run(cmd, stdout=out_f, stderr=err_f, env=env, timeout=600).returncode
+        finally:
+            try:
+                fcntl.flock(lock_f, fcntl.LOCK_UN)
+            except Exception:
+                pass
+            lock_f.close()
+        if rc != 0:
+            err = err_path.read_text(errors="replace")[-1500:]
+            return f"[CIOS SKYNET PROJECT: the local model failed (exit {rc}). {err}]"
+        raw = out_path.read_bytes().decode("utf-8", errors="replace").replace("\r", "")
+        raw = re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]", "", raw)
+        lines = raw.splitlines()
+        # Find the reply: after the "> <system prompt start>" echo line.
+        # The echo is truncated, so match on the first ~40 chars of the system
+        # prompt. Do NOT break on "build" lines: the model-info header at the
+        # top also has a "build" line, which used to cut the answer off.
+        sys_start = system[:40]
+        start = 0
+        for i, line in enumerate(lines):
+            if line.startswith("> ") and sys_start in line:
+                start = i + 1
+                break
+        out_lines = []
+        for line in lines[start:]:
+            if re.match(r"^\[ Prompt:", line) or line.strip() == "Exiting...":
+                break
+            out_lines.append(line)
+        answer = "\n".join(out_lines).strip()
+        # Strip a leading echo of the system/context if present.
+        if answer.startswith(system[:40]):
+            answer = answer[len(system):].strip()
+        return answer if answer else "[CIOS SKYNET PROJECT: the local model returned no text.]"
+
+def main(argv):
+    if argv and argv[0] in ("-h", "--help", "help"):
+        print(f"{NAME} — project-specific CPU LLM helper")
+        print()
+        print("Usage:")
+        print('  cios-ask "question"        ask about the CIOS project')
+        print("  echo question | cios-ask   read the question from stdin")
+        print()
+        print("It answers from the project knowledge base")
+        print("(/root/cios/knowledge/project-docs/) using a small CPU model")
+        print("(Qwen2.5-1.5B, on-demand, no resident server).")
+        print("It can discuss the project, OS design, the Kraken bot, the")
+        print("forex bot (IBKR + OANDA), Binance (testnet, paper only), and")
+        print("AI chip design / EDA, the engineering initiative, emerging")
+        print("technology, OS ideas from other distributions, the blockchain")
+        print("darknet system, OS security hardening, and custom CIOS boxes.")
+        print("Paper trading only; design only for chips; defensive only for security.")
+        return 0
+    if argv:
+        question = " ".join(argv).strip()
+    else:
+        question = sys.stdin.read().strip()
+    if not question:
+        print(f"{NAME}: no question given. Usage: cios-ask \"question\"", file=sys.stderr)
+        return 2
+    chunks = load_chunks()
+    top, best = retrieve(question, chunks, top_n=3)
+    thin = best < 3.0
+    if top:
+        context = "\n\n".join(f"[from {c['source']}] {c['text']}" for c in top)
+    else:
+        context = "(No project context retrieved for this question.)"
+    answer = run_model(SYSTEM_PROMPT, context, question)
+    if thin:
+        print(f"[{NAME}: the project context for this question is thin, so this answer is tentative.]")
+    print(answer)
+    return 0
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

@@ -1,0 +1,10 @@
+[Unit]
+Description=SCOUT COMMANDO (MARINER) codename DAFNA hourly patrol (after the :43 security sweep)
+
+[Timer]
+OnCalendar=*-*-* *:52:00
+Persistent=true
+Unit=cios-scout-dafna.service
+
+[Install]
+WantedBy=timers.target

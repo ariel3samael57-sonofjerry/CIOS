@@ -1,0 +1,7 @@
+[Unit]
+Description=CIOS Codeberg mirror sync
+After=network-online.target
+[Service]
+Type=oneshot
+ExecStart=/root/cios/bin/cios-codeberg-sync.sh
+TimeoutStartSec=3600

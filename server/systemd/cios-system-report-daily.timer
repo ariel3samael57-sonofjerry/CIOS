@@ -1,0 +1,10 @@
+[Unit]
+Description=CIOS System Service Report daily 08:00 ET (after rest shield)
+
+[Timer]
+OnCalendar=Mon..Sat *-*-* 08:00:00 America/New_York
+Persistent=true
+Unit=cios-system-report.service
+
+[Install]
+WantedBy=timers.target

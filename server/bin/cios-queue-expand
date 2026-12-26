@@ -1,0 +1,481 @@
+#!/usr/bin/env python3
+"""Auto-generate safe Ubuntu queue jobs up to POLICY.md caps. No duplicates. No pushes."""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import re
+import sqlite3
+import sys
+import time
+from pathlib import Path
+
+CIOS = Path(os.environ.get("CIOS", "/root/cios"))
+Q = CIOS / "queue"
+DB = Q / "queue.db"
+STATE = CIOS / "state"
+LOG = CIOS / "out" / "cios-queue" / "queue-expand.log"
+
+# Caps (mirrored in POLICY.md section 9). Change both together.
+MAX_PENDING = 280
+MAX_TOTAL = 800
+MAX_PER_RUN = 80
+DISK_FREE_GB = 5.0
+DISK_USED_PCT = 80.0
+QUEUE_DIR_GB = 3.0
+MEM_AVAIL_MB = 2048
+
+sys.path.insert(0, str(Q))
+import cq  # noqa: E402
+
+ALLOWED_SIZES = ("S", "M", "L")
+
+
+def normalize_size(job: dict) -> dict:
+    """Keep S/M/L. Route M/L to remotes (mid/large). Split XL into a large L job
+    (the caller may also enqueue chained parts). Never invent a new schema."""
+    size = str(job.get("size") or "S").upper()
+    if size not in ("S", "M", "L", "XL"):
+        size = "S"
+    if size == "XL":
+        # Oversized: enqueue as L for remotes; detail notes the split.
+        size = "L"
+        detail = job.get("detail") or ""
+        if "decomposed from XL" not in detail:
+            job["detail"] = (detail + " Decomposed from XL into an L remote/T4 job; split remaining work into chained follow-ups if needed.").strip()
+        job["_oversized"] = True
+    job["size"] = size
+    mm = job.get("min_model") or "tiny"
+    if size == "M" and mm == "tiny":
+        job["min_model"] = "mid"
+    if size == "L" and mm in ("tiny", "mid"):
+        job["min_model"] = "large"
+    if job.get("min_model") not in ("tiny", "mid", "large"):
+        job["min_model"] = "tiny" if size == "S" else ("mid" if size == "M" else "large")
+    return job
+
+
+
+NORM = re.compile(r"[^a-z0-9]+")
+
+
+def log(msg: str) -> None:
+    line = time.strftime("%Y-%m-%d %H:%M:%S %Z") + " " + msg
+    print(line, flush=True)
+    try:
+        LOG.parent.mkdir(parents=True, exist_ok=True)
+        with LOG.open("a") as f:
+            f.write(line + "\n")
+    except Exception:
+        pass
+
+
+def norm_title(t: str) -> str:
+    t = (t or "").lower().strip()
+    t = t.replace("cios-native", "cios native")
+    return NORM.sub(" ", t).strip()
+
+
+def mem_avail_mb() -> float:
+    try:
+        for ln in Path("/proc/meminfo").read_text().splitlines():
+            if ln.startswith("MemAvailable:"):
+                return int(ln.split()[1]) / 1024.0
+    except Exception:
+        pass
+    return 0.0
+
+
+def disk_ok() -> tuple[bool, str]:
+    st = os.statvfs("/")
+    free_gb = (st.f_bavail * st.f_frsize) / (1024 ** 3)
+    used_pct = 100.0 * (1.0 - (st.f_bavail / st.f_blocks if st.f_blocks else 1))
+    queue_gb = 0.0
+    if Q.exists():
+        # cheap: `du` would be slow; use a shallow walk cap
+        total = 0
+        for dirpath, dirnames, filenames in os.walk(Q):
+            # skip bulky work clones in the estimate after 200k files
+            if total > 4 * 1024 ** 3:
+                break
+            for fn in filenames:
+                try:
+                    total += (Path(dirpath) / fn).stat().st_size
+                except Exception:
+                    pass
+        queue_gb = total / (1024 ** 3)
+    reasons = []
+    if free_gb < DISK_FREE_GB:
+        reasons.append(f"free {free_gb:.1f}GiB < {DISK_FREE_GB}")
+    if used_pct >= DISK_USED_PCT:
+        reasons.append(f"used {used_pct:.0f}% >= {DISK_USED_PCT}%")
+    if queue_gb >= QUEUE_DIR_GB:
+        reasons.append(f"queue dir {queue_gb:.2f}GiB >= {QUEUE_DIR_GB}")
+    if reasons:
+        return False, "; ".join(reasons)
+    return True, f"disk ok free={free_gb:.1f}GiB used={used_pct:.0f}% queue={queue_gb:.2f}GiB"
+
+
+def existing_titles(c) -> set[str]:
+    out = set()
+    for (t,) in c.execute("SELECT title FROM jobs"):
+        out.add(norm_title(t))
+    return out
+
+
+CONCEPTS = [
+    ("collections and containers", "lists, maps, sets, and iteration as used in C, Rust, Go, Python, and Java stdlibs"),
+    ("string and text processing", "immutable vs mutable strings, unicode, formatting, and ropes"),
+    ("I/O and filesystem", "files, paths, buffered I/O, and directory walks"),
+    ("concurrency and async", "threads, event loops, channels, and structured concurrency"),
+    ("error handling and results", "exceptions vs result/option types vs error codes"),
+    ("time and calendars", "monotonic clocks, civil time, time zones, and durations"),
+    ("parsing and serialization", "JSON, binary encodings, parser combinators, and schema types"),
+    ("testing and assertions", "unit tests, fixtures, property tests, and golden files"),
+    ("logging and diagnostics", "structured logs, levels, traces, and metrics hooks"),
+    ("modules and packages", "visibility, versioning, and package manifests"),
+]
+
+# Language folders under /root/cios/languages (skip sync/meta).
+LANGS = [
+    "AI", "Dolphin", "Eagle", "Hawk", "Octopus", "Pengiun", "Python",
+    "Recon", "Repcon", "Reptilian", "Satan", "Sea Horse", "Seal", "Shark",
+    "Skull", "Skynet", "Snail", "Snake", "Whale",
+]
+PRIMARY_LANGS = ["Reptilian", "Skynet", "Seal", "AI"]
+
+DESIGN = [
+    (
+        80,
+        "Design: load balancer with Colab as an optional GPU node",
+        "docs only",
+        (
+            "Write a design document (no code deploy, no sign-up, no credentials) for a job "
+            "load balancer that can treat Google Colab as an OPTIONAL GPU node alongside the "
+            "Ubuntu mesh. Cover: resource inventory (Ubuntu CPU workers, remote API backends, "
+            "local Qwen2.5-Coder-3B, optional Colab T4), job attributes (size, model tier, deps), "
+            "routing (CPU vs optional GPU), guards (load 3.0, disk, RAM, daily API caps, "
+            "Dec 1 PR hold, writer headroom), a 50/50 split idea between Reptilian training "
+            "and XL jobs IF Ariel later confirms Colab may be used, and a notebook-shaped "
+            "handoff for one job at a time. Do not sign in to Google, do not handle tokens, "
+            "and do not dispatch any live job to Colab. Paper trading only. No GitHub "
+            "push/PR/merge before 2026-12-01 06:00 ET."
+        ),
+    ),
+    (
+        80,
+        "Plan: Reptilian fine-tune on Qwen2.5-1.5B or Qwen2.5-Coder-3B",
+        "docs only",
+        (
+            "Write a fine-tune plan only (no training run, no downloads that need paid GPU, "
+            "no credentials). Base model: Qwen2.5-1.5B or Qwen2.5-Coder-3B-class, LoRA on a free T4 "
+            "if later approved. Dataset seed: existing Reptilian sources/docs/tests, then "
+            "growth toward a long-term trillion-token goal as incremental public/project "
+            "data. Outline steps, eval (valid Reptilian code, language Q&A), and a later "
+            "loop. Do not start training, do not use Hugging Face or Colab credentials, "
+            "do not sign up. No GitHub push/PR/merge before 2026-12-01 06:00 ET. Paper only."
+        ),
+    ),
+    (
+        80,
+        "Plan: Hugging Face storage for Reptilian models and datasets",
+        "docs only",
+        (
+            "Write a storage plan only (no sign-up, do not handle Hugging Face tokens or "
+            "credentials). Cover how CIOS would upload/download models, checkpoints, and "
+            "datasets via huggingface_hub once Ariel stores a token in a local 600 file "
+            "himself; public vs private repo tradeoffs; layout for a Reptilian dataset "
+            "that grows incrementally; and what must never be committed (tokens, keys). "
+            "Do not create accounts or run hf auth. No GitHub push/PR/merge before "
+            "2026-12-01 06:00 ET. Paper only."
+        ),
+    ),
+]
+
+
+def catalog() -> list[dict]:
+    jobs = []
+    for prio, title, kind_note, detail in DESIGN:
+        jobs.append({
+            "title": title,
+            "priority": prio,
+            "kind": "doc",
+            "min_model": "tiny",
+            "size": "S",
+            "milestone": "M0",
+            "detail": detail,
+            "after_titles": [],
+        })
+    for concept, hook in CONCEPTS:
+        title = f"Research: how other languages implement {concept} libraries"
+        detail = (
+            f"Docs only. Study how C, Rust, Go, Python, and Java (and one more if useful) "
+            f"solve {concept} in their standard or core libraries ({hook}). Then recommend "
+            f"a CIOS-native library shape that those languages' libraries can share, with "
+            f"scope, types, and test ideas. Do not write production code in this job. "
+            f"No GitHub push/PR/merge before 2026-12-01 06:00 ET. Paper only. No secrets."
+        )
+        jobs.append({
+            "title": title,
+            "priority": 70,
+            "kind": "doc",
+            "min_model": "tiny",
+            "size": "S",
+            "milestone": "M0",
+            "detail": detail,
+            "after_titles": [],
+        })
+    for lang in LANGS:
+        title = f"Spec: CIOS-native standard libraries for the {lang} language"
+        detail = (
+            f"Docs/spec only for the {lang} language under /root/cios/languages. Using the "
+            f"concept research (collections, strings, I/O, concurrency, errors, time, "
+            f"parsing, testing, logging, modules), specify the first CIOS-native libraries "
+            f"{lang} should grow: names, modules, public API sketches, and what to borrow "
+            f"or reject from other languages. Safe scope only; no live trading, no secrets, "
+            f"no new ports, no GitHub push/PR/merge before 2026-12-01 06:00 ET. Do not "
+            f"implement code in this job."
+        )
+        jobs.append({
+            "title": title,
+            "priority": 60,
+            "kind": "doc",
+            "min_model": "mid",
+            "size": "M",
+            "milestone": "M0",
+            "detail": detail,
+            "after_titles": [],
+        })
+    for lang in PRIMARY_LANGS:
+        title = f"Implement: first CIOS-native standard-library stubs for {lang}"
+        spec_title = f"Spec: CIOS-native standard libraries for the {lang} language"
+        detail = (
+            f"After the {lang} stdlib spec exists, add small, testable library stubs only "
+            f"(headers or equivalent plus one unit test or example). Keep the change local; "
+            f"no GitHub push/PR/merge before 2026-12-01 06:00 ET. Paper only. No secrets."
+        )
+        jobs.append({
+            "title": title,
+            "priority": 50,
+            "kind": "code",
+            "min_model": "large",
+            "size": "L",
+            "milestone": "M0",
+            "detail": detail,
+            "after_titles": [spec_title],
+        })
+    return jobs
+
+
+def phase_jobs(have: set[str]) -> list[dict]:
+    """Turn phase-model now/next bullets into docs jobs when missing."""
+    path = CIOS / "knowledge" / "phase-model.json"
+    out: list[dict] = []
+    try:
+        data = json.loads(path.read_text())
+    except Exception as e:
+        log(f"phase-model skip: {e}")
+        return out
+    streams = data.get("workstreams") or []
+    for ws in streams:
+        name = ws.get("name") or ws.get("id") or "workstream"
+        wid = ws.get("id") or name
+        for bucket, prio in (("now", 65), ("next", 55)):
+            items = ws.get(bucket) or []
+            if isinstance(items, str):
+                items = [items]
+            for item in items:
+                if isinstance(item, dict):
+                    text = item.get("title") or item.get("name") or item.get("goal") or item.get("text") or ""
+                else:
+                    text = str(item)
+                text = " ".join(text.split())
+                if len(text) < 12:
+                    continue
+                if len(text) > 140:
+                    text = text[:137] + "..."
+                # skip anything the policy guard would refuse later
+                low = text.lower()
+                if any(x in low for x in ("live trade", "live trading", "push to github", "open a pr", "merge pr", "xai", "open port", "ufw", "sshd")):
+                    continue
+                title = f"Phase {bucket}: {name} — {text}"
+                if norm_title(title) in have:
+                    continue
+                detail = (
+                    f"Docs only for workstream {wid} ({name}), phase-model '{bucket}' item. "
+                    f"Write a short plan or design that turns this into a safe, testable next "
+                    f"step: {text}. Do not push, open a PR, or merge before 2026-12-01 06:00 ET. "
+                    f"Paper trading only. No secrets, no new ports, no instance-type change."
+                )
+                out.append({
+                    "title": title,
+                    "priority": prio,
+                    "kind": "doc",
+                    "min_model": "tiny",
+                    "size": "S",
+                    "milestone": "M0",
+                    "detail": detail,
+                    "after_titles": [],
+                })
+    return out
+
+
+def insert(c, job: dict, have: set[str], title_to_id: dict[str, int]) -> int | None:
+    job = normalize_size(dict(job))
+    title = job["title"]
+    nt = norm_title(title)
+    if nt in have:
+        return None
+    deps = []
+    for at in job.get("after_titles") or []:
+        jid = title_to_id.get(norm_title(at))
+        if jid:
+            deps.append(jid)
+    fn = re.sub(r"[^a-z0-9]+", "-", title.lower()).strip("-")[:80] + ".md"
+    spec = {
+        "detail": job["detail"],
+        "source": "cios-queue-expand",
+        "safe_scope": True,
+        "no_push_before": "2026-12-01T06:00:00-05:00",
+        "target": "~/cios/docs/" + fn,
+    }
+    try:
+      jid = cq.add_job(
+        c,
+        title,
+        size=job.get("size", "S"),
+        min_model=job.get("min_model", "tiny"),
+        kind=job.get("kind", "doc"),
+        milestone=job.get("milestone", "M0"),
+        deps=deps,
+        spec=spec,
+        state="pending",
+        gate="strict",
+      )
+    except cq.SpecRejected as _e:  # gate 1: reject back with a report instead of queueing
+        print("gate1 rejected expand item %r: %s" % (title[:80], "; ".join(_e.report.get("errors", []))), file=sys.stderr)
+        return None
+    prio = int(job.get("priority") or 0)
+    if prio:
+        c.execute("UPDATE jobs SET priority=? WHERE id=?", (prio, jid))
+    have.add(nt)
+    title_to_id[nt] = jid
+    return jid
+
+
+def runnable_count(c) -> int:
+    """Jobs the worker can actually start now (same criteria as
+    worker.ready_jobs at tier='large'). Pending alone overstates available
+    work: dep-blocked and backed-off jobs are pending but not runnable.
+    Adam 2026-11-28: refill must trigger on runnable, not pending."""
+    tnow = time.time()
+    n = 0
+    rows = c.execute(
+        "SELECT * FROM jobs WHERE state='pending' AND paused=0 "
+        "AND (next_try_at IS NULL OR next_try_at<=?)",
+        (tnow,),
+    ).fetchall()
+    for row in rows:
+        if cq.is_ask_ariel(row):
+            continue
+        if (row["kind"] or "") == "kbot-selfdev":
+            continue
+        if {"tiny": 0, "mid": 1, "large": 2}.get(row["min_model"] or "tiny", 0) > 2:
+            continue
+        if not cq.deps_done(c, row):
+            continue
+        n += 1
+    return n
+
+
+def guards(c) -> tuple[bool, str]:
+    pending = c.execute("SELECT count(*) FROM jobs WHERE state='pending'").fetchone()[0]
+    runnable = runnable_count(c)
+    # MAX_TOTAL gates on ACTIVE work only. Counting all jobs (incl. done /
+    # ready-for-pr history) made the hourly refill skip forever once the
+    # queue passed 800 total rows (fixed 2026-12-01, Adam approved).
+    total = c.execute(
+        "SELECT count(*) FROM jobs WHERE state IN "
+        "('pending','running','review','blocked-needs-bigger-model','split')"
+    ).fetchone()[0]
+    ok_d, dmsg = disk_ok()
+    mem = mem_avail_mb()
+    parts = [f"pending={pending}/{MAX_PENDING}", f"runnable={runnable}/{MAX_PENDING}", f"total={total}/{MAX_TOTAL}", f"mem={mem:.0f}MB", dmsg]
+    if runnable >= MAX_PENDING:
+        return False, "cap runnable; " + ", ".join(parts)
+    if total >= MAX_TOTAL:
+        return False, "cap total; " + ", ".join(parts)
+    if not ok_d:
+        return False, "disk guard; " + ", ".join(parts)
+    if mem < MEM_AVAIL_MB:
+        return False, "ram guard; " + ", ".join(parts)
+    return True, ", ".join(parts)
+
+
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(description="Enqueue safe catalog/roadmap jobs up to POLICY caps")
+    ap.add_argument("--max-add", type=int, default=MAX_PER_RUN,
+                    help="max new jobs this run (default %s; still capped by pending/total POLICY limits)" % MAX_PER_RUN)
+    args = ap.parse_args(argv)
+    max_add = args.max_add if args.max_add and args.max_add > 0 else MAX_PER_RUN
+    if not DB.is_file():
+        log("no queue.db; refuse")
+        return 2
+    c = cq.db()
+    ok, msg = guards(c)
+    log("expand start " + msg)
+    if not ok:
+        log("expand skip: " + msg)
+        return 0
+    have = existing_titles(c)
+    title_to_id = {norm_title(t): i for i, t in c.execute("SELECT id, title FROM jobs")}
+    pending = c.execute("SELECT count(*) FROM jobs WHERE state='pending'").fetchone()[0]
+    runnable = runnable_count(c)
+    room = min(max_add, MAX_PER_RUN, MAX_PENDING - runnable)
+    added = []
+    planned = catalog() + phase_jobs(have)
+    for job in planned:
+        if len(added) >= room:
+            break
+        ok, msg = guards(c)
+        if not ok:
+            log("stop mid-run: " + msg)
+            break
+        jid = insert(c, job, have, title_to_id)
+        if jid:
+            added.append((jid, job["priority"], job["title"]))
+    c.commit()
+    log("expand added %d: %s" % (len(added), ", ".join("#%s" % j for j, _, _ in added) or "none"))
+    for jid, prio, title in added:
+        log(f"  #{jid} P{prio} {title}")
+    # write a small receipt
+    receipt = STATE / "queue-expand-last.json"
+    try:
+        STATE.mkdir(parents=True, exist_ok=True)
+        receipt.write_text(json.dumps({
+            "ts": time.strftime("%Y-%m-%d %H:%M:%S %Z"),
+            "added": [{"id": j, "priority": p, "title": t} for j, p, t in added],
+            "guards": msg,
+            "caps": {
+                "MAX_PENDING": MAX_PENDING,
+                "MAX_TOTAL": MAX_TOTAL,
+                "MAX_PER_RUN": MAX_PER_RUN,
+                "DISK_FREE_GB": DISK_FREE_GB,
+                "DISK_USED_PCT": DISK_USED_PCT,
+                "QUEUE_DIR_GB": QUEUE_DIR_GB,
+                "MEM_AVAIL_MB": MEM_AVAIL_MB,
+            },
+        }, indent=2) + "\n")
+    except Exception:
+        pass
+    print("ADDED_IDS=" + ",".join(str(j) for j, _, _ in added))
+    return 0
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main())
+    except Exception as e:
+        log(f"expand error {type(e).__name__}: {e}")
+        raise

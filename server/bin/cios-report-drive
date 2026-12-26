@@ -1,0 +1,1045 @@
+#!/usr/bin/env python3
+"""Funnel CIOS reports to Google Drive with a short TL;DR on top.
+
+Collects queue/cycle results, self-improve, error-learn lessons, trading
+lessons, planner/roadmap proposals, health/paper-guard incidents, and
+load-guard status. Writes a dated Markdown report, redacts secrets, and
+uploads with rclone:
+
+  rclone copy  <dated.md>  gdrive:CIOS/reports/YYYY-MM-DD/
+  rclone copyto <dated.md> gdrive:CIOS/reports/LATEST.md
+
+Drive is additive only: never sync, move, delete, or purge. The dated
+file is uniquely named so copy cannot clobber an earlier report.
+LATEST.md is the one file this script owns and may overwrite.
+
+Worker reports the bot would otherwise relay can be dropped in with:
+
+  cios-report-drive --add FILE --title TITLE
+
+Those land in the same dated Drive folder and are included in later
+compiled reports.
+
+Flock, nice -n 15, and ionice -c 2 -n 7 are applied inside this script.
+Optional easy-tier polish of the TL;DR uses cios-model with
+CIOS_BACKEND_CHAIN=cloudflare,electronhub,pollinations (no local
+inference, no mid/hard backends). Falls back to the deterministic
+summary if the model is unavailable.
+
+Never uploads keys, .env, wallet, or personal files.
+"""
+from __future__ import annotations
+
+import argparse
+import fcntl
+import importlib.machinery
+import importlib.util
+import json
+import os
+import re
+import shutil
+import sqlite3
+import subprocess
+import sys
+import time
+from datetime import datetime, timedelta
+from pathlib import Path
+
+os.environ.setdefault("TZ", "America/New_York")
+if hasattr(time, "tzset"):
+    time.tzset()
+
+HOME = Path.home()
+CIOS = Path(os.environ.get("CIOS") or os.environ.get("CIOS_ROOT") or (HOME / "cios"))
+BIN = Path(os.environ.get("CIOS_TEST_BIN") or (CIOS / "bin"))
+OUT = CIOS / "out"
+STATE = CIOS / "state"
+KNOWLEDGE = CIOS / "knowledge"
+QUEUE_DB = CIOS / "queue" / "queue.db"
+REPORTS = OUT / "reports"
+ADDED = REPORTS / "added"
+LOCKDIR = Path(os.environ.get("LOCKDIR") or (STATE / "locks"))
+LOCK_PATH = Path(os.environ.get("CIOS_REPORT_LOCK") or (LOCKDIR / "cios-report-drive.lock"))
+LOAD_GUARD = BIN / "cios-load-guard"
+RCLONE = Path(os.environ.get("RCLONE") or (BIN / "rclone"))
+REMOTE = os.environ.get("CIOS_REPORT_REMOTE") or "gdrive:CIOS/reports"
+MODEL = BIN / "cios-model"
+# Easy free backends only; never the local model (stay near 10% CPU).
+EASY_CHAIN = "cloudflare,pollinations"  # electronhub parked 2026-12-05 (phone verification)
+DISK_MAX_PCT = 85.0
+ADDED_MAX_BYTES = 256 * 1024
+BODY_SNIPPET = 40
+FAILED_STATES = {"needs-review", "failed", "error"}
+DONE_STATES = {"done", "merged"}
+# Filenames / path parts we will not ingest or upload.
+DENY_NAME = re.compile(
+    r"(?i)(^|\.)(env(\..*)?|pem|key|p12|pfx|credentials?|secret|token|netrc|rclone\.conf)$"
+)
+DENY_PART = re.compile(
+    r"(?i)(^|/)(\.env|id_rsa|id_ed25519|authorized_keys|wallet|keystore|"
+    r"mnemonic|seed-phrase|seed_phrase|service-account|credentials\.json|"
+    r"tax|medical|legal|personal)(/|$)"
+)
+
+
+def _load_model():
+    path = BIN / "cios-model"
+    if not path.is_file():
+        return None
+    try:
+        loader = importlib.machinery.SourceFileLoader("cios_model_for_report", str(path))
+        spec = importlib.util.spec_from_loader(loader.name, loader)
+        mod = importlib.util.module_from_spec(spec)
+        loader.exec_module(mod)
+        return mod
+    except Exception:
+        return None
+
+
+_MODEL = None
+
+
+def model_mod():
+    global _MODEL
+    if _MODEL is False:
+        return None
+    if _MODEL is None:
+        _MODEL = _load_model()
+        if _MODEL is None:
+            _MODEL = False
+            return None
+    return _MODEL
+
+
+# Fallback copy of cios-model REDACT_RES, used only if the module cannot load.
+_FALLBACK_REDACT = [
+    re.compile(r"(?i)(api[_-]?key|secret|password|token|authorization)\s*[=:]\s*\S+"),
+    re.compile(r"(?i)bearer\s+[a-z0-9._\-]+"),
+    re.compile(r"\b(ghp|gho|ghu|ghs|ghr|github_pat)_[A-Za-z0-9_]+"),
+    re.compile(r"\bsk-[A-Za-z0-9_\-]{10,}"),
+    re.compile(r"\bAIza[0-9A-Za-z\-_]{20,}"),
+    re.compile(r"\bxai-[A-Za-z0-9_\-]{10,}"),
+    re.compile(r"\bgsk_[A-Za-z0-9]{10,}"),
+    re.compile(r"\bek-[A-Za-z0-9_\-]{10,}"),
+    re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----.*?-----END [A-Z ]*PRIVATE KEY-----", re.S),
+    re.compile(r"-----BEGIN OPENSSH PRIVATE KEY-----.*?-----END OPENSSH PRIVATE KEY-----", re.S),
+    re.compile(r"(?i)(private[_ ]key|privkey)\s*[=:]\s*[0-9a-fA-F]{64}"),
+    re.compile(r"(?i)(0x)?[0-9a-fA-F]{64}\s+#?\s*(?:private|wif|secret)"),
+]
+
+
+def redact(text: str) -> str:
+    """Reuse cios-model.redact when available; otherwise the same patterns."""
+    text = text or ""
+    mod = model_mod()
+    if mod is not None and callable(getattr(mod, "redact", None)):
+        return mod.redact(text)
+    for rx in _FALLBACK_REDACT:
+        text = rx.sub("[REDACTED]", text)
+    return text
+
+
+def forbidden_path(p: Path) -> str | None:
+    """Reuse cios-model.forbidden_reason when available."""
+    s = str(p)
+    mod = model_mod()
+    if mod is not None and callable(getattr(mod, "forbidden_reason", None)):
+        why = mod.forbidden_reason(s, is_path=True)
+        if why:
+            return str(why)
+    if DENY_NAME.search(p.name) or DENY_PART.search(s):
+        return p.name
+    return None
+
+
+def now_et() -> datetime:
+    return datetime.now()
+
+
+def day_bounds(day: datetime | None = None):
+    d = (day or now_et()).replace(hour=0, minute=0, second=0, microsecond=0)
+    return d, d + timedelta(days=1), d.timestamp(), (d + timedelta(days=1)).timestamp()
+
+
+def stamp(dt: datetime | None = None) -> str:
+    return (dt or now_et()).strftime("%Y-%m-%dT%H%M-ET")
+
+
+def day_str(dt: datetime | None = None) -> str:
+    return (dt or now_et()).strftime("%Y-%m-%d")
+
+
+def tz_name(dt: datetime | None = None) -> str:
+    return (dt.strftime("%Z") if dt is not None else "") or time.strftime("%Z") or "ET"
+
+
+def when_str(dt: datetime | None = None) -> str:
+    d = dt or now_et()
+    s = re.sub(r" 0(\d:\d{2} [AP]M)", r" \1", d.strftime("%Y-%m-%d %I:%M %p"))
+    return f"{s} {tz_name(d)}"
+
+
+def fmt_mtime(path: Path) -> str:
+    d = datetime.fromtimestamp(path.stat().st_mtime)
+    return f"{d.strftime('%Y-%m-%d %H:%M')} {tz_name(d)}"
+
+
+def log(msg: str) -> None:
+    REPORTS.mkdir(parents=True, exist_ok=True)
+    line = time.strftime("%Y-%m-%d %H:%M:%S %Z") + " " + msg
+    print(line, flush=True)
+    with (REPORTS / "report-drive.log").open("a") as f:
+        f.write(line + "\n")
+
+
+def disk_pct(path: str = "/") -> float:
+    u = shutil.disk_usage(path)
+    if u.total <= 0:
+        return 0.0
+    return (u.used / u.total) * 100.0
+
+
+def load_guard_ok() -> tuple[bool, str]:
+    if os.environ.get("CIOS_REPORT_SKIP_GUARD"):
+        return True, "ok (guard skipped)"
+    if not LOAD_GUARD.is_file():
+        return True, "ok (no load-guard)"
+    try:
+        r = subprocess.run(
+            ["python3", str(LOAD_GUARD)],
+            capture_output=True, text=True, timeout=20,
+        )
+        msg = (r.stdout or r.stderr or "").strip() or ("ok" if r.returncode == 0 else "skip")
+        return r.returncode == 0, redact(msg).splitlines()[0][:240]
+    except Exception as e:
+        return True, f"ok (load-guard error: {type(e).__name__})"
+
+
+def take_lock():
+    LOCKDIR.mkdir(parents=True, exist_ok=True)
+    fd = os.open(str(LOCK_PATH), os.O_CREAT | os.O_RDWR, 0o600)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        os.close(fd)
+        return None
+    return fd
+
+
+def maybe_renice() -> None:
+    if os.environ.get("CIOS_REPORT_SKIP_NICE") or os.environ.get("CIOS_REPORT_ALREADY_NICE"):
+        return
+    os.environ["CIOS_REPORT_ALREADY_NICE"] = "1"
+    nice = "/usr/bin/nice" if os.path.exists("/usr/bin/nice") else "nice"
+    ionice = "/usr/bin/ionice" if os.path.exists("/usr/bin/ionice") else "ionice"
+    script = str(Path(__file__).resolve())
+    cmd = [nice, "-n", "15"]
+    if shutil.which(ionice) or os.path.exists(ionice):
+        cmd += [ionice, "-c", "2", "-n", "7"]
+    cmd += [sys.executable, script, *sys.argv[1:]]
+    os.execvp(cmd[0], cmd)
+
+
+def read_text(path: Path, limit: int = 200_000) -> str:
+    if not path.is_file():
+        return ""
+    try:
+        return path.read_text(errors="replace")[:limit]
+    except Exception:
+        return ""
+
+
+def read_tail(path: Path, limit: int = 400_000) -> str:
+    """Read the last `limit` bytes, dropping a partial first line."""
+    if not path.is_file():
+        return ""
+    try:
+        size = path.stat().st_size
+        with path.open("rb") as f:
+            if size > limit:
+                f.seek(size - limit)
+            data = f.read()
+        text = data.decode("utf-8", errors="replace")
+        if size > limit:
+            nl = text.find("\n")
+            if nl != -1:
+                text = text[nl + 1:]
+        return text
+    except Exception:
+        return ""
+
+
+def snippet(text: str, lines: int = BODY_SNIPPET) -> str:
+    rows = [ln.rstrip() for ln in (text or "").splitlines() if ln.rstrip()]
+    if not rows:
+        return ""
+    body = "\n".join(rows[:lines])
+    if len(rows) > lines:
+        body += f"\n… ({len(rows) - lines} more lines omitted)"
+    return redact(body)
+
+
+def slugify(title: str) -> str:
+    s = re.sub(r"[^A-Za-z0-9]+", "-", (title or "report").strip())
+    s = s.strip("-").lower()[:40] or "report"
+    return s
+
+
+def job_label(row) -> str:
+    jid, title, state, pr_number, pr_url = row[0], row[1], row[2], row[3], row[4]
+    title = (title or "").strip() or "(no title)"
+    bit = f"#{jid} {title}"
+    if pr_url:
+        bit += f" ({pr_url})"
+    elif pr_number:
+        bit += f" (PR {pr_number})"
+    if state and state not in DONE_STATES:
+        bit += f" [{state}]"
+    return bit
+
+
+def collect_queue(t0: float, t1: float) -> dict:
+    out = {
+        "counts": {},
+        "pending": 0,
+        "done_total": 0,
+        "done_today": [],
+        "failed_today": [],
+        "running": [],
+        "needs_review": [],
+        "available": False,
+        "error": "",
+    }
+    if not QUEUE_DB.is_file():
+        out["error"] = "queue.db not found"
+        return out
+    try:
+        c = sqlite3.connect(f"file:{QUEUE_DB}?mode=ro", uri=True, timeout=30)
+        c.row_factory = sqlite3.Row
+        counts = dict(c.execute("SELECT state, COUNT(*) FROM jobs GROUP BY state"))
+        out["counts"] = {str(k): int(v) for k, v in counts.items()}
+        out["pending"] = int(counts.get("pending") or 0)
+        out["done_total"] = int(counts.get("done") or 0) + int(counts.get("merged") or 0)
+        out["done_today"] = [
+            job_label((r["id"], r["title"], r["state"], r["pr_number"], r["pr_url"]))
+            for r in c.execute(
+                "SELECT id, title, state, pr_number, pr_url FROM jobs "
+                "WHERE updated_at>=? AND updated_at<? AND state IN ('done','merged') "
+                "ORDER BY updated_at DESC",
+                (t0, t1),
+            )
+        ]
+        out["needs_review"] = [
+            job_label((r["id"], r["title"], r["state"], r["pr_number"], r["pr_url"]))
+            for r in c.execute(
+                "SELECT id, title, state, pr_number, pr_url FROM jobs "
+                "WHERE state='needs-review' ORDER BY updated_at DESC LIMIT 20"
+            )
+        ]
+        failed = []
+        seen = set()
+        for r in c.execute(
+            "SELECT id, title, state, pr_number, pr_url, result FROM jobs "
+            "WHERE updated_at>=? AND updated_at<? AND ("
+            "state IN ('needs-review','failed','error') OR "
+            "(state NOT IN ('done','merged','split','pending') AND "
+            "(lower(coalesce(result,'')) LIKE '%fail%' OR "
+            " lower(coalesce(result,'')) LIKE '%error%' OR "
+            " lower(coalesce(result,'')) LIKE '%unusable%'))) "
+            "ORDER BY updated_at DESC",
+            (t0, t1),
+        ):
+            lab = job_label((r["id"], r["title"], r["state"], r["pr_number"], r["pr_url"]))
+            if lab not in seen:
+                failed.append(lab)
+                seen.add(lab)
+        out["failed_today"] = failed
+        out["running"] = [
+            job_label((r["id"], r["title"], r["state"], r["pr_number"], r["pr_url"]))
+            for r in c.execute(
+                "SELECT id, title, state, pr_number, pr_url FROM jobs "
+                "WHERE state='running' ORDER BY updated_at DESC LIMIT 10"
+            )
+        ]
+        out["available"] = True
+        c.close()
+    except Exception as e:
+        out["error"] = type(e).__name__
+    return out
+
+
+def collect_cycles(t0: float, t1: float) -> dict:
+    logp = OUT / "cios-queue" / "cycle.log"
+    out = {"lines": [], "finished": 0, "jobs": 0, "available": logp.is_file()}
+    if not logp.is_file():
+        return out
+    day = datetime.fromtimestamp(t0).strftime("%Y-%m-%d")
+    jobs = 0
+    finished = 0
+    keep = []
+    try:
+        # cycle.log can grow; only read the tail.
+        data = read_tail(logp, limit=400_000)
+        for ln in data.splitlines():
+            if not ln.startswith(day):
+                continue
+            if "cycle finished" in ln:
+                finished += 1
+                m = re.search(r"cycle finished (\d+) job", ln)
+                if m:
+                    jobs += int(m.group(1))
+                keep.append(ln)
+            elif "no job for tier" in ln or "->" in ln:
+                keep.append(ln)
+        out["finished"] = finished
+        out["jobs"] = jobs
+        out["lines"] = keep[-15:]
+    except Exception:
+        pass
+    return out
+
+
+def latest_in(dirpath: Path, pattern: str = "*.md", exclude=()) -> Path | None:
+    if not dirpath.is_dir():
+        return None
+    cands = []
+    for p in dirpath.glob(pattern):
+        if not p.is_file():
+            continue
+        if p.name in exclude or p.name.startswith("."):
+            continue
+        cands.append(p)
+    if not cands:
+        return None
+    cands.sort(key=lambda p: p.stat().st_mtime)
+    return cands[-1]
+
+
+def collect_self_improve() -> dict:
+    d = OUT / "self-improve"
+    p = latest_in(d, "*.md", exclude={"cron.log"})
+    out = {"path": str(p) if p else "", "name": p.name if p else "", "body": "", "mtime": ""}
+    if p:
+        out["mtime"] = fmt_mtime(p)
+        text = read_text(p)
+        # Drop the raw log fence; keep the summary.
+        cut = re.split(r"\n## Log\n", text, maxsplit=1)[0]
+        out["body"] = snippet(cut, 50)
+    return out
+
+
+def collect_lessons() -> dict:
+    lessons = KNOWLEDGE / "lessons.md"
+    bookp = KNOWLEDGE / "error-playbook.json"
+    out = {
+        "lessons": snippet(read_text(lessons), 60) if lessons.is_file() else "",
+        "lessons_mtime": "",
+        "signatures": 0,
+        "updated": "",
+        "top": [],
+    }
+    if lessons.is_file():
+        out["lessons_mtime"] = fmt_mtime(lessons)
+        # Prefer the latest Error-learn section when present.
+        text = read_text(lessons)
+        parts = re.split(r"(?m)^## Error-learn ", text)
+        if len(parts) > 1:
+            out["lessons"] = snippet("## Error-learn " + parts[-1], 40)
+    if bookp.is_file():
+        try:
+            book = json.loads(read_text(bookp, 2_000_000) or "{}")
+            sigs = book.get("signatures") or {}
+            out["signatures"] = len(sigs)
+            out["updated"] = str(book.get("updated") or "")
+            ranked = []
+            for name, rec in sigs.items():
+                if not isinstance(rec, dict):
+                    continue
+                actions = rec.get("actions") or {}
+                best, best_s, best_n = "", -1.0, 0
+                for act, st in actions.items():
+                    if not isinstance(st, dict):
+                        continue
+                    ok = int(st.get("success") or 0)
+                    bad = int(st.get("failure") or 0)
+                    n = ok + bad
+                    score = (ok / n) if n else 0.0
+                    if n > best_n or (n == best_n and score > best_s):
+                        best, best_s, best_n = act, score, n
+                ranked.append((int(rec.get("count") or 0), name, best, best_s))
+            ranked.sort(key=lambda x: -x[0])
+            out["top"] = [
+                f"`{redact(n)}` x{c}" + (f" best `{b}` ({s:.2f})" if b else "")
+                for c, n, b, s in ranked[:8]
+            ]
+        except Exception:
+            pass
+    return out
+
+
+def _json_brief(obj, depth=0, limit=12) -> list[str]:
+    lines = []
+    if depth > 2:
+        return [redact(str(obj)[:160])]
+    if isinstance(obj, dict):
+        for i, (k, v) in enumerate(obj.items()):
+            if i >= limit:
+                lines.append(f"- … {len(obj) - limit} more keys")
+                break
+            if isinstance(v, (dict, list)):
+                lines.append(f"- {k}:")
+                for sub in _json_brief(v, depth + 1, 8):
+                    lines.append("  " + sub)
+            else:
+                lines.append(f"- {k}: {redact(str(v)[:200])}")
+    elif isinstance(obj, list):
+        for i, v in enumerate(obj[:limit]):
+            if isinstance(v, (dict, list)):
+                lines.append(f"- [{i}]")
+                for sub in _json_brief(v, depth + 1, 8):
+                    lines.append("  " + sub)
+            else:
+                lines.append(f"- {redact(str(v)[:200])}")
+        if len(obj) > limit:
+            lines.append(f"- … {len(obj) - limit} more items")
+    else:
+        lines.append("- " + redact(str(obj)[:200]))
+    return lines
+
+
+def collect_trading() -> dict:
+    md = KNOWLEDGE / "trading-lessons.md"
+    js = STATE / "trading-insights.json"
+    out = {"lessons": "", "insights": [], "present": False}
+    if md.is_file():
+        out["present"] = True
+        out["lessons"] = snippet(read_text(md), 50)
+    if js.is_file():
+        out["present"] = True
+        try:
+            out["insights"] = _json_brief(json.loads(read_text(js, 500_000) or "{}"))
+        except Exception:
+            out["insights"] = ["- (could not parse trading-insights.json)"]
+    return out
+
+
+def collect_planner() -> dict:
+    props = OUT / "roadmap_proposals"
+    p = latest_in(props, "*.md")
+    planner = OUT / "cios-queue" / "planner-last.md"
+    meta = CIOS / "queue" / "planner-runs" / "current.meta"
+    out = {"proposal": "", "proposal_name": "", "planner": "", "meta": ""}
+    if p:
+        out["proposal_name"] = p.name
+        out["proposal"] = snippet(read_text(p), 30)
+    if planner.is_file() and (time.time() - planner.stat().st_mtime) < 7 * 86400:
+        out["planner"] = snippet(read_text(planner), 20)
+    if meta.is_file():
+        out["meta"] = snippet(read_text(meta), 10)
+    return out
+
+
+def collect_health(t0: float, t1: float) -> dict:
+    inc_path = STATE / "health-incidents.jsonl"
+    today = []
+    if inc_path.is_file():
+        for line in read_text(inc_path, 2_000_000).splitlines():
+            try:
+                rec = json.loads(line)
+            except Exception:
+                continue
+            ts = float(rec.get("ts") or 0)
+            if t0 <= ts < t1:
+                today.append(rec)
+    kinds: dict[str, int] = {}
+    paper = 0
+    for rec in today:
+        k = str(rec.get("kind") or "unknown")
+        kinds[k] = kinds.get(k, 0) + 1
+        if "paper" in k.lower():
+            paper += 1
+    health = {}
+    if (STATE / "health.json").is_file():
+        try:
+            health = json.loads(read_text(STATE / "health.json") or "{}")
+        except Exception:
+            health = {}
+    return {
+        "incidents": today,
+        "kinds": kinds,
+        "paper": paper,
+        "health": health,
+        "health_txt": (read_text(STATE / "health.txt") or "").strip(),
+    }
+
+
+def collect_added(day: str) -> list[Path]:
+    d = ADDED / day
+    if not d.is_dir():
+        return []
+    return sorted((p for p in d.iterdir() if p.is_file() and p.suffix.lower() in {".md", ".txt", ".json"}),
+                  key=lambda p: p.stat().st_mtime)
+
+
+def deterministic_tldr(bundle: dict) -> str:
+    q = bundle["queue"]
+    cyc = bundle["cycles"]
+    les = bundle["lessons"]
+    tr = bundle["trading"]
+    h = bundle["health"]
+    si = bundle["self_improve"]
+    bits = []
+    if q.get("available"):
+        counts = q["counts"]
+        extra = ", ".join(f"{s} {n}" for s, n in sorted(counts.items()) if s not in {"pending", "done", "merged"})
+        bits.append(
+            f"Queue: {q['pending']} pending, {q['done_total']} done overall; "
+            f"today {len(q['done_today'])} finished and {len(q['failed_today'])} failed or need review"
+            + (f"; also {extra}" if extra else "")
+            + "."
+        )
+        if q["done_today"]:
+            bits.append("Finished today: " + "; ".join(q["done_today"][:5])
+                        + ("…" if len(q["done_today"]) > 5 else "") + ".")
+        if q["failed_today"]:
+            bits.append("Failed or needs review today: " + "; ".join(q["failed_today"][:5])
+                        + ("…" if len(q["failed_today"]) > 5 else "") + ".")
+    else:
+        bits.append("Queue: " + (q.get("error") or "not available") + ".")
+    if cyc.get("available"):
+        bits.append(f"Cycles today: {cyc['finished']} finished, {cyc['jobs']} jobs completed in those cycles.")
+    if si.get("name"):
+        first = next((ln.lstrip("-# ").strip() for ln in si["body"].splitlines()
+                       if ln.strip() and not ln.startswith("#")), "")
+        if first.lower() in {"none", "none."}:
+            first = ""
+        bits.append(f"Self-improve: latest report {si['name']} ({si['mtime']})"
+                    + (f" — {first[:160]}" if first else "") + ".")
+    else:
+        bits.append("Self-improve: no report on disk yet.")
+    if les.get("signatures"):
+        bits.append(f"Error-learn: {les['signatures']} signatures in the playbook"
+                    + (f", updated {les['updated']}" if les["updated"] else "") + "."
+                    + ((" Top: " + "; ".join(les["top"][:3]) + ".") if les["top"] else ""))
+    elif les.get("lessons"):
+        bits.append("Error-learn: lessons.md is present; playbook is empty or unreadable.")
+    else:
+        bits.append("Error-learn: no lessons or playbook found.")
+    if tr.get("present"):
+        bits.append("Trading lessons or insights are on disk and included below (paper only).")
+    else:
+        bits.append("Trading lessons: none on disk yet.")
+    kinds = h.get("kinds") or {}
+    if h.get("incidents"):
+        kind_s = ", ".join(f"{k} {n}" for k, n in sorted(kinds.items(), key=lambda kv: -kv[1])[:6])
+        bits.append(f"Health: {len(h['incidents'])} incidents today ({kind_s}); "
+                    f"{h.get('paper') or 0} paper-guard related.")
+    else:
+        bits.append("Health: no incidents recorded today.")
+    lg = bundle.get("load_guard") or ""
+    if lg:
+        bits.append("Load-guard: " + lg.rstrip(".") + ".")
+    added = bundle.get("added") or []
+    if added:
+        bits.append(f"Worker reports added today: {len(added)} "
+                    f"({', '.join(p.name for p in added[:4])}{'…' if len(added) > 4 else ''}).")
+    return "\n".join("- " + redact(b) for b in bits)
+
+
+def polish_tldr(deterministic: str, body: str, enabled: bool) -> tuple[str, str]:
+    """Optionally polish the TL;DR with easy-tier cios-model. Falls back always."""
+    if not enabled or os.environ.get("CIOS_REPORT_NO_AI"):
+        return deterministic, "deterministic"
+    if not MODEL.is_file():
+        return deterministic, "deterministic (no cios-model)"
+    prompt = (
+        "Write a 4-6 sentence TL;DR of this CIOS server status report. "
+        "Plain prose, no heading, no secrets, no keys, no commands to run. "
+        "Keep every number and job title accurate. Paper/testnet only.\n\n"
+        "Deterministic bullets:\n" + deterministic + "\n\n"
+        "Report excerpt:\n" + redact(body)[:2500] + "\n"
+    )
+    prompt = redact(prompt)
+    env = dict(os.environ)
+    env["CIOS_BACKEND_CHAIN"] = EASY_CHAIN
+    env["CIOS_REPORT_NO_AI"] = "1"  # prevent any recursion if hooks exist
+    try:
+        r = subprocess.run(
+            [sys.executable, str(MODEL), "-n", "250", prompt],
+            capture_output=True, text=True, timeout=45, env=env,
+        )
+    except Exception:
+        return deterministic, "deterministic (model unavailable)"
+    text = redact((r.stdout or "").strip())
+    if r.returncode != 0 or not text or len(text) < 40:
+        return deterministic, "deterministic (model empty or failed)"
+    # Reject replies that look like a leaked secret or a huge dump.
+    if "BEGIN " in text and "PRIVATE KEY" in text:
+        return deterministic, "deterministic (model reply rejected)"
+    if len(text) > 2000:
+        text = text[:2000].rstrip() + "…"
+    return text, "easy-tier cios-model"
+
+
+def render(bundle: dict, tldr: str, tldr_src: str, when: datetime) -> str:
+    q = bundle["queue"]
+    lines = [
+        f"# CIOS report — {when_str(when)}",
+        "",
+        f"Written {when_str(when)} on the t3.micro. Paper/testnet only. Secrets redacted. "
+        f"TL;DR source: {tldr_src}.",
+        "",
+        "## TL;DR",
+        "",
+        tldr if tldr.startswith("- ") or tldr_src.startswith("easy") else tldr,
+        "",
+        "## Queue",
+        "",
+    ]
+    if q.get("available"):
+        lines.append("- Counts: " + ", ".join(f"{s} {n}" for s, n in sorted(q["counts"].items())) + ".")
+        lines.append(f"- Totals: done {q['done_total']}, pending {q['pending']}.")
+        if q["done_today"]:
+            lines.append("- Finished today:")
+            for lab in q["done_today"][:20]:
+                lines.append(f"  - {lab}")
+            if len(q["done_today"]) > 20:
+                lines.append(f"  - … {len(q['done_today']) - 20} more")
+        else:
+            lines.append("- Finished today: none.")
+        if q["failed_today"]:
+            lines.append("- Failed or needs review today:")
+            for lab in q["failed_today"][:20]:
+                lines.append(f"  - {lab}")
+        else:
+            lines.append("- Failed or needs review today: none.")
+        if q["needs_review"]:
+            lines.append("- Needs-review (open): " + "; ".join(q["needs_review"][:8]) + ".")
+        if q["running"]:
+            lines.append("- Running: " + "; ".join(q["running"]) + ".")
+    else:
+        lines.append("- " + (q.get("error") or "queue.db not found") + ".")
+    lines += ["", "## Cycles", ""]
+    cyc = bundle["cycles"]
+    if cyc.get("available"):
+        lines.append(f"- Today: {cyc['finished']} finished cycles, {cyc['jobs']} jobs completed in those cycles.")
+        if cyc["lines"]:
+            lines.append("- Recent cycle lines:")
+            for ln in cyc["lines"][-8:]:
+                lines.append(f"  - `{redact(ln)}`")
+        else:
+            lines.append("- No cycle lines matched today's date in the log tail.")
+    else:
+        lines.append("- cycle.log not found.")
+
+    lines += ["", "## Self-improve", ""]
+    si = bundle["self_improve"]
+    if si.get("body"):
+        lines.append(f"- Latest: `{si['name']}` ({si['mtime']}).")
+        lines.append("")
+        lines.append(si["body"])
+    else:
+        lines.append("- No self-improve report on disk.")
+
+    lines += ["", "## Error-learn lessons", ""]
+    les = bundle["lessons"]
+    if les.get("signatures"):
+        lines.append(f"- Playbook: {les['signatures']} signatures"
+                     + (f", updated {les['updated']}" if les["updated"] else "") + ".")
+        for item in les["top"]:
+            lines.append(f"- {item}")
+    if les.get("lessons"):
+        if les.get("lessons_mtime"):
+            lines.append(f"- lessons.md ({les['lessons_mtime']}):")
+        lines.append("")
+        lines.append(les["lessons"])
+    if not les.get("lessons") and not les.get("signatures"):
+        lines.append("- No lessons.md or error-playbook.json found.")
+
+    lines += ["", "## Trading lessons", ""]
+    tr = bundle["trading"]
+    if not tr.get("present"):
+        lines.append("- None on disk yet (`knowledge/trading-lessons.md`, `state/trading-insights.json`).")
+    else:
+        if tr.get("lessons"):
+            lines.append("- From trading-lessons.md:")
+            lines.append("")
+            lines.append(tr["lessons"])
+            lines.append("")
+        if tr.get("insights"):
+            lines.append("- From trading-insights.json:")
+            lines.extend(tr["insights"])
+
+    lines += ["", "## Planner and roadmap", ""]
+    pl = bundle["planner"]
+    if pl.get("proposal_name"):
+        lines.append(f"- Latest proposal: `{pl['proposal_name']}`.")
+        lines.append("")
+        lines.append(pl["proposal"])
+        lines.append("")
+    if pl.get("planner"):
+        lines.append("- Planner last run:")
+        lines.append(pl["planner"])
+        lines.append("")
+    if pl.get("meta"):
+        lines.append("- Planner meta: " + pl["meta"].replace("\n", " ").strip())
+    if not (pl.get("proposal") or pl.get("planner") or pl.get("meta")):
+        lines.append("- No recent planner or roadmap proposal found.")
+
+    lines += ["", "## Health and paper-guard", ""]
+    h = bundle["health"]
+    if h.get("health_txt"):
+        lines.append("- Now: " + redact(h["health_txt"]))
+    health = h.get("health") or {}
+    bot, disk, mem, load = health.get("bot") or {}, health.get("disk") or {}, health.get("memory") or {}, health.get("load") or {}
+    if health:
+        lines.append(
+            "- Snapshot: bot {mode} pid {pid}, disk {disk}% ({avail:.1f}G free), "
+            "RAM avail {ram} MB, swap {swap}/{swapt} MB, load {ld}, reboot_needed {rb}.".format(
+                mode=bot.get("mode"), pid=bot.get("pid"),
+                disk=disk.get("used_pct"), avail=float(disk.get("avail_gb") or 0),
+                ram=mem.get("ram_available_mb"), swap=mem.get("swap_used_mb"),
+                swapt=mem.get("swap_total_mb"), ld=load.get("avg1"),
+                rb=health.get("reboot_needed"),
+            )
+        )
+    inc = h.get("incidents") or []
+    if inc:
+        kinds = h.get("kinds") or {}
+        kind_s = ", ".join(f"{k} {n}" for k, n in sorted(kinds.items(), key=lambda kv: -kv[1]))
+        lines.append(f"- Incidents today: {len(inc)} ({kind_s}). Paper-guard related: {h.get('paper') or 0}.")
+        for rec in inc[:15]:
+            lines.append("- {when}: {kind} — {detail}".format(
+                when=rec.get("when"), kind=redact(str(rec.get("kind") or "")),
+                detail=redact(str(rec.get("detail") or ""))[:240],
+            ))
+        if len(inc) > 15:
+            lines.append(f"- … {len(inc) - 15} more")
+    else:
+        lines.append("- No health or paper-guard incidents recorded today.")
+
+    lines += ["", "## Load-guard", ""]
+    lines.append("- " + (bundle.get("load_guard") or "status not collected") + ".")
+
+    lines += ["", "## Added worker reports", ""]
+    added = bundle.get("added") or []
+    if not added:
+        lines.append("- None today.")
+    else:
+        for p in added:
+            lines.append(f"- `{p.name}`")
+            body = snippet(read_text(p), 25)
+            if body:
+                lines.append("")
+                lines.append(body)
+                lines.append("")
+
+    lines += [
+        "",
+        "---",
+        "",
+        "Generated by `cios-report-drive` on the t3.micro. Paper/testnet only. "
+        "Secrets redacted with the cios-model redaction patterns. "
+        "Drive copy is additive: dated files are never overwritten; only `CIOS/reports/LATEST.md` is replaced.",
+        "",
+    ]
+    return redact("\n".join(lines) + "\n")
+
+
+def collect_bundle(when: datetime, load_msg: str) -> dict:
+    start, end, t0, t1 = day_bounds(when)
+    return {
+        "queue": collect_queue(t0, t1),
+        "cycles": collect_cycles(t0, t1),
+        "self_improve": collect_self_improve(),
+        "lessons": collect_lessons(),
+        "trading": collect_trading(),
+        "planner": collect_planner(),
+        "health": collect_health(t0, t1),
+        "added": collect_added(day_str(when)),
+        "load_guard": load_msg,
+        "day": day_str(when),
+        "when": when,
+    }
+
+
+def write_report(text: str, when: datetime) -> Path:
+    day = day_str(when)
+    dest_dir = REPORTS / day
+    dest_dir.mkdir(parents=True, exist_ok=True)
+    path = dest_dir / f"{stamp(when)}.md"
+    path.write_text(text)
+    latest = REPORTS / "LATEST.md"
+    latest.write_text(text)
+    return path
+
+
+def rclone_cmd(args, timeout=180) -> subprocess.CompletedProcess:
+    return subprocess.run(
+        [str(RCLONE), *args],
+        capture_output=True, text=True, timeout=timeout,
+    )
+
+
+
+def notify_telegram(tldr: str, dest_latest: str, dest_dated: str, when: datetime) -> None:
+    """Best-effort short summary to the CIOS Telegram channel. Never fails the funnel."""
+    helper = Path(__file__).resolve().parent / "tg-notify"
+    if not os.access(helper, os.X_OK):
+        return
+    parts = [f"CIOS report — {when_str(when)}", ""]
+    tldr = (tldr or "").strip()
+    if tldr:
+        parts.append(tldr)
+        parts.append("")
+    if dest_dated:
+        parts.append("Drive: " + dest_dated)
+    if dest_latest:
+        parts.append("Drive: " + dest_latest)
+    if not dest_dated and not dest_latest:
+        parts.append("Drive: CIOS/reports/LATEST.md (local write; upload may have been skipped)")
+    try:
+        subprocess.run(
+            [str(helper), "--kind", "report", "\n".join(parts)],
+            timeout=30, capture_output=True, text=True,
+        )
+    except Exception:
+        pass
+
+
+def upload_dated(local: Path, day: str) -> tuple[bool, str]:
+    if not RCLONE.is_file() and not shutil.which(str(RCLONE)):
+        return False, "rclone missing"
+    remote_dir = f"{REMOTE}/{day}"
+    r = rclone_cmd(["copy", str(local), remote_dir + "/", "--retries", "3"], timeout=300)
+    if r.returncode != 0:
+        err = redact((r.stderr or r.stdout or "")[-300:].replace("\n", " "))
+        return False, f"rclone copy failed: {err}"
+    return True, remote_dir + "/" + local.name
+
+
+def upload_latest(local: Path) -> tuple[bool, str]:
+    if not RCLONE.is_file() and not shutil.which(str(RCLONE)):
+        return False, "rclone missing"
+    dest = f"{REMOTE}/LATEST.md"
+    r = rclone_cmd(["copyto", str(local), dest, "--retries", "3"], timeout=300)
+    if r.returncode != 0:
+        err = redact((r.stderr or r.stdout or "")[-300:].replace("\n", " "))
+        return False, f"rclone copyto LATEST.md failed: {err}"
+    return True, dest
+
+
+def add_report(src: Path, title: str, do_upload: bool) -> int:
+    src = src.expanduser().resolve()
+    if not src.is_file():
+        log(f"add: not a file: {src}")
+        return 1
+    why = forbidden_path(src)
+    if why:
+        log(f"add: refused file matching '{why}'")
+        return 2
+    if src.stat().st_size > ADDED_MAX_BYTES:
+        log(f"add: refused, file larger than {ADDED_MAX_BYTES} bytes")
+        return 2
+    when = now_et()
+    day = day_str(when)
+    dest_dir = ADDED / day
+    dest_dir.mkdir(parents=True, exist_ok=True)
+    outp = dest_dir / f"{stamp(when)}-{slugify(title)}.md"
+    body = redact(read_text(src, ADDED_MAX_BYTES))
+    text = (
+        f"# {title}\n\n"
+        f"Added {when_str(when)} from `{src.name}`. Secrets redacted. Paper/testnet only.\n\n"
+        f"{body}\n"
+    )
+    text = redact(text)
+    outp.write_text(text)
+    log(f"add: wrote {outp} ({outp.stat().st_size} bytes)")
+    if not do_upload:
+        return 0
+    if disk_pct() > DISK_MAX_PCT:
+        log(f"add: skip upload, disk {disk_pct():.1f}%")
+        return 0
+    ok, dest = upload_dated(outp, day)
+    if ok:
+        log(f"add: rclone copy -> {dest}")
+        return 0
+    log(f"add: {dest} (local file kept)")
+    return 1
+
+
+def run_funnel(do_upload: bool, do_ai: bool) -> int:
+    if disk_pct() > DISK_MAX_PCT:
+        log(f"skip disk {disk_pct():.1f}%")
+        return 2
+    ok, load_msg = load_guard_ok()
+    if not ok:
+        log("skip load-guard: " + load_msg)
+        return 2
+    when = now_et()
+    bundle = collect_bundle(when, load_msg)
+    body_for_tldr = render(bundle, "- (pending)", "deterministic", when)
+    tldr, src = polish_tldr(deterministic_tldr(bundle), body_for_tldr, do_ai)
+    text = render(bundle, tldr, src, when)
+    path = write_report(text, when)
+    log(f"wrote {path} ({path.stat().st_size} bytes), tldr={src}")
+    if not do_upload:
+        log("upload skipped (--no-upload)")
+        return 0
+    day = day_str(when)
+    ok1, dest1 = upload_dated(path, day)
+    if ok1:
+        log(f"rclone copy -> {dest1}")
+    else:
+        log(dest1 + " (local file kept)")
+    ok2, dest2 = upload_latest(path)
+    if ok2:
+        log(f"rclone copyto -> {dest2}")
+    else:
+        log(dest2 + " (local LATEST.md kept)")
+    try:
+        notify_telegram(tldr, dest2 if ok2 else "", dest1 if ok1 else "", when)
+    except Exception:
+        pass
+    return 0 if (ok1 and ok2) else 1
+
+
+def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
+    p = argparse.ArgumentParser(description="Funnel CIOS reports to Google Drive.")
+    p.add_argument("--add", metavar="FILE", help="Ingest a worker report and copy it to Drive.")
+    p.add_argument("--title", metavar="TITLE", help="Title for --add.")
+    p.add_argument("--no-upload", action="store_true", help="Write locally only.")
+    p.add_argument("--no-ai", action="store_true", help="Skip optional easy-tier TL;DR polish.")
+    p.add_argument("--no-guard", action="store_true", help="Skip the load-guard check.")
+    return p.parse_args(argv)
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = parse_args(argv)
+    if args.no_guard:
+        os.environ["CIOS_REPORT_SKIP_GUARD"] = "1"
+    if args.add and not args.title:
+        print("cios-report-drive: --add requires --title", file=sys.stderr)
+        return 2
+    if args.title and not args.add:
+        print("cios-report-drive: --title requires --add", file=sys.stderr)
+        return 2
+    maybe_renice()
+    fd = take_lock()
+    if fd is None:
+        log("skip: already running")
+        return 0
+    try:
+        if args.add:
+            return add_report(Path(args.add), args.title, do_upload=not args.no_upload)
+        return run_funnel(do_upload=not args.no_upload, do_ai=not args.no_ai)
+    finally:
+        try:
+            fcntl.flock(fd, fcntl.LOCK_UN)
+        except Exception:
+            pass
+        os.close(fd)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

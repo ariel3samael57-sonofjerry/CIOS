@@ -1,0 +1,12 @@
+[Unit]
+Description=CIOS adaptive stampede watchdog service
+After=network.target
+[Service]
+Type=simple
+ExecStart=/usr/bin/python3 /root/cios/bin/cios-stampede-watchdog
+Restart=always
+RestartSec=10
+Nice=10
+MemoryMax=256M
+[Install]
+WantedBy=multi-user.target

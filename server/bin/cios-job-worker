@@ -1,0 +1,344 @@
+#!/usr/bin/env python3
+"""Launch queue/worker.py with a per-job isolated git clone and dev-practices injected.
+
+Does not edit worker.py. Import the worker as a module, point WORK at
+work/job-<id>, wrap generation_detail to append knowledge/dev-practices.md,
+then call main(). Cleans up the clone when the worker exits.
+"""
+from __future__ import annotations
+
+import json
+import os
+import sys
+import time
+from pathlib import Path
+
+CIOS = Path(os.environ.get("CIOS", "/root/cios"))
+Q = CIOS / "queue"
+sys.path.insert(0, str(Q))
+
+import job_worktree  # noqa: E402
+import perf_log  # noqa: E402
+
+
+def _job_id_from_argv(argv: list[str]) -> int | None:
+    if "--job" in argv:
+        i = argv.index("--job")
+        if i + 1 < len(argv):
+            try:
+                return int(argv[i + 1])
+            except ValueError:
+                return None
+    return None
+
+
+_guard_mod_cache = None
+_guard_mod_loaded = False
+
+
+def _guard_mod():
+    """Load cios-load-guard as a module (cached). None if unavailable."""
+    global _guard_mod_cache, _guard_mod_loaded
+    if _guard_mod_loaded:
+        return _guard_mod_cache
+    _guard_mod_loaded = True
+    try:
+        import importlib.machinery
+        import importlib.util
+        loader = importlib.machinery.SourceFileLoader(
+            "cios_load_guard_jw", str(CIOS / "bin" / "cios-load-guard"))
+        spec = importlib.util.spec_from_loader(loader.name, loader)
+        mod = importlib.util.module_from_spec(spec)
+        loader.exec_module(mod)
+        _guard_mod_cache = mod
+    except Exception:
+        _guard_mod_cache = None
+    return _guard_mod_cache
+
+
+def _precheck_decision(paused, next_cycle_at, now_ts, force, morder, cap_raw, cap_default):
+    """Pure pre-prepare decision (2026-12-05). Returns (action, msg).
+
+    action: "proceed", "skip-guard", "skip-backoff", or "skip-paused".
+    morder is None for a full-cycle run (no --job): the guard verdict
+    is then the bypass-inclusive capacity()["ok"], mirroring the
+    worker's early check. For a claimed job the verdict is the
+    per-candidate rule of cios-load-guard.preclaim_ok (priority
+    morder<0 blocked only below the 100 MB mem floor; non-priority
+    blocked on any raw reason) -- keep the two in sync. A None cap
+    (guard unavailable) fails open: the worker's post-claim guard
+    remains the backstop."""
+    if paused:
+        return "skip-paused", "pre-claim skip: queue paused; not preparing worktree"
+    if next_cycle_at > now_ts and not force:
+        return "skip-backoff", ("pre-claim skip: global backoff until "
+                                + time.strftime("%Y-%m-%d %H:%M %Z", time.localtime(next_cycle_at))
+                                + "; not preparing worktree")
+    if morder is None:
+        if cap_default is None or cap_default.get("ok"):
+            return "proceed", ""
+        reasons = cap_default.get("reasons") or ["load guard tripped"]
+        return "skip-guard", "pre-claim load-guard skip: " + "; ".join(reasons)
+    if cap_raw is None:
+        return "proceed", ""
+    mem = float(cap_raw.get("mem") or 0)
+    if (morder or 0) < 0:
+        if mem >= 100:
+            return "proceed", ""
+        return "skip-guard", ("pre-claim load-guard skip: mem available %.1f MB "
+                              "< 100 MB priority floor" % mem)
+    reasons = cap_raw.get("reasons") or []
+    if reasons:
+        return "skip-guard", "pre-claim load-guard skip: " + "; ".join(reasons)
+    return "proceed", ""
+
+
+def _precheck(jid, argv):
+    """Load-guard/backoff check BEFORE worktree prepare (2026-12-05).
+
+    The wrapper claim + git-clone prepare used to run before the
+    worker's guard check, so under load every lane paid a clone and
+    then released (claim churn). Returns an exit code to stop now
+    (78 for guard skips, mirroring the worker; 0 for paused/backoff,
+    mirroring the worker), or None to proceed. A claimed job is
+    released with the same 90s backoff the worker uses. Any failure
+    in the check itself fails open (proceed; worker backstop)."""
+    try:
+        import cq
+        c = cq.db()
+        try:
+            paused = cq.meta_get(c, "paused", "0") == "1"
+            nxt = float(cq.meta_get(c, "next_cycle_at", "0") or 0)
+            morder = None
+            if jid is not None:
+                row = cq.get(c, jid)
+                morder = (row or {}).get("morder") or 0
+            cap_raw = cap_default = None
+            mod = _guard_mod()
+            if mod is not None:
+                try:
+                    cap_raw = mod.capacity(apply_priority_bypass=False)
+                    cap_default = cap_raw if jid is not None else mod.capacity()
+                except Exception:
+                    cap_raw = cap_default = None
+            action, msg = _precheck_decision(
+                paused, nxt, time.time(), "--force" in argv, morder, cap_raw, cap_default)
+            if action == "proceed":
+                return None
+            print(f"{time.strftime('%Y-%m-%d %H:%M:%S %Z')} job-worker: {msg}", flush=True)
+            if jid is not None:
+                row = cq.get(c, jid)
+                if row and row["state"] == "running":
+                    why = ("load guard tripped before worktree prepare" if action == "skip-guard"
+                           else "queue paused before worktree prepare" if action == "skip-paused"
+                           else "global backoff before worktree prepare")
+                    cq.release_claim(c, jid, 90, f"released: {why} (90s backoff)")
+                    c.commit()
+                    print(f"job-worker: released claim on #{jid} (90s backoff)", flush=True)
+            return 78 if action == "skip-guard" else 0
+        finally:
+            c.close()
+    except Exception as e:
+        print(f"job-worker: pre-prepare check failed ({type(e).__name__}: {e}); "
+              "proceeding (worker backstop applies)", flush=True)
+        return None
+
+
+def _patch_worker(mod, work: Path) -> None:
+    mod.WORK = work
+    lessons = job_worktree.load_dev_practices(1000)
+    if not lessons:
+        return
+    prefix = (
+        " Apply these CIOS development-practice lessons (from knowledge/dev-practices.md). "
+        "Do not restate them; let them shape the plan and the patch or document:\n"
+        + lessons
+        + "\n"
+    )
+    orig = mod.generation_detail
+
+    def generation_detail(job, spec, reduced=False, _orig=orig, _prefix=prefix):
+        return (_orig(job, spec, reduced) + " " + _prefix).strip()
+
+    mod.generation_detail = generation_detail
+
+
+def trigger_mesh_refill() -> None:
+    if str(os.environ.get("CIOS_MESH_REFILL", "1")).lower() in {"0", "false", "no", "off"}:
+        return
+    coord = CIOS / "bin" / "cios-mesh-coord"
+    if not coord.is_file():
+        return
+    out = CIOS / "out" / "cios-queue"
+    try:
+        out.mkdir(parents=True, exist_ok=True)
+        logf = (out / "mesh.log").open("a")
+    except Exception:
+        logf = subprocess.DEVNULL
+    env = os.environ.copy()
+    env.setdefault("CIOS", str(CIOS))
+    env.setdefault("TZ", "America/New_York")
+    import subprocess as _sp
+    _sp.Popen(
+        [sys.executable, str(coord), "--scan-and-run", "--refill", "--json"],
+        cwd=str(Q),
+        env=env,
+        stdout=logf,
+        stderr=_sp.STDOUT,
+        start_new_session=True,
+    )
+
+
+def main() -> int:
+    argv = sys.argv[1:]
+    jid = _job_id_from_argv(argv)
+    work = None
+    if jid is not None:
+        _pre = _precheck(jid, argv)
+        if _pre is not None:
+            return _pre
+        try:
+            work = job_worktree.setup(jid)
+        except Exception as e:
+            # Worktree busy (previous worker still holds work/job-<id>)
+            # or another setup failure: release the wrapper claim WITH a
+            # backoff and exit 75 (EX_TEMPFAIL) instead of dying with a
+            # traceback (exit 1) and stranding the job in 'running'
+            # (claim churn, 2026-12-05).
+            busy = "in use by another worker" in str(e)
+            delay = 60 if busy else 300
+            print(f"{time.strftime('%Y-%m-%d %H:%M:%S %Z')} job-worker: worktree "
+                  f"{'busy' if busy else 'setup failed'} for #{jid} ({e}); "
+                  f"releasing claim with {delay}s backoff", flush=True)
+            try:
+                import cq
+                c = cq.db()
+                row = cq.get(c, jid)
+                if row and row["state"] == "running":
+                    if busy:
+                        cq.release_claim(c, jid, delay,
+                                         "released: worktree busy (60s backoff)")
+                    else:
+                        nxt = cq.release_claim(
+                            c, jid, delay,
+                            f"released: worktree setup failed (5m backoff): {type(e).__name__}: {e}",
+                            bump_attempts=True)
+                        row = cq.get(c, jid)
+                        if row and int(row["attempts"] or 0) >= 8:
+                            cq.set_state(c, jid, "failed",
+                                         result="worktree setup failed 8 times; giving up: %s" % e)
+                    c.commit()
+                c.close()
+            except Exception as re_:
+                print(f"job-worker: claim release failed: {type(re_).__name__}: {re_}", flush=True)
+            return 75
+        os.environ["CIOS_JOB_WORK"] = str(work)
+    else:
+        # Full cycle in one process: isolate from mesh with a pid-specific clone
+        # of the reference tree, so we never share work/CIOS with a parallel job.
+        _pre = _precheck(None, argv)
+        if _pre is not None:
+            return _pre
+        fake = 10_000_000 + os.getpid()
+        try:
+            work = job_worktree.setup(fake)
+            # rename to cycle-<pid> for clarity? setup uses job-<id>. That's ok.
+            os.environ["CIOS_JOB_WORK"] = str(work)
+            jid = fake
+        except Exception as e:
+            print(f"{time.strftime('%Y-%m-%d %H:%M:%S %Z')} job-worker: cycle isolate failed ({e}); "
+                  "refusing to use the shared work/CIOS tree", flush=True)
+            return 2
+
+    # Import worker only after the clone exists; then retarget WORK.
+    import importlib.util
+
+    path = Q / "worker.py"
+    spec = importlib.util.spec_from_file_location("cios_queue_worker", path)
+    if spec is None or spec.loader is None:
+        print("cannot load worker.py", file=sys.stderr)
+        return 2
+    mod = importlib.util.module_from_spec(spec)
+    sys.modules["cios_queue_worker"] = mod
+    spec.loader.exec_module(mod)
+    _patch_worker(mod, work)
+    rc = 0
+    t0 = time.time()
+    real_jid = _job_id_from_argv(argv)
+    try:
+        rc = int(mod.main() or 0)
+    except SystemExit as e:
+        rc = int(e.code or 0) if isinstance(e.code, int) or e.code is None else 1
+    finally:
+        if real_jid is not None:
+            try:
+                _record_job(real_jid, time.time() - t0, rc)
+            except Exception as e:
+                print(f"job-worker metrics #{real_jid}: {type(e).__name__}: {e}", flush=True)
+        if jid is not None:
+            try:
+                job_worktree.cleanup(jid)
+            except Exception as e:
+                print(f"job-worker cleanup #{jid}: {type(e).__name__}: {e}", flush=True)
+        # Hybrid routing (2026-11-29, Adam's decision): the 7B is cached
+        # permanently on disk -- no automatic removal after the worker exits.
+        # (Previously it was removed here so disk stayed under the 70% guard;
+        # the old models were deleted 2026-11-29 to make room instead.)
+        # Manual removal is still available via `fetch-model --cleanup`.
+        if real_jid is not None:
+            try:
+                try:
+                    from policy_guard import should_trigger_mesh_refill
+                    if should_trigger_mesh_refill(rc, argv=sys.argv):
+                        trigger_mesh_refill()
+                except Exception:
+                    if rc not in (79, 78):
+                        trigger_mesh_refill()
+            except Exception as e:
+                print(f"job-worker refill #{real_jid}: {type(e).__name__}: {e}", flush=True)
+    return rc
+
+
+def _record_job(jid: int, duration: float, rc: int) -> None:
+    backend = model = ""
+    tokens = None
+    try:
+        last = json.loads((CIOS / "state" / "model-last.json").read_text())
+        backend = last.get("backend") or last.get("used") or ""
+        model = last.get("model") or last.get("model_id") or ""
+        tokens = last.get("tokens") or last.get("usage", {}).get("total_tokens") if isinstance(last.get("usage"), dict) else last.get("tokens")
+    except Exception:
+        pass
+    state = result = ""
+    retries = None
+    try:
+        import cq
+        c = cq.db()
+        row = cq.get(c, jid)
+        if row:
+            state = row["state"] or ""
+            result = row["result"] or ""
+            retries = row["attempts"]
+        c.close()
+    except Exception:
+        pass
+    passed = state in ("done", "ready-for-pr", "review")
+    cls, reason = perf_log.classify_result(result, state)
+    perf_log.record(
+        "job",
+        job_id=jid,
+        backend=backend,
+        model=model,
+        duration_sec=round(duration, 2),
+        tokens=tokens,
+        passed=passed,
+        fail_class=cls,
+        fail_reason=reason,
+        retries=retries,
+        quality="" if passed else (cls or "fail"),
+        extra={"rc": rc, "state": state},
+    )
+
+
+if __name__ == "__main__":
+    sys.exit(main())

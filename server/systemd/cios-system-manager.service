@@ -1,0 +1,23 @@
+[Unit]
+Description=CIOS System Manager - consolidated self-auditing service (decision watchdog + system audit + OTAN proof gate + audit/repair/verify/learn loop)
+After=network.target
+StartLimitIntervalSec=3600
+StartLimitBurst=10
+
+[Service]
+Type=notify
+ExecStart=/usr/bin/python3 /root/cios/bin/cios-system-manager.py daemon
+Environment=CSM_INTERVAL_SEC=900
+Restart=always
+RestartSec=30
+WatchdogSec=300
+TimeoutStopSec=30
+CPUQuota=50%
+MemoryMax=512M
+Nice=10
+IOSchedulingClass=idle
+StandardOutput=append:/root/cios/state/system-manager/service.log
+StandardError=append:/root/cios/state/system-manager/service.log
+
+[Install]
+WantedBy=multi-user.target

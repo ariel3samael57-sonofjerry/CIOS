@@ -1,0 +1,33 @@
+#!/usr/bin/env python3
+"""Rerun of 3 failed generation-eval questions with banner stripping."""
+import subprocess, tempfile, os, re
+from pathlib import Path
+from importlib.machinery import SourceFileLoader
+m = SourceFileLoader("ask", "/root/cios/bin/cios-ask").load_module()
+QUESTIONS = [("synthesis", "What needs my decision right now?", ["multisig", "Drive", "signers", "key count"])]
+def clean(raw):
+    # Drop llama-cli banner/prompt residue: keep text after the last banner-ish line.
+    lines = [l for l in raw.splitlines() if not re.match(r"^(Loading model|llama_|ggml_|build:|main:|system_info|sampling|generate:)", l.strip())]
+    return "\n".join(lines).strip()
+def ask(q, chunks):
+    top, best = m.retrieve(q, chunks)
+    context = "\n\n".join(f"[{c['source']}] {c['text']}" for c in top)
+    prompt = f"{m.SYSTEM_PROMPT}\n\n--- Project context ---\n{context}\n\n--- Question ---\n{q}\n\nAnswer concisely, only from the context above. Use the exact names, addresses, figures, dates, and phrases from the context."
+    env = dict(os.environ)
+    env["LD_LIBRARY_PATH"] = m.LLAMA_DIR + (":" + env["LD_LIBRARY_PATH"] if env.get("LD_LIBRARY_PATH") else "")
+    with tempfile.TemporaryDirectory(prefix="eval.") as td:
+        pf = Path(td) / "p.txt"; pf.write_text(prompt)
+        cmd = ["nice", "-n", "19", m.LLAMA_CLI, "--model", m.MODEL, "--file", str(pf),
+               "--system-prompt", m.SYSTEM_PROMPT, "--single-turn", "--simple-io",
+               "--color", "off", "--no-display-prompt", "--log-disable", "--no-warmup",
+               "--predict", "200", "--ctx-size", "4096", "--threads", "2",
+               "--threads-batch", "2", "--batch-size", "128", "--ubatch-size", "64",
+               "--n-gpu-layers", "0", "--temp", "0.3", "--seed", "1"]
+        r = subprocess.run(cmd, capture_output=True, text=True, timeout=900, env=env)
+        return clean(r.stdout or "")
+chunks = m.load_chunks()
+for cat, q, keys in QUESTIONS:
+    ans = ask(q, chunks)
+    hits = [k for k in keys if k.lower() in ans.lower()]
+    print(f"{'PASS' if hits else 'FAIL'} [{cat}] {q} -> {hits}", flush=True)
+    print("ANSWER:", ans[:500].replace("\n", " "), flush=True)

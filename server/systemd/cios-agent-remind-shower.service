@@ -1,0 +1,14 @@
+[Unit]
+Description=CIOS agent: Nightly shower reminder (23:15 ET)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+Nice=15
+Environment=TZ=America/New_York
+ExecStart=/root/cios/bin/cios-agent --remind shower
+# One-shot only. Do not long-poll getUpdates here.
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,173 @@
+#!/usr/bin/env python3
+"""Pack XL/GPU or Reptilian-training job bundles to Drive CIOS/colab-inbox.
+
+50/50 daily GPU-time split between reptilian and xl (POLICY / Ariel 9:49 PM ET).
+Does not start Colab. No secrets in bundles. No GitHub push.
+"""
+from __future__ import annotations
+import hashlib, json, os, shutil, subprocess, sys, time, zipfile
+from pathlib import Path
+
+CIOS = Path(os.environ.get("CIOS", "/root/cios"))
+RCLONE = Path(os.environ.get("RCLONE", str(CIOS / "bin" / "rclone")))
+REMOTE = os.environ.get("CIOS_DRIVE_REMOTE", "gdrive:CIOS")
+INBOX = f"{REMOTE}/colab-inbox"
+STATE = CIOS / "state"
+STAGING = STATE / "colab-staging"
+BUDGET = STATE / "colab-budget.json"
+QDB = CIOS / "queue" / "queue.db"
+TZ = "America/New_York"
+
+def log(msg: str) -> None:
+    print(time.strftime("%Y-%m-%d %H:%M:%S %Z"), "colab-pack:", msg, flush=True)
+
+def sh(cmd, **kw):
+    return subprocess.run(cmd, text=True, capture_output=True, **kw)
+
+def budget():
+    today = time.strftime("%Y-%m-%d")
+    try:
+        data = json.loads(BUDGET.read_text())
+    except Exception:
+        data = {}
+    if data.get("day") != today:
+        data = {"day": today, "reptilian_min": 0.0, "xl_min": 0.0, "jobs_packed": []}
+    return data
+
+def save_budget(data):
+    STATE.mkdir(parents=True, exist_ok=True)
+    BUDGET.write_text(json.dumps(data, indent=2) + "\n")
+
+def sha256_file(p: Path) -> str:
+    h = hashlib.sha256()
+    with p.open("rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+def classify(title: str, kind: str, size: str) -> str | None:
+    t = f"{title} {kind} {size}".lower()
+    if "reptilian" in t and any(x in t for x in ("train", "fine-tune", "finetune", "lora", "qlora")):
+        return "reptilian"
+    if size.upper() == "XL" or "gpu" in t or "colab" in t:
+        return "xl"
+    return None
+
+def pick_jobs(data) -> list:
+    import sqlite3
+    if not QDB.is_file():
+        return []
+    c = sqlite3.connect(QDB, timeout=30)
+    c.row_factory = sqlite3.Row
+    rows = list(c.execute(
+        "SELECT id,title,size,kind,state,spec,priority FROM jobs "
+        "WHERE state IN ('pending','split') AND paused=0 "
+        "ORDER BY IFNULL(priority,0) DESC, id"
+    ))
+    already = set(data.get("jobs_packed") or [])
+    out = []
+    r_min = float(data.get("reptilian_min") or 0)
+    x_min = float(data.get("xl_min") or 0)
+    # Prefer the under-served class so the day stays near 50/50.
+    prefer = "reptilian" if r_min <= x_min else "xl"
+    for row in rows:
+        if row["id"] in already:
+            continue
+        cls = classify(row["title"] or "", row["kind"] or "", row["size"] or "")
+        if not cls:
+            continue
+        out.append((cls, dict(row)))
+    out.sort(key=lambda it: (0 if it[0] == prefer else 1, -(it[1].get("priority") or 0), it[1]["id"]))
+    return out[:3]
+
+def pack_one(cls: str, job: dict, data: dict) -> Path | None:
+    STAGING.mkdir(parents=True, exist_ok=True)
+    jid = int(job["id"])
+    dest = STAGING / f"job-{jid}"
+    if dest.exists():
+        shutil.rmtree(dest)
+    dest.mkdir(parents=True)
+    # Strip any accidental secrets from spec/detail
+    spec = job.get("spec") or ""
+    manifest = {
+        "job_id": jid,
+        "class": cls,
+        "title": job["title"],
+        "size": job["size"],
+        "kind": job["kind"],
+        "priority": job.get("priority") or 0,
+        "packed_et": time.strftime("%Y-%m-%d %H:%M:%S %Z"),
+        "split_policy": "50/50 reptilian vs xl, free-tier Colab T4 only",
+        "spec": spec[:8000] if isinstance(spec, str) else json.dumps(spec)[:8000],
+        "instructions": (
+            "Run on Colab T4 via CIOS_colab_runner.ipynb. Do not use paid GPUs. "
+            "Do not print or upload secrets. Write result + sha256 to colab-outbox. "
+            "No GitHub push/PR/merge before 2026-12-01 06:00 ET. Paper trading only."
+        ),
+    }
+    (dest / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
+    zpath = STAGING / f"job-{jid}-{cls}.zip"
+    with zipfile.ZipFile(zpath, "w", compression=zipfile.ZIP_DEFLATED) as z:
+        z.write(dest / "manifest.json", "manifest.json")
+    digest = sha256_file(zpath)
+    (STAGING / f"job-{jid}-{cls}.zip.sha256").write_text(digest + "  " + zpath.name + "\n")
+    sidecar = {
+        "job_id": jid,
+        "class": cls,
+        "sha256": digest,
+        "file": zpath.name,
+        "packed_et": manifest["packed_et"],
+    }
+    (STAGING / f"job-{jid}-{cls}.meta.json").write_text(json.dumps(sidecar, indent=2) + "\n")
+    data.setdefault("jobs_packed", []).append(jid)
+    # packing itself does not consume GPU minutes; combine does when results return
+    log(f"packed #{jid} class={cls} sha256={digest[:16]}...")
+    return zpath
+
+def rclone_copy(local: Path, remote_dir: str) -> bool:
+    if not RCLONE.is_file():
+        log(f"rclone missing at {RCLONE}")
+        return False
+    r = sh([str(RCLONE), "copy", str(local), remote_dir, "--ignore-existing", "--retries", "3"], timeout=180)
+    if r.returncode != 0:
+        log(f"rclone copy failed: {(r.stderr or r.stdout or '')[-400:]}")
+        return False
+    return True
+
+def ensure_folders():
+    if not RCLONE.is_file():
+        return
+    for d in (f"{REMOTE}/colab-inbox", f"{REMOTE}/colab-outbox", f"{REMOTE}/colab-processed"):
+        sh([str(RCLONE), "mkdir", d], timeout=60)
+
+def main() -> int:
+    os.environ.setdefault("TZ", TZ)
+    data = budget()
+    ensure_folders()
+    picked = pick_jobs(data)
+    if not picked:
+        log("no XL/GPU or Reptilian-training jobs to pack")
+        save_budget(data)
+        return 0
+    n = 0
+    for cls, job in picked:
+        z = pack_one(cls, job, data)
+        if not z:
+            continue
+        ok = rclone_copy(z, INBOX)
+        meta = z.with_suffix(".zip.sha256")
+        if meta.exists():
+            rclone_copy(meta, INBOX)
+        sidecar = STAGING / f"job-{job['id']}-{cls}.meta.json"
+        if sidecar.exists():
+            rclone_copy(sidecar, INBOX)
+        if ok:
+            n += 1
+        else:
+            log(f"left #{job['id']} in {STAGING} (Drive copy failed)")
+    save_budget(data)
+    log(f"packed {n} bundle(s) to {INBOX}; budget reptilian={data['reptilian_min']}m xl={data['xl_min']}m")
+    return 0
+
+if __name__ == "__main__":
+    sys.exit(main())

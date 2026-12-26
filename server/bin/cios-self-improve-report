@@ -1,0 +1,279 @@
+#!/usr/bin/env python3
+"""Daily CIOS self-improve Telegram summary. Posts ONE short message.
+
+Reads the same sources as the hourly digest (queue.db, the error-learn
+playbook, the worker outcome log) and summarizes, in plain text only:
+  - Errors learned (top error-learn signatures + the dominant failure mode)
+  - Improvements landed (jobs done / ready-for-pr in the last 24h)
+No file links, no attachments, no Drive links — summary text only.
+Posted once a day (20:00 ET) via the scheduler.
+
+Usage:
+  cios-self-improve-report           # build and post
+  cios-self-improve-report --dry-run # print the message, do not post
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import sqlite3
+import subprocess
+import sys
+import time
+from collections import Counter
+from datetime import datetime
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+ET = ZoneInfo("America/New_York")
+CIOS = Path(os.environ.get("CIOS") or "/root/cios")
+HOME = Path(os.environ.get("HOME") or "/root")
+TG_NOTIFY = CIOS / "bin" / "tg-notify"
+QUEUE_DB = CIOS / "queue" / "queue.db"
+PLAYBOOK = CIOS / "knowledge" / "error-playbook.json"
+OUTCOMES = CIOS / "state" / "job-outcomes.jsonl"
+
+DAY = 86400
+TOP_SIGS = 3
+TOP_HIGHLIGHTS = 3
+
+# Signatures that are real errors, not benign log lines.
+_ERROR_WORDS = (
+    "error", "fail", "traceback", "exception", "garbage", "no valid",
+    "no unified", "rate limit", "429", "403", "503", "timeout",
+    "timed out", "refused", "denied", "panic", "crash",
+    "does not apply", "corrupt", "no backend", "all backends",
+)
+# Benign log lines the playbook also clusters; never report these as errors.
+_BENIGN_PREFIXES = (
+    "ts ok:", "ts in global backoff", "job-worktree:", "ts job-worktree:",
+)
+
+
+def now_et() -> datetime:
+    return datetime.now(ET)
+
+
+def _is_error_sig(sig: str) -> bool:
+    s = (sig or "").lower()
+    if s.startswith(_BENIGN_PREFIXES):
+        return False
+    return any(w in s for w in _ERROR_WORDS)
+
+
+def _short(text: str, n: int) -> str:
+    t = " ".join((text or "").split())
+    return t if len(t) <= n else t[: n - 1].rstrip() + "…"
+
+
+def landed_24h() -> dict:
+    """Jobs that reached done / ready-for-pr in the last 24h (queue.db)."""
+    out = {"total": 0, "done": 0, "ready": 0, "by_milestone": [],
+           "by_kind": [], "highlights": [], "ok": False}
+    if not QUEUE_DB.is_file():
+        return out
+    try:
+        con = sqlite3.connect(f"file:{QUEUE_DB}?mode=ro", uri=True, timeout=30)
+        try:
+            day = time.time() - DAY
+            states = ("done", "ready-for-pr")
+            for state, n in con.execute(
+                "SELECT state, COUNT(*) FROM jobs WHERE updated_at >= ? "
+                "AND state IN ('done','ready-for-pr') GROUP BY state",
+                (day,),
+            ):
+                out["total"] += int(n)
+                if state == "done":
+                    out["done"] = int(n)
+                elif state == "ready-for-pr":
+                    out["ready"] = int(n)
+            out["by_milestone"] = [
+                (m or "?", int(n)) for m, n in con.execute(
+                    "SELECT milestone, COUNT(*) FROM jobs WHERE updated_at >= ? "
+                    "AND state IN ('done','ready-for-pr') GROUP BY milestone "
+                    "ORDER BY 2 DESC LIMIT 3",
+                    (day,),
+                )
+            ]
+            out["by_kind"] = [
+                (k or "?", int(n)) for k, n in con.execute(
+                    "SELECT kind, COUNT(*) FROM jobs WHERE updated_at >= ? "
+                    "AND state IN ('done','ready-for-pr') GROUP BY kind "
+                    "ORDER BY 2 DESC LIMIT 3",
+                    (day,),
+                )
+            ]
+            out["highlights"] = [
+                (int(i), _short(t, 48)) for i, t in con.execute(
+                    "SELECT id, title FROM jobs WHERE updated_at >= ? "
+                    "AND state IN ('done','ready-for-pr') "
+                    "AND kind IN ('code','test') ORDER BY updated_at DESC LIMIT ?",
+                    (day, TOP_HIGHLIGHTS),
+                )
+            ]
+            out["ok"] = True
+        finally:
+            con.close()
+    except Exception:
+        pass
+    return out
+
+
+def blocked_count() -> int | None:
+    if not QUEUE_DB.is_file():
+        return None
+    try:
+        con = sqlite3.connect(f"file:{QUEUE_DB}?mode=ro", uri=True, timeout=30)
+        try:
+            return int(con.execute(
+                "SELECT COUNT(*) FROM jobs WHERE state LIKE 'blocked%'"
+            ).fetchone()[0])
+        finally:
+            con.close()
+    except Exception:
+        return None
+
+
+def error_signatures() -> list[dict]:
+    """Top genuine error-learn signatures with their learned action."""
+    if not PLAYBOOK.is_file():
+        return []
+    try:
+        pb = json.loads(PLAYBOOK.read_text())
+    except Exception:
+        return []
+    sigs = pb.get("signatures") or {}
+    rows = []
+    for sig, rec in sigs.items():
+        if not isinstance(rec, dict) or not _is_error_sig(sig):
+            continue
+        count = int(rec.get("count") or 0)
+        if count <= 0:
+            continue
+        cand = str(rec.get("candidate") or "")
+        record = ""
+        acts = rec.get("actions") or {}
+        if cand and isinstance(acts.get(cand), dict):
+            ok = int(acts[cand].get("success") or 0)
+            bad = int(acts[cand].get("failure") or 0)
+            if ok or bad:
+                record = f" ({ok} ok / {bad} fail)"
+        rows.append({"sig": sig, "count": count, "action": cand, "record": record})
+    rows.sort(key=lambda r: -r["count"])
+    return rows[:TOP_SIGS]
+
+
+def outcome_failures_24h() -> dict:
+    """Worker attempts in the last 24h, by backend (job-outcomes.jsonl)."""
+    out = {"ok": 0, "fail": 0, "by_backend": [], "ok_flag": False}
+    if not OUTCOMES.is_file():
+        return out
+    try:
+        day = time.time() - DAY
+        fails: Counter = Counter()
+        for line in OUTCOMES.read_text(errors="replace").splitlines():
+            try:
+                d = json.loads(line)
+            except Exception:
+                continue
+            if (d.get("ts_epoch") or 0) < day:
+                continue
+            if d.get("success"):
+                out["ok"] += 1
+            else:
+                out["fail"] += 1
+                fails[d.get("backend") or "?"] += 1
+        out["by_backend"] = fails.most_common(3)
+        out["ok_flag"] = True
+    except Exception:
+        pass
+    return out
+
+
+def build_message() -> str:
+    date = now_et().strftime("%a %Y-%m-%d")
+    landed = landed_24h()
+    sigs = error_signatures()
+    outcomes = outcome_failures_24h()
+    blocked = blocked_count()
+
+    lines = [f"CIOS self-improve — {date} (daily 20:00 ET)", "", "Errors learned (24h)"]
+    if outcomes["ok_flag"] and outcomes["by_backend"]:
+        top_backend, top_n = outcomes["by_backend"][0]
+        lines.append(
+            f"  • Top failure source: {top_backend} — {top_n} failed attempts "
+            f"in 24h ({outcomes['ok']} worker successes)."
+        )
+    elif outcomes["ok_flag"]:
+        lines.append(
+            f"  • Worker attempts in 24h: {outcomes['ok']} ok, "
+            f"{outcomes['fail']} failed."
+        )
+    else:
+        lines.append("  • Worker outcome log unreadable.")
+    for s in sigs:
+        action = f" → {s['action']}{s['record']}" if s["action"] else ""
+        lines.append(f"  • \"{_short(s['sig'], 100)}\" x{s['count']}{action}")
+    if not sigs:
+        lines.append("  • Error playbook unreadable or no error signatures.")
+    if blocked is not None:
+        lines.append(f"  • {blocked} jobs blocked (need a bigger model).")
+
+    lines += ["", "Improvements landed (24h)"]
+    if landed["ok"]:
+        lines.append(
+            f"  • {landed['total']} jobs: {landed['done']} done, "
+            f"{landed['ready']} ready-for-PR."
+        )
+        if landed["by_milestone"]:
+            lines.append("  • " + " · ".join(
+                f"{m} {n}" for m, n in landed["by_milestone"]))
+        if landed["by_kind"]:
+            lines.append("  • " + " · ".join(
+                f"{k} {n}" for k, n in landed["by_kind"]))
+        if landed["highlights"]:
+            lines.append("  • " + " · ".join(
+                f"#{i} {t}" for i, t in landed["highlights"]))
+    else:
+        lines.append("  • Queue unreadable.")
+    return "\n".join(lines)
+
+
+def post(message: str) -> int:
+    if not TG_NOTIFY.is_file():
+        print("cios-self-improve-report: tg-notify missing", file=sys.stderr)
+        return 2
+    env = dict(os.environ)
+    env.setdefault("HOME", str(HOME))
+    env.setdefault("CIOS", str(CIOS))
+    env.setdefault("TZ", "America/New_York")
+    # --kind daily + date dedupe so a retry the same day does not double-post.
+    day_key = now_et().strftime("self-improve-%Y%m%d")
+    proc = subprocess.run(
+        [str(TG_NOTIFY), "--kind", "daily", "--dedupe", day_key, message],
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+    out = (proc.stdout or "") + (proc.stderr or "")
+    print(out[-2000:], end="" if out.endswith("\n") or not out else "\n")
+    return proc.returncode
+
+
+def main(argv: list[str] | None = None) -> int:
+    os.environ.setdefault("HOME", str(HOME))
+    os.environ.setdefault("TZ", "America/New_York")
+    p = argparse.ArgumentParser(description="Post the daily CIOS self-improve summary.")
+    p.add_argument("--dry-run", action="store_true", help="Print the message; do not post.")
+    args = p.parse_args(argv)
+    msg = build_message()
+    if args.dry_run:
+        print(msg)
+        return 0
+    return post(msg)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

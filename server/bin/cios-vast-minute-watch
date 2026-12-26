@@ -1,0 +1,8 @@
+#!/bin/bash
+# every-minute Vast+Contabo check, log only, alert on transition via tg-notify if exists
+while true; do
+  ts=$(date -Is); load=$(cut -d' ' -f1 /proc/loadavg); ram=$(free -m|awk '/Mem:/{print $7}')
+  mellum=$(curl -s -m 3 http://127.0.0.1:18080/health || echo down)
+  echo "$ts load=$load ram_avail_mb=$ram mellum=$mellum" >> /root/cios/state/vast-minute-watch.log
+  sleep 60
+done

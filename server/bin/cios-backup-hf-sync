@@ -1,0 +1,138 @@
+#!/usr/bin/env bash
+# cios-backup-hf-sync — push the latest daily backup set to Hugging Face (encrypted).
+#
+# HF-primary storage (Adam 2026-12-02). The daily set's main tarball holds live
+# credential files, so it is GPG-encrypted to the "CIOS Backup HF" key before
+# upload; the secrets archive is already Adam-passphrase GPG. Nothing
+# unencrypted ever goes to HF.
+#
+# Idempotent per set date: if the set already exists on HF with a matching
+# manifest hash for the encrypted main tarball, this verifies only.
+# Verification: daily = manifest hash check of the encrypted main tarball;
+# Sundays = full restore-from-HF test (pull, decrypt, sha256 vs SHA256SUMS,
+# tar listing). State: /root/cios/state/backup-hf-sync.json
+set -u
+export GNUPGHOME=/root/.gnupg
+HF=/root/cios/bin/cios-hf-transport
+STATE=/root/cios/state/backup-hf-sync.json
+STAGE_ROOT=/root/cios/out/hf-storage
+KEY_NAME="CIOS Backup HF"
+log() { echo "$(date -u +%FT%TZ) backup-hf-sync: $*"; }
+
+# #17276 same-day fail-loud: Dec 24 the 04:30 ET sync ran before the 03:00
+# build finished, verified the OLD Dec 21 set, exited 0, and the Dec 24 set
+# never left the box. Now: wait for TODAY's (ET) complete set, and if it
+# never appears, alert + exit 1 -- never report success on a stale set.
+# ALLOW_STALE_SET=1 is the explicit manual override (push an older set).
+fatal_stale() {
+  log "FATAL: $1"
+  mkdir -p /root/cios/state
+  printf '{"stale":true,"today_et":"%s","newest_set":"%s","utc":"%s"}\n' \
+    "$TODAY" "${DATE:-none}" "$(date -u +%FT%TZ)" > /root/cios/state/backup-hf-sync-stale.json
+  HOME=/root /root/cios/bin/tg-notify --kind alert --dedupe "backup-hf-stale-$TODAY" \
+    "BACKUP OFFSITE STALE: HF sync found no complete set for $TODAY (newest: ${DATE:-none}). Newest backup has NOT left the box." >/dev/null 2>&1 || true
+  exit 1
+}
+TODAY=$(TZ=America/New_York date +%Y%m%d)
+WAIT_MIN=${HF_SYNC_WAIT_MIN:-180}
+POLL_SEC=${HF_SYNC_POLL_SEC:-300}
+WAITED=0
+while :; do
+  SET_DIR=""
+  for d in $(ls -d /root/server-backup-20[0-9][0-9][0-9][0-9][0-9][0-9] 2>/dev/null | sort -r); do
+    if [ -f "$d/SHA256SUMS.txt" ]; then SET_DIR="$d"; break; fi
+  done
+  DATE=""
+  [ -n "$SET_DIR" ] && DATE=$(basename "$SET_DIR" | sed 's/server-backup-//')
+  if [ "$DATE" = "$TODAY" ] || [ "${ALLOW_STALE_SET:-0}" = "1" ]; then break; fi
+  if [ "$WAITED" -ge $((WAIT_MIN * 60)) ]; then
+    fatal_stale "no complete backup set for today $TODAY after waiting ${WAIT_MIN}m (newest complete: ${DATE:-none}); refusing to verify a stale set as success"
+  fi
+  log "waiting for today's set $TODAY (newest complete: ${DATE:-none}, waited ${WAITED}s/${WAIT_MIN}m)"
+  sleep "$POLL_SEC"; WAITED=$((WAITED + POLL_SEC))
+done
+[ -n "$SET_DIR" ] || fatal_stale "no complete backup set found"
+MAIN=$(ls "$SET_DIR"/cios-worker-1-backup-*.tar.gz 2>/dev/null | head -1)
+SECRETS=$(ls "$SET_DIR"/cios-worker-1-secrets-*.tar.gz.gpg 2>/dev/null | head -1)
+[ -n "$MAIN" ] && [ -n "$SECRETS" ] || { log "FATAL: set $SET_DIR incomplete"; exit 1; }
+log "set $DATE at $SET_DIR"
+
+# Local set integrity first.
+( cd "$SET_DIR" && sha256sum -c SHA256SUMS.txt >/dev/null ) || { log "FATAL: local set fails SHA256SUMS"; exit 1; }
+
+STAGE="$STAGE_ROOT/set-$DATE"
+mkdir -p "$STAGE"
+ENC="$STAGE/$(basename "$MAIN").gpg"
+# Pre-flight: encrypting needs main-tarball-sized free space + 5G headroom.
+# Fail early and clearly instead of filling the disk mid-encrypt (Dec 17 lesson).
+if [ ! -f "$ENC" ]; then
+  MAIN_BYTES=$(stat -c %s "$MAIN")
+  FREE_BYTES=$(df -B1 --output=avail "$STAGE_ROOT" | tail -1 | tr -d ' ')
+  NEED_BYTES=$((MAIN_BYTES + 5368709120))
+  log "pre-flight: main=$MAIN_BYTES free=$FREE_BYTES need=$NEED_BYTES"
+  [ "$FREE_BYTES" -ge "$NEED_BYTES" ] || { log "FATAL: insufficient free disk to encrypt (free=$FREE_BYTES need=$NEED_BYTES)"; exit 1; }
+fi
+if [ ! -f "$ENC" ]; then
+  log "encrypting main tarball to $KEY_NAME"
+  gpg --batch --yes --trust-model always -e -r "$KEY_NAME" -o "$ENC" "$MAIN" || { log "FATAL: gpg encrypt failed"; exit 1; }
+fi
+cp -a "$SECRETS" "$SET_DIR/SHA256SUMS.txt" "$SET_DIR/RESTORE-README.md" "$SET_DIR/restore-cios-worker-1.sh" "$STAGE/" 2>/dev/null
+cp -a "$STAGE_ROOT/backup-hf-public.asc" "$STAGE/" 2>/dev/null || gpg --batch --export --armor "$KEY_NAME" > "$STAGE/backup-hf-public.asc"
+[ -f "$STAGE/HF-ENCRYPTION.md" ] || cat > "$STAGE/HF-ENCRYPTION.md" <<EOF
+# HF encryption note — set $DATE
+
+- Main tarball encrypted to GPG key "$KEY_NAME" before HF upload (holds live credential files).
+- Private key: /root/.config/cios/backup-hf-private.asc (mode 600) on cios-worker-1; rides the daily backup EC2 rsync copy.
+- Secrets archive: Adam-passphrase GPG (unchanged).
+- Restore from HF: pull main .gpg, decrypt, verify sha256 against SHA256SUMS.txt, then RESTORE-README.md.
+EOF
+
+ENC_SHA=$(sha256sum "$ENC" | cut -d' ' -f1)
+# Already on HF with matching encrypted hash? Verify-only path.
+EXISTING=$($HF storage-verify --class backups --path "sets/$DATE/$(basename "$ENC")" --sha256 "$ENC_SHA" 2>&1 || echo '{"ok": false}')
+log "existing-check: $EXISTING"
+PUSHED=0
+if echo "$EXISTING" | grep -q '"ok": true'; then
+  log "set $DATE already on HF, encrypted-main hash verified"
+else
+  PUSHED=1
+  log "pushing set $DATE to HF"
+  $HF storage-push --class backups --src "$STAGE" --path "sets/$DATE" \
+    --message "encrypted backup set $DATE (HF-primary sync)" >/dev/null \
+    || { log "FATAL: HF push failed"; exit 1; }
+  VERIFY_OUT=$($HF storage-verify --class backups --path "sets/$DATE/$(basename "$ENC")" --sha256 "$ENC_SHA" 2>&1)
+  log "post-push verify: $VERIFY_OUT"
+  echo "$VERIFY_OUT" | grep -q '"ok": true' \
+    || { log "FATAL: post-push verify failed"; exit 1; }
+  log "push verified"
+fi
+
+# Full restore-from-HF test: Sundays, every newly pushed set (#17276: proof
+# per set, not metadata only), or FULL_RESTORE_TEST=1. Scratch on /root
+# (never /tmp tmpfs -- Dec 21 lesson).
+FULL_TEST="skipped"
+if [ "$(date -u +%u)" = "7" ] || [ "$PUSHED" = "1" ] || [ "${FULL_RESTORE_TEST:-0}" = "1" ]; then
+  log "full restore-from-HF test (pushed=$PUSHED)"
+  mkdir -p /root/cios/tmp
+  TMP=$(mktemp -d /root/cios/tmp/hf-restore-test.XXXXXX)
+  $HF storage-pull --class backups --prefix "sets/$DATE" --dest "$TMP" >/dev/null 2>&1 \
+    && gpg --batch --yes -d -o "$TMP/main.tar.gz" "$TMP/sets/$DATE/$(basename "$ENC")" 2>/dev/null \
+    && [ "$(sha256sum "$TMP/main.tar.gz" | cut -d' ' -f1)" = "$(grep "$(basename "$MAIN")\$" "$TMP/sets/$DATE/SHA256SUMS.txt" | cut -d' ' -f1)" ] \
+    && tar tzf "$TMP/main.tar.gz" >/dev/null 2>&1 \
+    && FULL_TEST="pass" || FULL_TEST="FAIL"
+  rm -rf "$TMP"
+  log "full restore-from-HF test: $FULL_TEST"
+  [ "$FULL_TEST" = "pass" ] || exit 1
+fi
+
+mkdir -p "$(dirname "$STATE")"
+cat > "$STATE" <<EOF
+{"set_date":"$DATE","enc_sha256":"$ENC_SHA","full_restore_test":"$FULL_TEST","synced_utc":"$(date -u +%FT%TZ)"}
+EOF
+# #17276 stage prune: encrypted stage copies of older sets are derived
+# duplicates (local set + HF copy both exist); keeping them filled 49G.
+for d in "$STAGE_ROOT"/set-*; do
+  [ -d "$d" ] && [ "$d" != "$STAGE" ] && { log "pruning old HF stage $d"; rm -rf "$d"; }
+done
+rm -f /root/cios/state/backup-hf-sync-stale.json
+log "done set $DATE full_test=$FULL_TEST"

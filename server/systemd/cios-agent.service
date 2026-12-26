@@ -1,0 +1,23 @@
+[Unit]
+Description=CIOS Telegram admin agent (single getUpdates poller for @cios_ec2_bot)
+Documentation=file:///root/cios/collab/ubuntu-agent-design-2026-11-25.md
+After=network-online.target
+Wants=network-online.target
+# Do not run alongside cios-telegram-chat.service — both would fight over getUpdates.
+Conflicts=cios-telegram-chat.service
+
+[Service]
+Type=simple
+ExecStart=/root/cios/bin/cios-agent
+Restart=always
+RestartSec=10
+Nice=5
+Environment=HOME=/root
+Environment=CIOS=/root/cios
+Environment=TZ=America/New_York
+Environment=XDG_RUNTIME_DIR=/run/user/0
+Environment=DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/0/bus
+# Token is read from /root/.config/cios/telegram.env (mode 600). Never passed here.
+
+[Install]
+WantedBy=multi-user.target

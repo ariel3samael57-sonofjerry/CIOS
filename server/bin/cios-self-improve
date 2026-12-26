@@ -55,7 +55,7 @@ MAX_TRIES = 3
 
 # Scripts the loop may edit (python only).
 EDITABLE = {
-    "queue": ["worker.py", "autodebug.py", "routing.py", "scheduler.py", "cq.py", "roadmap.py", "repos_needed.py"],
+    "queue": ["worker.py", "autodebug.py", "routing.py", "scheduler.py", "cq.py", "roadmap.py", "repos_needed.py", "pr_hold.py"],
     "bin": ["cios-model", "queue-planner", "queue-scores", "cios-toolchain", "cios-knowledge",
             "cios-repo-sync", "cios-drive-sync", "cios-knowledge-pr", "cios-self-improve"],
 }
@@ -196,9 +196,48 @@ def rank(items):
     return sorted(agg.values(), key=lambda a: (-a["count"], -a["last"]))
 
 
+def _fixmem():
+    """Load cios-fix-memory if present. Missing or broken is not fatal."""
+    path = BIN / "cios-fix-memory"
+    if not path.is_file():
+        return None
+    try:
+        import importlib.machinery
+        import importlib.util
+        loader = importlib.machinery.SourceFileLoader("cios_fix_memory", str(path))
+        spec = importlib.util.spec_from_loader(loader.name, loader)
+        mod = importlib.util.module_from_spec(spec)
+        loader.exec_module(mod)
+        return mod
+    except Exception:
+        return None
+
+
+def _patterns_for(a):
+    mod = _fixmem()
+    if not mod:
+        return []
+    try:
+        return mod.consult(a.get("sig") or "", a.get("sample") or "")
+    except Exception:
+        return []
+
+
 def is_code_bug(a):
-    return a["kind"] == "traceback" or bool(EXC_RE.search(a["sig"])) or bool(
-        re.search(r"pathspec|outside repository|unexpected keyword", a["sig"]))
+    # Match against sig + sample: _norm truncates sig to 240 chars, and
+    # junk-patch phrases often sit past that cut or differ in case
+    # ("No valid patches"). [junk-patch] / "Junk:" appear earlier.
+    blob = " ".join(x for x in (a.get("sig"), a.get("sample")) if x)
+    if a["kind"] == "traceback" or bool(EXC_RE.search(a.get("sig") or "")) or bool(
+        re.search(
+            r"pathspec|outside repository|unexpected keyword|"
+            r"no valid patches|only garbage was found|junk-patch|\bjunk:",
+            blob,
+            re.I,
+        )):
+        return True
+    # Stored fix patterns: a previously fixed (or seeded) error is a code issue.
+    return bool(_patterns_for(a))
 
 
 def still_open(a):
@@ -255,7 +294,7 @@ def make_sandbox(tag):
         if (QD / n).exists():
             shutil.copy2(QD / n, sb / "queue" / n)
     shutil.copy2(QD / "config.ini", sb / "queue" / "config.ini")  # settings only; no keys
-    src = sqlite3.connect(QD / "queue.db"); dst = sqlite3.connect(sb / "queue" / "queue.db")
+    src = sqlite3.connect(QD / "queue.db", timeout=30); dst = sqlite3.connect(sb / "queue" / "queue.db", timeout=30)
     src.backup(dst); src.close(); dst.close()
     return sb
 
@@ -304,10 +343,11 @@ def check_sandbox(sb, changed):
     notes.append("py_compile: ok")
     env = dict(os.environ, CIOS_TEST_BIN=str(sb / "bin"), CIOS_TEST_QUEUE=str(sb / "queue"), PYTHONDONTWRITEBYTECODE="1")
     r = sh(["nice", "-n", "15", "python3", "-m", "pytest", "-q", "-p", "no:cacheprovider", str(TESTS)], timeout=600, env=env, cwd=str(TESTS))
-    tail = (r.stdout.strip().splitlines() or ["?"])[-1]
+    out = (r.stdout or "") + (r.stderr or "")
+    tail = (out.strip().splitlines() or ["?"])[-1]
     notes.append(f"pytest: rc={r.returncode} {tail}")
     if r.returncode:
-        return False, notes + [r.stdout[-1200:]]
+        return False, notes + [out[-1200:]]
     env2 = dict(os.environ, CIOS_QUEUE_ROOT=str(sb / "queue"), PYTHONDONTWRITEBYTECODE="1")
     r = sh(["nice", "-n", "15", "python3", str(sb / "queue" / "worker.py"), "--dry-run", "--force"], timeout=300, env=env2)
     out = r.stdout + r.stderr
@@ -367,31 +407,65 @@ def diff_is_allowed(diff):
 
 
 # ---------------------------------------------------------------- local git + promotion
-GITIGNORE = {"bin": "*\n!.gitignore\n" + "".join(f"!{n}\n" for n in EDITABLE["bin"] + ["cios-load-guard", "cios-dev-cycle", "cq", "llm", "skynet", "test-autodebug"]),
-             "queue": "*\n!.gitignore\n" + "".join(f"!{n}\n" for n in EDITABLE["queue"] + ["seed.py", "cios-dev-cycle.sh"])}
-TESTS_IGNORE = "__pycache__/\n.pytest_cache/\n"
+# git_track no longer rewrites .gitignore or runs `git add -A`. Those two
+# steps were sweeping pre-existing dirty files (and dropping un-ignore
+# rules) into promote snapshots.
+_SECRET_NAME = re.compile(r"\.env|key|token|secret|\.db$|config\.ini|rclone", re.I)
 
 
-def git_track(msg):
-    """Commit current scripts in the local repos ~/cios/bin, ~/cios/queue, ~/cios/tests."""
+def git_track(msg, only_files=None):
+    """Commit only the files this run changed, in ~/cios/bin, queue, tests.
+
+    only_files: paths just promoted or rolled back. If omitted, refuse a
+    full-tree snapshot. Never rewrites .gitignore. Never commits
+    secrets/.env/keys/config.ini.
+    """
     out = []
-    for d, ign in ((BIN, GITIGNORE["bin"]), (QD, GITIGNORE["queue"]), (TESTS, TESTS_IGNORE)):
-        if not d.exists():
+    if not only_files:
+        out.append("git_track: no files listed; refusing a full-tree snapshot")
+        return out
+    repos = (BIN, QD, TESTS)
+    groups = {d.resolve(): [] for d in repos if d.exists()}
+    for item in only_files:
+        p = Path(item)
+        if not p.exists():
             continue
-        if not (d / ".git").exists():
-            sh(["git", "init", "-q", str(d)])
-        (d / ".gitignore").write_text(ign)
-        sh(["git", "-C", str(d), "add", "-A"])
-        names = sh(["git", "-C", str(d), "diff", "--cached", "--name-only"]).stdout.split()
-        bad = [n for n in names if re.search(r"\.env|key|token|secret|\.db$|config\.ini|rclone", n, re.I)]
+        try:
+            p = p.resolve()
+        except Exception:
+            continue
+        for root in groups:
+            try:
+                rel = p.relative_to(root)
+            except ValueError:
+                continue
+            groups[root].append(str(rel).replace("\\", "/"))
+            break
+    for d_res, names in groups.items():
+        d = Path(d_res)
+        if not (d / ".git").exists() or not names:
+            continue
+        names = list(dict.fromkeys(names))
+        bad = [n for n in names if _SECRET_NAME.search(n)]
         if bad:
-            sh(["git", "-C", str(d), "reset", "-q"])
             out.append(f"{d.name}: refused to commit {bad}")
+            names = [n for n in names if n not in bad]
+        if not names:
             continue
-        if names:
-            sh(["git", "-C", str(d), "-c", "user.name=CIOS self-improve", "-c", "user.email=cios@localhost",
-                "commit", "-q", "-m", msg])
-            out.append(f"{d.name}: committed {len(names)} file(s)")
+        sh(["git", "-C", str(d), "reset", "-q"])
+        add = sh(["git", "-C", str(d), "add", "--"] + names)
+        staged = sh(["git", "-C", str(d), "diff", "--cached", "--name-only"]).stdout.split()
+        extra = [n for n in staged if n not in names]
+        if extra:
+            sh(["git", "-C", str(d), "reset", "-q"])
+            out.append(f"{d.name}: refused unexpected staged files {extra}")
+            continue
+        if not staged:
+            out.append(f"{d.name}: no changes in {', '.join(names)}")
+            continue
+        sh(["git", "-C", str(d), "-c", "user.name=CIOS self-improve", "-c", "user.email=cios@localhost",
+            "commit", "-q", "-m", msg])
+        out.append(f"{d.name}: committed {len(staged)} file(s)")
     return out
 
 
@@ -431,7 +505,8 @@ def post_cycle_check(out_file, rc):
             it["verified"] = True
     STATE.write_text(json.dumps(st, indent=2) + "\n")
     if crashed:
-        git_track("self-improve rollback after a crashed cycle")
+        git_track("self-improve rollback after a crashed cycle",
+                  only_files=[Path(i["live"]) for i in pending])
         log_lesson(f"Rollback: a promoted self-improve change crashed the next dev cycle and was restored ({', '.join(Path(i['live']).name for i in pending)}).")
     return 0
 
@@ -553,6 +628,17 @@ def open_server_pr():
     sh(["git", "-C", str(work), "-c", "user.name=CIOS CENTCOMM (EC2)", "-c",
         "user.email=ariel3samael57-sonofjerry@users.noreply.github.com", "commit", "-q", "-m",
         "server: sync EC2 queue scripts (cios-self-improve)\n\nNo keys, .env, config or databases."])
+    sys.path.insert(0, str(QD))
+    import pr_hold
+    if pr_hold.is_held():
+        sha = sh(["git", "-C", str(work), "rev-parse", "HEAD"]).stdout.strip()
+        pr_hold.queue_ready(
+            source="self-improve", repo="%s/%s" % (owner, repo),
+            worktree=str(work), branch=branch, sha=sha,
+            title="server: sync EC2 queue scripts",
+            body="Opened by cios-self-improve on the EC2 server. Mirrors the dev-queue scripts and tests under server/. Squash-merged only when Actions is green.",
+        )
+        return "pr-hold: queued %s as ready-for-pr (no push)" % branch
     if sh(["git", "-C", str(work), "push", "-q", "-u", "origin", "HEAD:refs/heads/" + branch], timeout=300).returncode:
         return "push failed"
 
@@ -624,6 +710,15 @@ def improve_one(a, tag, tries_left):
         "do not touch key/token handling, redaction, guards, paper-trading or safety rules; keep behaviour otherwise identical; "
         "no new dependencies.\n"
         f"Reply with ONLY a unified diff (--- a/{name} / +++ b/{name}) whose context lines are copied exactly from the code above.\n")
+    mod = _fixmem()
+    if mod:
+        try:
+            pats = _patterns_for(a)
+            if pats:
+                prompt += "\n" + mod.format_for_prompt(pats) + "\n"
+            prompt += "\n" + mod.guidelines_for_prompt() + "\n"
+        except Exception as exc:
+            say(f"fix-memory prompt enrich skipped: {type(exc).__name__}")
     ranked = quota_chain()
     simple = len(prompt) < 7000 and re.search(r"TypeError|NameError|AttributeError|KeyError", a["sig"])
     chains = (["local, " + ranked] if ranked else ["local"]) if simple else ([ranked] if ranked else [])
@@ -668,9 +763,24 @@ def improve_one(a, tag, tries_left):
         (OUTD / f"promoted-{tag}.patch").write_text(diff)
         shutil.rmtree(sb, ignore_errors=True)
         say(f"PROMOTED fix for '{a['sig'][:100]}' into {name} (backup {bak.name}); rollback armed for the next cycle")
-        for g in git_track(f"self-improve: {a['sig'][:70]}"):
+        live = (QD if rel_dir == "queue" else BIN) / name
+        for g in git_track(f"self-improve: {a['sig'][:70]}", only_files=[live]):
             say("  git " + g)
         log_lesson(f"Fixed `{a['sig'][:120]}` in {name} via self-improve ({chain.split(',')[0]}).")
+        try:
+            rec = _fixmem()
+            if rec:
+                rec.record_fix(
+                    a["sig"],
+                    root_cause="",
+                    fix=f"Promoted a sandbox-proven patch into {name} (backup {bak.name}).",
+                    verified_by="sandbox py_compile + pytest + dry-run dev-cycle and planner",
+                    source="self-improve",
+                    files=[name],
+                    signatures=[a["sig"]],
+                )
+        except Exception as exc:
+            say(f"fix-memory record failed: {type(exc).__name__}")
         return True, "promoted"
     return False, "no passing patch"
 
@@ -696,7 +806,10 @@ def main(argv):
     if argv[:1] == ["--post-cycle-check"]:
         return post_cycle_check(argv[1] if len(argv) > 1 else "", argv[2] if len(argv) > 2 else "0")
     if argv[:1] == ["--track"]:
-        print("\n".join(git_track(" ".join(argv[1:]) or "manual snapshot")))
+        # Require explicit paths; a bare --track used to snapshot the whole
+        # dirty tree into a promote-style commit.
+        print("\n".join(git_track(" ".join(argv[1:]) or "manual snapshot",
+                                   only_files=[Path(x) for x in argv[1:]])))
         return 0
     fd = take_lock()
     if fd is None:
@@ -709,6 +822,14 @@ def main(argv):
         rc = pipeline_test(); write_report(["Pipeline test only."]); return rc
     since = time.time() - 86400
     t0 = time.time()
+    try:
+        rec = _fixmem()
+        if rec:
+            n = rec.ingest_sources()
+            if n:
+                say(f"fix-memory: ingested {n} new pattern(s)")
+    except Exception as exc:
+        say(f"fix-memory ingest skipped: {type(exc).__name__}")
     items = parse_errors(LOGS, since)
     ranked = rank(items)
     summary = ["## Error signatures (last 24 h, by frequency)"]

@@ -1,0 +1,9 @@
+[Unit]
+Description=CIOS phone wg0 QoS (OPS-LOADCAP 10790)
+After=wg-quick@wg0.service network-online.target
+[Service]
+Type=oneshot
+ExecStart=/sbin/tc qdisc replace dev wg0 root fq_codel
+RemainAfterExit=yes
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,247 @@
+#!/root/.config/cios/hf-venv/bin/python
+"""Change-gated sync of Reptilian LoRA adapters from Google Drive to Hugging Face.
+
+Pulls top-level files from gdrive:CIOS/reptilian-adapters (excluding
+checkpoints/) into /root/cios/models/reptilian-lora/, then uploads to the
+private model repo arielsamael/cios-reptilian-lora only when the SHA-256
+manifest of those files has changed.
+
+Never prints or logs secrets from /root/.config/cios/hf.env.
+"""
+from __future__ import annotations
+
+import fcntl
+import hashlib
+import os
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+os.environ.setdefault("TZ", "America/New_York")
+if hasattr(time, "tzset"):
+    time.tzset()
+
+CIOS = Path("/root/cios")
+RCLONE = CIOS / "bin" / "rclone"
+REMOTE = "gdrive:CIOS/reptilian-adapters"
+LOCAL = CIOS / "models" / "reptilian-lora"
+STATE_FILE = LOCAL / ".last_hf_push_sha256"
+HF_ENV = Path("/root/.config/cios/hf.env")
+LOCK_PATH = Path("/root/cios/state/cios-hf-adapter-sync.lock")
+REPO_ID = "arielsamael/cios-reptilian-lora"
+IGNORE_NAMES = {".last_hf_push_sha256"}
+IGNORE_DIRS = {"checkpoints"}
+
+
+def log(msg: str) -> None:
+    print(time.strftime("%Y-%m-%d %H:%M:%S %Z") + " " + msg, flush=True)
+
+
+def take_lock():
+    LOCK_PATH.parent.mkdir(parents=True, exist_ok=True)
+    fd = os.open(str(LOCK_PATH), os.O_CREAT | os.O_RDWR, 0o600)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        os.close(fd)
+        return None
+    return fd
+
+
+def top_level_files(root: Path) -> list[Path]:
+    files: list[Path] = []
+    if not root.is_dir():
+        return files
+    for p in sorted(root.iterdir(), key=lambda x: x.name):
+        if p.name in IGNORE_NAMES or p.name in IGNORE_DIRS:
+            continue
+        if p.is_dir():
+            continue
+        if p.is_file():
+            files.append(p)
+    return files
+
+
+def sha256_file(path: Path) -> str:
+    h = hashlib.sha256()
+    with path.open("rb") as f:
+        for chunk in iter(lambda: f.read(1024 * 1024), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def manifest_sha256(root: Path) -> str:
+    files = top_level_files(root)
+    if not files:
+        raise RuntimeError("no top-level adapter files found in %s" % root)
+    h = hashlib.sha256()
+    for p in files:
+        digest = sha256_file(p)
+        line = "%s  %d  %s\n" % (digest, p.stat().st_size, p.name)
+        h.update(line.encode("utf-8"))
+    return h.hexdigest()
+
+
+def read_last_hash() -> str | None:
+    try:
+        text = STATE_FILE.read_text(encoding="utf-8").strip()
+    except FileNotFoundError:
+        return None
+    return text.split()[0] if text else None
+
+
+def write_last_hash(digest: str) -> None:
+    tmp = STATE_FILE.with_suffix(".sha256.tmp")
+    tmp.write_text(digest + "\n", encoding="utf-8")
+    os.chmod(tmp, 0o600)
+    tmp.replace(STATE_FILE)
+
+
+def load_hf_token() -> str:
+    """Parse hf.env without logging any values."""
+    token = os.environ.get("HF_TOKEN") or os.environ.get("HUGGINGFACE_HUB_TOKEN") or os.environ.get("HUGGING_FACE_HUB_TOKEN")
+    if token:
+        return token
+    if not HF_ENV.is_file():
+        raise RuntimeError("Hugging Face env file is missing")
+    for raw in HF_ENV.read_text(encoding="utf-8").splitlines():
+        line = raw.strip()
+        if not line or line.startswith("#"):
+            continue
+        if line.startswith("export "):
+            line = line[7:].strip()
+        if "=" not in line:
+            continue
+        key, val = line.split("=", 1)
+        key = key.strip()
+        val = val.strip()
+        if len(val) >= 2 and val[0] == val[-1] and val[0] in ("'", '"'):
+            val = val[1:-1]
+        if key in {"HF_TOKEN", "HUGGINGFACE_HUB_TOKEN", "HUGGING_FACE_HUB_TOKEN"} and val:
+            return val
+    raise RuntimeError("Hugging Face token is not configured")
+
+
+def rclone_copy() -> None:
+    if not RCLONE.is_file():
+        raise RuntimeError("rclone binary is missing")
+    LOCAL.mkdir(parents=True, exist_ok=True)
+    cmd = [
+        str(RCLONE),
+        "copy",
+        REMOTE,
+        str(LOCAL),
+        "--exclude",
+        "checkpoints/**",
+        "--exclude",
+        "checkpoints/",
+        "--exclude",
+        ".last_hf_push_sha256",
+        "--exclude",
+        ".last_hf_push_sha256.tmp",
+        "--transfers",
+        "4",
+        "--checkers",
+        "8",
+        "--stats",
+        "off",
+    ]
+    # Do not use -v: rclone can echo paths only. Stats off keeps logs clean.
+    proc = subprocess.run(cmd, check=False, capture_output=True, text=True, timeout=600)
+    # Filter any accidental secret-looking lines; never print env. rclone
+    # stderr often has only a client_id deprecation NOTICE, which is safe.
+    for stream_name, blob in (("stdout", proc.stdout), ("stderr", proc.stderr)):
+        for line in (blob or "").splitlines():
+            lower = line.lower()
+            if "token" in lower or "authorization" in lower or "password" in lower:
+                log("rclone %s: [redacted line]" % stream_name)
+            elif line.strip():
+                # keep notices/errors, drop empty
+                log("rclone: " + line)
+    if proc.returncode != 0:
+        raise RuntimeError("rclone copy failed with exit %d" % proc.returncode)
+
+
+def push_to_hf() -> str:
+    token = load_hf_token()
+    from huggingface_hub import HfApi
+
+    api = HfApi(token=token)
+    api.create_repo(repo_id=REPO_ID, repo_type="model", private=True, exist_ok=True)
+    info = api.repo_info(repo_id=REPO_ID, repo_type="model")
+    if getattr(info, "private", None) is not True:
+        api.update_repo_visibility(repo_id=REPO_ID, repo_type="model", private=True)
+        info = api.repo_info(repo_id=REPO_ID, repo_type="model")
+        if getattr(info, "private", None) is not True:
+            raise RuntimeError("refusing to upload: repo is not private")
+    commit = api.upload_folder(
+        folder_path=str(LOCAL),
+        repo_id=REPO_ID,
+        repo_type="model",
+        commit_message="Sync Reptilian LoRA adapter from Drive (change-gated)",
+        ignore_patterns=["checkpoints/**", "checkpoints", ".last_hf_push_sha256", ".last_hf_push_sha256.tmp"],
+    )
+    oid = getattr(commit, "oid", None) or getattr(commit, "commit_id", None)
+    url = getattr(commit, "commit_url", None) or (
+        "https://huggingface.co/%s/commit/%s" % (REPO_ID, oid) if oid else "unknown"
+    )
+    return url
+
+
+def main() -> int:
+    fd = take_lock()
+    if fd is None:
+        log("skip: already running")
+        return 0
+    try:
+        log("sync start: Drive %s -> %s" % (REMOTE, LOCAL))
+        rclone_copy()
+        files = top_level_files(LOCAL)
+        adapter = LOCAL / "adapter_model.safetensors"
+        if not adapter.is_file():
+            log("error: adapter_model.safetensors missing after Drive copy")
+            return 1
+        log(
+            "local files: "
+            + ", ".join("%s=%d" % (p.name, p.stat().st_size) for p in files)
+        )
+        digest = manifest_sha256(LOCAL)
+        last = read_last_hash()
+        if last == digest:
+            log("unchanged manifest %s; skipping Hugging Face upload" % digest)
+            return 0
+        log("manifest changed (%s -> %s); uploading to %s" % (last or "none", digest, REPO_ID))
+        url = push_to_hf()
+        write_last_hash(digest)
+        log("upload complete commit=%s" % url)
+        return 0
+    except Exception as exc:
+        # Never include env or exception args that might contain a token.
+        msg = type(exc).__name__
+        text = str(exc)
+        for key in ("HF_TOKEN", "HUGGINGFACE_HUB_TOKEN", "HUGGING_FACE_HUB_TOKEN"):
+            val = os.environ.get(key)
+            if val:
+                text = text.replace(val, "[REDACTED]")
+        try:
+            tok = None
+            # Avoid loading token just to redact if file parse fails; best-effort
+        except Exception:
+            tok = None
+        if text:
+            # keep message but already redacted known env tokens
+            log("error: %s: %s" % (msg, text))
+        else:
+            log("error: %s" % msg)
+        return 1
+    finally:
+        try:
+            fcntl.flock(fd, fcntl.LOCK_UN)
+        except Exception:
+            pass
+        os.close(fd)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

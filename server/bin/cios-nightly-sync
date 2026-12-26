@@ -1,0 +1,22 @@
+#!/bin/bash
+# Nightly: distill knowledge, keep git remotes current, additive Drive mirror.
+# 11:10 PM Eastern. Flock. Load guard. nice/ionice. Never deletes Drive files.
+set -u
+. /home/ec2-user/cios/bin/cios-admin.env
+export TZ=America/New_York
+LOCK="${LOCKDIR:-/tmp}/cios-nightly-sync.lock"
+exec 9>"$LOCK"
+flock -n 9 || { echo "$(date '+%Y-%m-%d %H:%M:%S %Z') skip: already running"; exit 0; }
+
+if [ -x /home/ec2-user/cios/bin/cios-load-guard ]; then
+  python3 /home/ec2-user/cios/bin/cios-load-guard || { echo "$(date '+%Y-%m-%d %H:%M:%S %Z') skip: load guard"; exit 0; }
+fi
+
+NICE="/usr/bin/nice -n 15 /usr/bin/ionice -c 2 -n 7"
+$NICE python3 /home/ec2-user/cios/bin/cios-knowledge
+$NICE python3 /home/ec2-user/cios/bin/cios-repo-sync
+$NICE python3 /home/ec2-user/cios/bin/cios-knowledge-pr || true
+$NICE python3 /home/ec2-user/cios/bin/cios-drive-sync
+# Report funnel: dated copy + LATEST.md to Drive. Additive only.
+$NICE /home/ec2-user/cios/bin/cios-report-drive --no-ai || true
+echo "$(date '+%Y-%m-%d %H:%M:%S %Z') nightly-sync finished"

@@ -1,0 +1,5 @@
+[Unit]
+Description=CIOS decision watchdog - deterministic bad-decision guardrails
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 /root/cios/bin/cios-decision-watchdog.py

@@ -1,0 +1,12 @@
+[Unit]
+Description=CIOS Ubuntu feeder (keep worker busy; top up queue; paper-only fallback work)
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/root/cios/bin/cios-ubuntu-feeder
+Nice=15
+IOSchedulingClass=best-effort
+IOSchedulingPriority=7
+TimeoutStartSec=45min
+Environment=TZ=America/New_York

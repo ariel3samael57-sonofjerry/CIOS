@@ -1,0 +1,10 @@
+[Unit]
+Description=SEAL SIEGE nation weekly report
+
+[Timer]
+OnCalendar=Sun 05:15:00 UTC
+Persistent=true
+Unit=cios-otan-report.service
+
+[Install]
+WantedBy=timers.target

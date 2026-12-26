@@ -1,0 +1,394 @@
+#!/usr/bin/env python3
+"""CIOS level benchmark — a consistent baseline of system performance.
+
+Read-only measurement. Reads queue.db, the cycle log, and service status;
+appends one record per run to the history file and a summary line to the log.
+Never modifies queue.db, the repo, or any server config. Never prints secrets.
+"""
+from __future__ import annotations
+
+import json
+import os
+import re
+import sqlite3
+import subprocess
+import sys
+import time
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+CIOS = Path(os.environ.get("CIOS", "/root/cios"))
+Q = CIOS / "queue"
+DB = Q / "queue.db"
+CYCLE_LOG = CIOS / "out/cios-queue/cycle.log"
+HIST = CIOS / "state/level-benchmark.json"
+LOG = CIOS / "out/cios-queue/level-benchmark.log"
+EST = timezone(timedelta(hours=-5))
+
+LANDED_STATES = ("done", "ready-for-pr")
+DEPTH_STATES = ("pending", "done", "ready-for-pr", "blocked-needs-bigger-model", "split")
+
+# --- Auto-tuning (Adam 2026-11-28): when the level drops, the benchmark tunes
+# the planner (expansion threshold / per-run cap) to bring it back up. The
+# planner reads the tuned values from planner-tuning.json. Bounds and the
+# kill-switch keep this safe; see autotune() below. If auto-tuning fails,
+# create the kill-switch file and the benchmark reverts to pure measurement.
+TUNING_FILE = CIOS / "state/planner-tuning.json"
+KILL_SWITCH = CIOS / "state/level-benchmark-autotune-off"
+PLANNER = CIOS / "bin" / "queue-planner"
+BASE_EXPAND = 20
+BASE_CAP = 50
+MAX_EXPAND = 40
+MAX_CAP = 100
+EXPAND_STEP = 10
+CAP_STEP = 25
+DROP_LANDED_FRAC = 0.80  # landed_24h below 80% of baseline = dropping
+MIN_RUN_GAP_S = 3600  # "two consecutive runs" must be >= 1h apart
+MAX_ADJUST_CYCLES = 2  # stall after 2 adjustment cycles without recovery
+
+
+def now_et() -> datetime:
+    return datetime.now(EST)
+
+
+def parse_log_ts(s: str):
+    """Parse '2026-11-28 08:25:20 EST' into an aware datetime, or None."""
+    try:
+        return datetime.strptime(s, "%Y-%m-%d %H:%M:%S EST").replace(tzinfo=EST)
+    except Exception:
+        return None
+
+
+def cycle_stats(window_start: datetime):
+    """Load-guard skips vs completed cycles in the window.
+
+    Counts dev-cycle load-guard skips (lines with ' skip: cpu|load|mem|disk|swap')
+    and completed cycles ('cycle finished N job(s)'). Excludes autodebug skips
+    ('auto-debug skipped: ...') and the lang-sync skip ('lang-sync running; skip',
+    which has no ' skip: ' marker). Returns (skips, finished, jobs_in_finished).
+    """
+    skips = 0
+    finished = 0
+    jobs_in_finished = 0
+    try:
+        lines = CYCLE_LOG.read_text(errors="replace").splitlines()
+    except FileNotFoundError:
+        return 0, 0, 0
+    for ln in lines:
+        m = re.match(r"(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}) EST ", ln)
+        if not m:
+            continue
+        ts = parse_log_ts(m.group(1) + " EST")
+        if ts is None or ts < window_start:
+            continue
+        if "auto-debug" in ln:
+            continue
+        if re.search(r" skip: (cpu|load|mem|disk|swap)", ln):
+            skips += 1
+        mf = re.search(r"cycle finished (\d+) job\(s\)", ln)
+        if mf:
+            finished += 1
+            jobs_in_finished += int(mf.group(1))
+    return skips, finished, jobs_in_finished
+
+
+def service_active(name: str) -> bool:
+    try:
+        r = subprocess.run(["systemctl", "is-active", name],
+                           capture_output=True, text=True, timeout=10)
+        return r.stdout.strip() == "active"
+    except Exception:
+        return False
+
+
+def measure(c):
+    now = time.time()
+    now_dt = now_et()
+    w6 = now_dt - timedelta(hours=6)
+    w24 = now_dt - timedelta(hours=24)
+    rec = {"when": now_dt.strftime("%Y-%m-%d %H:%M:%S EST"),
+           "when_epoch": now}
+    # Queue throughput: jobs that landed (done / ready-for-pr) in the window.
+    rec["landed_6h"] = c.execute(
+        "SELECT COUNT(*) FROM jobs WHERE state IN ('done','ready-for-pr')"
+        " AND updated_at>=?", (now - 6 * 3600,)).fetchone()[0]
+    rec["landed_24h"] = c.execute(
+        "SELECT COUNT(*) FROM jobs WHERE state IN ('done','ready-for-pr')"
+        " AND updated_at>=?", (now - 24 * 3600,)).fetchone()[0]
+    # Runnable work: mirror worker.ready_jobs at tier='large'.
+    sys.path.insert(0, str(Q))
+    import cq  # noqa: E402
+    rows = c.execute(
+        "SELECT * FROM jobs WHERE state='pending' AND paused=0"
+        " AND (next_try_at IS NULL OR next_try_at<=?)", (now,)).fetchall()
+    runnable = 0
+    for r in rows:
+        if cq.is_ask_ariel(r):
+            continue
+        if (r["kind"] or "") == "kbot-selfdev":
+            continue
+        if not cq.deps_done(c, r):
+            continue
+        runnable += 1
+    rec["runnable"] = runnable
+    rec["pending"] = c.execute(
+        "SELECT COUNT(*) FROM jobs WHERE state='pending'").fetchone()[0]
+    rec["pending_unpaused"] = c.execute(
+        "SELECT COUNT(*) FROM jobs WHERE state='pending' AND paused=0").fetchone()[0]
+    # Load-guard skip rate and cycle health over the last 24h.
+    skips, finished, jobs_fin = cycle_stats(w24)
+    rec["skip_24h"] = skips
+    rec["cycles_24h"] = finished
+    attempts = skips + finished
+    rec["skip_rate"] = round(skips / attempts, 4) if attempts else None
+    rec["landed_per_cycle"] = round(rec["landed_24h"] / finished, 2) if finished else None
+    rec["jobs_in_finished_cycles"] = jobs_fin
+    # Queue depth by state.
+    depth = {}
+    for st in DEPTH_STATES:
+        depth[st] = c.execute(
+            "SELECT COUNT(*) FROM jobs WHERE state=?", (st,)).fetchone()[0]
+    depth["total"] = c.execute("SELECT COUNT(*) FROM jobs").fetchone()[0]
+    rec["depth"] = depth
+    # Bot services.
+    rec["cios_agent_active"] = service_active("cios-agent")
+    rec["kraken_paper_active"] = service_active("krakenbot-paper")
+    return rec
+
+
+def read_history():
+    if not HIST.exists():
+        return []
+    out = []
+    for ln in HIST.read_text(errors="replace").splitlines():
+        ln = ln.strip()
+        if not ln:
+            continue
+        try:
+            out.append(json.loads(ln))
+        except Exception:
+            continue
+    return out
+
+
+def pct_change(new, base):
+    if base is None or base == 0:
+        return None
+    return round((new - base) / base * 100, 1)
+
+
+def read_tuning_state() -> dict:
+    """Current tuning state from planner-tuning.json, or baselines."""
+    try:
+        raw = json.loads(TUNING_FILE.read_text())
+        return {
+            "expansion_threshold": int(raw.get("expansion_threshold", BASE_EXPAND)),
+            "per_run_cap": int(raw.get("per_run_cap", BASE_CAP)),
+            "adjust_cycles": int(raw.get("adjust_cycles", 0)),
+            "tuning_stalled": bool(raw.get("tuning_stalled", False)),
+        }
+    except Exception:
+        return {"expansion_threshold": BASE_EXPAND, "per_run_cap": BASE_CAP,
+                "adjust_cycles": 0, "tuning_stalled": False}
+
+
+def write_tuning_state(state: dict, adjustment) -> None:
+    """Write planner-tuning.json (the file the planner reads)."""
+    out = {
+        "expansion_threshold": state["expansion_threshold"],
+        "per_run_cap": state["per_run_cap"],
+        "baseline_expansion_threshold": BASE_EXPAND,
+        "baseline_per_run_cap": BASE_CAP,
+        "adjust_cycles": state["adjust_cycles"],
+        "tuning_stalled": state["tuning_stalled"],
+        "last_adjustment": adjustment,
+    }
+    TUNING_FILE.parent.mkdir(parents=True, exist_ok=True)
+    TUNING_FILE.write_text(json.dumps(out, indent=2) + "\n")
+
+
+def trigger_planner():
+    """Run the planner live once (it takes a flock, so this is safe if the
+    cron planner is already running). Returns (rc, enqueued)."""
+    try:
+        pr = subprocess.run([str(PLANNER)], capture_output=True, text=True, timeout=1200)
+        out = (pr.stdout or "") + (pr.stderr or "")
+        m = re.search(r"enqueued (\d+) jobs", out)
+        return pr.returncode, int(m.group(1)) if m else None
+    except subprocess.TimeoutExpired:
+        return -1, None
+    except Exception:
+        return -2, None
+
+
+def autotune(rec: dict, hist: list) -> dict:
+    """Decide and apply auto-tuning. Returns a tuning dict for the record.
+
+    Never raises; on any error returns action 'error' and changes nothing.
+    Dropping = landed_24h < 80% of baseline, OR runnable 0 for two
+    consecutive runs >= 1h apart. Recovered = landed_24h >= baseline for
+    two consecutive runs. Dropping takes precedence over recovered: when
+    there is no runnable work the refill must happen even if landed is
+    currently high. Raises are bounded (expand <= 40, cap <= 100); after
+    2 adjustment cycles without recovery it stalls (no more raises) until
+    the level recovers. The kill-switch file disables all adjustments.
+    """
+    info = {"action": "hold", "reason": "level steady", "autotune": True}
+    try:
+        if KILL_SWITCH.exists():
+            info.update({"action": "off", "reason": "kill-switch present", "autotune": False})
+            return info
+        if not hist:
+            info.update({"action": "baseline", "reason": "first run is the baseline"})
+            return info
+        base = hist[0]
+        base_land = base.get("landed_24h")
+        if base_land is None or base_land == 0:
+            info.update({"action": "hold", "reason": "no baseline landed_24h"})
+            return info
+        prev = hist[-1]
+        landed_drop = rec["landed_24h"] < DROP_LANDED_FRAC * base_land
+        runnable_zero_2x = False
+        if rec["runnable"] == 0 and prev.get("runnable") == 0:
+            gap = rec["when_epoch"] - prev.get("when_epoch", 0)
+            runnable_zero_2x = gap >= MIN_RUN_GAP_S
+        dropping = landed_drop or runnable_zero_2x
+        recovered = bool(
+            rec["landed_24h"] >= base_land
+            and prev.get("landed_24h") is not None
+            and prev["landed_24h"] >= base_land
+        )
+        state = read_tuning_state()
+        old_exp = state["expansion_threshold"]
+        old_cap = state["per_run_cap"]
+        if dropping:
+            if state["tuning_stalled"]:
+                info.update({"action": "stalled",
+                             "reason": "tuning stalled (2 adjustment cycles without recovery); human review needed",
+                             "expansion_threshold": old_exp, "per_run_cap": old_cap})
+                return info
+            new_exp = min(MAX_EXPAND, old_exp + EXPAND_STEP)
+            new_cap = min(MAX_CAP, old_cap + CAP_STEP)
+            at_max = (new_exp == old_exp and new_cap == old_cap)
+            state["expansion_threshold"] = new_exp
+            state["per_run_cap"] = new_cap
+            state["adjust_cycles"] = state["adjust_cycles"] + 1
+            planner_rc = None
+            enqueued = None
+            if rec["runnable"] == 0:
+                planner_rc, enqueued = trigger_planner()
+            stalled = state["adjust_cycles"] >= MAX_ADJUST_CYCLES
+            state["tuning_stalled"] = stalled
+            why = []
+            if landed_drop:
+                why.append(f"landed_24h {rec['landed_24h']} < 80% of baseline {base_land}")
+            if runnable_zero_2x:
+                why.append("runnable 0 for 2 consecutive runs")
+            if at_max:
+                why.append("already at max (no raise possible)")
+            adj = {"when": rec["when"], "action": "raise",
+                   "reason": "; ".join(why),
+                   "expansion_threshold": {"from": old_exp, "to": new_exp},
+                   "per_run_cap": {"from": old_cap, "to": new_cap},
+                   "planner_triggered": rec["runnable"] == 0,
+                   "planner_rc": planner_rc, "enqueued": enqueued,
+                   "adjust_cycles": state["adjust_cycles"], "tuning_stalled": stalled}
+            write_tuning_state(state, adj)
+            info.update({"action": "raise_and_stall" if stalled else "raise",
+                         "reason": "; ".join(why),
+                         "expansion_threshold": {"from": old_exp, "to": new_exp},
+                         "per_run_cap": {"from": old_cap, "to": new_cap},
+                         "planner_triggered": rec["runnable"] == 0,
+                         "planner_rc": planner_rc, "enqueued": enqueued,
+                         "adjust_cycles": state["adjust_cycles"], "tuning_stalled": stalled})
+            return info
+        if recovered:
+            new_exp = max(BASE_EXPAND, old_exp - EXPAND_STEP)
+            new_cap = max(BASE_CAP, old_cap - CAP_STEP)
+            if new_exp != old_exp or new_cap != old_cap:
+                state["expansion_threshold"] = new_exp
+                state["per_run_cap"] = new_cap
+                state["adjust_cycles"] = 0
+                state["tuning_stalled"] = False
+                adj = {"when": rec["when"], "action": "step_back",
+                       "reason": "level recovered (landed_24h >= baseline for 2 runs)",
+                       "expansion_threshold": {"from": old_exp, "to": new_exp},
+                       "per_run_cap": {"from": old_cap, "to": new_cap}}
+                write_tuning_state(state, adj)
+                info.update({"action": "step_back", "reason": adj["reason"],
+                             "expansion_threshold": {"from": old_exp, "to": new_exp},
+                             "per_run_cap": {"from": old_cap, "to": new_cap}})
+            else:
+                if state["adjust_cycles"] or state["tuning_stalled"]:
+                    state["adjust_cycles"] = 0
+                    state["tuning_stalled"] = False
+                    write_tuning_state(state, None)
+                info.update({"action": "hold", "reason": "level recovered, already at baseline"})
+            return info
+        info.update({"action": "hold", "reason": "level steady"})
+        return info
+    except Exception as e:
+        info.update({"action": "error", "reason": f"{type(e).__name__}: {e}"})
+        return info
+
+
+def main() -> int:
+    c = sqlite3.connect(f"file:{DB}?mode=ro", uri=True, timeout=30)
+    c.row_factory = sqlite3.Row
+    rec = measure(c)
+    c.close()
+    hist = read_history()
+    is_baseline = not hist
+    rec["baseline"] = is_baseline
+    cmp_txt = "(baseline)"
+    if not is_baseline:
+        base = hist[0]
+        d_land = pct_change(rec["landed_24h"], base.get("landed_24h"))
+        d_run = rec["runnable"] - base.get("runnable", 0)
+        sr = rec["skip_rate"]
+        bsr = base.get("skip_rate")
+        d_skip = round((sr - bsr) * 100, 1) if sr is not None and bsr is not None else None
+        rec["vs_baseline"] = {
+            "landed_24h_pct": d_land,
+            "runnable_delta": d_run,
+            "skip_rate_pp": d_skip,
+        }
+        parts = []
+        parts.append(f"landed_24h {d_land:+.1f}%" if d_land is not None else "landed_24h n/a")
+        parts.append(f"runnable {d_run:+d}")
+        parts.append(f"skip rate {d_skip:+.1f}pp" if d_skip is not None else "skip rate n/a")
+        cmp_txt = ", ".join(parts)
+    tuning = autotune(rec, hist)
+    rec["tuning"] = tuning
+    HIST.parent.mkdir(parents=True, exist_ok=True)
+    with open(HIST, "a") as f:
+        f.write(json.dumps(rec) + "\n")
+    sr = rec["skip_rate"]
+    sr_txt = f"{sr * 100:.1f}%" if sr is not None else "n/a"
+    lpc = rec["landed_per_cycle"]
+    lpc_txt = f"{lpc:.2f}" if lpc is not None else "n/a"
+    d = rec["depth"]
+    line = (
+        f"{rec['when']} level: landed {rec['landed_6h']}/6h {rec['landed_24h']}/24h, "
+        f"runnable {rec['runnable']}, pending {rec['pending']} "
+        f"(unpaused {rec['pending_unpaused']}), "
+        f"skip rate {sr_txt} ({rec['skip_24h']}/{rec['skip_24h'] + rec['cycles_24h']}), "
+        f"cycles {rec['cycles_24h']}/24h, landed/cycle {lpc_txt}, "
+        f"queue pending {d['pending']} done {d['done']} ready {d['ready-for-pr']} "
+        f"blocked {d['blocked-needs-bigger-model']} split {d['split']} total {d['total']}, "
+        f"bot cios-agent={'active' if rec['cios_agent_active'] else 'DOWN'} "
+        f"kraken-paper={'active' if rec['kraken_paper_active'] else 'DOWN'}, "
+        f"vs baseline: {cmp_txt}, "
+        f"tuning: {tuning.get('action')} "
+        f"(exp {read_tuning_state()['expansion_threshold']} cap {read_tuning_state()['per_run_cap']}) "
+        f"[{tuning.get('reason', '')}]"
+    )
+    LOG.parent.mkdir(parents=True, exist_ok=True)
+    with open(LOG, "a") as f:
+        f.write(line + "\n")
+    print(line)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+# cios-vault-hf-mirror — snapshot the Obsidian vault to Hugging Face when it changes.
+#
+# HF-primary storage (Adam 2026-12-02). Vault canonical on server
+# (/root/cios/vault, git); HF cios-vault-mirror holds hash-verified tar.gz
+# snapshots (incl. .git) under snapshots/. Skips when git HEAD is unchanged
+# since the last mirrored snapshot. State: /root/cios/state/vault-hf-mirror.json
+set -u
+HF=/root/cios/bin/cios-hf-transport
+STATE=/root/cios/state/vault-hf-mirror.json
+VAULT=/root/cios/vault
+log() { echo "$(date -u +%FT%TZ) vault-hf-mirror: $*"; }
+
+HEAD=$(git -C "$VAULT" rev-parse HEAD) || { log "FATAL: vault git unreadable"; exit 1; }
+LAST=""
+[ -f "$STATE" ] && LAST=$(python3 -c "import json;print(json.load(open('$STATE')).get('git_head',''))" 2>/dev/null)
+if [ "$HEAD" = "$LAST" ]; then
+  log "vault unchanged at $HEAD; skip"
+  exit 0
+fi
+
+STAMP=$(date -u +%Y%m%d)
+SNAP="/root/cios/out/hf-storage/vault-$STAMP.tar.gz"
+mkdir -p "$(dirname "$SNAP")"
+tar czf "$SNAP" -C /root/cios vault || { log "FATAL: tar failed"; exit 1; }
+SHA=$(sha256sum "$SNAP" | cut -d' ' -f1)
+$HF storage-push --class vault --src "$SNAP" --path "snapshots/vault-$STAMP.tar.gz" \
+  --message "vault snapshot $STAMP git $HEAD" >/dev/null || { log "FATAL: push failed"; exit 1; }
+$HF storage-verify --class vault --path "snapshots/vault-$STAMP.tar.gz" --sha256 "$SHA" 2>/dev/null | grep -q '"ok": true' \
+  || { log "FATAL: verify failed"; exit 1; }
+mkdir -p "$(dirname "$STATE")"
+cat > "$STATE" <<EOF
+{"git_head":"$HEAD","snapshot":"snapshots/vault-$STAMP.tar.gz","sha256":"$SHA","mirrored_utc":"$(date -u +%FT%TZ)"}
+EOF
+log "mirrored vault $HEAD -> snapshots/vault-$STAMP.tar.gz verified"

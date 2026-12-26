@@ -110,7 +110,13 @@ def prepare_tree() -> bool:
     if r.returncode != 0:
         log("fetch failed")
         return False
-    git(WORK, "checkout", "-B", "ec2/knowledge-nightly", "origin/main")
+    sys.path.insert(0, str(Path.home() / 'cios/queue'))
+    import pr_hold
+    has_local = git(WORK, "rev-parse", "--verify", "ec2/knowledge-nightly")
+    if pr_hold.is_held() and has_local.returncode == 0:
+        git(WORK, "checkout", "ec2/knowledge-nightly")
+    else:
+        git(WORK, "checkout", "-B", "ec2/knowledge-nightly", "origin/main")
     dest = WORK / "knowledge"
     if dest.exists():
         shutil.rmtree(dest)
@@ -129,6 +135,16 @@ def prepare_tree() -> bool:
     if r.returncode != 0:
         log("commit failed or empty")
         return False
+    if pr_hold.is_held():
+        sha = git(WORK, "rev-parse", "HEAD").stdout.strip()
+        pr_hold.queue_ready(
+            source="knowledge-pr", repo="ariel3samael57-sonofjerry/CIOS",
+            worktree=str(WORK), branch="ec2/knowledge-nightly", sha=sha,
+            title="Update knowledge base",
+            body="Nightly distillation of lessons, language style guides, few-shot examples, and a redacted prompt/fix JSONL. No secrets.",
+        )
+        log("pr-hold: queued ec2/knowledge-nightly as ready-for-pr (no push)")
+        return True
     r = git(WORK, "push", "-u", "origin", "ec2/knowledge-nightly")
     if r.returncode != 0:
         # maybe branch exists and is not fast-forward; do not force. Delete remote branch is a delete - skip.
@@ -199,6 +215,11 @@ def main() -> int:
         log("knowledge not ready")
         return 0
     changed = prepare_tree()
+    sys.path.insert(0, str(Path.home() / 'cios/queue'))
+    import pr_hold
+    if pr_hold.is_held():
+        log(pr_hold.status_line() + ("; local knowledge commit queued" if changed else "; no new knowledge commit"))
+        return 0
     pr = open_or_find_pr()
     if not pr:
         return 0 if not changed else 1

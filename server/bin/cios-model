@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Pluggable model backend for CIOS (gemini | groq | openrouter | local | llama-server | xai).
+"""Pluggable model backend for CIOS (gemini | groq | openrouter | deepseek | glm | local | llama-server | xai).
 
 Same CLI shape as ~/cios/bin/llm so Skynet's ai.gen can use it via
 SKYNET_LLM_BIN:   cios-model [-n TOKENS] [-f FILE] [prompt...]   (or stdin)
@@ -39,7 +39,11 @@ CFG_PATH = Path(os.environ.get("CIOS_QUEUE_CONFIG", HOME / "cios/queue/config.in
 USAGE_PATH = Path(os.environ.get("CIOS_MODEL_USAGE", HOME / "cios/state/model-usage.json"))
 TIERS = {"tiny": 0, "mid": 1, "large": 2}
 # github / github-hard = GitHub Models with the server GitHub token (read at call time).
-REMOTES = ("gemini", "groq", "openrouter", "github", "github-hard", "speka", "cloudflare", "pollinations", "electronhub", "xai")
+REMOTES = ("gemini", "groq", "openrouter", "github", "github-hard", "speka", "cloudflare", "pollinations", "electronhub", "deepseek", "glm", "xai")
+# Paid open-weight backends (2026-12-02): direct-chain only until their
+# AIINCORP eval/promotion jobs pass; disabled in config until Adam approves
+# caps and installs keys. Dollar budgets below are hard stops.
+PAID_BACKENDS = ("deepseek", "glm")
 
 # Published free-tier spacing (seconds). Config key {backend}_min_interval_sec overrides.
 DEFAULT_MIN_INTERVAL = {
@@ -53,6 +57,8 @@ DEFAULT_MIN_INTERVAL = {
     "github": 4,
     "github-hard": 4,
     "xai": 4,
+    "deepseek": 4,
+    "glm": 4,
 }
 BACKOFF_BODY_RE = re.compile(
     r"quota|rate.?limit|too many|retry later|resource exhausted|overloaded|"
@@ -64,7 +70,7 @@ BACKOFF_BODY_RE = re.compile(
 # Paths / names we will not send to a remote provider.
 FORBIDDEN_PATH_BITS = (
     ".env", "wallet", "keystore", "id_rsa", "id_ed25519", "id_ecdsa",
-    "openrouter_key", "gemini_key", "electronhub_key", "pollinations_key", "groq_key", "xai_key", "github_token",
+    "openrouter_key", "gemini_key", "electronhub_key", "pollinations_key", "groq_key", "xai_key", "github_token", "deepseek_key", "glm_key", "zai_key",
     "restic-password", "authorized_keys", ".pem", ".p12", ".pfx",
     "credentials.json", "service-account", "tax", "medical", "legal",
     "personal", "mnemonic", "seed-phrase", "seed_phrase",
@@ -139,12 +145,22 @@ def remaining_today(m, b):
         return min(eh_calls_left(m), max(0, int(m.get("electronhub_daily_cap") or 0) - int((rec or {}).get("count") or 0)))
     if b == "cloudflare":
         return min(cf_calls_left(m), max(0, int(m.get("cloudflare_daily_cap") or 0) - int((rec or {}).get("count") or 0)))
+    if b in PAID_BACKENDS:
+        return min(paid_calls_left(m, b), max(0, int(m.get(f"{b}_daily_cap") or 0) - int((rec or {}).get("count") or 0)))
     cap = int(m.get(f"{b}_daily_cap") or 0)
     return max(0, cap - int((rec or {}).get("count") or 0))
 
 
 def quota_ranked_remotes(m):
-    """Remotes with quota left and not in backoff/bench, most remaining first."""
+    """Remotes with quota left and not in backoff/bench.
+
+    Ranked by remaining fraction x success rate (2026-12-26 C2), so a
+    nearly-exhausted scarce cap ranks below a plentiful backend even when
+    its absolute call count is smaller. Backends at cap / in backoff /
+    without a key are still excluded.
+    """
+    # deepseek/glm are intentionally absent: paid + eval-gated, they run
+    # only on an explicitly pinned CIOS_BACKEND_CHAIN until promotion.
     order = ("groq", "cloudflare", "openrouter", "github", "gemini", "electronhub", "pollinations", "speka", "github-hard", "xai")
     scored = []
     for i, b in enumerate(order):
@@ -157,13 +173,26 @@ def quota_ranked_remotes(m):
         except Exception:
             continue
         try:
-            ok, _ = under_cap(m, b)
+            ok, rec = under_cap(m, b)
         except Exception:
-            ok = True
+            ok, rec = True, {}
         if not ok:
             continue
-        scored.append((left, i, b))
-    scored.sort(key=lambda x: (-x[0], x[1]))
+        count = int((rec or {}).get("count") or 0)
+        # Rank by remaining FRACTION x measured success rate (2026-12-26 C2):
+        # absolute-count ranking put Gemini 17/20 ahead of Groq 100/2000 and
+        # burned scarce caps first. Laplace prior 0.5 until counters accrue.
+        cap = int(m.get(f"{b}_daily_cap") or 0)
+        cap = max(cap, left + count, 1)
+        frac = left / cap
+        succ = int((rec or {}).get("succ") or 0)
+        fail = int((rec or {}).get("fail") or 0)
+        success = (succ + 2.0) / (succ + fail + 4.0)
+        # Scarce-cap reserve factor: a full 5-call cap must not outrank a
+        # plentiful backend; scarce caps engage as plentiful frac falls.
+        scarce = min(1.0, cap / 100.0)
+        scored.append((-(frac * success * scarce), i, b))
+    scored.sort(key=lambda x: (x[0], x[1]))
     return [b for _, _, b in scored]
 
 
@@ -199,6 +228,23 @@ def inject_knowledge(prompt, backend="local"):
     return "CIOS knowledge (redacted lessons for every model):\n" + block + "\n\n" + (prompt or "")
 
 
+def gpu_network_enabled(m):
+    """Decentralized GPU network backend switch. DEFAULT OFF.
+
+    Enabled by config `gpu_network_enabled = true` in [model], or by env
+    CIOS_GPU_NETWORK_ENABLED=1/true/yes (env wins, for testing without
+    editing config). When off, the gpu-network backend can never run:
+    chain_of() never adds it, and the backend module itself refuses.
+    Added 2026-11-29 (token-gpu integration).
+    """
+    env = os.environ.get("CIOS_GPU_NETWORK_ENABLED", "").strip().lower()
+    if env in ("1", "true", "yes", "on"):
+        return True
+    if env in ("0", "false", "no", "off"):
+        return False
+    return str(m.get("gpu_network_enabled", "false")).strip().lower() == "true"
+
+
 def chain_of(m):
     raw = os.environ.get("CIOS_BACKEND_CHAIN") or m.get("backend_chain") or m.get("backend") or "local"
     out = []
@@ -206,6 +252,15 @@ def chain_of(m):
         b = part.strip().lower()
         if b and b not in out:
             out.append(b)
+    # GPU-NETWORK HOOK (2026-11-29, token-gpu integration, DEFAULT OFF):
+    # when enabled, try the decentralized GPU network after the remotes
+    # and before the tiny local fallback. When disabled (the default)
+    # this block is a no-op and the chain is identical to before.
+    if gpu_network_enabled(m) and "gpu-network" not in out:
+        if "local" in out:
+            out.insert(out.index("local"), "gpu-network")
+        else:
+            out.append("gpu-network")
     return out or ["local"]
 
 
@@ -225,7 +280,13 @@ def _usage_lock():
     lockp = USAGE_PATH.with_suffix(".lock")
     fd = os.open(str(lockp), os.O_CREAT | os.O_RDWR, 0o600)
     try:
-        fcntl.flock(fd, fcntl.LOCK_EX)
+        _dl = time.time() + 30
+        while True:
+            try:
+                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB); break
+            except OSError:
+                if time.time() >= _dl: break  # fail open, never wedge lanes
+                time.sleep(0.2)
         yield
     finally:
         try:
@@ -249,16 +310,156 @@ def _usage_save(data):
     tmp.replace(USAGE_PATH)
 
 
-def usage_state(backend):
-    data = _usage_load()
-    rec = data.get(backend) or {}
+def _normalize_usage_rec(backend, rec, now=None):
+    """Roll a request-counter rec to the provider's current day and clear
+    expired backoff/bench flags. Returns (rec, changed)."""
+    now = time.time() if now is None else now
+    rec = dict(rec or {})
     day = _day_key(backend)
     if rec.get("day") != day:
-        rec = {"day": day, "count": 0, "backoff_until": 0}
+        # A bench that spans the day roll (e.g. xAI 402 to a known reset
+        # date) must survive it; only counters roll. (2026-12-26 C2)
+        until = float(rec.get("backoff_until") or 0)
+        keep_bench = bool(rec.get("benched")) and until > now
+        return {"day": day, "count": 0,
+                "backoff_until": until if keep_bench else 0,
+                "backoff_fails": int(rec.get("backoff_fails") or 0) if keep_bench else 0,
+                "rl_streak": int(rec.get("rl_streak") or 0) if keep_bench else 0,
+                "benched": keep_bench,
+                "backoff_reason": rec.get("backoff_reason") or "" if keep_bench else "",
+                # Decay success counters across days, never drop them.
+                "succ": int(int(rec.get("succ") or 0) * 0.5),
+                "fail": int(int(rec.get("fail") or 0) * 0.5),
+                "ramp_until": float(rec.get("ramp_until") or 0)}, True
+    until = float(rec.get("backoff_until") or 0)
+    if until and until <= now:
+        was_benched = bool(rec.get("benched"))
+        rec["backoff_until"] = 0
+        rec["benched"] = False
+        rec["backoff_reason"] = ""
+        if was_benched:
+            # Ramp limit on unbench (2026-12-26 C2): first hour after a
+            # bench expires, pace() spaces calls 4x and the mesh coord
+            # caps lanes at 4, so a dry backend is probed, not stampeded.
+            rec["ramp_until"] = now + 3600
+        return rec, True
+    return rec, False
+
+
+def usage_state(backend):
+    data = _usage_load()
+    rec, changed = _normalize_usage_rec(backend, data.get(backend) or {})
+    if changed or data.get(backend) != rec:
+        data[backend] = rec
     return data, rec
 
 
+def sweep_usage():
+    """Persist daily counter rollover and clear expired backoffs/benches."""
+    with _usage_lock():
+        data = _usage_load()
+        changed = False
+        now = time.time()
+        names = set(REMOTES)
+        for k, v in data.items():
+            if isinstance(v, dict) and "count" in v and not str(k).endswith("_budget"):
+                names.add(k)
+        for b in names:
+            rec, ch = _normalize_usage_rec(b, data.get(b) or {}, now=now)
+            if ch or data.get(b) != rec:
+                data[b] = rec
+                changed = True
+        # Persist the same in-memory day rollover the budget helpers already do.
+        for fn in (_sweep_budget_speka, _sweep_budget_cf, _sweep_budget_pol, _sweep_budget_eh, _sweep_budget_paid):
+            try:
+                if fn(data):
+                    changed = True
+            except Exception:
+                pass
+        if changed:
+            _usage_save(data)
+        return data
+
+
+def _sweep_budget_speka(data):
+    rec = data.get("speka_budget") or {}
+    mk, dk = _month_key(), _day_key("speka")
+    ch = False
+    if rec.get("month") != mk:
+        rec = {"month": mk, "usd": 0.0, "day": dk, "day_usd": 0.0, "exhausted": False}
+        ch = True
+    elif rec.get("day") != dk:
+        rec = dict(rec)
+        # Clear exhausted on day roll (2026-12-26 C2): it was set by a 402
+        # and only cleared on month roll, so Speka stayed exhausted at
+        # $0.00 spent. Worst case one probe/day re-exhausts on a real 402.
+        rec.update(day=dk, day_usd=0.0, exhausted=False)
+        ch = True
+    if ch:
+        data["speka_budget"] = rec
+    return ch
+
+
+def _sweep_budget_cf(data):
+    rec = data.get("cloudflare_budget") or {}
+    dk = _day_key("cloudflare")
+    if rec.get("day") != dk:
+        data["cloudflare_budget"] = {"day": dk, "neurons": 0.0, "exhausted": False}
+        return True
+    return False
+
+
+def _sweep_budget_pol(data):
+    rec = data.get("pollinations_budget") or {}
+    dk = _day_key("pollinations")
+    if rec.get("day") != dk:
+        rec = dict(rec)
+        rec.update(day=dk, day_spent=0.0, exhausted=False)
+        data["pollinations_budget"] = rec
+        return True
+    return False
+
+
+def _sweep_budget_eh(data):
+    rec = data.get("electronhub_budget") or {}
+    dk = _day_key("electronhub")
+    if rec.get("day") != dk:
+        # Keep phone-verification parking across the day roll; only reset daily Neutrinos.
+        rec = dict(rec)
+        rec.update(day=dk, neutrinos=0, exhausted=False)
+        if rec.get("reason") == "phone verification required" or rec.get("phone_verified") is False:
+            rec["exhausted"] = True
+        data["electronhub_budget"] = rec
+        return True
+    return False
+
+
+def _sweep_budget_paid(data):
+    ch = False
+    mk = _month_key()
+    for b in PAID_BACKENDS:
+        rec = data.get(f"{b}_budget") or {}
+        dk = _day_key(b)
+        if rec.get("month") != mk:
+            data[f"{b}_budget"] = {"month": mk, "usd": 0.0, "day": dk, "day_usd": 0.0, "exhausted": False}
+            ch = True
+        elif rec.get("day") != dk:
+            rec = dict(rec)
+            rec.update(day=dk, day_usd=0.0, exhausted=False)
+            data[f"{b}_budget"] = rec
+            ch = True
+    return ch
+
+
 def under_cap(m, backend):
+    if backend in PAID_BACKENDS:
+        if (backend == "deepseek"
+                and str(m.get("deepseek_offpeak_only", "true")).strip().lower() == "true"
+                and deepseek_is_peak()
+                and os.environ.get("CIOS_ALLOW_PEAK_DEEPSEEK", "").strip().lower() not in ("1", "true", "yes")):
+            return False, dict(usage_state(backend)[1], budget=True, offpeak_block=True)
+        if paid_calls_left(m, backend) <= 0:
+            return False, dict(usage_state(backend)[1], budget=True)
     if backend == "electronhub" and eh_calls_left(m) <= 0:
         return False, dict(usage_state(backend)[1], budget=True)
     if backend == "pollinations" and pol_calls_left(m) <= 0:
@@ -278,17 +479,30 @@ def under_cap(m, backend):
 
 
 def record_last(backend):
-    """Note which backend actually answered. Never writes a key."""
-    path = USAGE_PATH.parent / "model-last.json"
+    """Note which backend actually answered. Never writes a key.
+
+    Per-call attribution (2026-12-26 C2): the global model-last.json races
+    under parallel lanes (Groq credited 295 outcomes vs 100 calls), so also
+    write the per-job file named by CIOS_MODEL_LAST_FILE (set by
+    routing.chain_for_job, inherited via skynet env) and append a ledger
+    line to model-calls.jsonl.
+    """
+    rec = {"backend": backend, "ts": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+           "ts_epoch": time.time(), "pid": os.getpid()}
     try:
         USAGE_PATH.parent.mkdir(parents=True, exist_ok=True)
-        tmp = path.with_suffix(".tmp")
-        tmp.write_text(json.dumps({
-            "backend": backend,
-            "ts": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
-        }) + "\n")
-        tmp.chmod(0o600)
-        tmp.replace(path)
+        for raw in (str(USAGE_PATH.parent / "model-last.json"),
+                    os.environ.get("CIOS_MODEL_LAST_FILE") or ""):
+            if not raw:
+                continue
+            path = Path(raw)
+            path.parent.mkdir(parents=True, exist_ok=True)
+            tmp = path.with_name(path.name + f".tmp{os.getpid()}")
+            tmp.write_text(json.dumps(rec) + "\n")
+            tmp.chmod(0o600)
+            tmp.replace(path)
+        with (USAGE_PATH.parent / "model-calls.jsonl").open("a") as f:
+            f.write(json.dumps(rec) + "\n")
     except Exception:
         pass
     print(f"cios-model: used {backend}", file=sys.stderr)
@@ -321,8 +535,32 @@ def next_daily_reset_ts(backend) -> float:
     return nxt.timestamp()
 
 
+# Known credits-reset instants (UTC) for 402 benches. A 402 bench must run
+# to the provider reset, not next UTC midnight (xAI free weekly usage
+# resets 2026-12-28 UTC; midnight benches caused Dec 27 stampede risk).
+# Config key {backend}_credits_reset_utc overrides. (2026-12-26 C2)
+PROVIDER_CREDITS_RESET_UTC = {"xai": "2026-12-28T00:00:00+00:00"}
+
+
+def bench_until_ts(backend):
+    raw = ""
+    try:
+        raw = str(cfg().get(f"{backend}_credits_reset_utc") or "")
+    except Exception:
+        raw = ""
+    raw = raw or PROVIDER_CREDITS_RESET_UTC.get(backend, "")
+    if raw:
+        try:
+            ts = datetime.fromisoformat(raw.replace("Z", "+00:00")).timestamp()
+            if ts > time.time():
+                return ts
+        except Exception:
+            pass
+    return next_daily_reset_ts(backend)
+
+
 def record_attempt(backend, retry_after=None, backoff=False, reason=None,
-                   count_call=True, is_429=False, jitter=True, rng=None):
+                   count_call=True, is_429=False, jitter=True, rng=None, bench=False):
     with _usage_lock():
         data, rec = usage_state(backend)
         if count_call:
@@ -331,24 +569,40 @@ def record_attempt(backend, retry_after=None, backoff=False, reason=None,
         if backoff:
             fails = int(rec.get("backoff_fails") or 0) + 1
             rec["backoff_fails"] = fails
+            rec["fail"] = int(rec.get("fail") or 0) + 1
             if is_429:
+                # Caller passes is_429 for 429 AND 503 (2026-12-26 C2):
+                # 503 overload now counts toward the bench streak too.
                 rec["rl_streak"] = int(rec.get("rl_streak") or 0) + 1
-            if is_429 and int(rec.get("rl_streak") or 0) >= 3:
-                until = min(next_daily_reset_ts(backend), time.time() + 6 * 3600)
+            streak = int(rec.get("rl_streak") or 0)
+            if bench:
+                rec["benched"] = True
+                rec["backoff_until"] = bench_until_ts(backend)
+                rec["backoff_reason"] = reason or "benched: credits exhausted"
+            elif is_429 and streak >= 3:
+                # Escalating bench (2026-12-26 C2): streak 3 -> 1h, then
+                # doubling to a 6h cap; Retry-After honored when longer.
+                # Was a fixed 6h ignoring Retry-After (OpenRouter, the
+                # best backend, benched 6h after 5 calls).
+                delay = 3600 * (2 ** min(streak - 3, 3))
+                if retry_after and float(retry_after) > delay:
+                    delay = float(retry_after)
+                until = time.time() + min(float(delay), 6 * 3600)
                 rec["benched"] = True
                 rec["backoff_until"] = until
-                rec["backoff_reason"] = reason or "benched: 3 consecutive 429s"
+                rec["backoff_reason"] = reason or f"benched: {streak} consecutive 429/503"
             else:
+                # First offenses: min(Retry-After, 1h); no RA -> exp backoff.
                 if retry_after and retry_after > 0:
                     delay = float(retry_after)
                 else:
                     delay = exp_backoff_sec(fails, jitter=jitter, rng=rng)
-                cap = 6 * 3600 if (retry_after and float(retry_after) > 0) else 3600
-                rec["backoff_until"] = time.time() + min(float(delay), cap)
+                rec["backoff_until"] = time.time() + min(float(delay), 3600)
                 rec["backoff_reason"] = reason or "backoff"
                 rec["benched"] = False
         else:
             # Success: clear streaks. Non-backoff errors must not call this path.
+            rec["succ"] = int(rec.get("succ") or 0) + 1
             rec["backoff_fails"] = 0
             rec["rl_streak"] = 0
             rec["benched"] = False
@@ -357,6 +611,18 @@ def record_attempt(backend, retry_after=None, backoff=False, reason=None,
         data[backend] = rec
         _usage_save(data)
         return rec
+
+
+def record_fail_counter(backend):
+    """Count a non-backoff provider error toward success-rate ranking."""
+    try:
+        with _usage_lock():
+            data, rec = usage_state(backend)
+            rec["fail"] = int(rec.get("fail") or 0) + 1
+            data[backend] = rec
+            _usage_save(data)
+    except Exception:
+        pass
 
 
 def key_for(m, backend):
@@ -368,6 +634,10 @@ def key_for(m, backend):
         return _read_key(m.get("groq_key_file", "~/.config/cios/groq_key"))
     if backend == "xai":
         return _read_key(m.get("xai_key_file", "~/.config/cios/xai_key"))
+    if backend in PAID_BACKENDS:
+        if str(m.get(f"{backend}_enabled", "false")).strip().lower() != "true":
+            return None  # paid backends stay off until Adam approves caps + keys
+        return _read_key(m.get(f"{backend}_key_file", f"~/.config/cios/{backend}_key"))
     if backend == "speka":
         return _read_key(m.get("speka_key_file", "~/.config/cios/speka_key"))
     if backend == "pollinations":
@@ -388,6 +658,30 @@ def remote_tier(m):
     return m.get("remote_tier", "mid")
 
 
+def backend_tier(m, backend):
+    if backend == "xai":
+        return m.get("xai_tier", "large")
+    if backend in PAID_BACKENDS:
+        return m.get(f"{backend}_tier", "large")
+    return remote_tier(m)
+
+
+def backend_prompt_cap(m, backend):
+    if backend in PAID_BACKENDS:
+        return int(m.get(f"{backend}_max_prompt_chars", "60000") or 60000)
+    return 60000
+
+
+def backend_timeout(m, backend):
+    default = int(m.get("remote_timeout_sec", "150") or 150)
+    return int(m.get(f"{backend}_timeout_sec", str(default)) or default)
+
+
+def backend_read_timeout(m, backend):
+    default = int(m.get("remote_read_timeout_sec", "90") or 90)
+    return int(m.get(f"{backend}_read_timeout_sec", str(default)) or default)
+
+
 def first_available(m):
     """Return (backend, tier) for the first backend in the chain that can be used now."""
     for b in chain_of(m):
@@ -397,11 +691,15 @@ def first_available(m):
             ok, _ = under_cap(m, b)
             if not ok:
                 continue
-            if b == "xai":
-                return b, m.get("xai_tier", "large")
-            return b, remote_tier(m)
+            return b, backend_tier(m, b)
         if b == "llama-server":
             return b, m.get("llama_server_tier", "mid")
+        if b == "gpu-network":
+            # Enabled-only: chain_of() never yields it when disabled.
+            # No network probe here; availability is checked at call
+            # time and cios-model fails over fast if the coordinator
+            # is down. (GPU-network hook, 2026-11-29.)
+            return b, remote_tier(m)
         if b == "local":
             return "local", "tiny"
     return "local", "tiny"
@@ -647,14 +945,17 @@ def pace(backend, m):
     try:
         fcntl.flock(fd, fcntl.LOCK_EX)
         data, rec = usage_state(backend)
+        if float(rec.get("ramp_until") or 0) > time.time():
+            gap *= 4  # unbench ramp: probe spacing, no stampede (C2)
         last = float(rec.get("last_call_ts") or 0)
-        wait = last + gap - time.time()
-        if 0 < wait <= 90:
-            time.sleep(wait)
-        data, rec = usage_state(backend)
-        rec["last_call_ts"] = time.time()
+        slot = max(time.time(), last + gap)
+        wait = slot - time.time()
+        rec["last_call_ts"] = slot  # reserve slot; sleep OUTSIDE lock (2026-12-20)
         data[backend] = rec
         _usage_save(data)
+        fcntl.flock(fd, fcntl.LOCK_UN)
+        if 0 < wait <= 90:
+            time.sleep(wait)
     finally:
         try:
             fcntl.flock(fd, fcntl.LOCK_UN)
@@ -720,7 +1021,7 @@ def speka_spend():
     if rec.get("month") != mk:
         rec = {"month": mk, "usd": 0.0, "day": dk, "day_usd": 0.0, "exhausted": False}
     if rec.get("day") != dk:
-        rec.update(day=dk, day_usd=0.0)
+        rec.update(day=dk, day_usd=0.0, exhausted=False)  # day-roll probe, see sweep
     return data, rec
 
 
@@ -747,6 +1048,177 @@ def speka_left_usd(m):
 def speka_calls_left(m):
     est = float(m.get("speka_est_call_usd", "0.0015") or 0.0015)
     return int(speka_left_usd(m) / est) if est > 0 else 0
+
+
+# ---------------- Paid open-weight backends: DeepSeek Flash + GLM-5.2 ----------------
+# Added 2026-12-02 (Adam: wire GLM-5.2 + DeepSeek V4 Flash beyond the TG-bot
+# teacher bake-off). Both are MIT open weights; hosted use sends only CIOS's
+# own non-secret content (cios-model redaction/forbidden-path rules apply).
+# Spend is reserved at worst case before the call and reconciled to provider
+# usage after it, so parallel callers cannot race past the dollar ceilings.
+
+def _paid_left_from_rec(m, backend, rec):
+    if rec.get("exhausted"):
+        return 0.0
+    month_budget = float(m.get(f"{backend}_month_budget_usd", "5.00" if backend == "deepseek" else "15.00") or 0)
+    day_budget = float(m.get(f"{backend}_daily_budget_usd", "0.25" if backend == "deepseek" else "0.75") or 0)
+    month_left = month_budget - float(rec.get("usd") or 0)
+    day_left = day_budget - float(rec.get("day_usd") or 0)
+    return max(0.0, min(month_left, day_left))
+
+
+def paid_spend(backend):
+    """{'month','usd','day','day_usd','exhausted'} for the current UTC month/day."""
+    data = _usage_load()
+    rec = data.get(f"{backend}_budget") or {}
+    mk, dk = _month_key(), _day_key(backend)
+    if rec.get("month") != mk:
+        rec = {"month": mk, "usd": 0.0, "day": dk, "day_usd": 0.0, "exhausted": False}
+    if rec.get("day") != dk:
+        rec.update(day=dk, day_usd=0.0, exhausted=False)
+    return data, rec
+
+
+def paid_add_cost(backend, usd=0.0, exhausted=None):
+    with _usage_lock():
+        data, rec = paid_spend(backend)
+        rec["usd"] = round(max(0.0, float(rec.get("usd") or 0) + float(usd)), 6)
+        rec["day_usd"] = round(max(0.0, float(rec.get("day_usd") or 0) + float(usd)), 6)
+        if exhausted is not None:
+            rec["exhausted"] = bool(exhausted)
+        data[f"{backend}_budget"] = rec
+        _usage_save(data)
+        return rec
+
+
+def paid_left_usd(m, backend):
+    _, rec = paid_spend(backend)
+    return _paid_left_from_rec(m, backend, rec)
+
+
+def paid_calls_left(m, backend):
+    est = float(m.get(f"{backend}_est_call_usd", "0.002" if backend == "deepseek" else "0.02") or 0)
+    return int(paid_left_usd(m, backend) / est) if est > 0 else 0
+
+
+def paid_reserve(m, backend, worst_usd):
+    """Atomically reserve worst-case spend; False when it would breach a ceiling."""
+    with _usage_lock():
+        data, rec = paid_spend(backend)
+        if worst_usd > _paid_left_from_rec(m, backend, rec):
+            return False
+        rec["usd"] = round(float(rec.get("usd") or 0) + float(worst_usd), 6)
+        rec["day_usd"] = round(float(rec.get("day_usd") or 0) + float(worst_usd), 6)
+        data[f"{backend}_budget"] = rec
+        _usage_save(data)
+        return True
+
+
+def paid_reconcile(backend, reserved_usd, actual_usd, exhausted=None):
+    return paid_add_cost(backend, float(actual_usd) - float(reserved_usd), exhausted=exhausted)
+
+
+def deepseek_is_peak(now=None):
+    """DeepSeek peak: Mon-Fri 01:00-04:00 and 06:00-10:00 UTC (holidays excluded by provider)."""
+    now = now or datetime.now(timezone.utc)
+    if now.tzinfo is None:
+        now = now.replace(tzinfo=timezone.utc)
+    now = now.astimezone(timezone.utc)
+    return now.weekday() < 5 and ((1 <= now.hour < 4) or (6 <= now.hour < 10))
+
+
+def paid_pricing(m, backend, now=None):
+    """(input_miss_per_1m, input_hit_per_1m, output_per_1m) in USD."""
+    if backend == "deepseek":
+        if deepseek_is_peak(now):
+            return (float(m.get("deepseek_peak_in_miss_per_1m", "0.30") or 0.30),
+                    float(m.get("deepseek_peak_in_hit_per_1m", "0.006") or 0.006),
+                    float(m.get("deepseek_peak_out_per_1m", "1.20") or 1.20))
+        return (float(m.get("deepseek_offpeak_in_miss_per_1m", "0.15") or 0.15),
+                float(m.get("deepseek_offpeak_in_hit_per_1m", "0.003") or 0.003),
+                float(m.get("deepseek_offpeak_out_per_1m", "0.60") or 0.60))
+    return (float(m.get("glm_in_per_1m", "1.40") or 1.40),
+            float(m.get("glm_cached_in_per_1m", "0.26") or 0.26),
+            float(m.get("glm_out_per_1m", "4.40") or 4.40))
+
+
+def paid_cost(backend, usage, prompt, reply, pricing):
+    pin_miss, pin_hit, pout = pricing
+    usage = usage or {}
+    details = usage.get("prompt_tokens_details") or {}
+    hit = usage.get("prompt_cache_hit_tokens")
+    if hit is None:
+        hit = usage.get("cached_tokens")
+    if hit is None and isinstance(details, dict):
+        hit = details.get("cached_tokens")
+    miss = usage.get("prompt_cache_miss_tokens")
+    prompt_tokens = usage.get("prompt_tokens")
+    if miss is None:
+        if prompt_tokens is not None:
+            miss = max(0.0, float(prompt_tokens) - float(hit or 0))
+        else:
+            miss = len(prompt or "") / 3.5
+            hit = 0
+    out_tokens = usage.get("completion_tokens")
+    if out_tokens is None:
+        out_tokens = len(reply or "") / 3.5
+    return (float(miss or 0) * pin_miss + float(hit or 0) * pin_hit + float(out_tokens or 0) * pout) / 1e6
+
+
+def run_paid_openai(m, backend, prompt, n, timeout):
+    key = key_for(m, backend)
+    if not key:
+        raise ProviderError(backend, 0, "key file missing or backend disabled")
+    if (backend == "deepseek"
+            and str(m.get("deepseek_offpeak_only", "true")).strip().lower() == "true"
+            and deepseek_is_peak()
+            and os.environ.get("CIOS_ALLOW_PEAK_DEEPSEEK", "").strip().lower() not in ("1", "true", "yes")):
+        raise ProviderError(backend, 429, "off-peak only: DeepSeek peak window")
+    cap = backend_prompt_cap(m, backend)
+    if len(prompt or "") > cap:
+        raise ProviderError(backend, 413, f"prompt exceeds {cap} characters")
+    gn = min(int(n), int(m.get(f"{backend}_max_tokens", "4096" if backend == "deepseek" else "8192") or 4096))
+    pricing = paid_pricing(m, backend)
+    worst = (len(prompt or "") / 3.0 * pricing[0] + gn * pricing[2]) / 1e6
+    if not paid_reserve(m, backend, worst):
+        raise ProviderError(backend, 402, "call could exceed the remaining paid-backend budget")
+    if backend == "deepseek":
+        base = str(m.get("deepseek_base_url", "https://api.deepseek.com")).rstrip("/")
+        url = base if base.endswith("/chat/completions") else base + "/chat/completions"
+        model = m.get("deepseek_model", "deepseek-flash")
+        extra_body = {"stream": False}
+    else:
+        base = str(m.get("glm_base_url", "https://api.z.ai/api/paas/v4")).rstrip("/")
+        url = base if base.endswith("/chat/completions") else base + "/chat/completions"
+        model = m.get("glm_model", "glm-5.2")
+        effort = str(m.get("glm_reasoning_effort", "max")).strip().lower() or "max"
+        if effort in ("none", "minimal"):
+            extra_body = {"stream": False, "thinking": {"type": "disabled"}}
+        else:
+            extra_body = {"stream": False, "thinking": {"type": "enabled"}, "reasoning_effort": effort}
+    usage = {}
+    try:
+        text = chat_openai(url, model, prompt, gn, timeout, key, backend,
+                           usage_out=usage, extra_body=extra_body)
+    except RateLimit:
+        paid_reconcile(backend, worst, 0.0)
+        raise
+    except ProviderError as e:
+        if usage:
+            actual = paid_cost(backend, usage, prompt, "", pricing)
+        elif e.status in (400, 401, 402, 403, 404):
+            actual = 0.0
+        else:
+            actual = worst  # unknown billing: keep the conservative reservation
+        paid_reconcile(backend, worst, actual, exhausted=True if e.status == 402 else None)
+        raise
+    except Exception:
+        # Timeout/transport failure may still have billed; keep the reservation.
+        raise
+    cost = paid_cost(backend, usage, prompt, text, pricing)
+    paid_reconcile(backend, worst, cost)
+    print(f"cios-model: {backend} {model} cost ${cost:.6f}", file=sys.stderr)
+    return text
 
 
 def speka_pricing(m, key, model):
@@ -854,9 +1326,29 @@ def cf_left_neurons(m):
     return max(0.0, float(m.get("cloudflare_daily_neurons", "8000") or 8000) - float(rec.get("neurons") or 0))
 
 
+def cf_paced_left_neurons(m, now=None):
+    """Neurons usable NOW under intra-day pacing (2026-12-26 C2).
+
+    The 8,000-neuron budget was burned by 01:45Z with no pacing, leaving
+    Cloudflare dry all day. Allowance = budget x min(1, 1.25x day
+    fraction + 0.10): ~1,530 neurons by 01:45Z, full budget by ~17:17Z.
+    CIOS_CF_NO_PACE=1 disables (explicit burn).
+    """
+    left = cf_left_neurons(m)
+    if os.environ.get("CIOS_CF_NO_PACE") == "1":
+        return left
+    budget = float(m.get("cloudflare_daily_neurons", "8000") or 8000)
+    _, rec = cf_spend()
+    used = float(rec.get("neurons") or 0)
+    now_dt = datetime.fromtimestamp(now or time.time(), timezone.utc)
+    frac = (now_dt.hour * 3600 + now_dt.minute * 60 + now_dt.second) / 86400.0
+    allowance = budget * min(1.0, 1.25 * frac + 0.10)
+    return max(0.0, min(left, allowance - used))
+
+
 def cf_calls_left(m):
     est = float(m.get("cloudflare_est_neurons_per_call", "180") or 180)
-    return int(cf_left_neurons(m) / est) if est > 0 else 0
+    return int(cf_paced_left_neurons(m) / est) if est > 0 else 0
 
 
 def cf_pricing(m, token, acct, model):
@@ -1246,7 +1738,87 @@ def run_electronhub(m, prompt, n, timeout):
     raise last or ProviderError("electronhub", 0, "no usable model")
 
 
+GPU_NETWORK_MODULE = HOME / "cios/token-gpu/cios-integration/gpu_network_backend.py"
+
+
+def _run_kill_group(cmd, *, input_text, timeout, env=None):
+    """subprocess.run with a timeout that kills the WHOLE process group.
+
+    subprocess.run(timeout=...) kills only the direct child. The local
+    backend's `llm` wrapper spawns llama-cli as its own child, so a
+    timeout orphaned llama-cli (PPID 1) and it spun at 225% CPU for 78
+    minutes on 2026-12-01. Running the child in its own session and
+    killing the group on timeout reaps grandchildren too. Raises
+    subprocess.TimeoutExpired exactly like subprocess.run.
+    """
+    proc = subprocess.Popen(
+        cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE, text=True, start_new_session=True, env=env,
+    )
+    try:
+        stdout, stderr = proc.communicate(input=input_text, timeout=timeout)
+    except subprocess.TimeoutExpired:
+        try:
+            os.killpg(os.getpgid(proc.pid), signal.SIGKILL)
+        except (ProcessLookupError, PermissionError):
+            pass
+        try:
+            proc.communicate(timeout=10)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+        raise
+    return subprocess.CompletedProcess(cmd, proc.returncode, stdout, stderr)
+
+
+def run_gpu_network(m, prompt, n, timeout):
+    """Run one prompt on the decentralized GPU network (DEFAULT OFF).
+
+    Subprocess-isolated: a crash/hang in the backend module cannot kill
+    cios-model; `timeout` bounds it and the caller fails over to the
+    next backend in the chain. The module itself re-checks the enable
+    flag and refuses when disabled. (GPU-network hook, 2026-11-29.)
+    """
+    if not gpu_network_enabled(m):
+        raise ProviderError("gpu-network", 0, "disabled (gpu_network_enabled=false)")
+    if not GPU_NETWORK_MODULE.is_file():
+        raise ProviderError("gpu-network", 0, "backend module missing")
+    env = dict(os.environ)
+    env["CIOS_GPU_NETWORK_ENABLED"] = "1"
+    coord = str(m.get("gpu_network_coordinator_url", "") or "").strip()
+    # Env wins over config here (an explicit env override is how tests
+    # and one-off runs pick a coordinator/chain); config wins over the
+    # module's own defaults. (Fixed 2026-11-29: config used to clobber
+    # the env override, so CIOS_GPU_NETWORK_CHAIN=sei was silently
+    # recorded as base.)
+    if coord and "CIOS_GPU_NETWORK_COORDINATOR_URL" not in env:
+        env["CIOS_GPU_NETWORK_COORDINATOR_URL"] = coord
+    # Multi-chain (2026-11-29): chain the task is submitted on, and the
+    # provisional settlement hub. Defaults (base/base) live in the module.
+    for env_key, cfg_key in (("CIOS_GPU_NETWORK_CHAIN", "gpu_network_chain"),
+                             ("CIOS_GPU_NETWORK_HUB_CHAIN", "gpu_network_hub_chain")):
+        val = str(m.get(cfg_key, "") or "").strip()
+        if val and env_key not in env:
+            env[env_key] = val
+    if "CIOS_GPU_NETWORK_TIMEOUT" not in env:
+        env["CIOS_GPU_NETWORK_TIMEOUT"] = str(
+            int(m.get("gpu_network_timeout_sec", "120") or 120))
+    try:
+        r = _run_kill_group(
+            [sys.executable, str(GPU_NETWORK_MODULE), "-n", str(min(int(n), 4096))],
+            input_text=prompt, timeout=timeout, env=env,
+        )
+    except subprocess.TimeoutExpired:
+        raise ProviderError("gpu-network", 0, "timeout")
+    if r.returncode:
+        raise ProviderError("gpu-network", r.returncode, (r.stderr or "")[-300:])
+    if not (r.stdout or "").strip():
+        raise ProviderError("gpu-network", 200, "empty reply")
+    return r.stdout
+
+
 def run_backend(m, backend, prompt, n, timeout):
+    if backend == "gpu-network":
+        return run_gpu_network(m, prompt, n, timeout)
     if backend == "electronhub":
         return run_electronhub(m, prompt, n, timeout)
     if backend == "pollinations":
@@ -1256,9 +1828,9 @@ def run_backend(m, backend, prompt, n, timeout):
     if backend == "speka":
         return run_speka(m, prompt, n, timeout)
     if backend == "local":
-        r = subprocess.run(
+        r = _run_kill_group(
             [str(HOME / "cios/bin/llm"), "-n", str(min(n, 1024))],
-            input=prompt, text=True, capture_output=True, timeout=timeout,
+            input_text=prompt, timeout=timeout,
         )
         if r.returncode:
             raise ProviderError("local", r.returncode, (r.stderr or "")[-300:])
@@ -1345,6 +1917,8 @@ def run_backend(m, backend, prompt, n, timeout):
                                    extra_headers={"Accept": "application/vnd.github+json",
                                                   "X-GitHub-Api-Version": "2022-11-28"})
             raise
+    if backend in PAID_BACKENDS:
+        return run_paid_openai(m, backend, prompt, n, timeout)
     if backend == "xai":
         key = key_for(m, "xai")
         if not key:
@@ -1388,6 +1962,16 @@ def _evolve_running():
         return False
 
 
+def _remote_available(m):
+    """True when any remote in the chain has a key and is under cap now."""
+    try:
+        for b in chain_of(m):
+            if b in REMOTES and key_for(m, b) and under_cap(m, b)[0]:
+                return True
+    except Exception:
+        return False
+    return False
+
 def _playbook_note(signature, action, success=None):
     """Best-effort playbook consult/record. Never raises, never logs secrets."""
     try:
@@ -1408,8 +1992,104 @@ def _playbook_note(signature, action, success=None):
     return None
 
 
+# ---------------- local-model circuit breaker (2026-12-26 C2) ----------------
+# Local sink measured Dec 24-26: 1 success/27 routes (job-outcomes 72h:
+# 2/30, 24h: 0/8), 123-426s CPU each raising load and tripping other
+# guards, ~13 lane-hours/day. Breaker: trip on >=5 consecutive failures
+# or <10% success over the last 20 (min 10); open 1h, doubling to 4h on
+# failed half-open probes; one probe at a time after cooldown.
+LOCAL_BREAKER_PATH = USAGE_PATH.parent / "local-breaker.json"
+
+
+def _local_breaker_load():
+    try:
+        return json.loads(LOCAL_BREAKER_PATH.read_text())
+    except Exception:
+        return {}
+
+
+def _local_breaker_save(st):
+    LOCAL_BREAKER_PATH.parent.mkdir(parents=True, exist_ok=True)
+    tmp = LOCAL_BREAKER_PATH.with_name(LOCAL_BREAKER_PATH.name + f".tmp{os.getpid()}")
+    tmp.write_text(json.dumps(st, indent=2) + "\n")
+    tmp.chmod(0o600)
+    tmp.replace(LOCAL_BREAKER_PATH)
+
+
+@contextmanager
+def _local_breaker_lock():
+    LOCAL_BREAKER_PATH.parent.mkdir(parents=True, exist_ok=True)
+    fd = os.open(str(LOCAL_BREAKER_PATH.with_suffix(".lock")), os.O_CREAT | os.O_RDWR, 0o600)
+    try:
+        _dl = time.time() + 10
+        while True:
+            try:
+                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB); break
+            except OSError:
+                if time.time() >= _dl: break
+                time.sleep(0.1)
+        yield
+    finally:
+        try:
+            fcntl.flock(fd, fcntl.LOCK_UN)
+        finally:
+            os.close(fd)
+
+
+def local_breaker_allow(now=None):
+    """(allowed, reason, is_probe). Claims the half-open probe slot."""
+    now = time.time() if now is None else now
+    with _local_breaker_lock():
+        st = _local_breaker_load()
+        open_until = float(st.get("open_until") or 0)
+        if open_until > now:
+            return False, f"local circuit breaker open until epoch {int(open_until)}", False
+        if open_until:
+            claimed = float(st.get("probe_claimed_at") or 0)
+            if claimed > open_until and now - claimed < 900:
+                return False, "local circuit breaker half-open probe in flight", False
+            st["probe_claimed_at"] = now
+            _local_breaker_save(st)
+            return True, "half-open probe", True
+        return True, "", False
+
+
+def local_breaker_record(ok, secs=0.0, now=None):
+    now = time.time() if now is None else now
+    with _local_breaker_lock():
+        st = _local_breaker_load()
+        window = list(st.get("window") or [])
+        window.append({"ts": now, "ok": bool(ok), "secs": round(float(secs or 0), 1)})
+        st["window"] = window[-50:]
+        was_open = bool(float(st.get("open_until") or 0))
+        if ok:
+            st["consecutive_fails"] = 0
+            st["open_until"] = 0
+            st["open_count"] = 0
+            st["probe_claimed_at"] = 0
+        else:
+            st["consecutive_fails"] = int(st.get("consecutive_fails") or 0) + 1
+            recent = st["window"][-20:]
+            rate = (sum(1 for w in recent if w.get("ok")) / len(recent)) if recent else 1.0
+            trip = was_open or st["consecutive_fails"] >= 5 or (len(recent) >= 10 and rate < 0.10)
+            if trip:
+                st["open_count"] = int(st.get("open_count") or 0) + 1
+                cooldown = min(3600 * (2 ** (st["open_count"] - 1)), 4 * 3600)
+                st["open_until"] = now + cooldown
+                st["probe_claimed_at"] = 0
+                st["trip_reason"] = (f"consec={st['consecutive_fails']} "
+                                     f"rate20={rate:.2f} cooldown={cooldown}s")
+        st["updated"] = now
+        _local_breaker_save(st)
+        return st
+
+
 def main(argv):
     m = cfg()
+    try:
+        sweep_usage()
+    except Exception:
+        pass
     backend, tier = first_available(m)
     if argv[:1] == ["--tier"]:
         print(tier); return 0
@@ -1451,30 +2131,55 @@ def main(argv):
             ok, rec = under_cap(m, b)
             if not ok:
                 if rec.get("budget"):
-                    errors.append(f"{b}: budget reached" + (f" (left ${speka_left_usd(m):.4f})" if b == "speka" else (f" (left {pol_left(m):.4f} pollen)" if b == "pollinations" else (f" (left {eh_left(m):.0f} neutrinos)" if b == "electronhub" else f" (left {cf_left_neurons(m):.0f} neurons)"))))
+                    if rec.get("offpeak_block"):
+                        errors.append(f"{b}: off-peak only (DeepSeek peak window)")
+                    elif b in PAID_BACKENDS:
+                        errors.append(f"{b}: budget reached (left ${paid_left_usd(m, b):.4f})")
+                    else:
+                        errors.append(f"{b}: budget reached" + (f" (left ${speka_left_usd(m):.4f})" if b == "speka" else (f" (left {pol_left(m):.4f} pollen)" if b == "pollinations" else (f" (left {eh_left(m):.0f} neutrinos)" if b == "electronhub" else f" (left {cf_left_neurons(m):.0f} neurons)"))))
                 elif int(rec.get("count") or 0) >= int(m.get(f"{b}_daily_cap", "0") or 0):
                     errors.append(f"{b}: daily cap reached ({rec.get('count')}/{m.get(f'{b}_daily_cap')})")
                 else:
                     errors.append(f"{b}: backing off until epoch {int(rec.get('backoff_until') or 0)}")
                 continue
-        elif b not in ("local", "llama-server"):
+        elif b not in ("local", "llama-server", "gpu-network"):
             errors.append(f"{b}: unknown")
             continue
-        if b in ("local", "llama-server") and _evolve_running():
+        if b == "local":
+            _allowed, _why, _probe = local_breaker_allow()
+            if not _allowed:
+                errors.append(f"local: {_why}")
+                continue
+            # Local inference adds ~2-4 load; above the measured ceiling it
+            # mostly times out and trips other guards. Fail fast to retry
+            # on remotes instead (only when the chain has remotes at all).
+            try:
+                _max_load = float(m.get("local_max_load", "10") or 10)
+            except Exception:
+                _max_load = 10.0
+            if any(x in REMOTES for x in chain_of(m)) and os.getloadavg()[0] >= _max_load:
+                errors.append(f"local: load {os.getloadavg()[0]:.1f} >= {_max_load} local ceiling")
+                continue
+        if b in ("local", "llama-server") and _evolve_running() and _remote_available(m):
+            # Time-slice fix 2026-12-23: refuse local during evolve only when a
+            # remote can take the call. When every remote is capped/benched,
+            # refusing local guarantees failure and burns the lane attempt;
+            # local runs nice-15, so evolve keeps CPU priority.
             errors.append(f"{b}: evolve running; refusing local inference")
             continue
+        _b_t0 = time.time()
         try:
             if b in ("local", "llama-server") and len(prompt) > 16384:
                 errors.append(f"{b}: prompt exceeds 16384 characters")
                 continue
-            if b in REMOTES and len(prompt) > 60000:
-                errors.append(f"{b}: prompt exceeds 60000 characters")
+            if b in REMOTES and len(prompt) > backend_prompt_cap(m, b):
+                errors.append(f"{b}: prompt exceeds {backend_prompt_cap(m, b)} characters")
                 continue
             if b in REMOTES:
                 pace(b, m)
-                text = with_deadline(int(min(left, int(m.get("remote_timeout_sec", "150") or 150))),
+                text = with_deadline(int(min(left, backend_timeout(m, b))),
                                      run_backend, m, b, prompt, n,
-                                     min(timeout, int(m.get("remote_read_timeout_sec", "90") or 90)))
+                                     min(timeout, backend_read_timeout(m, b)))
             else:
                 text = run_backend(m, b, prompt, n,
                                    int(min(left, timeout, int(m.get("local_timeout_sec", "300") or 300))))
@@ -1482,12 +2187,14 @@ def main(argv):
                 raise ProviderError(b, 200, "empty reply")
             if b in REMOTES:
                 record_attempt(b, backoff=False)
+            if b == "local":
+                local_breaker_record(True, time.time() - _b_t0)
             record_last(b)
             sys.stdout.write(text if text.endswith("\n") else text + "\n")
             return 0
         except RateLimit as e:
             rec = record_attempt(b, retry_after=e.retry_after, backoff=True,
-                                 reason=f"HTTP {e.status}", is_429=(e.status == 429))
+                                 reason=f"HTTP {e.status}", is_429=(e.status in (429, 503)))
             wait = int(max(0, (rec.get("backoff_until") or 0) - time.time()))
             kind = "bench" if rec.get("benched") else "backoff"
             print(f"cios-model: {kind} {b} HTTP {e.status} {wait}s", file=sys.stderr)
@@ -1497,10 +2204,24 @@ def main(argv):
         except ProviderError as e:
             # Do not reset the 429 streak on a hard error; do not loop.
             # never include headers or keys in the error
+            if e.status == 402:
+                # Credits exhausted: bench until daily reset so quota chain
+                # excludes it and burn loop reports dry instead of flat-count
+                # false stall (2026-12-22 xai 222 then 402, benched stayed False).
+                record_attempt(b, backoff=True, reason="HTTP 402 credits exhausted", count_call=False, bench=True)
+                print(f"cios-model: bench {b} HTTP 402 until provider reset", file=sys.stderr)
+            elif b in REMOTES:
+                record_fail_counter(b)
+            if b == "local":
+                local_breaker_record(False, time.time() - _b_t0)
             errors.append(f"{b}: HTTP {e.status}")
             _playbook_note(f"{b}: HTTP {e.status}", "fail_over")
             continue
         except Exception as e:
+            if b == "local":
+                local_breaker_record(False, time.time() - _b_t0)
+            elif b in REMOTES:
+                record_fail_counter(b)
             errors.append(f"{b}: {type(e).__name__}")
             _playbook_note(f"{b}: {type(e).__name__}", "fail_over")
             continue

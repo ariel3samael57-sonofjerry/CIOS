@@ -1,0 +1,5 @@
+[Unit]
+Description=CIOS threat feed refresh
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 /root/cios/security/detect/feed-refresh.py

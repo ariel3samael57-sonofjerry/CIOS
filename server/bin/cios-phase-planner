@@ -1,0 +1,423 @@
+#!/usr/bin/env python3
+"""CIOS phase-plan generator: the server drafts its own project phase plans.
+
+Given the phase model (~/cios/knowledge/phase-model.json) and a live
+inventory of the server, this writes a reviewable phase plan — goals,
+steps, dependencies, exit criteria, rollback, and decision points —
+following the template in the Self-Learning and Organization Guide §3.
+
+Nightly (cios-scheduler, 22:45 ET). Drafts always go to
+~/cios/out/phase-plans/; a copy is posted to ~/cios/collab/ (chmod 660)
+only when the plan body changes, for Adam's review.
+
+Stdlib-only, Python 3.9. Does not execute phases. Does not touch
+PaperGuard, the live/paper switch, keys, wallets, mainnet, or merge rules.
+No git push. No model call (deterministic from inventory + the model file).
+"""
+from __future__ import annotations
+
+import argparse
+import configparser
+import fcntl
+import hashlib
+import json
+import os
+import re
+import sqlite3
+import subprocess
+import sys
+from datetime import datetime
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+ET = ZoneInfo("America/New_York")
+HOME = Path.home()
+CIOS = Path(os.environ.get("CIOS_ROOT", HOME / "cios"))
+KB = Path(os.environ.get("CIOS_KNOWLEDGE", CIOS / "knowledge"))
+MODEL_PATH = Path(os.environ.get("CIOS_PHASE_MODEL", KB / "phase-model.json"))
+OUTD = Path(os.environ.get("CIOS_PHASE_OUT", CIOS / "out" / "phase-plans"))
+COLLAB = Path(os.environ.get("CIOS_COLLAB", CIOS / "collab"))
+SCHED_INI = CIOS / "scheduler" / "schedule.ini"
+QUEUE_DB = CIOS / "queue" / "queue.db"
+STATE_MD = COLLAB / "STATE.md"
+LOCK_PATH = Path(os.environ.get("CIOS_PHASE_LOCK", "/tmp/cios-phase-planner.lock"))
+
+# Workstreams the first scheduled run should post for review when changed.
+DEFAULT_PROJECTS = ("scheduler", "self-improve")
+EXAMPLE_PROJECT = "scheduler"  # first example: Phase 2 remainder
+
+
+def now_et() -> datetime:
+    return datetime.now(ET)
+
+
+def sh(cmd, timeout=30):
+    return subprocess.run(cmd, text=True, capture_output=True, timeout=timeout)
+
+
+def load_model(path: Path | None = None) -> dict:
+    p = path or MODEL_PATH
+    if not p.is_file():
+        return {"version": 1, "workstreams": []}
+    try:
+        data = json.loads(p.read_text(encoding="utf-8", errors="replace") or "{}")
+    except (OSError, json.JSONDecodeError):
+        return {"version": 1, "workstreams": []}
+    if not isinstance(data, dict):
+        return {"version": 1, "workstreams": []}
+    data.setdefault("workstreams", [])
+    return data
+
+
+def workstream(model: dict, ident: str) -> dict | None:
+    for ws in model.get("workstreams") or []:
+        if isinstance(ws, dict) and ws.get("id") == ident:
+            return ws
+    return None
+
+
+def inventory(cios: Path | None = None) -> dict:
+    """Live facts the plan can cite. Missing sources become open questions."""
+    root = cios or CIOS
+    inv: dict = {
+        "when": now_et().strftime("%Y-%m-%d %H:%M %Z"),
+        "jobs": [],
+        "owners": {},
+        "crontab_live": [],
+        "timers_enabled": [],
+        "queue": {},
+        "open_questions": [],
+    }
+    ini = root / "scheduler" / "schedule.ini"
+    if ini.is_file():
+        cfg = configparser.ConfigParser()
+        cfg.read(ini)
+        for sec in cfg.sections():
+            inv["jobs"].append(sec)
+            inv["owners"][sec] = cfg[sec].get("owner", "")
+    else:
+        inv["open_questions"].append("schedule.ini not found; job inventory incomplete.")
+    try:
+        r = sh(["crontab", "-l"], timeout=15)
+        if r.returncode == 0:
+            for ln in (r.stdout or "").splitlines():
+                s = ln.strip()
+                if s and not s.startswith("#"):
+                    inv["crontab_live"].append(s)
+        else:
+            inv["open_questions"].append("crontab -l failed; cannot list leftover cron lines.")
+    except (OSError, subprocess.TimeoutExpired):
+        inv["open_questions"].append("crontab -l unavailable.")
+    try:
+        r = sh(["systemctl", "--user", "list-timers", "--all", "--no-legend", "cios-*.timer"], timeout=20)
+        if r.returncode == 0:
+            names = re.findall(r"cios-[\w-]+\.timer", r.stdout or "")
+            # list-timers --all includes disabled; also ask is-enabled when we can.
+            enabled = []
+            for name in sorted(set(names)):
+                e = sh(["systemctl", "--user", "is-enabled", name], timeout=10)
+                if (e.stdout or "").strip() == "enabled":
+                    enabled.append(name)
+            inv["timers_enabled"] = enabled
+        else:
+            inv["open_questions"].append("systemctl list-timers failed.")
+    except (OSError, subprocess.TimeoutExpired):
+        inv["open_questions"].append("systemctl unavailable; timer inventory skipped.")
+    db = root / "queue" / "queue.db"
+    if db.is_file():
+        try:
+            c = sqlite3.connect(f"file:{db}?mode=ro", uri=True, timeout=30)
+            try:
+                rows = c.execute(
+                    "SELECT milestone, state, COUNT(*) FROM jobs GROUP BY 1, 2"
+                ).fetchall()
+                total = c.execute("SELECT COUNT(*) FROM jobs").fetchone()[0]
+            finally:
+                c.close()
+            by: dict = {}
+            for ms, st, n in rows:
+                by.setdefault(ms or "?", {})[st or "?"] = n
+            inv["queue"] = {"total": total, "by_milestone": by}
+        except sqlite3.Error as exc:
+            inv["open_questions"].append(f"queue.db unreadable: {type(exc).__name__}")
+    return inv
+
+
+def _cron_mentions(inv: dict, needle: str) -> bool:
+    n = needle.lower()
+    return any(n in ln.lower() for ln in inv.get("crontab_live") or [])
+
+
+def _timer_enabled(inv: dict, job: str) -> bool:
+    name = job if job.startswith("cios-") else f"cios-{job}.timer"
+    if not name.endswith(".timer"):
+        name += ".timer"
+    return name in (inv.get("timers_enabled") or [])
+
+
+def enrich_scheduler(ws: dict, inv: dict) -> dict:
+    """Fill live status for the scheduler workstream from inventory."""
+    facts = []
+    n_timers = len(inv.get("timers_enabled") or [])
+    n_jobs = len(inv.get("jobs") or [])
+    facts.append(f"schedule.ini lists {n_jobs} jobs; {n_timers} cios-*.timer units are enabled.")
+    cron = inv.get("crontab_live") or []
+    facts.append(f"{len(cron)} live (uncommented) crontab line(s) remain.")
+    evolve_cron = _cron_mentions(inv, "evolve")
+    evolve_timer = _timer_enabled(inv, "evolve")
+    watchdog_cron = _cron_mentions(inv, "watchdog") or _cron_mentions(inv, "health-watchdog")
+    start_paper = _cron_mentions(inv, "start-paper") or _cron_mentions(inv, "botctl")
+    facts.append(
+        "evolve is "
+        + ("still on cron" if evolve_cron and not evolve_timer else
+           "on the timer (lockstep done)" if evolve_timer and not evolve_cron else
+           "on both cron and the timer — DOUBLE-SCHEDULED, stop and fix" if evolve_cron and evolve_timer else
+           "on neither cron nor the timer — open question")
+        + "."
+    )
+    facts.append("health-watchdog is " + ("on cron (as required)." if watchdog_cron else "NOT visible on cron — open question."))
+    facts.append("@reboot start-paper is " + ("on cron (Phase 3 still open)." if start_paper else "not visible on cron."))
+    remaining = []
+    if evolve_cron and not evolve_timer:
+        remaining.append("evolve lockstep cutover (Muse enables cios-evolve.timer; Grok deletes the 02:15 cron line at the same moment)")
+    if not evolve_cron and not evolve_timer:
+        remaining.append("evolve cadence is unresolved — confirm it is scheduled somewhere")
+    remaining.append("extend the health-watchdog to read scheduler state (outcome-based staleness), keeping the watchdog on cron")
+    remaining.append("confirm no :00 collisions and that lang-sync run dirs prune to 14 days")
+    status = dict(ws)
+    status["_facts"] = facts
+    status["_remaining"] = remaining
+    status["_phase2_exit_met"] = bool(evolve_timer and not evolve_cron and watchdog_cron and n_timers >= 23)
+    return status
+
+
+def enrich_generic(ws: dict, inv: dict) -> dict:
+    status = dict(ws)
+    q = inv.get("queue") or {}
+    by = q.get("by_milestone") or {}
+    mid = (ws.get("queue_milestone") or "").upper()
+    facts = []
+    if q.get("total"):
+        facts.append(f"Queue holds {q['total']} jobs.")
+    if mid and mid in by:
+        parts = ", ".join(f"{st} {n}" for st, n in sorted(by[mid].items()))
+        facts.append(f"Milestone {mid}: {parts}.")
+    status["_facts"] = facts
+    status["_remaining"] = list(ws.get("next_steps") or [])
+    return status
+
+
+ENRICH = {
+    "scheduler": enrich_scheduler,
+}
+
+
+def render_plan(ws: dict, inv: dict, author: str = "Grok (cios-phase-planner)") -> str:
+    """Render one workstream as a §3.2 phase plan."""
+    ident = ws.get("id") or "project"
+    enrich = ENRICH.get(ident, enrich_generic)
+    st = enrich(ws, inv)
+    when = inv.get("when") or now_et().strftime("%Y-%m-%d %H:%M %Z")
+    lines = [
+        f"# Phase plan: {st.get('name') or ident}",
+        f"**Date:** {when} | **Author:** {author} | **Status:** draft",
+        "",
+        "## Goal (one sentence)",
+        st.get("goal") or "(goal missing from phase model)",
+        "",
+        "## Now / Next / Later",
+        f"- **Now:** {st.get('now') or '—'}",
+        f"- **Next:** {st.get('next') or '—'}",
+        f"- **Later:** {st.get('later') or '—'}",
+        "",
+        "## Decisions needed from Adam",
+    ]
+    decisions = st.get("decisions") or []
+    if decisions:
+        for i, d in enumerate(decisions, 1):
+            if isinstance(d, dict):
+                lines.append(f"{i}. {d.get('item') or d.get('decision') or d} — {d.get('why') or d.get('options') or ''}".rstrip(" —"))
+            else:
+                lines.append(f"{i}. {d}")
+    else:
+        lines.append("None recorded in the phase model.")
+    lines += ["", "## Live inventory (this run)"]
+    for fact in st.get("_facts") or []:
+        lines.append(f"- {fact}")
+    if inv.get("open_questions"):
+        lines.append("- Open questions: " + "; ".join(inv["open_questions"]))
+    if not st.get("_facts") and not inv.get("open_questions"):
+        lines.append("- No extra live facts for this workstream.")
+    # Remaining work, then every phase.
+    rem = st.get("_remaining") or []
+    if rem:
+        lines += ["", "## Remaining work"]
+        for i, step in enumerate(rem, 1):
+            lines.append(f"{i}. {step}")
+    for ph in st.get("phases") or []:
+        if not isinstance(ph, dict):
+            continue
+        title = f"## Phase {ph.get('id')} — {ph.get('name') or ''}".rstrip(" —")
+        status = ph.get("status") or "unknown"
+        lines += [
+            "",
+            title,
+            f"- **Status:** {status}",
+            f"- **Goal:** {ph.get('goal') or '—'}",
+            "- **Steps:**",
+        ]
+        steps = ph.get("steps") or []
+        if steps:
+            for i, step in enumerate(steps, 1):
+                if isinstance(step, dict):
+                    owner = step.get("owner") or ""
+                    action = step.get("action") or step.get("step") or step
+                    lines.append(f"  {i}. {action}" + (f" — {owner}" if owner else ""))
+                else:
+                    lines.append(f"  {i}. {step}")
+        else:
+            lines.append("  (none listed)")
+        lines.append(f"- **Dependencies:** {ph.get('entry') or ph.get('dependencies') or '—'}")
+        lines.append(f"- **Exit criterion:** {ph.get('exit') or '—'}")
+        lines.append(f"- **Rollback:** {ph.get('rollback') or '—'}")
+    lines += [
+        "",
+        "---",
+        "Draft only — a phase plan is not approved until Adam (or the lead agent) reviews it.",
+        "This file was written by `cios-phase-planner` from `~/cios/knowledge/phase-model.json` plus a live inventory.",
+        "It does not execute any phase and does not touch PaperGuard, keys, or the live/paper switch.",
+        "",
+    ]
+    return "\n".join(lines)
+
+
+def body_hash(text: str) -> str:
+    """Hash the plan with date-dependent lines removed, so we only re-post on real change."""
+    lines = []
+    for ln in (text or "").splitlines():
+        if ln.startswith("**Date:**"):
+            continue
+        lines.append(ln)
+    return hashlib.sha256("\n".join(lines).encode()).hexdigest()[:16]
+
+
+def write_out(text: str, project: str, outdir: Path, when: datetime | None = None) -> Path:
+    when = when or now_et()
+    outdir.mkdir(parents=True, exist_ok=True)
+    dated = outdir / f"{when.strftime('%Y-%m-%d')}-{project}.md"
+    latest = outdir / f"{project}-latest.md"
+    dated.write_text(text, encoding="utf-8")
+    latest.write_text(text, encoding="utf-8")
+    return dated
+
+
+def post_collab(text: str, project: str, collab: Path, force: bool = False) -> Path | None:
+    """Post or update the stable review file if the body changed. chmod 660."""
+    collab.mkdir(parents=True, exist_ok=True)
+    dest = collab / f"phase-plan-{project}.md"
+    new_h = body_hash(text)
+    if dest.is_file() and not force:
+        old = dest.read_text(encoding="utf-8", errors="replace")
+        if body_hash(old) == new_h:
+            return None
+    dest.write_text(text, encoding="utf-8")
+    os.chmod(dest, 0o660)
+    return dest
+
+
+def take_lock():
+    fd = os.open(str(LOCK_PATH), os.O_CREAT | os.O_RDWR, 0o600)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        return None
+    return fd
+
+
+def planned_projects(args_projects: list[str] | None, model: dict) -> list[str]:
+    if args_projects:
+        return args_projects
+    ids = [ws.get("id") for ws in (model.get("workstreams") or []) if isinstance(ws, dict) and ws.get("id")]
+    # Always include the example project first if present.
+    ordered = []
+    for i in (EXAMPLE_PROJECT,) + tuple(DEFAULT_PROJECTS):
+        if i in ids and i not in ordered:
+            ordered.append(i)
+    return ordered or ids
+
+
+def main(argv: list[str] | None = None) -> int:
+    p = argparse.ArgumentParser(description="Draft CIOS project phase plans for review")
+    p.add_argument("--project", action="append", dest="projects",
+                   help="workstream id (repeatable). Default: scheduler + self-improve")
+    p.add_argument("--model", default=None, help="path to phase-model.json")
+    p.add_argument("--outdir", default=None, help="directory for dated plans")
+    p.add_argument("--collab", default=None, help="collab dir (default ~/cios/collab)")
+    p.add_argument("--no-collab", action="store_true", help="write out/ only, do not post to the board")
+    p.add_argument("--force-collab", action="store_true", help="post even if the body is unchanged")
+    p.add_argument("--dry-run", action="store_true", help="print plans; write nothing")
+    p.add_argument("--cios", default=None, help="override CIOS root (tests)")
+    p.add_argument("--inventory-json", default=None, help="use a canned inventory (tests)")
+    args = p.parse_args(argv)
+
+    if args.cios:
+        global CIOS, KB, SCHED_INI, QUEUE_DB, STATE_MD
+        CIOS = Path(args.cios)
+        KB = CIOS / "knowledge"
+        SCHED_INI = CIOS / "scheduler" / "schedule.ini"
+        QUEUE_DB = CIOS / "queue" / "queue.db"
+        STATE_MD = CIOS / "collab" / "STATE.md"
+
+    model_path = Path(args.model) if args.model else (Path(os.environ["CIOS_PHASE_MODEL"]) if "CIOS_PHASE_MODEL" in os.environ else (CIOS / "knowledge" / "phase-model.json" if args.cios else MODEL_PATH))
+    outdir = Path(args.outdir) if args.outdir else OUTD
+    collab = Path(args.collab) if args.collab else (CIOS / "collab" if args.cios else COLLAB)
+
+    if not args.dry_run:
+        fd = take_lock()
+        if fd is None:
+            print("phase-planner already running")
+            return 0
+
+    model = load_model(model_path)
+    if args.inventory_json:
+        inv = json.loads(Path(args.inventory_json).read_text(encoding="utf-8"))
+        inv.setdefault("when", now_et().strftime("%Y-%m-%d %H:%M %Z"))
+    else:
+        inv = inventory(CIOS)
+
+    ids = planned_projects(args.projects, model)
+    if not ids:
+        print("no workstreams in the phase model", file=sys.stderr)
+        return 1
+
+    posted, written = [], []
+    for ident in ids:
+        ws = workstream(model, ident)
+        if not ws:
+            print(f"unknown workstream: {ident}", file=sys.stderr)
+            continue
+        text = render_plan(ws, inv)
+        if args.dry_run:
+            sys.stdout.write(text)
+            if not text.endswith("\n"):
+                sys.stdout.write("\n")
+            sys.stdout.write("\n")
+            continue
+        path = write_out(text, ident, outdir)
+        written.append(str(path))
+        print(f"wrote {path}")
+        if not args.no_collab:
+            dest = post_collab(text, ident, collab, force=args.force_collab)
+            if dest:
+                posted.append(str(dest))
+                print(f"posted {dest} (chmod 660) for Adam's review")
+            else:
+                print(f"collab {ident}: unchanged, not re-posted")
+    if args.dry_run:
+        return 0
+    print(f"phase-planner done: wrote {len(written)}, posted {len(posted)}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

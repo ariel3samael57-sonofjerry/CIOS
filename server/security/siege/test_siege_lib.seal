@@ -1,0 +1,24 @@
+use "siege_lib.seal";
+
+fn main() -> Unit {
+    let mut fps = map_new();
+    map_set(fps, "SHA256:KNOWNKEY", 1);
+    assert_eq(parse_int("443"), 443);
+    assert_eq(parse_int("22x"), 22);
+    assert(is_ipv4("10.8.0.10"));
+    assert_eq(extract_fields("GOVBAN-T1-IN IN=eth0 SRC=1.2.3.4 DST=5.6.7.8 DPT=22"), "1.2.3.4|5.6.7.8|22");
+    assert_eq(classify_line("GOVBAN-T1-IN IN=eth0 SRC=1.2.3.4 DST=5.6.7.8 DPT=22", "1.2.3.4", "22", fps), "auth-probe");
+    assert_eq(classify_line("GOVBAN-T1-IN IN=eth0 SRC=1.2.3.4 DST=5.6.7.8 PROTO=ICMP", "1.2.3.4", "", fps), "fingerprint-probe");
+    assert_eq(classify_line("GOVBAN-MIL-OUT OUT=eth0 SRC=77.216.221.30 DST=55.1.2.3 DPT=443", "77.216.221.30", "443", fps), "policy-hit");
+    assert_eq(classify_line("Accepted publickey for root from 87.81.1.2 port 1 ssh2: ED25519 SHA256:OTHER", "87.81.1.2", "", fps), "benign-baseline");
+    assert_eq(classify_line("Accepted publickey for root from 104.29.1.2 port 1 ssh2: ED25519 SHA256:KNOWNKEY", "104.29.1.2", "", fps), "benign-baseline");
+    assert_eq(classify_line("Accepted publickey for root from 203.0.113.9 port 1 ssh2: ED25519 SHA256:STRANGER", "203.0.113.9", "", fps), "auth-anomaly");
+    assert_eq(classify_line("Accepted password for root from 172.56.29.139 port 1 ssh2", "172.56.29.139", "", fps), "auth-anomaly");
+    assert_eq(classify_line("Failed password for invalid user admin from 198.51.100.7 port 1 ssh2", "198.51.100.7", "", fps), "auth-probe");
+    assert_eq(classify_line("Connection closed by authenticating user root 198.51.100.7 port 1 [preauth]", "198.51.100.7", "", fps), "fingerprint-probe");
+    assert_eq(classify_line("dnsmasq[1]: config ssa.gov is 0.0.0.0", "", "", fps), "canary");
+    assert_eq(classify_line("dnsmasq[1]: reply example.com is NXDOMAIN", "", "", fps), "fingerprint-probe");
+    assert_eq(classify_line("dnsmasq[1]: reply example.com is 93.184.216.34", "", "", fps), "benign-baseline");
+    assert_eq(classify_line("Starting ssh.service - OpenBSD Secure Shell server...", "", "", fps), "unclassified");
+    print("siege lib ok");
+}

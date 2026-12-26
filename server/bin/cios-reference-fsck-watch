@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+# 2h post-heal fsck watch (Adam-approved heal Dec 11 2026): fsck reference,
+# log verdict, Telegram alert only on failure.
+LOG=/root/cios/out/reference-fsck-watch.log
+out=$(git -c core.hooksPath=/dev/null -C /root/cios/queue/work/CIOS fsck --no-progress 2>&1); rc=$?
+echo "$(date -u +%FT%TZ) fsck_rc=$rc main=$(git -C /root/cios/queue/work/CIOS rev-parse --short main) $out" >> "$LOG"
+if [ $rc -ne 0 ]; then /root/cios/bin/tg-notify --kind alert --dedupe "reference-fsck-watch" "reference fsck FAILED rc=$rc after heal watch: $out" >/dev/null 2>&1 || true; fi
+exit $rc

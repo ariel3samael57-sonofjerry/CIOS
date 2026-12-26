@@ -1,0 +1,13 @@
+[Unit]
+Description=CIOS research queue — process one pending natural-language job
+After=network-online.target
+
+[Service]
+Type=oneshot
+Nice=15
+IOSchedulingClass=best-effort
+IOSchedulingPriority=7
+Environment=HOME=/root
+Environment=CIOS=/root/cios
+Environment=TZ=America/New_York
+ExecStart=/root/cios/bin/cios-agent --process-research

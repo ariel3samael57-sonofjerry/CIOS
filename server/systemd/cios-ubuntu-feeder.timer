@@ -1,0 +1,11 @@
+[Unit]
+Description=CIOS Ubuntu feeder every 5 minutes (protected: Telegram bot is read-only for this unit)
+
+[Timer]
+OnBootSec=3min
+OnUnitActiveSec=5min
+AccuracySec=30s
+Persistent=false
+
+[Install]
+WantedBy=timers.target

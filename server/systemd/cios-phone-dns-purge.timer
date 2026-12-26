@@ -1,0 +1,7 @@
+[Unit]
+Description=Hourly phone DNS log purge
+[Timer]
+OnCalendar=hourly
+Persistent=true
+[Install]
+WantedBy=timers.target

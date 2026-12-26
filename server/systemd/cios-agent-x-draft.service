@@ -1,0 +1,14 @@
+[Unit]
+Description=CIOS agent: Daily X draft plus intent link (09:00 ET, never posts to X)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+Nice=15
+Environment=TZ=America/New_York
+ExecStart=/root/cios/bin/cios-agent --x-draft
+# One-shot only. Do not long-poll getUpdates here.
+
+[Install]
+WantedBy=multi-user.target

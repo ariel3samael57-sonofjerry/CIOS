@@ -1,0 +1,203 @@
+// SEAL SIEGE Nation-State Threat Defense library v0.1
+// Pure logic: match scoring, confidence labels, countermeasure ladder,
+// PROTECT-collision checks, ATT&CK technique -> CIOS telemetry mapping.
+// Attribution is by public indicator/TTP match only, confidence-labeled;
+// never by person nationality. Propose-only: this library names and scores,
+// deterministic guards dispose. No I/O, no network.
+
+pub fn parse_int(s: String) -> Int {
+    let mut n = 0;
+    let mut i = 0;
+    let L = str_len(s);
+    while i < L {
+        let b = str_byte(s, i);
+        if b < 48 { return n; }
+        if b > 57 { return n; }
+        n = n * 10 + (b - 48);
+        i = i + 1;
+    }
+    return n;
+}
+
+pub fn ipv4_int(ip: String) -> Int {
+    let p = str_split(ip, ".");
+    if len(p) < 4 { return 0; }
+    return parse_int(p[0]) * 16777216 + parse_int(p[1]) * 65536 + parse_int(p[2]) * 256 + parse_int(p[3]);
+}
+
+pub fn pow2(n: Int) -> Int {
+    let mut r = 1;
+    let mut i = 0;
+    while i < n { r = r * 2; i = i + 1; }
+    return r;
+}
+
+// True if ip is inside cidr "a.b.c.d/n"
+pub fn cidr_contains(cidr: String, ip: String) -> Bool {
+    let p = str_split(cidr, "/");
+    if len(p) < 2 { return false; }
+    let bits = parse_int(p[1]);
+    if bits == 0 { return true; }
+    let div = pow2(32 - bits);
+    return ipv4_int(p[0]) / div == ipv4_int(ip) / div;
+}
+
+// True if two IPv4 CIDRs overlap (either contains the other's base).
+pub fn cidr_overlaps(a: String, b: String) -> Bool {
+    let pa = str_split(a, "/");
+    let pb = str_split(b, "/");
+    if len(pa) < 2 { return false; }
+    if len(pb) < 2 { return false; }
+    if cidr_contains(a, pb[0]) { return true; }
+    if cidr_contains(b, pa[0]) { return true; }
+    return false;
+}
+
+// gov_protect elements live on Contabo (verified 2026-12-11 via nft list set).
+// Any countermeasure range colliding with these is rejected by construction.
+pub fn protect_collision(cidr: String) -> Bool {
+    if cidr_overlaps(cidr, "10.8.0.0/24") { return true; }
+    if cidr_overlaps(cidr, "18.225.180.43/32") { return true; }
+    if cidr_overlaps(cidr, "20.250.0.0/16") { return true; }
+    if cidr_overlaps(cidr, "77.216.0.0/16") { return true; }
+    if cidr_overlaps(cidr, "87.81.0.0/16") { return true; }
+    if cidr_overlaps(cidr, "99.86.0.0/16") { return true; }
+    if cidr_overlaps(cidr, "104.16.0.0/12") { return true; }
+    if cidr_overlaps(cidr, "140.82.112.0/20") { return true; }
+    if cidr_overlaps(cidr, "149.154.160.0/20") { return true; }
+    if cidr_overlaps(cidr, "172.64.0.0/13") { return true; }
+    if cidr_overlaps(cidr, "195.88.0.0/16") { return true; }
+    if cidr_overlaps(cidr, "195.179.224.53/32") { return true; }
+    if cidr_overlaps(cidr, "209.126.15.53/32") { return true; }
+    return false;
+}
+
+// Domain IOC match: exact or parent-domain suffix ("evil.example" matches
+// "cdn.evil.example" but not "notevil.example").
+pub fn domain_match(domain: String, ioc_domain: String) -> Bool {
+    let d = str_lower(domain);
+    let i = str_lower(ioc_domain);
+    if d == i { return true; }
+    let suffix = "." + i;
+    let dl = str_len(d);
+    let sl = str_len(suffix);
+    if dl <= sl { return false; }
+    let mut k = 0;
+    let mut ok = true;
+    while k < sl {
+        if str_byte(d, dl - sl + k) != str_byte(suffix, k) { ok = false; }
+        k = k + 1;
+    }
+    return ok;
+}
+
+// Match scoring. Exact indicator matches dominate; technique overlap alone
+// is weak evidence (techniques are shared across actors) and can never
+// reach high confidence without corroboration.
+pub fn match_score(kind: String) -> Int {
+    if kind == "exact-ip" { return 90; }
+    if kind == "exact-domain" { return 90; }
+    if kind == "cidr-ioc" { return 75; }
+    if kind == "family-software" { return 60; }
+    if kind == "asn-watch" { return 40; }
+    if kind == "rdns-pattern" { return 40; }
+    if kind == "fingerprint" { return 35; }
+    if kind == "technique" { return 15; }
+    return 0;
+}
+
+pub fn confidence_label(score: Int) -> String {
+    if score >= 80 { return "high"; }
+    if score >= 50 { return "medium"; }
+    if score >= 25 { return "low"; }
+    return "watch";
+}
+
+// Countermeasure ladder. corroborated=1 means >=2 independent match kinds
+// for the same source/group. All rungs are proposals; applies go through
+// the snapshot/auto-revert/fresh-session guarded path.
+pub fn ladder_of(score: Int, corroborated: Int) -> String {
+    if score >= 80 {
+        if corroborated == 1 { return "govban-proposal+deception+hardening"; }
+        return "conduct-ban-proposal+deception-watch";
+    }
+    if score >= 50 { return "conduct-ban-proposal"; }
+    if score >= 25 { return "monitor+dafna-watch"; }
+    return "monitor";
+}
+
+// ATT&CK technique -> CIOS telemetry class that could observe it.
+// "none" = not observable in current telemetry (honest coverage limit).
+pub fn technique_observable(tid: String) -> String {
+    if tid == "T1595" { return "perimeter-probes"; }
+    if tid == "T1595.001" { return "perimeter-probes"; }
+    if tid == "T1595.002" { return "perimeter-probes"; }
+    if tid == "T1046" { return "perimeter-probes"; }
+    if tid == "T1110" { return "auth-logs"; }
+    if tid == "T1110.001" { return "auth-logs"; }
+    if tid == "T1110.003" { return "auth-logs"; }
+    if tid == "T1110.004" { return "auth-logs"; }
+    if tid == "T1078" { return "identity"; }
+    if tid == "T1078.004" { return "identity"; }
+    if tid == "T1190" { return "canary-exploit-probes"; }
+    if tid == "T1133" { return "perimeter-probes"; }
+    if tid == "T1071" { return "dns-beacon"; }
+    if tid == "T1071.001" { return "dns-beacon"; }
+    if tid == "T1071.004" { return "dns-beacon"; }
+    if tid == "T1105" { return "egress"; }
+    if tid == "T1041" { return "egress"; }
+    if tid == "T1048" { return "egress"; }
+    if tid == "T1021" { return "mesh-isolation"; }
+    if tid == "T1021.004" { return "mesh-isolation"; }
+    if tid == "T1583" { return "asn-watch"; }
+    if tid == "T1584" { return "asn-watch"; }
+    if tid == "T1583.001" { return "asn-watch"; }
+    if tid == "T1584.005" { return "asn-watch"; }
+    if tid == "T1566" { return "phone-dns"; }
+    if tid == "T1566.001" { return "phone-dns"; }
+    if tid == "T1566.002" { return "phone-dns"; }
+    if tid == "T1204" { return "phone-dns"; }
+    if tid == "T1498" { return "perimeter-probes"; }
+    if tid == "T1499" { return "perimeter-probes"; }
+    if tid == "T1059" { return "canary-host"; }
+    if tid == "T1203" { return "canary-host"; }
+    if tid == "T1505" { return "canary-host"; }
+    if tid == "T1505.003" { return "canary-host"; }
+    if tid == "T1090" { return "egress"; }
+    if tid == "T1572" { return "egress"; }
+    if tid == "T1008" { return "dns-beacon"; }
+    if tid == "T1102" { return "egress"; }
+    if tid == "T1102.002" { return "egress"; }
+    return "none";
+}
+
+// Dolphin construct proposed per observable technique class (propose-only).
+pub fn technique_construct(tid: String) -> String {
+    let cls = technique_observable(tid);
+    if cls == "perimeter-probes" { return "nation-scan-accumulation"; }
+    if cls == "auth-logs" { return "nation-credential-attack"; }
+    if cls == "identity" { return "nation-valid-account-watch"; }
+    if cls == "canary-exploit-probes" { return "nation-exploit-probe"; }
+    if cls == "dns-beacon" { return "nation-c2-beacon"; }
+    if cls == "egress" { return "nation-egress-channel"; }
+    if cls == "mesh-isolation" { return "nation-lateral-movement"; }
+    if cls == "asn-watch" { return "nation-infra-watch"; }
+    if cls == "phone-dns" { return "nation-phishing-infra"; }
+    if cls == "canary-host" { return "nation-host-execution"; }
+    return "none";
+}
+
+pub fn json_escape(s: String) -> String {
+    let a = str_replace(s, "\\", "\\\\");
+    let b = str_replace(a, "\"", "\\\"");
+    let c = str_replace(b, "\n", " ");
+    let d = str_replace(c, "\r", " ");
+    let e = str_replace(d, "\t", " ");
+    return e;
+}
+
+// Coverage permille (integer, mirrors swintel convention).
+pub fn coverage_permille(hit: Int, total: Int) -> Int {
+    if total == 0 { return 0; }
+    return hit * 1000 / total;
+}

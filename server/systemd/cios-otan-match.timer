@@ -1,0 +1,10 @@
+[Unit]
+Description=SEAL SIEGE nation matcher hourly
+
+[Timer]
+OnCalendar=*-*-* *:07:00
+Persistent=true
+Unit=cios-otan-match.service
+
+[Install]
+WantedBy=timers.target

@@ -1,0 +1,56 @@
+// TIME CORE verdict library v1.0 (CIOS Time Core branch, 2026-12-11)
+// Pure scoring logic for temporal-integrity verdicts. No I/O.
+// Facts are gathered by timecore.py; this library classifies the clock
+// state from integer facts (microseconds / scaled units) and returns
+// "verdict|readiness". Verdicts are propose-only: Time Core never moves
+// a clock; response runs through the Recon playbook under guards.
+//
+// Fact order: ntp_median_us, ntp_spread_us, step_us, drift_ppm_x100,
+// peer_max_us (999999999 = no peer reachable), future_count,
+// max_regress_s, sync_ok, sources_ok
+
+pub fn iabs(n: Int) -> Int {
+    if n < 0 { return 0 - n; }
+    return n;
+}
+
+pub fn verdict_of(median_us: Int, spread_us: Int, step_us: Int, drift_ppm_x100: Int, peer_max_us: Int, future_count: Int, max_regress_s: Int, sync_ok: Int, sources_ok: Int) -> String {
+    let mut pen = 0;
+    let mut v = "nominal";
+    // Priority ladder: tamper > step > disagreement > offset > peer > drift > unsync
+    if future_count > 0 { pen = pen + 60; v = "tamper-signal"; }
+    if max_regress_s > 3600 { pen = pen + 60; v = "tamper-signal"; }
+    if iabs(step_us) > 250000 {
+        pen = pen + 40;
+        if v == "nominal" { v = "step"; }
+    }
+    if spread_us > 300000 {
+        pen = pen + 25;
+        if v == "nominal" { v = "source-disagreement"; }
+    }
+    if iabs(median_us) > 500000 {
+        pen = pen + 20;
+        if v == "nominal" { v = "offset-alert"; }
+    }
+    if peer_max_us != 999999999 {
+        if peer_max_us > 1000000 {
+            pen = pen + 15;
+            if v == "nominal" { v = "peer-skew"; }
+        }
+    }
+    if iabs(drift_ppm_x100) > 10000 {
+        pen = pen + 10;
+        if v == "nominal" { v = "drift"; }
+    }
+    if sync_ok == 0 {
+        pen = pen + 15;
+        if v == "nominal" { v = "unsynchronized"; }
+    }
+    if sources_ok == 0 {
+        pen = pen + 25;
+        if v == "nominal" { v = "source-disagreement"; }
+    }
+    let mut readiness = 100 - pen;
+    if readiness < 0 { readiness = 0; }
+    return v + "|" + str_format("{}", readiness);
+}

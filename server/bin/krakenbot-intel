@@ -1,0 +1,30 @@
+#!/bin/bash
+# krakenbot research intel (PAPER ONLY, data only). Scheduler (cios-scheduler):
+#   web   every 6 h at :40 ET  (crypto news RSS + NewsAPI, Kraken status/blog, Fear&Greed, CoinGecko, Reddit*, GitHub releases)
+#   macro daily 1:05 AM ET     (FRED, Yahoo/Stooq, Frankfurter FX, DefiLlama stablecoins, finance RSS)
+# Light: nice 15 / idle IO, 700 MB vm cap, 10 min timeout, flock, disk + load guard.
+# Never loads .env; keys are not in this environment. Publishes to ~/cios/state/kraken-bus.
+# Rewritten for Ubuntu 2026-11-28 (was EC2-hardcoded; the EC2 paths are gone).
+set -u
+KIND="${1:-web}"
+BOT=/root/cios/krakenbot
+OUT=/root/cios/out/krakenbot-intel
+mkdir -p "$OUT"
+LOG="$OUT/intel.log"
+exec 9>/tmp/krakenbot-intel.lock
+flock -n 9 || { echo "$(date '+%F %T %Z') skip $KIND: previous run active" >>"$LOG"; exit 0; }
+USE=$(df --output=pcent / | tail -1 | tr -dc 0-9)
+if [ "${USE:-0}" -gt 85 ]; then echo "$(date '+%F %T %Z') skip $KIND: disk ${USE}% full" >>"$LOG"; exit 0; fi
+if ! python3 /root/cios/bin/cios-load-guard >/dev/null 2>&1; then echo "$(date '+%F %T %Z') skip $KIND: load guard" >>"$LOG"; exit 0; fi
+case "$KIND" in
+  web) MOD=krakenbot.webintel ;;
+  macro) MOD=krakenbot.macrointel ;;
+  *) echo "usage: krakenbot-intel web|macro"; exit 2 ;;
+esac
+cd "$BOT" || exit 1
+echo "=== $(date '+%F %T %Z') $KIND" >>"$LOG"
+env -i PATH=/usr/bin:/bin HOME=/root LANG=C.UTF-8 PYTHONPATH=. TZ=America/New_York \
+  LIVE_TRADING=false EXECUTE_ORDERS=false \
+  bash -c 'ulimit -v 700000; exec timeout 10m nice -n 15 ionice -c3 .venv/bin/python -m "$0" "$@"' "$MOD" "$@" >>"$LOG" 2>&1
+echo "exit $?" >>"$LOG"
+if [ "$(stat -c %s "$LOG")" -gt 2000000 ]; then tail -c 1000000 "$LOG" >"$LOG.tmp" && mv "$LOG.tmp" "$LOG"; fi

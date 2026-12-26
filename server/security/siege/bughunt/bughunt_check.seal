@@ -1,0 +1,72 @@
+// SEAL SIEGE Bug-Hunt: stack config checker v1
+// Usage: sealc run bughunt_check.seal <input.txt>
+// Input lines: host|key|value  (sshd -T dump + dnsmasq facts)
+// Emits: FINDING|host|severity|rule|detail   and   OK|host|rule
+pub fn check(host: String, key: String, val: String) -> Unit {
+    if key == "passwordauthentication" {
+        if val == "yes" { print("FINDING|" + host + "|critical|sshd-password-auth|password authentication enabled"); }
+        if val == "no" { print("OK|" + host + "|sshd-password-auth"); }
+    }
+    if key == "x11forwarding" {
+        if val == "yes" { print("FINDING|" + host + "|low|sshd-x11|X11Forwarding enabled but unused on headless CIOS hosts"); }
+        if val == "no" { print("OK|" + host + "|sshd-x11"); }
+    }
+    if key == "maxauthtries" {
+        if val == "6" { print("FINDING|" + host + "|low|sshd-maxauthtries|MaxAuthTries 6, target <=3"); }
+        if val == "4" { print("FINDING|" + host + "|low|sshd-maxauthtries|MaxAuthTries 4, target <=3"); }
+        if val == "3" { print("OK|" + host + "|sshd-maxauthtries"); }
+    }
+    if key == "logingracetime" {
+        if val == "120" { print("FINDING|" + host + "|low|sshd-gracetime|LoginGraceTime 120s, target 30s (also regreSSHion race window)"); }
+        if val == "30" { print("OK|" + host + "|sshd-gracetime"); }
+    }
+    if key == "persourcemaxstartups" {
+        if val == "none" { print("FINDING|" + host + "|medium|sshd-persource|PerSourceMaxStartups unset, per-source connection flooding unbounded"); }
+    }
+    if key == "macs" {
+        if str_contains(val, "hmac-sha1,") || str_contains(val, "hmac-sha1|") { print("FINDING|" + host + "|low|sshd-macs|non-ETM hmac-sha1 offered"); }
+        if str_contains(val, "umac-64@") { print("FINDING|" + host + "|low|sshd-macs|umac-64 non-ETM offered"); }
+        if str_contains(val, "hmac-sha1-etm") { print("FINDING|" + host + "|info|sshd-macs|hmac-sha1-etm offered (ETM ok, SHA1 legacy)"); }
+    }
+    if key == "permitrootlogin" {
+        if val == "yes" { print("FINDING|" + host + "|high|sshd-root|PermitRootLogin yes"); }
+        if val == "without-password" { print("OK|" + host + "|sshd-root"); }
+        if val == "prohibit-password" { print("OK|" + host + "|sshd-root"); }
+    }
+    if key == "dnsmasq_rebind" {
+        if val == "0" { print("FINDING|" + host + "|medium|dnsmasq-rebind|stop-dns-rebind missing: public names may answer private IPs to phone"); }
+        if val == "1" { print("OK|" + host + "|dnsmasq-rebind"); }
+    }
+    if key == "dnsmasq_version" {
+        if str_contains(val, "2.90") { print("FINDING|" + host + "|high|dnsmasq-version|dnsmasq 2.90: verify CVE-2026-2291 backport (Amazon 2.90-1.amzn2023.0.4 omits it)"); }
+        if str_contains(val, "2.92") { print("OK|" + host + "|dnsmasq-version|2.92 Ubuntu 0.5 backports all six May-2026 CVEs"); }
+    }
+}
+fn main() -> Unit {
+    let f = file_open(args_get(0), "r");
+    let mut carry = "";
+    let mut done = 0;
+    let mut findings = 0;
+    while done == 0 {
+        let chunk = file_read(f, 65536);
+        if str_len(chunk) == 0 { done = 1; }
+        let lines = str_split(carry + chunk, "\n");
+        let n = len(lines);
+        let mut i = 0;
+        while i < n {
+            let line = lines[i];
+            let mut last = 0;
+            if i == n - 1 { last = 1; }
+            if last == 1 { if done == 0 { carry = line; } }
+            if last == 0 || done == 1 {
+                if str_len(line) > 0 {
+                    let p = str_split(line, "|");
+                    if len(p) >= 3 { check(p[0], p[1], p[2]); }
+                }
+            }
+            i = i + 1;
+        }
+    }
+    file_close(f);
+    print("DONE|bughunt-check-v1");
+}

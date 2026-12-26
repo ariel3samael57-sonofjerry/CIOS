@@ -1,0 +1,1196 @@
+#!/usr/bin/env python3
+"""cios-scheduler — thin orchestrator for CIOS scheduled work.
+
+Replaces the scattered crontab with systemd user timers driven by one
+schedule file (~/cios/scheduler/schedule.ini). See the design doc:
+cios-scheduler-service-design.md (§6).
+
+Subcommands:
+  validate   check schedule.ini (schedules, commands, mutexes, timeouts)
+  generate   emit cios-<job>.service/.timer units into ~/.config/systemd/user/
+             and versioned copies into ~/cios/bin/scheduler/units/
+  run <job>  wrap one job run: mutex, load gate, timeout, outcome recording,
+             and a cron-wrap-compatible heartbeat in ~/cios/state/cron-heartbeat/
+  status     one status view: last run, next run, defer/fail counts
+  history    run log (newest first), optionally filtered by job
+
+No daemon runs between jobs. The only persistent state is files under
+~/cios/state/scheduler/. The health watchdog stays on cron permanently and
+does not depend on this tool.
+
+Paths are derived from CIOS_ROOT (default: the parent of this script's
+directory). Test hooks (not for production use): CIOS_UNITS_DIR and
+CIOS_LOAD_GUARD override the units directory and the load-guard path.
+"""
+from __future__ import annotations
+
+import argparse
+import configparser
+import fcntl
+import json
+import os
+import re
+import shlex
+import signal
+import subprocess
+import sys
+import time
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+VERSION = "0.1.0"
+TIMEZONE = "America/New_York"
+MUTEX_GROUPS = ("checkout", "kraken", "drive", "none")
+RUN_RECORD_RETENTION_DAYS = 30
+MAX_RETRIES = 5
+MAX_TIMEOUT_S = 12 * 3600
+MIN_TIMEOUT_S = 10
+TIMEOUT_MARGIN_S = 5 * 60  # systemd kills 5 min after the wrapper timeout
+LOG_TAIL_BYTES = 4096
+
+DOW_NAMES = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
+DOW_SHORT = {"sun": 0, "mon": 1, "tue": 2, "wed": 3, "thu": 4, "fri": 5, "sat": 6}
+MONTH_SHORT = {"jan": 1, "feb": 2, "mar": 3, "apr": 4, "may": 5, "jun": 6,
+               "jul": 7, "aug": 8, "sep": 9, "oct": 10, "nov": 11, "dec": 12}
+
+
+# ---------------------------------------------------------------- paths
+
+def cios_root() -> Path:
+    return Path(os.environ.get("CIOS_ROOT",
+                               Path(__file__).resolve().parent.parent))
+
+
+def config_path() -> Path:
+    return cios_root() / "scheduler" / "schedule.ini"
+
+
+def state_dir() -> Path:
+    return cios_root() / "state" / "scheduler"
+
+
+def state_file() -> Path:
+    return state_dir() / "state.json"
+
+
+def runs_dir() -> Path:
+    return state_dir() / "runs"
+
+
+def lock_dir() -> Path:
+    return cios_root() / "state" / "locks"
+
+
+def bin_dir() -> Path:
+    return cios_root() / "bin"
+
+
+def units_dir() -> Path:
+    return Path(os.environ.get("CIOS_UNITS_DIR",
+                               Path.home() / ".config" / "systemd" / "user"))
+
+
+def repo_scheduler_dir() -> Path:
+    return bin_dir() / "scheduler"
+
+
+def repo_units_dir() -> Path:
+    return repo_scheduler_dir() / "units"
+
+
+def load_guard_path() -> Path:
+    return Path(os.environ.get("CIOS_LOAD_GUARD", str(bin_dir() / "cios-load-guard")))
+
+
+def scheduler_path() -> Path:
+    return bin_dir() / "cios-scheduler"
+
+
+# ---------------------------------------------------------------- time helpers
+
+def utc_now() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+def utc_stamp(dt: datetime | None = None) -> str:
+    return (dt or utc_now()).strftime("%Y%m%dT%H%M%SZ")
+
+
+def iso_utc(dt: datetime | None = None) -> str:
+    return (dt or utc_now()).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def parse_iso_utc(s: str) -> datetime:
+    return datetime.strptime(s, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
+
+
+def et_zone():
+    """America/New_York zoneinfo, or UTC if the tz database is missing."""
+    try:
+        from zoneinfo import ZoneInfo
+        return ZoneInfo(TIMEZONE)
+    except Exception:
+        return timezone.utc
+
+
+def fmt_et(iso_s: str | None) -> str:
+    if not iso_s:
+        return "-"
+    try:
+        return parse_iso_utc(iso_s).astimezone(et_zone()).strftime("%Y-%m-%d %H:%M ET")
+    except Exception:
+        return iso_s
+
+
+def fmt_duration(seconds: float | None) -> str:
+    if seconds is None:
+        return "-"
+    seconds = int(seconds)
+    if seconds < 60:
+        return f"{seconds}s"
+    minutes, sec = divmod(seconds, 60)
+    if minutes < 60:
+        return f"{minutes}m{sec:02d}s"
+    hours, minutes = divmod(minutes, 60)
+    return f"{hours}h{minutes:02d}m"
+
+
+def parse_duration(text: str) -> int:
+    """Parse '55m', '90m', '15m', '1h', '300s', '14d' into seconds."""
+    m = re.fullmatch(r"\s*(\d+)\s*([smhd])\s*", str(text))
+    if not m:
+        raise ValueError(f"bad duration {text!r} (expected e.g. 55m, 1h, 14d)")
+    value, unit = int(m.group(1)), m.group(2)
+    return value * {"s": 1, "m": 60, "h": 3600, "d": 86400}[unit]
+
+
+# ---------------------------------------------------------------- cron parsing
+
+def parse_cron_field(field: str, lo: int, hi: int, names: dict | None = None) -> set[int] | None:
+    """Parse one cron field. Returns None for '*' (any), else a set of ints."""
+    field = field.strip().lower()
+    if field == "*":
+        return None
+    values: set[int] = set()
+    for part in field.split(","):
+        part = part.strip()
+        if not part:
+            raise ValueError(f"empty element in cron field {field!r}")
+        step = 1
+        if "/" in part:
+            base, step_s = part.split("/", 1)
+            step = int(step_s)
+            if step < 1:
+                raise ValueError(f"bad step in cron field {field!r}")
+            part = base
+        else:
+            base = part
+        if base == "*":
+            start, end = lo, hi
+        elif "-" in base:
+            a, b = base.split("-", 1)
+            start = names.get(a, a) if names else a
+            end = names.get(b, b) if names else b
+            start, end = int(start), int(end)
+        else:
+            start = end = int(names.get(base, base)) if names else int(base)
+        if start < lo or end > hi or start > end:
+            raise ValueError(f"cron value {base!r} out of range {lo}-{hi}")
+        values.update(range(start, end + 1, step))
+    return values
+
+
+def parse_cron(expr: str) -> dict:
+    """Parse a 5-field cron expression into sets (None = any)."""
+    parts = expr.split()
+    if len(parts) != 5:
+        raise ValueError(f"cron expression {expr!r} must have 5 fields")
+    minute, hour, dom, month, dow = parts
+    cron = {
+        "minute": parse_cron_field(minute, 0, 59),
+        "hour": parse_cron_field(hour, 0, 23),
+        "dom": parse_cron_field(dom, 1, 31),
+        "month": parse_cron_field(month, 1, 12, MONTH_SHORT),
+        "dow": parse_cron_field(dow, 0, 7, DOW_SHORT),
+    }
+    # cron treats 7 as Sunday; normalize to 0.
+    if cron["dow"] is not None and 7 in cron["dow"]:
+        cron["dow"].discard(7)
+        cron["dow"].add(0)
+    return cron
+
+
+def _cal_list(values: set[int] | None, width: int) -> str:
+    if values is None:
+        return "*"
+    return ",".join(f"{v:0{width}d}" for v in sorted(values))
+
+
+def cron_to_oncalendar(expr: str) -> str:
+    """Convert a cron expression to a systemd OnCalendar expression (no TZ suffix).
+
+    The timezone is appended by the generator (all CIOS schedules are ET).
+    """
+    cron = parse_cron(expr)
+    # systemd date is YYYY-MM-DD; year is always "*".
+    pieces = []
+    if cron["dow"] is not None:
+        pieces.append(",".join(DOW_NAMES[(d - 1) % 7] for d in sorted(cron["dow"])))
+    pieces.append(f"*-{_cal_list(cron['month'], 2)}-{_cal_list(cron['dom'], 2)}")
+    pieces.append(f"{_cal_list(cron['hour'], 2)}:{_cal_list(cron['minute'], 2)}:00")
+    return " ".join(pieces)
+
+
+# ---------------------------------------------------------------- config
+
+def load_config(path: Path | None = None) -> configparser.ConfigParser:
+    path = path or config_path()
+    cfg = configparser.ConfigParser(inline_comment_prefixes=(";", "#"))
+    if not cfg.read(str(path)):
+        raise SystemExit(f"cannot read config: {path}")
+    return cfg
+
+
+def job_setting(cfg: configparser.ConfigParser, job: str, key: str, default: str | None = None) -> str | None:
+    if cfg.has_option(job, key):
+        return cfg.get(job, key).strip()
+    return default
+
+
+def job_bool(cfg: configparser.ConfigParser, job: str, key: str, default: bool) -> bool:
+    raw = job_setting(cfg, job, key)
+    if raw is None:
+        return default
+    return raw.lower() in ("yes", "true", "1", "on")
+
+
+def job_names(cfg: configparser.ConfigParser) -> list[str]:
+    return sorted(cfg.sections())
+
+
+def validate_config(cfg: configparser.ConfigParser) -> list[str]:
+    """Return a list of error strings (empty = valid)."""
+    errors: list[str] = []
+    if not cfg.sections():
+        return ["config has no job sections"]
+    for job in job_names(cfg):
+        prefix = f"[{job}]"
+        schedule = job_setting(cfg, job, "schedule")
+        if not schedule:
+            errors.append(f"{prefix} missing 'schedule'")
+        else:
+            try:
+                parse_cron(schedule)
+            except ValueError as exc:
+                errors.append(f"{prefix} bad schedule {schedule!r}: {exc}")
+        command = job_setting(cfg, job, "command")
+        if not command:
+            errors.append(f"{prefix} missing 'command'")
+        else:
+            prog = shlex.split(command)[0]
+            if not os.path.isfile(prog):
+                errors.append(f"{prefix} command not found: {prog}")
+            elif not os.access(prog, os.X_OK):
+                errors.append(f"{prefix} command not executable: {prog}")
+        mutex = job_setting(cfg, job, "mutex", "none")
+        if mutex not in MUTEX_GROUPS:
+            errors.append(f"{prefix} bad mutex {mutex!r} (expected one of {', '.join(MUTEX_GROUPS)})")
+        owner = job_setting(cfg, job, "owner")
+        if not owner:
+            errors.append(f"{prefix} missing 'owner' (grok | muse | tbd | shared — see header)")
+        elif owner not in ("grok", "muse", "tbd", "shared"):
+            errors.append(f"{prefix} bad owner {owner!r} (expected grok | muse | tbd | shared)")
+        timeout_s = job_setting(cfg, job, "timeout")
+        if not timeout_s:
+            errors.append(f"{prefix} missing 'timeout'")
+        else:
+            try:
+                secs = parse_duration(timeout_s)
+                if secs < MIN_TIMEOUT_S or secs > MAX_TIMEOUT_S:
+                    errors.append(f"{prefix} timeout {timeout_s!r} outside {MIN_TIMEOUT_S}s-{MAX_TIMEOUT_S}s")
+            except ValueError as exc:
+                errors.append(f"{prefix} bad timeout: {exc}")
+        retries = job_setting(cfg, job, "retries", "0")
+        try:
+            r = int(retries)
+            if r < 0 or r > MAX_RETRIES:
+                errors.append(f"{prefix} retries {retries!r} outside 0-{MAX_RETRIES}")
+        except ValueError:
+            errors.append(f"{prefix} retries {retries!r} is not an integer")
+        retry_delay = job_setting(cfg, job, "retry_delay", "5m")
+        try:
+            parse_duration(retry_delay)
+        except ValueError as exc:
+            errors.append(f"{prefix} bad retry_delay: {exc}")
+        nice = job_setting(cfg, job, "nice")
+        if nice is not None:
+            try:
+                n = int(nice)
+                if n < -20 or n > 19:
+                    errors.append(f"{prefix} nice {nice!r} outside -20..19")
+            except ValueError:
+                errors.append(f"{prefix} nice {nice!r} is not an integer")
+        ionice = job_setting(cfg, job, "ionice")
+        if ionice is not None and not re.fullmatch(r"[0-3]:[0-7]", ionice):
+            errors.append(f"{prefix} ionice {ionice!r} must look like '2:7' (class 0-3, prio 0-7)")
+        memory_max = job_setting(cfg, job, "memory_max")
+        if memory_max is not None and not re.fullmatch(r"\d+[KMG]", memory_max):
+            errors.append(f"{prefix} memory_max {memory_max!r} must look like '600M'")
+        managed = job_setting(cfg, job, "managed", "yes")
+        if managed.lower() not in ("yes", "no", "true", "false", "1", "0"):
+            errors.append(f"{prefix} managed {managed!r} must be yes/no")
+        boot_delay = job_setting(cfg, job, "boot_delay")
+        if boot_delay is not None:
+            try:
+                parse_duration(boot_delay)
+            except ValueError as exc:
+                errors.append(f"{prefix} bad boot_delay: {exc}")
+        retention = job_setting(cfg, job, "retention")
+        if retention is not None:
+            try:
+                parse_duration(retention)
+            except ValueError as exc:
+                errors.append(f"{prefix} bad retention: {exc}")
+            if not job_setting(cfg, job, "prune_dir"):
+                errors.append(f"{prefix} retention set without prune_dir")
+        prune_dir = job_setting(cfg, job, "prune_dir")
+        if prune_dir is not None and not os.path.isdir(prune_dir):
+            errors.append(f"{prefix} prune_dir not a directory: {prune_dir}")
+        log = job_setting(cfg, job, "log")
+        if log is not None and not os.path.isdir(os.path.dirname(log)):
+            errors.append(f"{prefix} log directory does not exist: {os.path.dirname(log)}")
+    return errors
+
+
+# ---------------------------------------------------------------- state
+
+class StateLock:
+    """Exclusive lock around state.json load-modify-save cycles."""
+
+    def __init__(self):
+        self._fd = None
+
+    def __enter__(self):
+        state_dir().mkdir(parents=True, exist_ok=True)
+        self._fd = os.open(str(state_dir() / ".lock"), os.O_CREAT | os.O_RDWR, 0o644)
+        fcntl.flock(self._fd, fcntl.LOCK_EX)
+        return self
+
+    def __exit__(self, *exc):
+        fcntl.flock(self._fd, fcntl.LOCK_UN)
+        os.close(self._fd)
+        self._fd = None
+        return False
+
+
+def load_state() -> dict:
+    try:
+        return json.loads(state_file().read_text())
+    except (FileNotFoundError, json.JSONDecodeError):
+        return {"jobs": {}}
+
+
+def save_state(state: dict) -> None:
+    state_dir().mkdir(parents=True, exist_ok=True)
+    tmp = state_file().with_suffix(".json.tmp")
+    tmp.write_text(json.dumps(state, indent=2, sort_keys=True) + "\n")
+    tmp.replace(state_file())
+
+
+def run_record_path(job: str, stamp: str, outcome: str) -> Path:
+    return runs_dir() / job / f"{stamp}-{outcome.lower()}.json"
+
+
+def write_run_record(job: str, record: dict) -> Path:
+    path = run_record_path(job, record["stamp"], record["outcome"])
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(record, indent=2, sort_keys=True) + "\n")
+    return path
+
+
+def read_run_records(job: str | None = None, limit: int | None = None) -> list[dict]:
+    """All run records, newest first. Optionally filtered by job."""
+    records: list[dict] = []
+    base = runs_dir()
+    if not base.exists():
+        return records
+    job_dirs = [base / job] if job else sorted(p for p in base.iterdir() if p.is_dir())
+    for job_dir in job_dirs:
+        if not job_dir.exists():
+            continue
+        for path in sorted(job_dir.glob("*.json")):
+            try:
+                records.append(json.loads(path.read_text()))
+            except json.JSONDecodeError:
+                continue
+    records.sort(key=lambda r: r.get("started_at", ""), reverse=True)
+    return records[:limit] if limit else records
+
+
+def prune_run_records(job: str) -> int:
+    """Delete run records older than RUN_RECORD_RETENTION_DAYS. Returns count."""
+    cutoff = utc_now() - timedelta(days=RUN_RECORD_RETENTION_DAYS)
+    removed = 0
+    job_dir = runs_dir() / job
+    if not job_dir.exists():
+        return 0
+    for path in job_dir.glob("*.json"):
+        try:
+            stamp = path.name.split("-")[0]
+            when = datetime.strptime(stamp, "%Y%m%dT%H%M%SZ").replace(tzinfo=timezone.utc)
+        except (ValueError, IndexError):
+            continue
+        if when < cutoff:
+            path.unlink()
+            removed += 1
+    return removed
+
+
+def update_state_for_run(job: str, record: dict) -> None:
+    """Update state.json with a finished (or started) run. Holds the state lock."""
+    with StateLock():
+        state = load_state()
+        jobs = state.setdefault("jobs", {})
+        entry = jobs.setdefault(job, {})
+        if record["outcome"] == "RUNNING":
+            entry.update({"status": "running", "pid": record["pid"],
+                          "started_at": record["started_at"], "attempt": record.get("attempt", 0)})
+        else:
+            entry.update({
+                "status": record["outcome"].lower(),
+                "last_outcome": record["outcome"],
+                "last_started_at": record["started_at"],
+                "last_finished_at": record.get("finished_at"),
+                "last_duration_s": record.get("duration_s"),
+                "last_exit_code": record.get("exit_code"),
+                "last_reason": record.get("reason"),
+            })
+            entry.pop("pid", None)
+            if record["outcome"] in ("OK",):
+                entry["consecutive_failures"] = 0
+                entry["last_failure"] = None
+            elif record["outcome"] in ("FAILED", "TIMEOUT"):
+                prev = entry.get("consecutive_failures") or 0
+                entry["consecutive_failures"] = prev + 1
+                entry["last_failure"] = {"outcome": record["outcome"],
+                                         "exit_code": record.get("exit_code")}
+            # DEFERRED / MISSED / LOST leave the failure streak alone.
+        state["updated_at"] = iso_utc()
+        save_state(state)
+
+
+def mark_lost_if_stale(job: str) -> dict | None:
+    """If a previous run is recorded RUNNING but its pid is dead, mark it LOST.
+
+    Returns the LOST record, or None if there was no stale run. If the pid is
+    still alive, returns {'outcome': 'STILL_RUNNING', ...} so the caller defers.
+    """
+    with StateLock():
+        state = load_state()
+        entry = state.get("jobs", {}).get(job, {})
+        if entry.get("status") != "running":
+            return None
+        pid = entry.get("pid")
+        started_at = entry.get("started_at", "")
+        if pid:
+            try:
+                os.kill(pid, 0)
+                return {"outcome": "STILL_RUNNING", "pid": pid, "started_at": started_at}
+            except ProcessLookupError:
+                pass
+            except PermissionError:
+                return {"outcome": "STILL_RUNNING", "pid": pid, "started_at": started_at}
+        # Stale: no live process. Mark LOST.
+        record = {
+            "job": job, "stamp": utc_stamp(), "outcome": "LOST",
+            "started_at": started_at, "finished_at": iso_utc(),
+            "duration_s": None, "exit_code": None, "pid": pid,
+            "reason": "previous run died without recording an outcome",
+            "attempt": entry.get("attempt", 0),
+        }
+        write_run_record(job, record)
+        entry.update({"status": "lost", "last_outcome": "LOST",
+                      "last_started_at": started_at,
+                      "last_finished_at": record["finished_at"],
+                      "last_reason": record["reason"]})
+        entry.pop("pid", None)
+        state["updated_at"] = iso_utc()
+        save_state(state)
+        notify_failure(job, record)
+        return record
+
+
+# ---------------------------------------------------------------- mutex
+
+class GroupMutex:
+    """Non-blocking flock on a mutex-group lock file."""
+
+    def __init__(self, group: str):
+        self.group = group
+        self._fd = None
+
+    def __enter__(self):
+        if self.group == "none":
+            return self
+        lock_dir().mkdir(parents=True, exist_ok=True)
+        path = lock_dir() / f"sched-{self.group}.lock"
+        self._fd = os.open(str(path), os.O_CREAT | os.O_RDWR, 0o644)
+        try:
+            fcntl.flock(self._fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            os.close(self._fd)
+            self._fd = None
+            raise
+        return self
+
+    def __exit__(self, *exc):
+        if self._fd is not None:
+            fcntl.flock(self._fd, fcntl.LOCK_UN)
+            os.close(self._fd)
+            self._fd = None
+        return False
+
+    @property
+    def held(self) -> bool:
+        return self.group == "none" or self._fd is not None
+
+
+def group_holder(group: str) -> str | None:
+    """Best-effort: which job currently holds a mutex group (from state)."""
+    if group == "none":
+        return None
+    state = load_state()
+    cfg = load_config()
+    for job, entry in state.get("jobs", {}).items():
+        if entry.get("status") == "running" and cfg.has_section(job):
+            if job_setting(cfg, job, "mutex", "none") == group:
+                return job
+    return None
+
+
+# ---------------------------------------------------------------- generate
+
+SERVICE_TEMPLATE = """# Generated by cios-scheduler generate from {config} — do not edit.
+# To change the schedule, edit schedule.ini and re-run: cios-scheduler generate
+[Unit]
+Description=CIOS scheduled job: {job}
+
+[Service]
+Type=oneshot
+ExecStart={scheduler} run {job}
+{timeout_start}{memory_max}
+"""
+
+TIMER_TEMPLATE = """# Generated by cios-scheduler generate from {config} — do not edit.
+[Unit]
+Description=CIOS timer: {job}
+
+[Timer]
+OnCalendar={oncalendar} {timezone}
+Persistent=true
+Unit=cios-{job}.service
+{boot_delay}
+[Install]
+WantedBy=timers.target
+"""
+
+
+def render_service(job: str, cfg: configparser.ConfigParser) -> str:
+    timeout_s = parse_duration(job_setting(cfg, job, "timeout"))
+    # NOTE: RuntimeMaxSec has no effect on Type=oneshot services (systemd
+    # ignores it); TimeoutStartSec is the kill switch for a oneshot run.
+    # It is set 5 min past the wrapper timeout so the wrapper records
+    # TIMEOUT and exits cleanly first; systemd only kills a hung wrapper.
+    timeout_start = f"TimeoutStartSec={timeout_s + TIMEOUT_MARGIN_S}s\n"
+    memory_max = job_setting(cfg, job, "memory_max")
+    memory_line = f"MemoryMax={memory_max}\n" if memory_max else ""
+    return SERVICE_TEMPLATE.format(
+        config=config_path(), job=job, scheduler=scheduler_path(),
+        timeout_start=timeout_start, memory_max=memory_line)
+
+
+def render_timer(job: str, cfg: configparser.ConfigParser) -> str:
+    oncalendar = cron_to_oncalendar(job_setting(cfg, job, "schedule"))
+    boot_delay = job_setting(cfg, job, "boot_delay")
+    boot_line = f"OnBootSec={boot_delay}\n" if boot_delay else ""
+    return TIMER_TEMPLATE.format(
+        config=config_path(), job=job, oncalendar=oncalendar,
+        timezone=TIMEZONE, boot_delay=boot_line)
+
+
+def cmd_generate(args) -> int:
+    cfg = load_config()
+    errors = validate_config(cfg)
+    if errors:
+        print("config invalid, refusing to generate:", file=sys.stderr)
+        for err in errors:
+            print(f"  {err}", file=sys.stderr)
+        return 2
+    units_dir().mkdir(parents=True, exist_ok=True)
+    repo_units_dir().mkdir(parents=True, exist_ok=True)
+    written, skipped = [], []
+    for job in job_names(cfg):
+        if not job_bool(cfg, job, "managed", True):
+            skipped.append(job)
+            continue
+        service = render_service(job, cfg)
+        timer = render_timer(job, cfg)
+        for directory in (units_dir(), repo_units_dir()):
+            (directory / f"cios-{job}.service").write_text(service)
+            (directory / f"cios-{job}.timer").write_text(timer)
+        written.append(job)
+    # Keep the versioned config copy in sync with the live one.
+    repo_scheduler_dir().mkdir(parents=True, exist_ok=True)
+    (repo_scheduler_dir() / "schedule.ini").write_text(config_path().read_text())
+    subprocess.run(["systemctl", "--user", "daemon-reload"],
+                   capture_output=True, timeout=60)
+    print(f"generated {len(written)} job units in {units_dir()} (and {repo_units_dir()}):")
+    for job in written:
+        owner = job_setting(cfg, job, "owner")
+        note = ""
+        if owner == "grok":
+            note = "  [owner: grok — migrate only with Grok's agreement]"
+        elif owner == "tbd":
+            note = "  [owner: tbd — confirm via ~/cios/collab/ before migrating]"
+        print(f"  cios-{job}.service / cios-{job}.timer{note}")
+    for job in skipped:
+        print(f"  (skipped {job}: managed=no, stays on cron)")
+    print("nothing enabled — enable timers explicitly, e.g.:")
+    print("  systemctl --user enable --now cios-cost-check.timer")
+    return 0
+
+
+# ---------------------------------------------------------------- run
+
+def schedule_retry(job: str, attempt: int, delay_s: int, reason: str) -> bool:
+    """Schedule one retry via a transient timer. Returns True if scheduled."""
+    delay = f"{delay_s}s"
+    cmd = ["systemd-run", "--user", "--on-active=" + delay,
+           "--unit", f"cios-{job}-retry",
+           "--timer-property=AccuracySec=5s",
+           "--description", f"CIOS retry: {job} (attempt {attempt})",
+           str(scheduler_path()), "run", job, "--attempt", str(attempt), "--retry"]
+    try:
+        proc = subprocess.run(cmd, capture_output=True, text=True, timeout=60)
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        print(f"warning: could not schedule retry for {job}: {exc}", file=sys.stderr)
+        return False
+    if proc.returncode != 0:
+        print(f"warning: systemd-run failed for {job} retry: {proc.stderr.strip()}",
+              file=sys.stderr)
+        return False
+    print(f"retry scheduled: {job} attempt {attempt} in {delay} ({reason})")
+    return True
+
+
+def cancel_pending_retry(job: str) -> None:
+    """Best-effort: drop a pending retry transient for this job.
+
+    A job that later succeeds (manual start, or the next timer tick) should
+    not also be re-run by a retry scheduled from an earlier deferral.
+    Stopping a timer that already fired (or never existed) fails silently.
+    """
+    try:
+        subprocess.run(["systemctl", "--user", "stop", f"cios-{job}-retry.timer"],
+                       capture_output=True, timeout=15)
+    except (OSError, subprocess.SubprocessError):
+        pass
+
+
+def run_load_guard() -> tuple[bool, str]:
+    """Run cios-load-guard. Returns (ok, reason). Missing guard = pass with note."""
+    guard = load_guard_path()
+    if not guard.exists():
+        return True, "load guard not installed; proceeding"
+    try:
+        proc = subprocess.run([str(guard)], capture_output=True, text=True, timeout=60)
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        return False, f"load guard error: {exc}"
+    output = (proc.stdout + proc.stderr).strip().splitlines()
+    reason = output[0].strip() if output else f"load guard exit {proc.returncode}"
+    return proc.returncode == 0, reason
+
+
+def prune_old_run_dirs(prune_dir: str, retention_s: int) -> list[str]:
+    """Delete year-prefixed subdirs of prune_dir older than retention. Returns names removed."""
+    removed = []
+    cutoff = time.time() - retention_s
+    base = Path(prune_dir)
+    if not base.is_dir():
+        return removed
+    for child in sorted(base.iterdir()):
+        if not child.is_dir():
+            continue
+        if not re.match(r"^\d{4}-", child.name):
+            continue
+        try:
+            if child.stat().st_mtime < cutoff:
+                import shutil
+                shutil.rmtree(child)
+                removed.append(child.name)
+        except OSError as exc:
+            print(f"warning: could not prune {child}: {exc}", file=sys.stderr)
+    return removed
+
+
+def cmd_run(args) -> int:
+    job = args.job
+    attempt = args.attempt
+    cfg = load_config()
+    if not cfg.has_section(job):
+        print(f"unknown job: {job}", file=sys.stderr)
+        return 2
+    errors = validate_config(cfg)
+    job_errors = [e for e in errors if e.startswith(f"[{job}]")]
+    if job_errors:
+        print(f"config errors for [{job}]:", file=sys.stderr)
+        for err in job_errors:
+            print(f"  {err}", file=sys.stderr)
+        return 2
+
+    timeout_s = parse_duration(job_setting(cfg, job, "timeout"))
+    retries = int(job_setting(cfg, job, "retries", "0"))
+    retry_delay_s = parse_duration(job_setting(cfg, job, "retry_delay", "5m"))
+    mutex_group = job_setting(cfg, job, "mutex", "none")
+    load_gate = job_bool(cfg, job, "load_gate", True)
+    log_path = job_setting(cfg, job, "log")
+    nice = job_setting(cfg, job, "nice")
+    ionice = job_setting(cfg, job, "ionice")
+    command = job_setting(cfg, job, "command")
+
+    started = utc_now()
+    stamp = utc_stamp(started)
+
+    # A previous run recorded RUNNING with a dead pid is LOST; a live pid means defer.
+    stale = mark_lost_if_stale(job)
+    if stale and stale.get("outcome") == "STILL_RUNNING":
+        record = _finish(job, stamp, started, "DEFERRED", None,
+                         f"previous run still active (pid {stale['pid']}, "
+                         f"started {stale['started_at']})",
+                         attempt)
+        print(f"{job}: DEFERRED — {record['reason']}")
+        return 0
+    if stale and stale.get("outcome") == "LOST":
+        print(f"{job}: previous run marked LOST (died without an outcome)")
+
+    update_state_for_run(job, {"outcome": "RUNNING", "pid": os.getpid(),
+                               "started_at": iso_utc(started), "attempt": attempt})
+
+    def finish(outcome, exit_code, reason, output_tail=""):
+        record = _finish(job, stamp, started, outcome, exit_code, reason,
+                         attempt, output_tail=output_tail)
+        print(f"{job}: {outcome} in {fmt_duration(record.get('duration_s'))}"
+              + (f" (exit {exit_code})" if exit_code is not None else "")
+              + (f" — {reason}" if reason else ""))
+        return record
+
+    # Mutex: non-blocking; contention defers with a retry like the load gate.
+    try:
+        mutex = GroupMutex(mutex_group)
+        mutex.__enter__()
+    except OSError:
+        holder = group_holder(mutex_group) or "another job"
+        reason = f"mutex group {mutex_group!r} held by {holder}"
+        if attempt < retries:
+            schedule_retry(job, attempt + 1, retry_delay_s, reason)
+            finish("DEFERRED", None, reason)
+        else:
+            finish("MISSED", None, reason + " (no retries left)")
+        return 0
+
+    try:
+        # Load gate.
+        if load_gate:
+            ok, reason = run_load_guard()
+            if not ok:
+                if attempt < retries:
+                    schedule_retry(job, attempt + 1, retry_delay_s, reason)
+                    finish("DEFERRED", None, reason)
+                else:
+                    finish("MISSED", None, reason + " (no retries left)")
+                return 0
+
+        # Execute with timeout. Output is captured, then written to the journal
+        # (our stdout) and to the job's existing log file.
+        argv = shlex.split(command)
+        if ionice:
+            klass, prio = ionice.split(":")
+            argv = ["ionice", "-c", klass, "-n", prio] + argv
+
+        def preexec():
+            if nice is not None:
+                os.nice(int(nice))
+
+        proc = subprocess.Popen(argv, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                start_new_session=True, preexec_fn=preexec if nice else None)
+        try:
+            out, _ = proc.communicate(timeout=timeout_s)
+            timed_out = False
+        except subprocess.TimeoutExpired:
+            try:
+                os.killpg(proc.pid, signal.SIGKILL)
+            except (ProcessLookupError, PermissionError):
+                pass
+            out, _ = proc.communicate()
+            timed_out = True
+        output = out.decode("utf-8", "replace") if out else ""
+        if output:
+            sys.stdout.write(output)
+            if not output.endswith("\n"):
+                sys.stdout.write("\n")
+            sys.stdout.flush()
+            if log_path:
+                try:
+                    with open(log_path, "a", encoding="utf-8") as fh:
+                        fh.write(output)
+                except OSError as exc:
+                    print(f"warning: could not append to {log_path}: {exc}", file=sys.stderr)
+        tail = output[-LOG_TAIL_BYTES:] if output else ""
+
+        if timed_out:
+            finish("TIMEOUT", None,
+                   f"killed after {fmt_duration(timeout_s)} (wrapper timeout)", tail)
+            return 1
+
+        exit_code = proc.returncode
+        if exit_code == 0:
+            pruned = []
+            retention = job_setting(cfg, job, "retention")
+            prune_dir = job_setting(cfg, job, "prune_dir")
+            if retention and prune_dir:
+                pruned = prune_old_run_dirs(prune_dir, parse_duration(retention))
+            reason = f"pruned {len(pruned)} old run dir(s): {', '.join(pruned)}" if pruned else ""
+            finish("OK", 0, reason, tail)
+            cancel_pending_retry(job)
+            prune_run_records(job)
+            return 0
+
+        # Non-zero exit: retry unless out of retries or 3 identical failures.
+        state = load_state()
+        entry = state.get("jobs", {}).get(job, {})
+        streak = entry.get("consecutive_failures") or 0
+        last_failure = entry.get("last_failure") or {}
+        identical = (last_failure.get("outcome") == "FAILED"
+                     and last_failure.get("exit_code") == exit_code)
+        retry = (attempt < retries) and not (identical and streak >= 2)
+        if retry:
+            delay = retry_delay_s * (2 ** attempt)
+            schedule_retry(job, attempt + 1, delay,
+                           f"exit {exit_code} (attempt {attempt + 1}/{retries})")
+            finish("FAILED", exit_code,
+                   f"exit {exit_code}; retry {attempt + 1}/{retries} scheduled in {fmt_duration(delay)}",
+                   tail)
+        else:
+            why = "3 identical failures" if (identical and streak >= 2) else "no retries left"
+            finish("FAILED", exit_code, f"exit {exit_code} ({why})", tail)
+        return 1
+    finally:
+        mutex.__exit__()
+
+
+
+def cron_heartbeat_dir() -> Path:
+    return Path(os.environ.get("STATE", str(cios_root() / "state"))) / "cron-heartbeat"
+
+
+def write_cron_heartbeat(job: str, outcome: str, exit_code, started: datetime,
+                         finished: datetime) -> None:
+    """Mirror cron-wrap heartbeats so health-watchdog stays in sync after migration."""
+    status_map = {
+        "OK": "ok",
+        "TIMEOUT": "timeout",
+        "FAILED": "fail",
+        "DEFERRED": "skipped",
+        "MISSED": "skipped",
+        "LOST": "fail",
+    }
+    status = status_map.get((outcome or "").upper(), (outcome or "unknown").lower())
+    exitc = 0 if exit_code is None else exit_code
+    if (outcome or "").upper() == "TIMEOUT" and exit_code is None:
+        exitc = 124
+    hbdir = cron_heartbeat_dir()
+    try:
+        hbdir.mkdir(parents=True, exist_ok=True)
+        tmp = hbdir / f"{job}.tmp"
+        when = finished.astimezone(et_zone()).strftime("%Y-%m-%d %H:%M:%S %Z")
+        tmp.write_text(
+            f"name={job}\n"
+            f"status={status}\n"
+            f"exit={exitc}\n"
+            f"started={int(started.timestamp())}\n"
+            f"ended={int(finished.timestamp())}\n"
+            f"when={when}\n"
+            f"pid={os.getpid()}\n"
+            f"runner=systemd\n"
+        )
+        tmp.replace(hbdir / job)
+    except OSError as exc:
+        print(f"warning: could not write cron heartbeat for {job}: {exc}",
+              file=sys.stderr)
+
+
+def notify_failure(job: str, record: dict) -> None:
+    """Send a Telegram alert for a terminal scheduler failure.
+
+    Only terminal outcomes alert: TIMEOUT, LOST, and FAILED with no retries
+    left (or 3 identical failures). A FAILED that schedules a retry does not
+    alert yet -- the retry alerts if it also fails terminally. Uses
+    tg-notify --dedupe so a job that keeps failing alerts at most once per
+    6 hours. Never raises: alerting must never break a scheduler run.
+    Set CIOS_SCHEDULER_NOTIFY=0 to disable (tests).
+    """
+    if os.environ.get("CIOS_SCHEDULER_NOTIFY", "1") == "0":
+        return
+    outcome = (record.get("outcome") or "").upper()
+    reason = record.get("reason") or ""
+    terminal = (
+        outcome in ("TIMEOUT", "LOST")
+        or (outcome == "FAILED"
+            and ("no retries left" in reason or "3 identical failures" in reason))
+    )
+    if not terminal:
+        return
+    started = record.get("started_at", "")
+    try:
+        when = datetime.fromisoformat(
+            started.replace("Z", "+00:00")).astimezone(
+            et_zone()).strftime("%Y-%m-%d %H:%M %Z")
+    except (ValueError, TypeError):
+        when = started
+    exit_code = record.get("exit_code")
+    exit_txt = f" (exit {exit_code})" if exit_code is not None else ""
+    test_prefix = "TEST - " if "test" in job.lower() else ""
+    msg = (f"{test_prefix}CIOS scheduler alert: job {job} {outcome}{exit_txt} - "
+           f"{reason}. Started {when}.")
+    notify = cios_root() / "bin" / "tg-notify"
+    if not notify.is_file():
+        print(f"warning: tg-notify not found at {notify}", file=sys.stderr)
+        return
+    env = dict(os.environ)
+    env.setdefault("HOME", "/root")
+    env.setdefault("CIOS", "/root/cios")
+    env.setdefault("TZ", "America/New_York")
+    try:
+        subprocess.run(
+            [str(notify), "--kind", "alert",
+             "--dedupe", f"sched-fail-{job}", msg],
+            capture_output=True, text=True, timeout=30, env=env,
+        )
+    except Exception as exc:  # alerting must never break a run
+        print(f"warning: scheduler failure alert failed for {job}: {exc}",
+              file=sys.stderr)
+
+
+def _finish(job, stamp, started, outcome, exit_code, reason, attempt,
+            output_tail=""):
+    finished = utc_now()
+    record = {
+        "job": job, "stamp": stamp, "outcome": outcome,
+        "started_at": iso_utc(started), "finished_at": iso_utc(finished),
+        "duration_s": round((finished - started).total_seconds(), 1),
+        "exit_code": exit_code, "pid": os.getpid(),
+        "reason": reason or "", "attempt": attempt,
+        "output_tail": output_tail,
+    }
+    write_run_record(job, record)
+    update_state_for_run(job, record)
+    write_cron_heartbeat(job, outcome, exit_code, started, finished)
+    notify_failure(job, record)
+    return record
+
+
+# ---------------------------------------------------------------- status / history
+
+def _parse_next_elapse(raw: str) -> datetime | None:
+    """Parse a NextElapseUSecRealtime value.
+
+    `systemctl show` prints it as a formatted timestamp
+    ("Tue 2026-12-01 14:00:00 UTC"); some versions emit raw microseconds.
+    Returns an aware UTC datetime, or None if unparseable.
+    """
+    raw = (raw or "").strip()
+    if not raw or raw == "n/a":
+        return None
+    try:
+        return datetime.fromtimestamp(int(raw) / 1_000_000, tz=timezone.utc)
+    except ValueError:
+        pass
+    text = raw[:-4] if raw.endswith(" UTC") else raw
+    try:
+        return datetime.strptime(text, "%a %Y-%m-%d %H:%M:%S").replace(tzinfo=timezone.utc)
+    except ValueError:
+        return None
+
+
+def timer_next(job: str) -> str:
+    """Next elapse of a timer from systemd, or '-' if not armed."""
+    try:
+        proc = subprocess.run(
+            ["systemctl", "--user", "show", f"cios-{job}.timer",
+             "--property=NextElapseUSecRealtime,ActiveState"],
+            capture_output=True, text=True, timeout=30)
+    except (OSError, subprocess.TimeoutExpired):
+        return "-"
+    props = {}
+    for line in proc.stdout.splitlines():
+        if "=" in line:
+            key, value = line.split("=", 1)
+            props[key] = value
+    if props.get("ActiveState") != "active":
+        return "-"
+    dt = _parse_next_elapse(props.get("NextElapseUSecRealtime", ""))
+    if dt is None:
+        return "-"
+    return dt.astimezone(et_zone()).strftime("%m-%d %H:%M")
+
+
+def count_outcomes(job: str, hours: int) -> dict:
+    cutoff = utc_now() - timedelta(hours=hours)
+    counts: dict[str, int] = {}
+    for record in read_run_records(job):
+        try:
+            when = parse_iso_utc(record["started_at"])
+        except (KeyError, ValueError):
+            continue
+        if when < cutoff:
+            continue
+        outcome = record.get("outcome", "?")
+        counts[outcome] = counts.get(outcome, 0) + 1
+    return counts
+
+
+def cmd_status(args) -> int:
+    cfg = load_config()
+    if args.job:
+        if not cfg.has_section(args.job):
+            print(f"unknown job: {args.job}", file=sys.stderr)
+            return 2
+        return status_job(cfg, args.job)
+    state = load_state()
+    print(f"CIOS scheduler — {fmt_et(iso_utc())} (state updated "
+          f"{fmt_et(state.get('updated_at'))})")
+    print(f"{'job':<16} {'last run':<18} {'outcome':<10} {'dur':<7} {'next':<12} "
+          f"{'24h fail/defer':<14} {'7d fail/defer'}")
+    for job in job_names(cfg):
+        entry = state.get("jobs", {}).get(job, {})
+        managed = job_bool(cfg, job, "managed", True)
+        last = fmt_et(entry.get("last_started_at")) if entry.get("last_started_at") else "-"
+        outcome = entry.get("last_outcome", "-")
+        dur = fmt_duration(entry.get("last_duration_s"))
+        nxt = timer_next(job) if managed else "(cron)"
+        c24 = count_outcomes(job, 24)
+        c7 = count_outcomes(job, 24 * 7)
+        f24 = c24.get("FAILED", 0) + c24.get("TIMEOUT", 0) + c24.get("LOST", 0)
+        d24 = c24.get("DEFERRED", 0) + c24.get("MISSED", 0)
+        f7 = c7.get("FAILED", 0) + c7.get("TIMEOUT", 0) + c7.get("LOST", 0)
+        d7 = c7.get("DEFERRED", 0) + c7.get("MISSED", 0)
+        print(f"{job:<16} {last:<18} {outcome:<10} {dur:<7} {nxt:<12} "
+              f"{f24}/{d24:<13} {f7}/{d7}")
+    # Held mutex groups.
+    held = []
+    for group in MUTEX_GROUPS:
+        if group == "none":
+            continue
+        path = lock_dir() / f"sched-{group}.lock"
+        if not path.exists():
+            continue
+        fd = os.open(str(path), os.O_RDWR)
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            fcntl.flock(fd, fcntl.LOCK_UN)
+        except OSError:
+            held.append(f"{group} (held by {group_holder(group) or '?'})")
+        finally:
+            os.close(fd)
+    if held:
+        print("mutex held: " + ", ".join(held))
+    return 0
+
+
+def status_job(cfg: configparser.ConfigParser, job: str) -> int:
+    state = load_state()
+    entry = state.get("jobs", {}).get(job, {})
+    print(f"job: {job}")
+    print(f"  schedule: {job_setting(cfg, job, 'schedule')} ET")
+    print(f"  command:  {job_setting(cfg, job, 'command')}")
+    print(f"  mutex:    {job_setting(cfg, job, 'mutex', 'none')}  "
+          f"timeout: {job_setting(cfg, job, 'timeout')}  "
+          f"retries: {job_setting(cfg, job, 'retries', '0')}")
+    print(f"  last:     {entry.get('last_outcome', '-')} at "
+          f"{fmt_et(entry.get('last_started_at'))} "
+          f"({fmt_duration(entry.get('last_duration_s'))})")
+    if entry.get("last_reason"):
+        print(f"  reason:   {entry['last_reason']}")
+    print("  recent runs:")
+    for record in read_run_records(job, limit=10):
+        print(f"    {fmt_et(record.get('started_at'))}  {record.get('outcome', '?'):<9} "
+              f"{fmt_duration(record.get('duration_s')):<7} "
+              f"exit={record.get('exit_code')}  {record.get('reason', '')[:80]}")
+    return 0
+
+
+def cmd_history(args) -> int:
+    records = read_run_records(args.job, limit=args.limit)
+    if not records:
+        print("no runs recorded yet")
+        return 0
+    for record in records:
+        print(f"{fmt_et(record.get('started_at'))}  {record.get('job', '?'):<16} "
+              f"{record.get('outcome', '?'):<9} {fmt_duration(record.get('duration_s')):<7} "
+              f"exit={record.get('exit_code')}  {record.get('reason', '')[:100]}")
+    return 0
+
+
+# ---------------------------------------------------------------- cli
+
+def cmd_validate(args) -> int:
+    cfg = load_config()
+    errors = validate_config(cfg)
+    if errors:
+        print(f"config INVALID ({len(errors)} problem(s)):", file=sys.stderr)
+        for err in errors:
+            print(f"  {err}", file=sys.stderr)
+        return 2
+    managed = sum(1 for j in job_names(cfg) if job_bool(cfg, j, "managed", True))
+    print(f"config OK: {len(job_names(cfg))} jobs ({managed} managed, "
+          f"{len(job_names(cfg)) - managed} stay on cron)")
+    return 0
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="cios-scheduler",
+        description="Thin orchestrator for CIOS scheduled work (systemd timers + one schedule file).")
+    parser.add_argument("--version", action="version", version=f"cios-scheduler {VERSION}")
+    sub = parser.add_subparsers(dest="cmd", required=True)
+
+    p = sub.add_parser("validate", help="check schedule.ini")
+    p.set_defaults(func=cmd_validate)
+
+    p = sub.add_parser("generate", help="emit systemd units from schedule.ini")
+    p.set_defaults(func=cmd_generate)
+
+    p = sub.add_parser("run", help="wrap one job run (called by the service units)")
+    p.add_argument("job", help="job name from schedule.ini")
+    p.add_argument("--attempt", type=int, default=0, help="retry attempt number (default 0)")
+    p.add_argument("--retry", action="store_true", help="this invocation is a retry")
+    p.set_defaults(func=cmd_run)
+
+    p = sub.add_parser("status", help="one status view for all jobs")
+    p.add_argument("--job", help="show detail for one job")
+    p.set_defaults(func=cmd_status)
+
+    p = sub.add_parser("history", help="run log, newest first")
+    p.add_argument("--job", help="only show one job")
+    p.add_argument("--limit", type=int, default=20, help="max rows (default 20)")
+    p.set_defaults(func=cmd_history)
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = build_parser().parse_args(argv)
+    return args.func(args)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

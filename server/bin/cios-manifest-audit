@@ -1,0 +1,195 @@
+#!/bin/bash
+# cios-manifest-audit — weekly audit of the live tree against the signed manifest.
+#
+# STANDARDS.md section 7.5 and section 16 item 6 (live-tree manifest and
+# audit). Enforcement approved by Adam 2026-11-29.
+#
+# What it does:
+#   1. Reads the stored manifest (default /root/cios/state/manifest/manifest.sha256)
+#      and verifies its signature line against the entry lines. A mismatch
+#      means the manifest itself was tampered with.
+#   2. Regenerates the live manifest (cios-manifest --stdout) and compares:
+#      added files (in live tree, not in manifest), removed files (in
+#      manifest, not in live tree), changed files (same path, other hash).
+#   3. Cross-checks the git-committed manifest on ec2/local-main-dec1
+#      (infra/manifest/manifest.sha256) against the stored copy. Drift there
+#      is logged as a warning only — it means the baseline was regenerated
+#      but not committed, or vice versa.
+#   4. Clean audit: appends "clean" to the log and posts nothing.
+#      Differences: writes a board post under /root/cios/collab/ and logs it.
+#
+# An unexplained difference is an unauthorised change (STANDARDS.md 7.5):
+# investigate before regenerating the manifest. After a LEGITIMATE change,
+# re-run /root/cios/bin/cios-manifest and commit the new manifest on
+# ec2/local-main-dec1 (see infra/manifest/README.md in the repo).
+#
+# Usage: cios-manifest-audit [--manifest PATH] [--no-git-check]
+# Exit codes: 0 clean, 1 differences found (board post written),
+#             2 error (missing/tampered manifest, generator failure).
+#
+# Scheduled weekly via cios-scheduler ([manifest-audit] in schedule.ini,
+# Sundays 06:30 ET). Log: /root/cios/out/manifest-audit.log
+set -uo pipefail
+
+CIOS_ROOT="${CIOS_ROOT:-/root/cios}"
+MANIFEST="${MANIFEST:-/root/cios/state/manifest/manifest.sha256}"
+GENERATOR="${GENERATOR:-/root/cios/bin/cios-manifest}"
+LOG="${AUDIT_LOG:-/root/cios/out/manifest-audit.log}"
+BOARD_DIR="${BOARD_DIR:-/root/cios/collab}"
+REPO="${REPO:-/root/cios/queue/work/CIOS}"
+BRANCH="${BRANCH:-ec2/local-main-dec1}"
+GIT_PATH="infra/manifest/manifest.sha256"
+GIT_CHECK=1
+
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --manifest) MANIFEST="$2"; shift 2 ;;
+    --no-git-check) GIT_CHECK=0; shift ;;
+    -h|--help)
+      sed -n '2,30p' "$0" | sed 's/^# \{0,1\}//'
+      exit 0 ;;
+    *) echo "cios-manifest-audit: unknown argument: $1" >&2; exit 2 ;;
+  esac
+done
+
+NOW="$(TZ=America/New_York date '+%Y-%m-%d %H:%M %Z')"
+STAMP="$(TZ=America/New_York date '+%Y-%m-%d-%H%M')"
+mkdir -p "$(dirname "$LOG")" "$BOARD_DIR"
+
+log() { echo "$NOW manifest-audit: $*" | tee -a "$LOG"; }
+
+WORK="$(mktemp -d)"
+trap 'rm -rf "$WORK"' EXIT
+
+fail_post() {
+  # $1 = title line, $2 = body file (already written)
+  local title="$1" body="$2"
+  local post="$BOARD_DIR/manifest-audit-$STAMP.md"
+  {
+    echo "# Manifest audit — $NOW — $title"
+    echo ""
+    cat "$body"
+    echo ""
+    echo "Baseline: $MANIFEST"
+    echo "Audit log: $LOG"
+    echo "Regenerate after a legitimate change: /root/cios/bin/cios-manifest, then commit infra/manifest/manifest.sha256 on ec2/local-main-dec1."
+  } > "$post"
+  # File-only append (not log(), which tees to stdout): fail_post's stdout
+  # is captured by the caller as the post path, so nothing else may print.
+  echo "$NOW manifest-audit: BOARD POST: $post" >> "$LOG"
+  echo "$post"
+}
+
+# --- 1. stored manifest must exist and its signature must verify ---
+if [ ! -f "$MANIFEST" ]; then
+  {
+    echo "ERROR: stored manifest not found: $MANIFEST"
+    echo "No baseline exists to audit against. Run /root/cios/bin/cios-manifest first."
+  } > "$WORK/body.txt"
+  log "ERROR manifest missing: $MANIFEST"
+  fail_post "ERROR — manifest missing" "$WORK/body.txt" > /dev/null
+  exit 2
+fi
+
+STORED_SIG="$(grep -E '^# signature: [0-9a-f]{64}$' "$MANIFEST" | head -n 1 | awk '{print $3}')"
+grep -v '^#' "$MANIFEST" > "$WORK/stored_entries.txt"
+ACTUAL_SIG="$(sha256sum "$WORK/stored_entries.txt" | cut -d' ' -f1)"
+if [ -z "$STORED_SIG" ] || [ "$STORED_SIG" != "$ACTUAL_SIG" ]; then
+  {
+    echo "ERROR: stored manifest signature does not verify — the manifest itself may have been tampered with."
+    echo "Stored signature:   ${STORED_SIG:-<none>}"
+    echo "Recomputed from entries: $ACTUAL_SIG"
+    echo "Do NOT regenerate silently. Investigate who/what changed the manifest, then re-baseline deliberately."
+  } > "$WORK/body.txt"
+  log "ERROR manifest signature mismatch (stored=${STORED_SIG:-none} recomputed=$ACTUAL_SIG)"
+  fail_post "ERROR — manifest signature mismatch (tampered?)" "$WORK/body.txt" > /dev/null
+  exit 2
+fi
+
+# --- 2. regenerate live entries and compare ---
+if ! "$GENERATOR" --stdout > "$WORK/live_manifest.txt" 2> "$WORK/gen_err.txt"; then
+  {
+    echo "ERROR: manifest generator failed: $GENERATOR --stdout"
+    cat "$WORK/gen_err.txt"
+  } > "$WORK/body.txt"
+  log "ERROR generator failed"
+  fail_post "ERROR — generator failed" "$WORK/body.txt" > /dev/null
+  exit 2
+fi
+grep -v '^#' "$WORK/live_manifest.txt" > "$WORK/live_entries.txt"
+
+# Normalise entries to "path<TAB>hash", sorted by path, for comparison.
+to_ph() { sed -E 's/^([0-9a-f]{64})  (.*)$/\2\t\1/' "$1" | LC_ALL=C sort -t "$(printf '\t')" -k1,1; }
+to_ph "$WORK/stored_entries.txt" > "$WORK/stored_ph.tsv"
+to_ph "$WORK/live_entries.txt" > "$WORK/live_ph.tsv"
+cut -f1 "$WORK/stored_ph.tsv" > "$WORK/stored_paths.txt"
+cut -f1 "$WORK/live_ph.tsv" > "$WORK/live_paths.txt"
+
+comm -23 "$WORK/stored_paths.txt" "$WORK/live_paths.txt" > "$WORK/removed.txt"
+comm -13 "$WORK/stored_paths.txt" "$WORK/live_paths.txt" > "$WORK/added.txt"
+# Changed: paths present in both, with different hashes.
+join -t "$(printf '\t')" "$WORK/stored_ph.tsv" "$WORK/live_ph.tsv" \
+  | awk -F'\t' '$2 != $3 {print $1}' > "$WORK/changed.txt"
+
+N_ADDED="$(wc -l < "$WORK/added.txt")"
+N_REMOVED="$(wc -l < "$WORK/removed.txt")"
+N_CHANGED="$(wc -l < "$WORK/changed.txt")"
+N_TOTAL="$(wc -l < "$WORK/live_entries.txt")"
+
+# --- 3. git cross-check (warning only) ---
+GIT_WARN=""
+if [ "$GIT_CHECK" -eq 1 ]; then
+  if git -C "$REPO" show "$BRANCH:$GIT_PATH" > "$WORK/git_manifest.txt" 2>/dev/null; then
+    grep -v '^#' "$WORK/git_manifest.txt" > "$WORK/git_entries.txt"
+    if ! cmp -s "$WORK/git_entries.txt" "$WORK/stored_entries.txt"; then
+      GIT_WARN="WARNING: git-committed manifest ($BRANCH:$GIT_PATH) differs from the stored baseline — baseline regenerated but not committed, or vice versa."
+    fi
+  else
+    GIT_WARN="WARNING: git-committed manifest ($BRANCH:$GIT_PATH) could not be read — no committed baseline to cross-check."
+  fi
+fi
+
+# --- 4. verdict ---
+if [ "$N_ADDED" -eq 0 ] && [ "$N_REMOVED" -eq 0 ] && [ "$N_CHANGED" -eq 0 ]; then
+  if [ -n "$GIT_WARN" ]; then
+    log "clean ($N_TOTAL files) but $GIT_WARN"
+  else
+    log "clean ($N_TOTAL files)"
+  fi
+  echo "manifest-audit: clean ($N_TOTAL files)"
+  exit 0
+fi
+
+{
+  echo "UNAUTHORISED-CHANGE CHECK: the live tree differs from the signed manifest."
+  echo "Any difference without a recorded change is an unauthorised change (STANDARDS.md 7.5). Investigate before regenerating the manifest."
+  echo ""
+  echo "Counts: added=$N_ADDED removed=$N_REMOVED changed=$N_CHANGED (live tree: $N_TOTAL files, baseline: $(wc -l < "$WORK/stored_entries.txt") files)"
+  if [ "$N_ADDED" -gt 0 ]; then
+    echo ""
+    echo "## Added (in live tree, not in manifest)"
+    head -n 200 "$WORK/added.txt" | sed 's/^/- /'
+    [ "$N_ADDED" -gt 200 ] && echo "- ... and $((N_ADDED - 200)) more"
+  fi
+  if [ "$N_REMOVED" -gt 0 ]; then
+    echo ""
+    echo "## Removed (in manifest, not in live tree)"
+    head -n 200 "$WORK/removed.txt" | sed 's/^/- /'
+    [ "$N_REMOVED" -gt 200 ] && echo "- ... and $((N_REMOVED - 200)) more"
+  fi
+  if [ "$N_CHANGED" -gt 0 ]; then
+    echo ""
+    echo "## Changed (same path, different sha256)"
+    head -n 200 "$WORK/changed.txt" | sed 's/^/- /'
+    [ "$N_CHANGED" -gt 200 ] && echo "- ... and $((N_CHANGED - 200)) more"
+  fi
+  if [ -n "$GIT_WARN" ]; then
+    echo ""
+    echo "$GIT_WARN"
+  fi
+} > "$WORK/body.txt"
+
+POST="$(fail_post "DIFFERENCES FOUND — investigate" "$WORK/body.txt")"
+log "DIFFERENCES added=$N_ADDED removed=$N_REMOVED changed=$N_CHANGED board=$POST"
+echo "manifest-audit: DIFFERENCES added=$N_ADDED removed=$N_REMOVED changed=$N_CHANGED (see $POST)"
+exit 1

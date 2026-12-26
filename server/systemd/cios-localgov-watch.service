@@ -1,0 +1,7 @@
+[Unit]
+Description=Local-government attempt watcher (central)
+After=network.target
+[Service]
+Type=oneshot
+Environment=HOST_TAG=contabo
+ExecStart=/usr/bin/python3 /root/cios/security/localgov_watch.py --central

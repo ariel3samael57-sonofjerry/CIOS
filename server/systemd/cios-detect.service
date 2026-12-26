@@ -1,0 +1,5 @@
+[Unit]
+Description=CIOS invisible-entity classifier
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 /root/cios/security/detect/classifier.py

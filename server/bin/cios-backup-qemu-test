@@ -1,0 +1,398 @@
+#!/bin/bash
+# Local QEMU restore test for a cios-worker-1 daily backup set.
+# Boots a stock Ubuntu 26.04 cloud image in QEMU (TCG — no KVM on this host),
+# copies the backup set into the VM, runs the restore script in TEST MODE
+# (no secrets passphrase), and verifies the restored system.
+#
+# Usage: cios-backup-qemu-test <backup-dir> [--keep-vm]
+#   <backup-dir>  e.g. /root/server-backup-20261130 (must contain the main
+#                   tarball, the secrets archive, restore-cios-worker-1.sh,
+#                   and SHA256SUMS.txt)
+# Exit 0 = all REQUIRED checks passed. Exit 1 = a REQUIRED check failed
+# (the previous backup must be kept). Exit 2 = preconditions not met
+# (test did not run — the previous backup must be kept).
+#
+# NO AWS is used. No instance is launched, nothing is uploaded to AWS.
+# The VM is destroyed after the test (overlay + seed + test key deleted).
+#
+# Honest limits (see the run log for the full discussion):
+# - TCG (software emulation, no /dev/kvm) is slow. The test can take 2-4 h.
+#   It runs with 1 vCPU + 3 GB RAM, niced, in the overnight window.
+# - TEST MODE skips the secrets decrypt (no passphrase in the test). Services
+#   that need API keys are therefore verified as ENABLED + start-attempted,
+#   and their is-active state is RECORDED, not required. The secrets archive
+#   itself is verified on the host by sha256 + a GPG structure check.
+#   A real restore with the passphrase is the only full proof of the
+#   secrets-dependent runtime.
+set -u
+BACKUP_DIR="${1:-}"
+KEEP_VM="${2:-}"
+[ -n "$BACKUP_DIR" ] && [ -d "$BACKUP_DIR" ] || { echo "usage: $0 <backup-dir> [--keep-vm]"; exit 2; }
+DATE="$(basename "$BACKUP_DIR" | sed -E 's/.*-([0-9]{8})(-.*)?$/\1/')"
+QEMU_DIR="/root/server-backup-qemu"
+CLOUD_IMG="$QEMU_DIR/ubuntu-26.04-server-cloudimg-amd64.img"
+CLOUD_URL="https://cloud-images.ubuntu.com/releases/resolute/release/ubuntu-26.04-server-cloudimg-amd64.img"
+WORKDIR="$QEMU_DIR/test-$DATE"
+SEED_ISO="$WORKDIR/seed.iso"
+OVERLAY="$WORKDIR/disk.qcow2"
+TEST_KEY="$WORKDIR/test-key"
+SSH_PORT="2222"
+VM_USER="cios-test"
+LOG="$WORKDIR/qemu-test.log"
+REPORT="$WORKDIR/qemu-test-report.txt"
+mkdir -p "$WORKDIR"
+exec > >(tee -a "$LOG") 2>&1
+echo "=== cios-backup-qemu-test $(date -u +%Y-%m-%dT%H:%M:%SZ) backup=$BACKUP_DIR ==="
+: > "$REPORT"
+
+fail() { echo "FAIL: $*" | tee -a "$REPORT"; cleanup; exit 1; }
+note() { echo "$*" | tee -a "$REPORT"; }
+
+cleanup() {
+  if [ "$KEEP_VM" = "--keep-vm" ]; then echo "KEEP-VM: VM left running; workdir $WORKDIR"; return; fi
+  if [ -f "$WORKDIR/qemu.pid" ]; then kill "$(cat "$WORKDIR/qemu.pid")" 2>/dev/null || true; sleep 3; fi
+  pkill -f "qemu-system-x86_64.*$OVERLAY" 2>/dev/null || true
+  rm -f "$OVERLAY" "$SEED_ISO" "$TEST_KEY" "$TEST_KEY.pub" "$WORKDIR/user-data" "$WORKDIR/meta-data"
+  echo "cleanup done (cloud image cache + logs kept)"
+}
+trap cleanup EXIT
+
+# ---------- preconditions ----------
+echo "--- preconditions ---"
+command -v qemu-system-x86_64 >/dev/null || fail "qemu-system-x86_64 not found"
+command -v qemu-img >/dev/null || fail "qemu-img not found"
+command -v cloud-localds >/dev/null || fail "cloud-localds not found"
+MAIN="$(ls "$BACKUP_DIR"/cios-worker-1-backup-*.tar.gz 2>/dev/null | head -n 1)"
+SECRETS="$(ls "$BACKUP_DIR"/cios-worker-1-secrets-*.tar.gz.gpg 2>/dev/null | head -n 1)"
+RESTORE="$BACKUP_DIR/restore-cios-worker-1.sh"
+[ -n "$MAIN" ] && [ -f "$MAIN" ] || fail "no main tarball in $BACKUP_DIR"
+[ -n "$SECRETS" ] && [ -f "$SECRETS" ] || fail "no secrets archive in $BACKUP_DIR"
+[ -f "$RESTORE" ] || fail "no restore script in $BACKUP_DIR"
+[ -f "$BACKUP_DIR/SHA256SUMS.txt" ] || fail "no SHA256SUMS.txt in $BACKUP_DIR"
+# Host disk guard: the VM overlay grows ~10 GB during the restore's
+# model downloads. On 2026-12-01 a 12 GB precondition let the host hit
+# 92% mid-test and disk-blocked every worker for hours. Prune only
+# re-downloadable caches first, then require 16 GB free; if still
+# short, DEFER (exit 0 + Telegram alert) instead of running into a
+# full disk. Deferring is safe: rotation already requires a passing
+# test, so it holds — it never rotates on stale proof.
+rm -rf /root/.cache/pip 2>/dev/null || true
+apt-get clean >/dev/null 2>&1 || true
+journalctl --vacuum-size=100M >/dev/null 2>&1 || true
+# Disk guard (Adam 2026-12-03): threshold = measured test footprint
+# (~10 GB overlay growth during restore model downloads; Dec 1 incident:
+# a 12 GB precondition let the host hit 92% mid-test) + ~6 GB safety
+# margin = 16 GB. CIOS_DISKGUARD_MIN_KB overrides for guard testing only.
+MIN_KB="${CIOS_DISKGUARD_MIN_KB:-16777216}"
+FREE_KB="$(df --output=avail -k / | tail -1 | tr -d ' ')"
+GUARD_STATE="/root/cios/state/disk-guard.jsonl"
+mkdir -p /root/cios/state
+VERDICT="ok"; [ "${FREE_KB:-0}" -lt "$MIN_KB" ] && VERDICT="blocked"
+printf '{"ts":"%s","free_kb":%s,"needed_kb":%s,"footprint_kb":10485760,"verdict":"%s","backup":"%s"}\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "${FREE_KB:-0}" "$MIN_KB" "$VERDICT" "$BACKUP_DIR" >> "$GUARD_STATE"
+# Trend warning: headroom above threshold under 2 GB, or free space fell
+# >2 GB vs the oldest record in the last 7 days -> warn early via tg.
+python3 /root/cios/bin/cios-disk-guard-trend.py "$GUARD_STATE" "$MIN_KB" || true
+if [ "${FREE_KB:-0}" -lt "$MIN_KB" ]; then
+  echo "DEFER: host disk free $((FREE_KB/1024/1024)) GB < $((MIN_KB/1024/1024))GB needed after cache prune; backup test BLOCKED (rotation holds)"
+  /root/cios/bin/tg-notify --kind alert "CIOS backup restore test BLOCKED by disk guard: $((FREE_KB/1024/1024)) GB free on cios-worker-1, $((MIN_KB/1024/1024)) GB needed (test footprint ~10 GB + safety margin). Rotation holds until a test passes; free space or approve cleanup." >/dev/null 2>&1 || true
+  # Exit 3 = DEFERRED, distinct from 0 = pass. rc=0 here made the daily
+  # script record a pass and rotate without any restore test (2026-12-01).
+  exit 3
+fi
+echo "host disk free: $((FREE_KB/1024/1024)) GB — ok (needed $((MIN_KB/1024/1024)) GB)"
+# Secrets archive integrity on the host (no passphrase needed): sha256 + GPG
+# structure check. This is REQUIRED — a corrupt secrets archive fails the test.
+echo "--- secrets archive integrity (host) ---"
+( cd "$BACKUP_DIR" && sha256sum -c SHA256SUMS.txt ) || fail "sha256 verification failed in $BACKUP_DIR"
+# NOTE (2026-11-30): plain gpg --list-packets on a symmetric-encrypted
+# file tries to decrypt the inner data packet (needs the passphrase, never
+# available in TEST MODE) and exits 2 even for a valid archive. Validate
+# the parsed packet structure instead of the exit code: a corrupt or
+# non-GPG file will not yield both packet headers. sha256 above guards
+# integrity; this guards structure.
+PACKETS="$(gpg --list-packets "$SECRETS" 2>/dev/null || true)"
+echo "$PACKETS" | grep -q ":symkey enc packet:" && echo "$PACKETS" | grep -q ":encrypted data packet:" || fail "secrets archive is not a valid GPG file: $SECRETS"
+echo "secrets archive: sha256 OK, valid GPG structure — ok"
+note "R0 secrets-archive-integrity pass"
+
+# ---------- cloud image (cached, one-time download) ----------
+if [ ! -f "$CLOUD_IMG" ]; then
+  echo "--- downloading stock Ubuntu 26.04 cloud image (one-time, ~822 MB) ---"
+  curl -sL -o "$CLOUD_IMG" "$CLOUD_URL" || fail "cloud image download failed"
+  curl -sL -o "$QEMU_DIR/SHA256SUMS" "https://cloud-images.ubuntu.com/releases/resolute/release/SHA256SUMS"
+  ( cd "$QEMU_DIR" && sha256sum -c <(grep ubuntu-26.04-server-cloudimg-amd64.img SHA256SUMS) ) || fail "cloud image sha256 mismatch"
+fi
+echo "cloud image: $CLOUD_IMG ($(stat -c %s "$CLOUD_IMG") bytes)"
+
+# ---------- cloud-init seed + test key ----------
+echo "--- cloud-init seed ---"
+# A hard-killed prior run can leave the key behind; ssh-keygen would then
+# prompt to overwrite and fail non-interactively. Always start fresh.
+rm -f "$TEST_KEY" "$TEST_KEY.pub"
+ssh-keygen -t ed25519 -f "$TEST_KEY" -N "" -C "backup-test-$DATE" -q || fail "ssh-keygen failed"
+PUBKEY="$(cat "$TEST_KEY.pub")"
+cat > "$WORKDIR/user-data" <<EOF
+#cloud-config
+hostname: backup-test
+manage_etc_hosts: true
+# Mask snapd before it can stall first boot. Under TCG (software emulation)
+# snapd seeding (snapd.seeded.service, wanted by multi-user.target) blocks
+# the boot for tens of minutes and SSH never comes up -- the Nov 30 test
+# stalled exactly there. The restored CIOS stack does not use snaps, and a
+# real restore runs at native speed, so masking snapd in this throwaway
+# test VM does not change what the test proves. bootcmd runs in cloud-init
+# init, before snapd would start.
+bootcmd:
+  - systemctl mask snapd.service snapd.socket snapd.seeded.service snapd.apparmor.service apt-daily.service apt-daily.timer apt-daily-upgrade.service apt-daily-upgrade.timer man-db.timer
+  # Start SSH from bootcmd (init stage). cloud-init's config/final stages
+  # never trigger under TCG (socket-shim stages stall; boot completes but
+  # sshd never listens), and ssh.socket is gated on sshd_not_to_be_run,
+  # which sockets.target checks before cloud-init removes it. Remove the
+  # gate and start the socket here; sshd-keygen makes host keys and cc_ssh
+  # regenerates them in the network stage. A real restore runs sshd; this
+  # only fixes the test VM's first boot.
+  - rm -f /etc/ssh/sshd_not_to_be_run
+  # Pre-generate fast host keys and mask sshd-keygen (its ssh-keygen -A
+  # does slow RSA under TCG and stalls the socket start). cc_ssh later
+  # regenerates ed25519/ecdsa keys; either set serves the test connection.
+  - ssh-keygen -t ed25519 -N '' -f /etc/ssh/ssh_host_ed25519_key
+  - ssh-keygen -t ecdsa -N '' -f /etc/ssh/ssh_host_ecdsa_key
+  - systemctl mask sshd-keygen.service
+  - systemctl start --no-block ssh.socket
+  # pam_nologin blocks non-root SSH logins while /run/nologin exists (until
+  # systemd-user-sessions removes it at multi-user completion, which stalls
+  # under TCG + host load). The test only needs SSH + sudo to run the
+  # restore, not a fully booted multi-user, so clear nologin here.
+  - rm -f /run/nologin
+# Skip cloud-init's apt update/upgrade in the final stage (slow under TCG +
+# slirp NAT; the restore script does its own apt installs after SSH is up).
+package_update: false
+package_upgrade: false
+# RSA host-key generation is very slow under TCG; the test connects with an
+# ed25519 key, so ed25519+ecdsa host keys are enough.
+ssh_genkeytypes: [ed25519, ecdsa]
+# Ubuntu cloud images gate ssh.socket on ConditionPathExists=
+# !/etc/ssh/sshd_not_to_be_run. sockets.target evaluates that condition
+# (~2 min in) BEFORE cloud-init removes the file + generates host keys
+# (~10 min in), so the socket is skipped and sshd never listens even though
+# the boot completes (Dec 1 diagnosis: startup finished 10:16:49, keys +
+# user + authorized_keys all present, ssh.socket never started). Start ssh
+# explicitly in the final stage, after keys exist, so the condition passes.
+# A real restore runs sshd; this only fixes the test VM's first boot.
+runcmd:
+  - systemctl start ssh.socket ssh.service
+users:
+  - name: $VM_USER
+    sudo: ALL=(ALL) NOPASSWD:ALL
+    shell: /bin/bash
+    # cloud-init locks the password by default (shadow '!'), and PAM's
+    # account check then denies key logins ("Access denied by PAM account
+    # configuration") because the config/final stages that would finish
+    # provisioning never run under TCG. lock_passwd: false leaves the
+    # account unlocked ('*', no password) so key auth passes PAM; the
+    # test VM is key-only (ssh_pwauth: false) and ephemeral.
+    lock_passwd: false
+    # A valid password hash so useradd creates an unlocked account: with
+    # only lock_passwd: false the shadow stayed '!' (the unlock step is in
+    # a stage that never runs under TCG) and PAM denied key logins.
+    passwd: \$6\$/pbuoa9J15ordGYa\$OSY2UP8eVTIoR5szpQNLhp9F1m2Ufbuu6uppHc3a7EHPSYlDq0WV8zpc.pkE2P35o1IKbvgmmPmCovINt/G3W1
+    ssh_authorized_keys:
+      - $PUBKEY
+ssh_pwauth: false
+disable_root: false
+EOF
+cat > "$WORKDIR/meta-data" <<EOF
+instance-id: backup-test-$DATE
+local-hostname: backup-test
+EOF
+cloud-localds "$SEED_ISO" "$WORKDIR/user-data" "$WORKDIR/meta-data" || fail "cloud-localds failed"
+# #17276: VM disk must hold the copied set + restored tree + model downloads.
+# Fixed 20G failed scp for every set >~15G (Dec 21 set: 26G).
+MAIN_GB=$(( $(stat -c %s "$MAIN") / 1073741824 + 1 ))
+VM_GB=$(( MAIN_GB * 2 + 25 ))
+[ "$VM_GB" -lt 40 ] && VM_GB=40
+echo "VM disk: ${VM_GB}G (main tarball ${MAIN_GB}G)"
+qemu-img create -f qcow2 -b "$CLOUD_IMG" -F qcow2 "$OVERLAY" "${VM_GB}G" || fail "qemu-img create failed"
+
+# ---------- launch VM ----------
+# virtio-rng feeds host entropy to the guest: without it, first-boot SSH
+# host-key generation + random-seed can block for tens of minutes under TCG
+# (Dec 1 runs sat silent in cloud-init final for 24+ min). rng-random from
+# /dev/urandom makes keygen instant; a real restore has hardware entropy.
+# -vga none: with -display none QEMU still adds a std VGA, whose Bochs DRM
+# framebuffer damage work spins under TCG and starves sshd + the restore
+# (Dec 1: VM at 95% CPU, SSH wedged, disk not growing). No VGA = no
+# framebuffer spin; the serial log is unaffected. 3 vCPUs give sshd and
+# the restore headroom over cloud-init's socket-shim wait.
+echo "--- launching QEMU VM (TCG, 3 vCPU, 3 GB RAM, niced) ---"
+nice -n 10 qemu-system-x86_64 \
+  -machine pc,accel=tcg \
+  -m 3072 -smp 3 \
+  -vga none \
+  -drive file="$OVERLAY",format=qcow2,if=virtio \
+  -drive file="$SEED_ISO",format=raw,if=ide,media=cdrom,readonly=on \
+  -netdev user,id=net0,hostfwd=tcp::${SSH_PORT}-:22 \
+  -device virtio-net-pci,netdev=net0 \
+  -object rng-random,id=rng0,filename=/dev/urandom \
+  -device virtio-rng-pci,rng=rng0 \
+  -display none -serial file:"$WORKDIR/serial.log" -monitor none \
+  -pidfile "$WORKDIR/qemu.pid" -daemonize || fail "qemu launch failed"
+echo "qemu pid: $(cat "$WORKDIR/qemu.pid")"
+
+SSH="ssh -p $SSH_PORT -i $TEST_KEY -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=30 -o BatchMode=yes $VM_USER@127.0.0.1"
+SCP="scp -P $SSH_PORT -i $TEST_KEY -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=30 -o BatchMode=yes"
+
+# ---------- wait for SSH ----------
+# 90 min timeout: TCG boot + cloud-init final is slow under host load. The
+# Dec 1 run (snapd already masked) sat CPU-bound in cloud-init final with no
+# serial output for 26 min and would have timed out at 45. 90 min is TCG
+# insurance; the seed also disables apt + RSA host-key generation (below) to
+# cut first-boot work. If SSH never comes up, the serial log is checked for
+# a login prompt to distinguish "guest booted, SSH broken" from a boot stall.
+echo "--- waiting for SSH (timeout 90 min; TCG boot is slow) ---"
+SSH_OK=0
+for i in $(seq 1 360); do
+  if $SSH "echo ok" 2>/dev/null | grep -q ok; then SSH_OK=1; break; fi
+  sleep 15
+done
+if [ "$SSH_OK" != "1" ]; then
+  echo "--- SSH not reachable; serial-log diagnosis ---"
+  if grep -q "login:" "$WORKDIR/serial.log" 2>/dev/null; then
+    echo "DIAGNOSIS: guest reached a login prompt but SSH is not reachable (SSH/networking issue, not a boot stall)"
+  else
+    echo "DIAGNOSIS: guest did NOT reach a login prompt (boot stalled, likely snapd seeding under TCG + host load)"
+  fi
+  echo "serial tail:"; tail -5 "$WORKDIR/serial.log" 2>/dev/null || true
+  fail "VM did not become SSH-reachable within 90 min"
+fi
+echo "SSH reachable — ok"
+note "R1 vm-boot-ssh pass"
+
+# ---------- copy backup set into the VM ----------
+echo "--- copying backup set into VM ---"
+$SSH "mkdir -p /home/$VM_USER/backup" || fail "mkdir in VM failed"
+$SCP "$BACKUP_DIR"/* "$VM_USER@127.0.0.1:/home/$VM_USER/backup/" || fail "scp of backup set into VM failed"
+echo "backup set copied into VM"
+
+# ---------- verify sha256 + run restore (test mode) ----------
+echo "--- sha256 inside VM ---"
+$SSH "cd /home/$VM_USER/backup && sha256sum -c SHA256SUMS.txt" || fail "sha256 failed inside VM"
+note "R2 sha256-in-vm pass"
+
+echo "--- running restore in TEST MODE (BACKUP_TEST_MODE=1) ---"
+$SSH "sudo nohup env BACKUP_TEST_MODE=1 BACKUP_DIR=/home/$VM_USER/backup bash /home/$VM_USER/backup/restore-cios-worker-1.sh > /home/$VM_USER/restore.log 2>&1 & echo \$!" || fail "could not start restore in VM"
+# Poll for completion (restore does apt installs + ~6.7 GB model downloads).
+# Timeout 270 min.
+RESTORE_DONE=0
+# Death check hardening (2026-12-05): a single failed pgrep poll used to
+# declare the restore dead. Under TCG load (sha256 of multi-GB models) an
+# SSH handshake can exceed the connect timeout, making a live restore look
+# dead (false FAIL on set 20261205). Now: SSH-unreachable never counts as
+# death, and death requires 5 consecutive reachable-but-absent polls.
+DEAD_POLLS=0
+for i in $(seq 1 270); do
+  if $SSH "grep -q 'RESTORE DONE' /home/$VM_USER/restore.log" 2>/dev/null; then RESTORE_DONE=1; break; fi
+  if $SSH "true" 2>/dev/null; then
+    if $SSH "pgrep -f restore-cios-worker-1.sh >/dev/null" 2>/dev/null; then
+      DEAD_POLLS=0
+    else
+      DEAD_POLLS=$((DEAD_POLLS+1))
+      echo "restore process absent on reachable VM (poll $i, dead_polls=$DEAD_POLLS/5)"
+      if [ "$DEAD_POLLS" -ge 5 ]; then
+        echo "restore process ended without RESTORE DONE — see restore.log tail:"
+        $SSH "tail -30 /home/$VM_USER/restore.log" 2>/dev/null || true
+        fail "restore script failed in VM (no RESTORE DONE)"
+      fi
+    fi
+  else
+    echo "VM SSH unreachable (poll $i) — busy under TCG, not counting as death"
+  fi
+  sleep 60
+done
+[ "$RESTORE_DONE" = "1" ] || fail "restore did not complete within 270 min"
+echo "restore completed — ok"
+note "R3 restore-completes pass"
+
+# ---------- verification checklist inside the VM ----------
+echo "--- verification checklist ---"
+VM_VERIFY="$WORKDIR/vm-verify.sh"
+cat > "$VM_VERIFY" <<'VEOF'
+#!/bin/bash
+# Runs INSIDE the test VM as root (via sudo). Prints one line per check:
+#   CHECK <name> <pass|fail|info> <detail>
+set -u
+chk() { # chk <name> <pass|fail|info> <detail>
+  printf 'CHECK %s %s %s\n' "$1" "$2" "$3"
+}
+# R4 key files present. NOTE: dev-cycle on Ubuntu is driven by
+# cios-ubuntu-feeder + crontab, NOT a cios-dev-cycle systemd user
+# unit (that unit does not exist on the real server), so R4 checks
+# the feeder's system unit instead (fixed 2026-12-01).
+MISSING=""
+for f in /root/cios/bin/cq /root/cios/queue/queue.db /root/cios/bin/cios-agent /root/cios/bin/cios-hourly-digest /root/cios/knowledge /root/cios/scheduler/schedule.ini /etc/systemd/system/cios-ubuntu-feeder.service /etc/systemd/system/krakenbot-paper.service /etc/systemd/system/cios-agent.service /var/lib/gitea; do
+  [ -e "$f" ] || MISSING="$MISSING $f"
+done
+if [ -z "$MISSING" ]; then chk R4-files-present pass "all key paths exist"; else chk R4-files-present fail "missing:$MISSING"; fi
+# R5 queue.db integrity + cq counts
+INT="$(sqlite3 /root/cios/queue/queue.db 'PRAGMA integrity_check;' 2>&1)"
+if [ "$INT" = "ok" ]; then chk R5-queue-db-integrity pass "integrity_check=ok"; else chk R5-queue-db-integrity fail "integrity_check=$INT"; fi
+if /root/cios/bin/cq counts >/tmp/cq-counts.txt 2>&1; then
+  chk R5-cq-counts pass "$(head -c 200 /tmp/cq-counts.txt | tr '\n' ' ')"
+else
+  chk R5-cq-counts fail "cq counts exited non-zero"
+fi
+# R6 models present with exact sizes
+S3B="$(stat -c %s /root/cios/models/qwen2.5-coder-3b-instruct-q4_k_m.gguf 2>/dev/null)"
+S7B="$(stat -c %s /root/cios/models/qwen2.5-coder-7b-instruct-q4_k_m.gguf 2>/dev/null)"
+if [ "$S3B" = "2104932800" ] && [ "$S7B" = "4683073536" ]; then
+  chk R6-models pass "3B=$S3B 7B=$S7B (exact sizes)"
+else
+  chk R6-models fail "3B=$S3B (want 2104932800) 7B=$S7B (want 4683073536)"
+fi
+# R7 crontab restored
+if crontab -l 2>/dev/null | grep -q cios-dev-cycle; then chk R7-crontab pass "cios-dev-cycle in root crontab"; else chk R7-crontab fail "cios-dev-cycle missing from crontab"; fi
+# R8 services enabled
+EN=""
+for s in gitea.service krakenbot-paper.service cios-agent.service; do
+  systemctl is-enabled "$s" 2>/dev/null | grep -q enabled || EN="$EN $s"
+done
+if [ -z "$EN" ]; then chk R8-services-enabled pass "gitea, krakenbot-paper, cios-agent all enabled"; else chk R8-services-enabled fail "not enabled:$EN"; fi
+# I1 service is-active states (RECORDED, not required: test mode has no real
+# secrets, so a service may be degraded for key reasons, not restore reasons)
+for s in gitea.service krakenbot-paper.service cios-agent.service; do
+  ST="$(systemctl is-active "$s" 2>/dev/null)"
+  chk "I1-service-$s" info "is-active=$ST"
+done
+# I2 Gitea HTTP
+CODE="$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 http://localhost:3000/ 2>/dev/null)"
+chk I2-gitea-http info "localhost:3000 HTTP $CODE"
+# I3 disk + uptime
+chk I3-vm-disk info "$(df -h / | tail -1 | tr -s ' ')"
+chk I3-vm-uptime info "$(uptime)"
+VEOF
+$SCP "$VM_VERIFY" "$VM_USER@127.0.0.1:/home/$VM_USER/vm-verify.sh" || fail "could not copy verify script into VM"
+$SSH "sudo bash /home/$VM_USER/vm-verify.sh" > "$WORKDIR/vm-verify.out" 2>&1 || fail "verify script failed to run in VM"
+cat "$WORKDIR/vm-verify.out"
+# Parse REQUIRED checks (R4..R8). Any fail -> test fails.
+REQ_FAIL="$(grep -E '^CHECK R[4-8]' "$WORKDIR/vm-verify.out" | grep -c ' fail ' || true)"
+grep -E '^CHECK R[4-8]' "$WORKDIR/vm-verify.out" | while read -r _ name status rest; do
+  if [ "$status" = "pass" ]; then note "$name pass"; else note "$name FAIL $rest"; fi
+done
+[ "${REQ_FAIL:-0}" = "0" ] || fail "$REQ_FAIL REQUIRED check(s) failed (see vm-verify.out)"
+
+# ---------- LLM smoke test (RECORDED, best effort under TCG) ----------
+echo "--- LLM smoke test (RECORDED; 900 s timeout; TCG is slow) ---"
+LLM_OUT="$WORKDIR/llm-smoke.out"
+if $SSH "sudo timeout 900 /root/cios/bin/llm 'What is 2+2? Answer with just the number.' > /home/$VM_USER/llm-smoke.txt 2>&1; echo rc=\$?" 2>/dev/null | grep -q "rc=0"; then
+  $SSH "head -c 300 /home/$VM_USER/llm-smoke.txt" > "$LLM_OUT" 2>/dev/null || true
+  echo "LLM smoke test: PASS (output: $(head -c 120 "$LLM_OUT" | tr '\n' ' '))"
+  note "I4-llm-smoke pass"
+else
+  echo "LLM smoke test: did not complete cleanly in 900 s (TCG slowness) — RECORDED, does not fail the test"
+  note "I4-llm-smoke info timeout-or-error-under-TCG"
+fi
+
+echo "=== QEMU TEST PASSED (all REQUIRED checks) ==="
+note "RESULT pass $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+cp "$LOG" "$WORKDIR/qemu-test.log.keep" 2>/dev/null || true
+exit 0

@@ -1,0 +1,6 @@
+table inet cios_mss {
+ chain forward {
+  type filter hook forward priority mangle; policy accept;
+  tcp flags syn tcp option maxseg size set 1240
+ }
+}

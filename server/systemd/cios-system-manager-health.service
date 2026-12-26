@@ -1,0 +1,8 @@
+[Unit]
+Description=External health check for cios-system-manager (alive + ledger advancing, auto-restart on silence)
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 /root/cios/bin/cios-system-manager-health.py
+CPUQuota=25%
+MemoryMax=256M
+Nice=10

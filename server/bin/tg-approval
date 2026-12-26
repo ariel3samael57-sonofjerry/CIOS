@@ -1,0 +1,450 @@
+#!/usr/bin/env python3
+"""Muse approval relay — shared decision state for approvals across two channels.
+
+Adam's rule (2026-11-29 14:40 EST): approving in one place CANCELS the request
+in the other place, and vice versa. One decision, two channels (main chat and
+Telegram). First decision wins; the other channel's pending request is
+explicitly cancelled (Telegram message edited to show the decision and its
+buttons removed) so Adam never sees a stale request he already decided.
+
+How the loop works:
+  1. Muse queues a request:  tg-approval request --question "..." [--context ...]
+     -> creates a pending entry in the shared state file and posts it to the
+        CIOS Telegram channel with inline Approve / Reject buttons. (Channel,
+        not a DM: the bot cannot initiate a DM to Adam — Telegram returns
+        "chat not found" for his user id, i.e. he has never started the bot
+        with /start. If he starts a DM with @cios_ec2_bot, the sender can be
+        switched to his user id 7504713052.) Prints JSON with id + message_id.
+  2. Adam taps Approve/Reject on Telegram -> the live poller (cios-agent)
+     routes the callback_query to tg-approvals-handler, which records the
+     decision (source=telegram) in the shared state, answers the tap, and
+     edits the Telegram message to show the decision and remove the buttons.
+  3. Adam decides in the main chat instead -> Muse runs:
+         tg-approval resolve <id> approve|reject --source main-chat
+     -> if the request is still pending, records the decision (source=main-chat)
+        and edits the Telegram message to show it and remove the buttons
+        (cancelling the Telegram request). If it was already decided on
+        Telegram, resolve reports the existing decision and changes nothing
+        (first decision wins) — Muse then proceeds with THAT decision.
+  4. Muse checks a request: tg-approval status <id>  (JSON) or
+     tg-approval list [--pending]. Muse polls status while waiting.
+
+The shared state file is the single source of truth. Both writers take an
+exclusive flock on the lock file for read-modify-write, so the first decision
+wins even if both channels decide at the same moment. The bot only relays the
+request and records the tap; it never decides. Safety rules are unchanged
+(money, live trading, safety guards, deletes, GitHub push before Dec 1,
+anything unsure still needs Adam's approval).
+
+Stdlib only. Reads the bot token from /root/.config/cios/telegram.env
+(mode 600). Never prints or logs the token value.
+"""
+import argparse
+import fcntl
+import json
+import os
+import re
+import sys
+import time
+import urllib.error
+import urllib.request
+from datetime import datetime, timezone
+from pathlib import Path
+
+ENV_PATH = Path("/root/.config/cios/telegram.env")
+STATE_DIR = Path("/root/cios/state/tg-approvals")
+STATE_FILE = STATE_DIR / "muse-requests.json"
+LOCK_FILE = STATE_DIR / ".lock"
+LOG_FILE = Path("/root/cios/out/tg-approval.log")
+API = "https://api.telegram.org/bot"
+ADAM_ID = 7504713052  # Adam's Telegram user id; only he may tap Approve/Reject.
+# Approval requests go to the CIOS channel (the bot is an admin there and
+# Adam reads it). A DM would need Adam to start the bot first (/start).
+CHANNEL_ID_FALLBACK = "-1004414649012"
+MAX_TEXT = 3500
+
+_TOKEN_RE = re.compile(r"\b\d{6,}:AA[A-Za-z0-9_-]{20,}\b")
+_URL_TOKEN_RE = re.compile(r"https?://api\.telegram\.org/bot[^/\s]+")
+
+
+def redact(text):
+    text = _URL_TOKEN_RE.sub("https://api.telegram.org/bot<redacted>", str(text))
+    return _TOKEN_RE.sub("<redacted-token>", text)
+
+
+def log(msg):
+    line = time.strftime("%Y-%m-%d %H:%M:%S %Z") + " tg-approval: " + redact(msg)
+    try:
+        LOG_FILE.parent.mkdir(parents=True, exist_ok=True)
+        with LOG_FILE.open("a") as f:
+            f.write(line + "\n")
+    except Exception:
+        pass
+    print(line, flush=True)
+
+
+def now_et():
+    try:
+        from zoneinfo import ZoneInfo
+        return datetime.now(ZoneInfo("America/New_York"))
+    except Exception:
+        return datetime.now(timezone.utc).astimezone()
+
+
+def load_env():
+    vals = {}
+    try:
+        for raw in ENV_PATH.read_text().splitlines():
+            line = raw.strip()
+            if not line or line.startswith("#") or "=" not in line:
+                continue
+            k, v = line.split("=", 1)
+            vals[k.strip()] = v.strip().strip("\"'")
+    except Exception:
+        pass
+    return vals
+
+
+def api_call(token, method, payload):
+    url = API + token + "/" + method
+    body = json.dumps(payload).encode()
+    req = urllib.request.Request(
+        url, data=body, headers={"Content-Type": "application/json"}, method="POST"
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=25) as r:
+            return json.load(r)
+    except urllib.error.HTTPError as e:
+        # Surface Telegram's description (e.g. "chat not found") instead of a bare 400.
+        try:
+            return json.loads(e.read().decode("utf-8", "replace"))
+        except Exception:
+            return {"ok": False, "error": f"HTTP {e.code}"}
+
+
+def resolve_channel_id(env):
+    chat = (env.get("TELEGRAM_CHAT_ID") or "").strip()
+    return chat if chat else CHANNEL_ID_FALLBACK
+
+
+def _load_state_locked():
+    """Read the state file. Caller must hold the lock."""
+    try:
+        data = json.loads(STATE_FILE.read_text())
+        if isinstance(data, dict) and isinstance(data.get("requests"), dict):
+            return data
+    except Exception:
+        pass
+    return {"requests": {}}
+
+
+def _save_state_locked(data):
+    """Atomic write of the state file (tmp + replace, mode 600). Caller holds lock."""
+    STATE_DIR.mkdir(parents=True, exist_ok=True)
+    tmp = STATE_FILE.with_suffix(".tmp")
+    tmp.write_text(json.dumps(data, indent=2) + "\n")
+    os.chmod(tmp, 0o600)
+    os.replace(tmp, STATE_FILE)
+    os.chmod(STATE_FILE, 0o600)
+
+
+class StateLock:
+    """Exclusive flock around read-modify-write of the shared state."""
+
+    def __enter__(self):
+        STATE_DIR.mkdir(parents=True, exist_ok=True)
+        self._fd = os.open(str(LOCK_FILE), os.O_RDWR | os.O_CREAT, 0o600)
+        fcntl.flock(self._fd, fcntl.LOCK_EX)
+        return self
+
+    def __exit__(self, *exc):
+        try:
+            fcntl.flock(self._fd, fcntl.LOCK_UN)
+        finally:
+            os.close(self._fd)
+        return False
+
+
+def load_requests():
+    with StateLock():
+        return _load_state_locked()
+
+
+def update_request(req_id, mutate):
+    """Apply mutate(entry) -> (changed: bool, result: dict) under lock. Returns
+    (entry_after, changed). mutate runs while the lock is held."""
+    with StateLock():
+        data = _load_state_locked()
+        entry = data["requests"].get(req_id)
+        changed, result = mutate(entry, data)
+        if changed:
+            _save_state_locked(data)
+        return entry, changed, result
+
+
+def gen_id():
+    stamp = now_et().strftime("%Y%m%d-%H%M%S")
+    rand = os.urandom(3).hex()
+    return f"muse-{stamp}-{rand}"
+
+
+def send_approval_message(token, req_id, question, context, chat_id):
+    text = "🔔 Approval requested by Muse — for Adam\n\n" + question.strip()
+    if context and context.strip():
+        text += "\n\n" + context.strip()
+    text += ("\n\nTap Approve or Reject. Deciding here cancels the same request "
+             "in the main chat (one decision, two channels).")
+    if len(text) > MAX_TEXT:
+        text = text[: MAX_TEXT - 20] + "\n…(truncated)"
+    payload = {
+        "chat_id": chat_id,
+        "text": text,
+        "reply_markup": {
+            "inline_keyboard": [[
+                {"text": "✅ Approve", "callback_data": f"approve:{req_id}"},
+                {"text": "❌ Reject", "callback_data": f"reject:{req_id}"},
+            ]]
+        },
+    }
+    d = api_call(token, "sendMessage", payload)
+    if not d.get("ok"):
+        raise RuntimeError(f"sendMessage failed: {d.get('description') or d}")
+    return d["result"]["message_id"]
+
+
+def edit_telegram_message(token, chat_id, message_id, text, remove_buttons=True):
+    """Edit a Telegram message; optionally remove its inline keyboard.
+    Best-effort: returns True on success, False on failure (caller logs)."""
+    payload = {"chat_id": chat_id, "message_id": message_id, "text": text}
+    if remove_buttons:
+        payload["reply_markup"] = {"inline_keyboard": []}
+    try:
+        d = api_call(token, "editMessageText", payload)
+        return bool(d.get("ok"))
+    except Exception as e:
+        log(f"editMessageText failed: {redact(e)}")
+        return False
+
+
+def set_entry_field(req_id, key, value):
+    """Set one field on a request entry under the lock (second write after an edit)."""
+    with StateLock():
+        data = _load_state_locked()
+        entry = data["requests"].get(req_id)
+        if entry is not None:
+            entry[key] = value
+            _save_state_locked(data)
+
+
+def cmd_request(args):
+    env = load_env()
+    token = env.get("TELEGRAM_BOT_TOKEN")
+    if not token:
+        print(json.dumps({"ok": False, "error": "no TELEGRAM_BOT_TOKEN in telegram.env"}))
+        return 2
+    req_id = args.id or gen_id()
+    question = (args.question or "").strip()
+    if not question:
+        print(json.dumps({"ok": False, "error": "question is required"}))
+        return 2
+    context = (args.context or "").strip()
+    muse_ref = (args.muse_ref or "").strip()
+    chat_id = resolve_channel_id(env)
+    entry = {
+        "id": req_id,
+        "question": question,
+        "context": context,
+        "muse_ref": muse_ref,
+        "status": "pending",
+        "source": None,
+        "created_at": now_et().isoformat(),
+        "decided_at": None,
+        "decided_at_disp": None,
+        "buttons_removed": False,
+        "telegram": {"chat_id": chat_id, "message_id": None},
+    }
+    with StateLock():
+        data = _load_state_locked()
+        if req_id in data["requests"]:
+            print(json.dumps({"ok": False, "error": f"id already exists: {req_id}"}))
+            return 2
+        data["requests"][req_id] = entry
+        _save_state_locked(data)
+    log(f"request queued id={req_id}")
+    # Rest-hours shield (Adam 2026-12-03): during the rest window, hold the
+    # Telegram post; the 08:00 digest releases it with buttons. The request
+    # stays pending and unapproved. Urgent security categories post at once.
+    try:
+        import importlib.machinery as _m
+        import importlib.util as _u
+        _ld = _m.SourceFileLoader("rest_shield_mod", "/root/cios/bin/rest_shield.py")
+        _sp = _u.spec_from_loader(_ld.name, _ld)
+        _sh = _u.module_from_spec(_sp)
+        _ld.exec_module(_sh)
+        _hold, _cat = _sh.should_hold(question + " " + context, "alert")
+        if _hold:
+            set_entry_field(req_id, "rest_held", True)
+            set_entry_field(req_id, "rest_digest_count", 0)
+            log(f"request {req_id} held by rest shield (digest releases it)")
+            print(json.dumps({"ok": True, "id": req_id, "status": "pending",
+                              "rest_held": True, "message_id": None}))
+            return 0
+    except Exception as _e:
+        log(f"rest shield check failed (posting anyway): {redact(_e)}")
+    try:
+        message_id = send_approval_message(token, req_id, question, context, chat_id)
+    except Exception as e:
+        with StateLock():
+            data = _load_state_locked()
+            if req_id in data["requests"]:
+                data["requests"][req_id]["status"] = "send_failed"
+                _save_state_locked(data)
+        log(f"request {req_id} send failed: {redact(e)}")
+        print(json.dumps({"ok": False, "id": req_id, "error": f"send failed: {redact(e)}"}))
+        return 1
+    with StateLock():
+        data = _load_state_locked()
+        if req_id in data["requests"]:
+            data["requests"][req_id]["telegram"]["message_id"] = message_id
+            _save_state_locked(data)
+    log(f"request sent id={req_id} message_id={message_id}")
+    print(json.dumps({"ok": True, "id": req_id, "status": "pending", "message_id": message_id}))
+    return 0
+
+
+def cmd_status(args):
+    data = load_requests()
+    entry = data["requests"].get(args.id)
+    if not entry:
+        print(json.dumps({"ok": False, "error": f"unknown id: {args.id}"}))
+        return 1
+    print(json.dumps({"ok": True, **entry}, indent=2))
+    return 0
+
+
+def cmd_list(args):
+    data = load_requests()
+    items = list(data["requests"].values())
+    if args.pending:
+        items = [e for e in items if e.get("status") == "pending"]
+    items.sort(key=lambda e: e.get("created_at", ""))
+    print(json.dumps({"ok": True, "count": len(items), "requests": items}, indent=2))
+    return 0
+
+
+def cmd_resolve(args):
+    """Muse records a decision made in the main chat. First decision wins:
+    if Telegram already decided, report that and change nothing. If pending,
+    record it and cancel the Telegram request (edit its message to show the
+    decision and remove the buttons)."""
+    decision = args.decision
+    if decision not in ("approve", "reject"):
+        print(json.dumps({"ok": False, "error": "decision must be approve or reject"}))
+        return 2
+    status_word = "APPROVED" if decision == "approve" else "REJECTED"
+    source = args.source or "main-chat"
+    decided_at = now_et().isoformat()
+    decided_at_disp = now_et().strftime("%Y-%m-%d %H:%M:%S %Z")
+
+    def mutate(entry, data):
+        if entry is None:
+            return False, {"ok": False, "error": f"unknown id: {args.id}"}
+        if entry.get("status") in ("approved", "rejected"):
+            return False, {
+                "ok": True,
+                "id": args.id,
+                "status": entry["status"],
+                "source": entry.get("source"),
+                "decided_at": entry.get("decided_at"),
+                "first": False,
+                "note": "already decided; first decision wins, nothing changed",
+            }
+        entry["status"] = "approved" if decision == "approve" else "rejected"
+        entry["source"] = source
+        entry["decided_at"] = decided_at
+        entry["decided_at_disp"] = decided_at_disp
+        return True, {
+            "ok": True,
+            "id": args.id,
+            "status": entry["status"],
+            "source": source,
+            "decided_at": decided_at,
+            "first": True,
+        }
+
+    entry, changed, result = update_request(args.id, mutate)
+    if not result.get("ok"):
+        print(json.dumps(result))
+        return 1
+    if not changed:
+        # Already decided elsewhere — report it so Muse proceeds with THAT decision.
+        log(f"resolve {args.id}: already {result['status']} via {result['source']}; no change")
+        print(json.dumps(result))
+        return 0
+    # We are the first decision: cancel the Telegram request.
+    log(f"resolve {args.id}: {status_word} via {source}; cancelling Telegram request")
+    tg = (entry or {}).get("telegram") or {}
+    chat_id = tg.get("chat_id")
+    message_id = tg.get("message_id")
+    if chat_id and message_id:
+        env = load_env()
+        token = env.get("TELEGRAM_BOT_TOKEN")
+        if token:
+            where = "the main chat" if source == "main-chat" else source
+            mark = "✅" if decision == "approve" else "❌"
+            text = (
+                f"🔔 Approval requested by Muse — for Adam\n\n{entry.get('question', '')}"
+                f"\n\n{mark} {status_word} by Adam in {where} at {decided_at_disp}. "
+                "This Telegram request is cancelled (one decision, two channels)."
+            )
+            if entry.get("context"):
+                text += f"\n\n{entry['context']}"
+            ok = edit_telegram_message(token, chat_id, message_id, text, remove_buttons=True)
+            set_entry_field(args.id, "buttons_removed", ok)
+            log(f"resolve {args.id}: Telegram message edit {'ok' if ok else 'FAILED'} "
+                "(state file is source of truth; a later tap is answered 'already decided')")
+    print(json.dumps(result))
+    return 0
+
+
+def main(argv=None):
+    p = argparse.ArgumentParser(
+        description="Muse approval relay: one shared decision across main chat + Telegram."
+    )
+    sub = p.add_subparsers(dest="cmd", required=True)
+
+    pr = sub.add_parser("request", help="Queue an approval request and DM it to Adam on Telegram.")
+    pr.add_argument("--question", required=True, help="The approval question.")
+    pr.add_argument("--context", default="", help="What it is for / what happens on each outcome.")
+    pr.add_argument("--muse-ref", default="", help="Muse-side reference (e.g. widget id / label).")
+    pr.add_argument("--id", default="", help="Request id (auto-generated if omitted).")
+    pr.set_defaults(func=cmd_request)
+
+    ps = sub.add_parser("status", help="Show one request as JSON.")
+    ps.add_argument("id")
+    ps.set_defaults(func=cmd_status)
+
+    pl = sub.add_parser("list", help="List requests (newest last).")
+    pl.add_argument("--pending", action="store_true", help="Only pending requests.")
+    pl.set_defaults(func=cmd_list)
+
+    pv = sub.add_parser(
+        "resolve",
+        help="Record a decision made in the main chat (cancels the Telegram request).",
+    )
+    pv.add_argument("id")
+    pv.add_argument("decision", choices=["approve", "reject"])
+    pv.add_argument("--source", default="main-chat", help="Where the decision was made.")
+    pv.set_defaults(func=cmd_resolve)
+
+    args = p.parse_args(argv)
+    try:
+        return args.func(args)
+    except Exception as e:
+        log(f"error: {redact(e)}")
+        print(json.dumps({"ok": False, "error": redact(str(e))}))
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

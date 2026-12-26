@@ -1,0 +1,119 @@
+#!/usr/bin/env python3
+"""CIOS DShield export — convert ufw blocked-packet lines to DShield format.
+
+DShield (SANS Internet Storm Center) collects firewall logs to track global
+attack trends. Submission is by email to reports@dshield.org, at least once
+a day, no more than once an hour. This script ONLY builds the export file —
+it never sends email and never submits anything.
+
+DShield format (tab-delimited, one record per line):
+  Date (YYYY-MM-DD HH:MM:SS TZ)  UserID  Count  SrcIP  SrcPort  DstIP
+  DstPort  Protocol  Flags
+e.g.  2002-01-24 23:10:05 -05:00<TAB>12345<TAB>1<TAB>204.1.2.3<TAB>4312
+      <TAB>24.5.6.7<TAB>27374<TAB>TCP<TAB>SYN
+
+Usage:
+  cios-dshield-export --userid <ID> [--out PATH] [--since-days N]
+  cios-dshield-export --userid 12345 --out /tmp/dshield-test.txt   (format check)
+
+The UserID comes from a free DShield account (https://isc.sans.edu — sign up
+with an email + name; the UserID is emailed to you). Do NOT submit with a
+placeholder UserID. The script reads /var/log/ufw.log incrementally
+(byte-offset watermark in the state file) so re-runs never re-export lines.
+Private source IPs (10/8, 172.16/12, 192.168/16) are skipped — DShield
+rejects them. Only attacker IPs + packet metadata are exported, never the
+user's private data.
+
+Submission (manual, only after Adam registers and approves):
+  mail -s "FORMAT DSHIELD USERID <ID> TZ +00:00 [cios-dshield-export 1.0]" \\
+       reports@dshield.org < /root/cios/out/security/dshield-export.txt
+The server is UTC, so TZ is +00:00. Do not submit duplicates.
+Added 2026-11-29 (Adam: log all attacks + report to blacklists/forums).
+"""
+import argparse
+import json
+import os
+import re
+import sys
+
+UFW_LOG = "/var/log/ufw.log"
+STATE_FILE = "/root/cios/state/dshield-export.json"
+DEFAULT_OUT = "/root/cios/out/security/dshield-export.txt"
+
+RE_UFW = re.compile(
+    r"^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2}:\d{2})(?:\.\d+)?([+-]\d{2}:\d{2}).*"
+    r"\[UFW BLOCK\].*SRC=(\d+\.\d+\.\d+\.\d+).*DST=(\d+\.\d+\.\d+\.\d+).*"
+    r"PROTO=(\w+).*SPT=(\d+).*DPT=(\d+)(.*)$")
+
+
+def is_private(ip):
+    parts = [int(x) for x in ip.split(".")]
+    if parts[0] == 10:
+        return True
+    if parts[0] == 172 and 16 <= parts[1] <= 31:
+        return True
+    if parts[0] == 192 and parts[1] == 168:
+        return True
+    if parts[0] == 127:
+        return True
+    return False
+
+
+def main():
+    ap = argparse.ArgumentParser(description="Export ufw blocks in DShield format")
+    ap.add_argument("--userid", required=True, help="DShield UserID (from isc.sans.edu)")
+    ap.add_argument("--out", default=DEFAULT_OUT, help="output file (appended)")
+    args = ap.parse_args()
+
+    try:
+        state = json.load(open(STATE_FILE))
+    except Exception:
+        state = {"offset": 0}
+    offset = state.get("offset", 0)
+    try:
+        size = os.path.getsize(UFW_LOG)
+    except OSError:
+        print(f"cios-dshield-export: {UFW_LOG} not found", file=sys.stderr)
+        return 1
+    if offset is None or offset > size:
+        offset = 0
+    with open(UFW_LOG, "rb") as f:
+        f.seek(offset)
+        data = f.read()
+    lines = data.decode("utf-8", "replace").splitlines()
+
+    out_lines = []
+    skipped_private = 0
+    for line in lines:
+        m = RE_UFW.match(line)
+        if not m:
+            continue
+        date, time, tz, src, dst, proto, spt, dpt, rest = m.groups()
+        if is_private(src):
+            skipped_private += 1
+            continue
+        # Flags: SYN if present, else blank (DShield flags field is optional).
+        flags = "SYN" if " SYN " in rest or rest.rstrip().endswith(" SYN") else ""
+        # DShield date: "YYYY-MM-DD HH:MM:SS TZ"
+        dshield_date = f"{date} {time} {tz}"
+        out_lines.append("\t".join([
+            dshield_date, str(args.userid), "1",
+            src, spt, dst, dpt, proto, flags,
+        ]))
+
+    if out_lines:
+        os.makedirs(os.path.dirname(args.out), exist_ok=True)
+        with open(args.out, "a") as f:
+            for ln in out_lines:
+                f.write(ln + "\n")
+    state["offset"] = size
+    tmp = STATE_FILE + ".tmp"
+    json.dump(state, open(tmp, "w"), indent=2, sort_keys=True)
+    os.replace(tmp, STATE_FILE)
+    print(f"cios-dshield-export: {len(out_lines)} records -> {args.out} "
+          f"({skipped_private} private-src skipped, userid={args.userid})")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

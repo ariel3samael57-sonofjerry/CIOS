@@ -1,0 +1,6 @@
+[Unit]
+Description=CIOS gov-ban hit telemetry aggregation
+After=cios-govban.service
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 /root/cios/security/ban_telemetry.py

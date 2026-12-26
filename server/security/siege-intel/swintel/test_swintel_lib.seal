@@ -1,0 +1,24 @@
+use "swintel_lib.seal";
+
+fn main() -> Unit {
+    assert_eq(identify_ja3("7c1e207beb00684bbbe144f1b0abe1d5"), "zgrab2|high");
+    assert_eq(identify_ja3("9460af62ae0af667130bf0d36514f084"), "zcrypto-tls-prober|high");
+    assert_eq(identify_ja3("2196848d251b217de8b2c037e356c11d"), "go-tls-scanner|medium");
+    assert_eq(identify_ja3("9c105babeafc8d21b90c57a651519996"), "unknown|unknown");
+    assert_eq(identify_ua("Mozilla/5.0 zgrab/0.x"), "zgrab2|high");
+    assert_eq(identify_ua("Hello from Palo Alto Networks, find out more"), "cortex-xpanse|high");
+    assert_eq(identify_ua("curl/7.29.0"), "curl-legacy-ua|medium");
+    assert_eq(identify_proto("rdp-x224"), "rdp-scanner|high");
+    assert_eq(identify_proto("telnet-iac-do-echo"), "mirai-telnet-prober|high");
+    assert_eq(identify_path("/@fs/etc/passwd?raw??"), "vite-fs-exploit-prober|high");
+    assert_eq(identify_path("/.git/config"), "git-config-prober|high");
+    assert_eq(identify_org("o320.scanner.modat.io."), "modat|high");
+    assert_eq(identify_org("AS36352 AS-COLOCROSSING - HostPapa, US"), "colocrossing-hosting|low");
+    assert_eq(ssh_dict_class(12, 30), "ssh-dictionary-bruteforce|high");
+    assert_eq(combine("zgrab2", "zgrab2", ""), "zgrab2|high");
+    assert_eq(combine("zgrab2", "chrome-ua", ""), "zgrab2|medium");
+    assert_eq(combine("", "", "modat"), "modat|medium");
+    assert_eq(coverage_permille(19, 23), 826);
+    assert_eq(coverage_permille(0, 0), 0);
+    print("swintel_lib tests: all passed");
+}

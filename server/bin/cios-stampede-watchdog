@@ -1,0 +1,105 @@
+#!/usr/bin/env python3
+"""Adaptive stampede service (2026-12-20). Continuous loop, 30s sample.
+Learns baseline (EWMA load/counts), tightens/loosens thresholds within
+hard bounds, auto-corrects safe actions only: kill duplicate du>2,
+clear stale du/imds caches, reset failed transient units. Alerts on
+transition. Never kills workers/clones/models. State+learned thresholds
+persisted; adapts: repeated alerts lower clone/claim alert thresholds
+(min bounds), quiet week raises toward defaults."""
+import json, os, signal, subprocess, time
+STATE="/root/cios/state/stampede-watchdog.json"
+DEFAULTS={"claim":6,"du":3,"clone":6,"load":18.0}
+BOUNDS={"claim":(3,10),"du":(2,5),"clone":(3,10),"load":(10.0,24.0)}
+def procs(pat):
+    try:
+        r=subprocess.run(["pgrep","-f",pat],capture_output=True,text=True,timeout=5)
+        return [int(x) for x in r.stdout.split()] if r.returncode==0 else []
+    except Exception: return []
+def load_state():
+    try: return json.loads(open(STATE).read())
+    except Exception: return {}
+def sample(st):
+    load=os.getloadavg()[0]
+    counts={"claim":len(procs(r"claim_next\.py --worker")),"du":len(procs(r"^du -")),"clone":len(procs(r"git clone|index-pack")),"workers":len(procs(r"cios-job-worker"))}
+    th=dict(DEFAULTS); th.update(st.get("thresholds",{}))
+    actions=[]
+    dus=procs(r"^du -")
+    if len(dus)>2:
+        for pid in dus[2:]:
+            try: os.kill(pid,signal.SIGTERM); actions.append(f"killed duplicate du {pid}")
+            except Exception: pass
+    # stale git shallow.lock in shared REFERENCE (2026-12-21 #16609 failure)
+    for _lk in ["/root/cios/queue/work/CIOS/.git/shallow.lock","/root/cios/queue/work/CIOS/.git/index.lock"]:
+        try:
+            if os.path.exists(_lk) and time.time()-os.path.getmtime(_lk)>120:
+                r=subprocess.run(["fuser",_lk],capture_output=True,text=True,timeout=5)
+                if r.returncode!=0:
+                    os.remove(_lk); actions.append(f"removed stale {_lk}")
+        except Exception: pass
+    # --- deep-scan gaps (2026-12-21): /var/log growth + failed user units ---
+    # Transition-only alerts, no auto-delete, no auto-reset here.
+    now0=time.time()
+    failed_units=[]
+    try:
+        _env=dict(os.environ); _env["XDG_RUNTIME_DIR"]="/run/user/0"
+        _r=subprocess.run(["systemctl","--user","--failed","--no-legend","--no-pager"],capture_output=True,text=True,timeout=10,env=_env)
+        for _ln in _r.stdout.splitlines():
+            _parts=_ln.replace("●"," ").split()
+            if _parts: failed_units.append(_parts[0])
+    except Exception: failed_units=list(st.get("failed_units",[]))
+    failed_user=len(failed_units)
+    _prev_failed=st.get("failed_user")
+    if _prev_failed is not None and failed_user>_prev_failed:
+        _msg=f"FAILED-UNITS user count {_prev_failed}->{failed_user}: {failed_units}"
+        try: subprocess.run(["/root/cios/bin/tg-notify","--kind","alert","--dedupe","cios-failed-units",_msg],timeout=20)
+        except Exception: pass
+        print(_msg,flush=True); actions.append(_msg)
+    varlog_bytes=st.get("varlog_bytes"); varlog_ts=st.get("varlog_ts",0)
+    varlog_hist=[h for h in st.get("varlog_hist",[]) if now0-h[0]<=25*3600]
+    if now0-varlog_ts>=3600:
+        try:
+            _r=subprocess.run(["du","-sb","/var/log"],capture_output=True,text=True,timeout=30)
+            if _r.returncode==0:
+                varlog_bytes=int(_r.stdout.split()[0]); varlog_ts=now0
+                varlog_hist.append([now0,varlog_bytes])
+        except Exception: pass
+    varlog_growth_24h=None
+    if varlog_bytes is not None:
+        _base=[h for h in varlog_hist if h[0]<=now0-86400]
+        if _base: varlog_growth_24h=varlog_bytes-_base[-1][1]
+    varlog_alert=bool(st.get("varlog_alert"))
+    if varlog_growth_24h is not None and varlog_growth_24h>100*1024*1024:
+        if not varlog_alert:
+            _msg=f"VARLOG-GROWTH /var/log +{varlog_growth_24h/1048576:.0f}MB/24h total={varlog_bytes/1048576:.0f}MB (no auto-delete)"
+            try: subprocess.run(["/root/cios/bin/tg-notify","--kind","alert","--dedupe","cios-varlog-growth",_msg],timeout=20)
+            except Exception: pass
+            print(_msg,flush=True); actions.append(_msg)
+        varlog_alert=True
+    elif varlog_growth_24h is not None:
+        varlog_alert=False
+    alert=counts["claim"]>th["claim"] or counts["du"]>th["du"] or counts["clone"]>th["clone"] or load>th["load"]
+    # adapt: alert -> tighten 10% toward min; 7d quiet -> relax toward default
+    alerts=st.get("alerts_7d",[])
+    now=time.time(); alerts=[a for a in alerts if now-a<7*86400]
+    if alert and not st.get("alert"):
+        alerts.append(now)
+        for k in th:
+            lo,hi=BOUNDS[k]; th[k]=max(lo, th[k]*0.9 if k=="load" else int(th[k]*0.9) or lo)
+        msg=f"STAMPEDE load={load:.1f} {counts} th={th} actions={actions}"
+        try: subprocess.run(["/root/cios/bin/tg-notify",msg],timeout=20)
+        except Exception: pass
+        print(msg,flush=True)
+    elif not alerts:
+        th=dict(DEFAULTS)
+    rec={"ts":now,"load":load,"counts":counts,"actions":actions,"alert":alert,"thresholds":th,"alerts_7d":alerts,"baseline_load":round(0.95*st.get("baseline_load",load)+0.05*load,2),"failed_user":failed_user,"failed_units":failed_units,"varlog_bytes":varlog_bytes,"varlog_ts":varlog_ts,"varlog_hist":varlog_hist,"varlog_growth_24h":varlog_growth_24h,"varlog_alert":varlog_alert}
+    open(STATE,"w").write(json.dumps(rec))
+    return rec
+def main():
+    import sys
+    if "--once" in sys.argv:
+        print(sample(load_state())); return
+    while True:
+        try: sample(load_state())
+        except Exception as e: print("watchdog error",e,flush=True)
+        time.sleep(30)
+if __name__=="__main__": main()

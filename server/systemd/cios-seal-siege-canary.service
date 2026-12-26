@@ -1,0 +1,10 @@
+[Unit]
+Description=SEAL SIEGE defensive canary shadow/propose-only executed=false
+After=network.target
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 /root/cios/security/siege/canary/canary.py
+Environment=DETECT_NOBAN=1
+CPUQuota=50%
+MemoryMax=512M
+Nice=10

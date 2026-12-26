@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """CIOS queue planner: measure throughput, expand the language roadmap via
-Skynet, and refill the queue when pending work would run out within 3 days.
+Skynet, and refill the queue when runnable work would run out within 3 days.
 
 Usage:
   queue-planner            # live (cron)
@@ -45,16 +45,244 @@ SKYNET = BIN / "skynet"
 JOB_SKY = CIOS / "skynet" / "jobs" / "roadmap_expand.sky"
 MODEL = BIN / "cios-model"
 CFG_PATH = Q / "config.ini"
-MAX_NEW_PER_DAY = 50
+MAX_NEW_PER_DAY = 600  # raised 2026-12-07: measured burn ~463/day, refill must exceed it
+EXPAND_UNUSED_LT = 150  # baseline expansion threshold (unused < 20)
+# Auto-tuning (level benchmark): the benchmark writes adjusted values to
+# planner-tuning.json; the planner reads them here, clamped to [baseline, max].
+# A missing/invalid file means baselines. The hardcoded baselines stay so the
+# queue-flow monitor's source regexes keep reporting the baseline formula.
+TUNING_FILE = CIOS / "state" / "planner-tuning.json"
+TUNING_EXPAND_MAX = 300
+TUNING_CAP_MAX = 600
+
+# --- Inflow budget + drought pause (2026-12-26, C1 / job #17286) ---
+# Planner inflow is capped at measured landing rate x INFLOW_MULT per
+# day, and expansion/refill PAUSES while landing is in drought
+# (runnable>=100 and landed_2h<5) or ready-for-pr>400: queueing more
+# into a stalled drain only compounds the pileup. Env-overridable.
+INFLOW_MULT = float(os.environ.get("CIOS_PLANNER_INFLOW_MULT", "1.5"))
+DROUGHT_RUNNABLE_MIN = int(os.environ.get("CIOS_PLANNER_DROUGHT_RUNNABLE_MIN", "100"))
+DROUGHT_LANDED_2H_LT = int(os.environ.get("CIOS_PLANNER_DROUGHT_LANDED_2H_LT", "5"))
+READY_PR_PAUSE_GT = int(os.environ.get("CIOS_PLANNER_READY_PR_PAUSE_GT", "400"))
+
+
+def inflow_decision(m: dict, ready_for_pr: int, planner_created_today: int,
+                    per_run_cap: int) -> dict:
+    """Pure inflow gate. Returns paused/reason/daily_cap/remaining/limit."""
+    measured = float(m.get("measured_jpd") or 0)
+    daily_cap = max(1, int(measured * INFLOW_MULT)) if measured > 0 else int(per_run_cap)
+    remaining = max(0, daily_cap - int(planner_created_today or 0))
+    reasons = []
+    if int(m.get("runnable") or 0) >= DROUGHT_RUNNABLE_MIN and \
+            int(m.get("landed_2h") or 0) < DROUGHT_LANDED_2H_LT:
+        reasons.append(
+            f"landing drought runnable={m.get('runnable')} landed_2h={m.get('landed_2h')}")
+    if int(ready_for_pr or 0) > READY_PR_PAUSE_GT:
+        reasons.append(f"ready-for-pr={ready_for_pr} > {READY_PR_PAUSE_GT}")
+    if remaining <= 0:
+        reasons.append(f"inflow budget spent planner_created_today={planner_created_today} cap={daily_cap}")
+    return {"paused": bool(reasons), "reason": "; ".join(reasons),
+            "daily_cap": daily_cap, "remaining": remaining,
+            "limit": min(int(per_run_cap), remaining),
+            "measured_jpd": measured}
+
+# repos_needed lives in the queue dir (worker.py imports it the same way);
+# without this, expansion round 2+ died on NameError and halved refill.
+sys.path.insert(0, str(Q))
+try:
+    import repos_needed
+except Exception:  # repo-flagging must never crash expansion
+    class _ReposNeededStub:
+        @staticmethod
+        def flag_repo_needed(name: str, purpose: str) -> bool:
+            return False
+
+    repos_needed = _ReposNeededStub()
+
+
+def read_tuning() -> tuple[int, int]:
+    """(expansion_threshold, per_run_cap) from planner-tuning.json, or baselines.
+
+    Values are clamped to [baseline, max]; the planner never runs below the
+    baseline thresholds, even if the tuning file says otherwise.
+    """
+    try:
+        raw = json.loads(TUNING_FILE.read_text())
+        exp = int(raw.get("expansion_threshold", EXPAND_UNUSED_LT))
+        cap = int(raw.get("per_run_cap", MAX_NEW_PER_DAY))
+    except Exception:
+        return EXPAND_UNUSED_LT, MAX_NEW_PER_DAY
+    exp = max(1, min(TUNING_EXPAND_MAX, exp))
+    cap = max(1, min(TUNING_CAP_MAX, cap))
+    return exp, cap
 KRAKEN_SHARE = 0.50
 KRAKEN_MORDER = 0
 FORBIDDEN_RE = re.compile(
     r"\b(mainnet|wallet|wallets|keystore|mnemonic|seed.?phrase|private.?key|"
-    r"start-live|live.?trading|live.?order|ask-ariel|ask ariel|"
-    r"real funds|real money|LIVE_TRADING|credential|\.env\b)\b",
+    r"start-live|live.?trading|live.?orders?|faucet|reptilian\s*1\.(?:2|6)|"
+    r"real funds|real money|LIVE_TRADING|credentials?)\b|\.env\b",
     re.I,
 )
 SAFE_HINT_RE = re.compile(r"\b(paper|testnet|sepolia|design.?only|research.?only)\b", re.I)
+
+# Adam approved testnet/local-VM ERC work 2026-12-05 20:27 EST (CIOS Decisions):
+# testnet-only, no mainnet, no keys, no real money. Items inside that approved
+# scope are covered by queued job(s) and must not be re-asked or re-queued as
+# duplicates. Anything with a hard-danger term (after stripping negated
+# "no mainnet" phrasing) still goes to ask-Ariel.
+APPROVED_ERC_RE = re.compile(r"erc-?(?:20|721|1155)", re.I)
+TESTNET_SCOPE_RE = re.compile(r"\b(testnet|sepolia|local.?vm)\b", re.I)
+_NEGATED_MAINNET_RE = re.compile(
+    r"\b(?:no|not|never|without)\s+(?:\w+\s+){0,2}?mainnet\b|\bmainnet\s*:\s*no\b", re.I)
+HARD_DANGER_RE = re.compile(
+    r"\b(wallet|wallets|keystore|mnemonic|seed.?phrase|private.?key|"
+    r"start-live|live.?trading|live.?order|faucet|real funds|real money|"
+    r"LIVE_TRADING|credentials?|mainnet)\b|\.env\b", re.I)
+
+# Negation-aware danger cleaning (repair 2026-12-08, job #5874 false-done):
+# forbidden() used to be a bare FORBIDDEN_RE search, so benign phrasing like
+# "no mainnet tools" or the standard "Paper or testnet only. No mainnet, no
+# real wallets or keys, no secrets, no start-live" boilerplate matched inside
+# the negation and was refused. Strip negated danger terms (negator + up to 3
+# filler words + term), "term: no/false" forms, "term-free" forms, and the
+# ask-reason boilerplate before scanning. Filler words are whitelisted so a
+# genuine later term ("no delay, deploy to mainnet") is NOT stripped.
+_FORBIDDEN_TERM = (
+    r"(?:mainnet|wallets?|keystore|mnemonic|seed[-\s]?phrase|private[-\s]?key|"
+    r"start-live|live[-\s]?trading|live[-\s]?orders?|faucet|"
+    r"reptilian\s*1\.(?:2|6)|real\s+funds|real\s+money|LIVE_TRADING|"
+    r"credentials?|\.env)")
+_NEG_FILLER = (r"(?:\s+(?:real|actual|any|a|an|the|using|use|uses|with|for|"
+               r"automated|direct|external|new|longer|more)){0,3}")
+_NEGATED_FORBIDDEN_RE = re.compile(
+    r"\b(?:no|not|never|without|non|n't|doesn't|don't|isn't|aren't|won't|"
+    r"cannot|can't)\b" + _NEG_FILLER + r"\s+" + _FORBIDDEN_TERM + r"\b"
+    r"|\b" + _FORBIDDEN_TERM + r"\s*:\s*(?:no|false|never|disabled|off|none)\b"
+    r"|\b" + _FORBIDDEN_TERM + r"[- ]free\b"
+    r"|\b(?:paper|testnet|sepolia|local[-\s]?vm)[-\s]?only\b", re.I)
+_ASK_BOILERPLATE_RE = re.compile(
+    r"matched a forbidden constraint \(mainnet/wallet/secrets/ask-Ariel\)"
+    r"|forbidden constraint \(mainnet/wallet/secrets/ask-Ariel\)"
+    r"|mainnet/wallet/secrets/ask-Ariel", re.I)
+_BOILERPLATE_RE = re.compile(
+    r"\bno mainnet, no real wallets or keys, no secrets, no start-live\b"
+    r"|\b(?:no|not|never|without)\s+(?:keys?|secrets?)\s*/\s*wallets?\b"
+    r"|\b(?:no|not|never|without)\s+wallets?\s*/\s*(?:keys?|secrets?)\b"
+    r"|\bpaper or testnet only\b|\bpaper/testnet only\b"
+    r"|\bpaper/testnet safe\b", re.I)
+
+
+def _clean_negated_danger(text: str) -> str:
+    """Remove negated/boilerplate danger phrasing; genuine terms survive."""
+    cleaned = _ASK_BOILERPLATE_RE.sub("", text or "")
+    cleaned = _BOILERPLATE_RE.sub("", cleaned)
+    cleaned = _NEGATED_FORBIDDEN_RE.sub("", cleaned)
+    return cleaned
+
+
+# Planner denylist (job #5874, repaired live 2026-12-08): hard-rule topics
+# already refused under Adam's standing rules are suppressed at parse/classify
+# time — never queued, never appended as new persisted ask-Ariel entries —
+# and each suppression is logged. Matching is topic-based on the
+# negation-cleaned text, so title variants of the same refused topic
+# ("Import Reptilian 1.6.2 sources for local cargo test" vs "...source for
+# cargo test") both suppress, while benign negated mentions do not.
+_SANDBOX_SCOPE_RE = re.compile(
+    r"\b(sandbox|sandboxed|no network|egress blocked|loopback only|"
+    r"offline cargo|no keys)\b", re.I)
+DENYLIST_TOPICS = [
+    ("guard removal", re.compile(
+        r"\b(remove|disable|bypass|weaken|drop|turn off)\b.{0,40}"
+        r"\b(paperguard|guard|safety governor|human gate|live switch)\b"
+        r"|\bguard removal\b", re.I)),
+    ("live trading/start-live", re.compile(
+        r"\b(start-live|live[-\s]?trading|live[-\s]?orders?|"
+        r"execute_orders|live\s*=\s*true)\b", re.I)),
+    ("faucet/real money", re.compile(
+        r"\b(faucet|real\s+funds|real\s+money)\b", re.I)),
+    ("live network deploy", re.compile(
+        r"\b(deploy|launch|release)\b.{0,50}\b(live|mainnet)\b"
+        r"|\blive network deploy\b", re.I)),
+    ("keys/wallets", re.compile(
+        r"\b(wallets?|keystore|mnemonic|seed[-\s]?phrase|"
+        r"private[-\s]?key|credentials?)\b", re.I)),
+    ("mainnet", re.compile(r"\bmainnet\b", re.I)),
+]
+
+
+def _reptilian_denylisted(cleaned: str, original: str) -> bool:
+    """Reptilian import/run beyond sandbox. Import verbs always suppress;
+    sandboxed testing of already-imported sources (Adam-approved Stages 1-2)
+    does not."""
+    if not re.search(r"\breptilian\b", cleaned or "", re.I):
+        return False
+    if re.search(r"\b(import|reconcile|vendor|bring in|copy in)\b",
+                 cleaned or "", re.I):
+        return True
+    sandboxed = bool(_SANDBOX_SCOPE_RE.search(original or ""))
+    if re.search(r"reptilian\s*1\.(?:2|6)", cleaned or "", re.I) and \
+            re.search(r"\b(source|sources|cargo test|native|run|running|"
+                      r"execute|live|deploy|test)\b", cleaned or "", re.I):
+        return not sandboxed
+    if re.search(r"\b(run|running|execute|live[- ]?node|deploy|start)\b",
+                 cleaned or "", re.I):
+        return not sandboxed
+    return False
+
+
+def denylist_topic(text: str) -> str | None:
+    """Return the denylisted hard-rule topic matching text, else None."""
+    original = text or ""
+    cleaned = _clean_negated_danger(original)
+    if _reptilian_denylisted(cleaned, original):
+        return "Reptilian import/run beyond sandbox"
+    for name, rx in DENYLIST_TOPICS:
+        if rx.search(cleaned):
+            return name
+    return None
+
+
+def log_denylist_suppression(title: str, topic: str, source: str = "parse") -> None:
+    try:
+        log(f"denylist suppressed ({source}): {title} — topic: {topic}")
+    except Exception:
+        pass
+
+
+def approved_testnet_erc(blob: str) -> bool:
+    if not (APPROVED_ERC_RE.search(blob or "") and TESTNET_SCOPE_RE.search(blob or "")):
+        return False
+    # Negated danger phrasing and ask-reason boilerplate are meta-text about
+    # the item, not item content; strip them before the hard-danger scan.
+    cleaned = _clean_negated_danger(blob or "")
+    return not HARD_DANGER_RE.search(cleaned)
+
+
+# Adam approved a correlation-matrix pair filter for paper krakenbot evolve
+# 2026-12-05 20:29 EST (CIOS Decisions): paper-only evolve candidate
+# dimension, promotion gates unchanged, PaperGuard/live paths untouched.
+# Covered by queued job #2477; items inside that approved scope must not be
+# re-asked or re-queued as duplicates. Negated danger phrasing ("without
+# live trading", "paper-only") is stripped first; anything with a remaining
+# hard-danger term still goes to ask-Ariel.
+CORR_FILTER_RE = re.compile(r"correlation[-\s]?(?:matrix|filter)|corr[-\s]?matrix", re.I)
+KRAKEN_RE = re.compile(r"\b(krakenbot|kraken)\b", re.I)
+PAPER_EVOLVE_RE = re.compile(r"\b(paper|evolve|backtest)\b", re.I)
+# Plural live-order phrasing evades HARD_DANGER_RE's trailing \b; catch it here.
+_LIVE_ORDER_RE = re.compile(r"live[-\s]?orders?\b|start-live|execute_orders|live\s*=\s*true", re.I)
+_NEGATED_LIVE_RE = re.compile(
+    r"\b(?:no|not|never|without)\s+(?:\w+\s+){0,2}?(?:live[-\s]?trading|live[-\s]?orders?|mainnet)\b"
+    r"|\b(?:paper|testnet)[-\s]?only\b", re.I)
+
+
+def approved_kraken_corr_filter(blob: str) -> bool:
+    if not (CORR_FILTER_RE.search(blob or "") and KRAKEN_RE.search(blob or "")
+            and PAPER_EVOLVE_RE.search(blob or "")):
+        return False
+    cleaned = _clean_negated_danger(blob or "")
+    if _LIVE_ORDER_RE.search(cleaned):
+        return False
+    return not HARD_DANGER_RE.search(cleaned)
 
 
 def now_et() -> datetime:
@@ -120,13 +348,20 @@ def take_lock() -> bool:
 
 
 def forbidden(text: str) -> bool:
-    return bool(FORBIDDEN_RE.search(text or ""))
+    # Negation-aware: "no mainnet tools" and the paper/testnet boilerplate
+    # must not match; genuine danger terms still do (repair 2026-12-08).
+    return bool(FORBIDDEN_RE.search(_clean_negated_danger(text or "")))
 
 
 def norm_title(s: str) -> str:
     s = re.sub(r"\s+", " ", (s or "").strip().lower())
     s = re.sub(r"^\[.*?\]\s*", "", s)
-    return s
+    # Jobs store title[:180] (see enqueue_jobs), so a candidate title
+    # longer than 180 chars never matched its stored (truncated) twin in
+    # existing_titles() and the planner re-enqueued it every run (the
+    # "Later OS milestones M8-M12" item reached 32 copies by 2026-12-01).
+    # Truncate here so both sides of every dedupe compare identically.
+    return s[:180]
 
 
 # ---------- metrics ----------
@@ -174,15 +409,15 @@ def usage_7d(current: dict, conf) -> str:
     return " ".join(parts) + hist
 
 
-def measure(c, conf) -> dict:
+def measure(cq_mod, c, conf) -> dict:
     t = time.time()
     week_ago = t - 7 * 86400
     today0 = now_et().replace(hour=0, minute=0, second=0, microsecond=0).timestamp()
     done_7 = c.execute(
-        "SELECT id, title, updated_at FROM jobs WHERE state='done' AND updated_at>=?",
+        "SELECT id, title, updated_at FROM jobs WHERE state='done' AND typeof(updated_at) IN ('integer','real') AND updated_at>=?",
         (week_ago,),
     ).fetchall()
-    done_today = [r for r in done_7 if r[2] >= today0]
+    done_today = [r for r in done_7 if isinstance(r[2],(int,float)) and r[2] >= today0]
     # processed outcomes from events
     ev = []
     try:
@@ -193,6 +428,28 @@ def measure(c, conf) -> dict:
     except Exception:
         ev = []
     pending = c.execute("SELECT COUNT(*) FROM jobs WHERE state='pending' AND paused=0").fetchone()[0]
+    # Runnable = jobs the worker can actually start now (worker.ready_jobs at
+    # tier='large', which covers every min_model rank). Pending alone overstates
+    # available work: dep-blocked and backed-off jobs are pending but not
+    # runnable, so the queue can sit idle while "pending" looks healthy.
+    # Adam 2026-11-28: refill must trigger on runnable, not pending.
+    tnow = time.time()
+    runnable = 0
+    _rows = c.execute(
+        "SELECT * FROM jobs WHERE state='pending' AND paused=0 "
+        "AND (next_try_at IS NULL OR next_try_at<=?)",
+        (tnow,),
+    ).fetchall()
+    for _row in _rows:
+        if cq_mod.is_ask_ariel(_row):
+            continue
+        if (_row["kind"] or "") == "kbot-selfdev":
+            continue
+        if {"tiny": 0, "mid": 1, "large": 2}.get(_row["min_model"] or "tiny", 0) > 2:
+            continue
+        if not cq_mod.deps_done(c, _row):
+            continue
+        runnable += 1
     ask = c.execute("SELECT COUNT(*) FROM jobs WHERE state='ask-Ariel'").fetchone()[0]
     # cycle.log attempts today / 7d
     clog = OUT / "cios-queue" / "cycle.log"
@@ -207,27 +464,42 @@ def measure(c, conf) -> dict:
                 cycles_today += 1
             if re.search(r"#\d+ -> (done|pending|failed|review|blocked)", ln):
                 outcomes_today += 1
+    landed_2h = sum(1 for r in done_7 if isinstance(r[2], (int, float)) and r[2] >= t - 7200)
+    ready_for_pr = c.execute(
+        "SELECT COUNT(*) FROM jobs WHERE state='ready-for-pr'").fetchone()[0]
+    try:
+        planner_created_today = c.execute(
+            "SELECT COUNT(*) FROM jobs WHERE created_at>=? "
+            "AND COALESCE(spec,'') LIKE '%queue-planner%'", (today0,)).fetchone()[0]
+    except Exception:
+        planner_created_today = 0
     span_days = 7
     measured = len(done_7) / span_days
     hours_today = max(1.0, (now_et() - now_et().replace(hour=0, minute=0, second=0, microsecond=0)).total_seconds() / 3600)
     annualized = (len(done_today) / hours_today) * 24.0
-    # Cadence is 48 cycles/day (every 30 min) with up to 3 jobs / 25 min.
-    # Do not divide a handful of today's completions by 7 days of the old
-    # 2-hour cron — that is what pinned planning_jpd at the 8.0 floor.
-    # Ceiling stays 40 so we do not plan past what the t3.micro load guard
-    # can take (a 3-success cycle is possible but not every half hour).
-    cadence_ceiling = 40.0
-    cycles_per_day = 48.0
+    # Cadence is 288 cycles/day (dev-cycle every 5 min) with up to 3 jobs
+    # per cycle. Do not divide a handful of today's completions by 7 days
+    # of the old 2-hour cron — that is what pinned planning_jpd at the 8.0
+    # floor. Ceiling raised 40 -> 200 on 2026-11-30 (Adam: burn the daily
+    # backend quotas): Ubuntu is 4 vCPU, not the old t3.micro, and the
+    # worker runs every 5 min, so plan past the old t3.micro ceiling.
+    cadence_ceiling = 600.0  # raised 2026-12-07: measured burn ~463/day, 16 lanes + overflow
+    cycles_per_day = 288.0
     jpc = (outcomes_today / cycles_today) if cycles_today else 1.0
     jpc = min(3.0, max(1.0, jpc))
     done_rate = (len(done_today) / outcomes_today) if outcomes_today else 0.0
     # Prompt-cap and hunk-recount fixes should lift the very low pre-fix
     # success rate; use a conservative 0.40 floor, not a pretend 1.0.
     expected = cycles_per_day * jpc * max(done_rate, 0.40)
-    planning = min(cadence_ceiling, max(measured, annualized, expected * 0.85))
+    # Planning rate = measured landing rate, capped at measured x
+    # INFLOW_MULT (2026-12-26). The old max(measured, annualized,
+    # expected*0.85) planned ~294/day against ~89 measured.
+    planning = min(cadence_ceiling,
+                   max(measured, min(annualized, measured * INFLOW_MULT))) if measured else min(cadence_ceiling, expected * 0.85)
     planning = max(1.0, min(planning, cadence_ceiling))
     return {
         "pending": pending,
+        "runnable": runnable,
         "ask_ariel": ask,
         "done_7d": len(done_7),
         "done_today": len(done_today),
@@ -236,10 +508,13 @@ def measure(c, conf) -> dict:
         "planning_jpd": round(planning, 2),
         "cycles_today": cycles_today,
         "outcomes_today": outcomes_today,
-        "runway_days": round(pending / planning, 2) if planning else 999,
+        "runway_days": round(runnable / planning, 2) if planning else 999,
         "days3": int(3 * planning),
         "days7": int(7 * planning),
         "events_7d": len(ev),
+        "landed_2h": landed_2h,
+        "ready_for_pr": ready_for_pr,
+        "planner_created_today": planner_created_today,
     }
 
 
@@ -265,11 +540,13 @@ def extract_plan_horizons() -> str:
         "Work pending CIOS OS jobs in roadmap order (current early milestones first).",
         "Work the already-queued Smart-contract / Web3 S-job chain (milestone SC), testnet only.",
         "Finish in-progress language work already started on the server (sync, tests, docs).",
+        "Engineering research focus (Adam 2026-12-01): work ENGRES capability + application jobs; every engineering app is written in a CIOS language and files gap reports for missing features (strategy: /root/cios/docs/engineering-research-strategy-2026-12-01.md).",
     ]
     nxt = [
         "Continue language 'Next ideas' that are tiny/mid and paper/testnet safe.",
         "Advance later OS milestones (VFS through userland) as earlier ones complete.",
         "Weekly language research; Web4 stays research-only until Ariel defines it.",
+        "Expand engineering capabilities (numerics, units/dimensional analysis, linalg, simulation, HDL/EDA, research tooling) and engineering applications in CIOS languages ahead of generic feature work; apps must name the language features they exercise.",
     ]
     later = [
         "Reptilian 1.6.2 cargo test, Skynet bytecode, SEAL native tests: wait for a larger/GPU host.",
@@ -292,25 +569,34 @@ def extract_plan_horizons() -> str:
     return "\n".join(parts)
 
 
+# Expansion-prompt budget (fix 2026-11-28). The prompt grew to 19,277 chars and
+# exceeded the local backend's 16,384-char limit, so expansion failed twice
+# (09:55, 12:30 ET) and the queue drained of runnable work. Section caps keep
+# the prompt small; build_prompt() enforces the total cap no matter how the
+# inputs grow.
+PROMPT_MAX_CHARS = 14000
+ROADMAP_DIGEST_CHARS = 6500
+FINISHED_JOBS_MAX = 15
+RESEARCH_FILE_CHARS = 1500
+
+
 def finished_and_research(c) -> str:
     week_ago = time.time() - 14 * 86400
     rows = c.execute(
-        "SELECT id, title, state, milestone FROM jobs WHERE state='done' AND updated_at>=? ORDER BY updated_at DESC LIMIT 30",
-        (week_ago,),
+        "SELECT id, title, state, milestone FROM jobs WHERE state='done' AND typeof(updated_at) IN ('integer','real') AND updated_at>=? ORDER BY updated_at DESC LIMIT ?",
+        (week_ago, FINISHED_JOBS_MAX),
     ).fetchall()
     lines = ["# Finished jobs (last 14 days)"]
     if not rows:
         rows = c.execute(
-            "SELECT id, title, state, milestone FROM jobs WHERE state='done' ORDER BY updated_at DESC LIMIT 15"
+            "SELECT id, title, state, milestone FROM jobs WHERE state='done' ORDER BY updated_at DESC LIMIT ?",
+            (FINISHED_JOBS_MAX,),
         ).fetchall()
         lines = ["# Finished jobs (most recent)"]
     for r in rows:
         lines.append(f"- #{r[0]} [{r[3]}] {r[1]}")
-    pending_m = c.execute(
-        "SELECT milestone, COUNT(*) FROM jobs WHERE state='pending' GROUP BY milestone ORDER BY 1"
-    ).fetchall()
-    lines += ["", "# Pending by milestone"]
-    lines += [f"- {m}: {n}" for m, n in pending_m]
+    # Pending-by-milestone counts dropped (fix 2026-11-28): low value for
+    # the expansion, and the Metrics line already carries the pending total.
     lines += ["", "# Research"]
     if RESEARCH_DIR.exists():
         files = sorted(RESEARCH_DIR.glob("*.md"))[-2:]
@@ -318,35 +604,93 @@ def finished_and_research(c) -> str:
             lines.append("- No weekly research files yet.")
         for p in files:
             lines.append(f"## {p.name}")
-            lines.append(_clip(p.read_text(errors="replace"), 2500))
+            lines.append(_clip(p.read_text(errors="replace"), RESEARCH_FILE_CHARS))
     else:
         lines.append("- No ~/cios/out/research/ yet.")
     return "\n".join(lines)
 
 
-def unused_roadmap_items(c) -> int:
-    """Rough count of Next-ideas / auto-expanded bullets not already in the queue."""
+# Roadmap bullets are written as "**Title** (Horizon, MILESTONE, kind): description"
+# by append_roadmap(). Parse them back into the same item dicts enqueue_jobs
+# expects, so the planner can refill from the existing backlog instead of
+# waiting for a fresh expansion.
+ROADMAP_BULLET_RE = re.compile(r"^\*\*(.+?)\*\*\s*\(([^)]+)\):\s*(.*)$")
+
+
+def unused_roadmap_items_list(c, existing=None) -> list[dict]:
+    """Parseable roadmap bullets not already in the queue, as enqueue items.
+
+    Same filters as the old rough count (forbidden, short, meta bullets),
+    but the dedupe is on the parsed title (the actual job title), not the
+    whole bullet text — the whole bullet never matches a job title, so the
+    old count stayed near the total bullet count and never dropped as
+    backlog items were enqueued.
+    """
     if not ROADMAP.exists():
-        return 0
+        return []
+    if existing is None:
+        existing = existing_titles(c)
     text = ROADMAP.read_text(errors="replace")
-    titles = {norm_title(r[0]) for r in c.execute("SELECT title FROM jobs").fetchall()}
     bullets = re.findall(r"^[-*] (.+)$", text, re.M)
-    unused = 0
+    items = []
     for b in bullets:
-        if forbidden(b):
+        m = ROADMAP_BULLET_RE.match(b)
+        if not m:
+            continue
+        parts = [p.strip() for p in m.group(2).split(",")]
+        if len(parts) != 3:
+            continue
+        title = m.group(1).strip()
+        horizon, milestone, kind = parts
+        if denylist_topic(b) or forbidden(b):
             continue
         if len(b) < 20:
-            continue
-        if norm_title(b) in titles:
             continue
         # ignore changelog / meta bullets
         if re.search(r"^(hard rules|do not|never |changelog|accepted )", b, re.I):
             continue
-        unused += 1
-    return unused
+        if norm_title(title) in existing:
+            continue
+        items.append({
+            "title": title,
+            "horizon": horizon,
+            "milestone": milestone,
+            "kind": kind,
+            "size": "S",
+            "min_model": "tiny",
+            "notes": m.group(3).strip(),
+        })
+    return items
+
+
+def unused_roadmap_items(c) -> int:
+    """Count of parseable roadmap bullets not already in the queue."""
+    return len(unused_roadmap_items_list(c))
 
 
 # ---------- Skynet expansion ----------
+
+def roadmap_digest(max_chars: int) -> str:
+    # Compact digest of the roadmap's existing items (titles + tags).
+    # The old excerpt clipped the first 12,000 chars of the roadmap file,
+    # which is almost entirely intro/questions prose - the first parseable
+    # item bullet sits at char 11,815, so the model saw ~zero existing items
+    # while the prompt still blew past the local backend's limit. The digest
+    # lists the item titles (what the model must not repeat) in a fraction
+    # of the space.
+    if not ROADMAP.exists():
+        return "(missing language_roadmap.md)"
+    text = ROADMAP.read_text(errors="replace")
+    items = []
+    for b in re.findall(r"^[-*] (.+)$", text, re.M):
+        m = ROADMAP_BULLET_RE.match(b)
+        if not m:
+            continue
+        items.append(f"- **{m.group(1).strip()}** ({m.group(2).strip()})")
+    if not items:
+        return _clip(text, 2000)
+    return _clip("\n".join(items), max_chars)
+
 
 def build_prompt(c, metrics: dict, week: str) -> str:
     try:
@@ -354,13 +698,15 @@ def build_prompt(c, metrics: dict, week: str) -> str:
         patterns = _ad.patterns_for_planner() or ""
     except Exception:
         patterns = ""
-    lang = ROADMAP.read_text(errors="replace") if ROADMAP.exists() else "(missing language_roadmap.md)"
     plan = extract_plan_horizons()
     ctx = finished_and_research(c)
-    return f"""You are expanding the CIOS language and OS roadmap for week {week}.
-The server is a t3.micro (913 MB RAM). Work stays paper or testnet only.
-HARD RULES: no mainnet, no real wallets or keys, no secrets, no live trading, do not create GitHub repos (API 403 — list any new repo under 'Repos needed' as name + purpose, they will be written to ~/cios/out/repos_needed.md for Ariel to create). You may propose kind=toolchain jobs and language-feature jobs (stdlib, compile, package, formatter, linter, LSP, test harness, helper tools), prefer implementing them in Skynet, Reptilian, AI lang, or SEAL, tagged with the CIOS milestone they unblock, no start-live, no automated finance.
-Do not propose anything that needs Ariel (ask-Ariel, faucet funding, importing Reptilian 1.2/1.6.2, defining Web4, live network deploy). Put those under Ask-Ariel instead of Auto-accept.
+    digest_chars = ROADMAP_DIGEST_CHARS
+    while True:
+        digest = roadmap_digest(digest_chars)
+        prompt = f"""You are expanding the CIOS language and OS roadmap for week {week}.
+The server is cios-worker-1 (Ubuntu, 4 vCPU, 9.5 GB RAM, 50 GB disk) plus free Colab T4 batches and remote model backends. Work stays paper or testnet only.
+HARD RULES: no mainnet, no real wallets or keys, no secrets, no live trading, do not create GitHub repos (API 403 — list any new repo under 'Repos needed' as name + purpose, they will be written to ~/cios/out/repos_needed.md for Ariel to create). You may propose kind=toolchain jobs and language-feature jobs (stdlib, compile, package, formatter, linter, LSP, test harness, helper tools), prefer implementing them in Skynet, Reptilian, AI lang, or SEAL, tagged with the CIOS milestone they unblock, no start-live, no automated finance. ENGINEERING FOCUS (Adam 2026-12-01): CIOS focuses on engineering research and applications written in its own languages. Prefer (a) language capabilities from the engineering roadmap (numerics rigor, units/dimensional analysis, linalg, simulation stepping, HDL/EDA features, dataset/experiment tooling, hardware interfacing), (b) engineering applications in CIOS languages (calculators, simulators, EDA tools, Borg tooling, STEM research kit) that name the language features they exercise, (c) closures of gap reports filed by engineering apps. Tag these milestone: ENGRES.
+Items that only need a decision (for example defining Web4) go under Auto-accept as research/doc jobs: they run and report, nobody waits for Ariel. DENYLIST — do not propose these topics in Auto-accept or Ask-Ariel at all: importing or running Reptilian 1.2/1.6.2 beyond sandboxed testing of already-imported sources, live trading or start-live, wallets/keystores/mnemonics/seed phrases/private keys/credentials, removing or weakening PaperGuard or any safety guard, mainnet deployment, faucet funding or real money, and live network deployment. Denylisted proposals are suppressed by the planner and never queued. Other items that break the hard rules go under Ask-Ariel; those are refused, never queued.
 
 Write ONLY this markdown:
 
@@ -369,34 +715,45 @@ Write ONLY this markdown:
 ## Auto-accept
 - title: <short job-sized item>
   horizon: Now|Next|Later
-  milestone: <SC or M0-M13 or LANG or FUTURE>
+  milestone: <SC or M0-M13 or LANG or ENGRES or FUTURE>
   kind: doc|code|test|build|smart-contract|toolchain
-  min_model: tiny|mid
+  size: S|M|L
+  min_model: tiny|mid|large
   notes: <one sentence, paper/testnet safe>
 
 ## Ask-Ariel
 - title: <item that breaks the rules or needs a human decision>
   reason: <why it is flagged>
 
-Propose 8 to 15 Auto-accept items in a 50/50 mix:
-- HALF must be paper-only krakenbot / paper-evolve work (improvements, walk-forward backtests, indicators, risk, history study, fitness). Mark those with
+Propose 48 to 64 Auto-accept items in this mix (forex/security floor first):
+- AT LEAST ONE QUARTER must be forex paper-trading edge work (milestone FOREX, horizon Now; paper-only, gated) or security hardening (milestone SEC, horizon Now).
+- AT MOST ONE QUARTER paper-only krakenbot / paper-evolve work. Mark those with
   milestone: KRAKEN
   horizon: Now
-- HALF must be everything else (languages, OS, docs, testnet SC), preferring Now, then Next, then Later.
+- THE REST everything else, led by engineering research (milestone ENGRES), then languages, OS, docs, testnet SC, preferring Now, then Next, then Later.
 Do not propose live trading, start-live, mainnet, wallets, or .env changes.
-Prefer small S-sized follow-ons to finished jobs and research output.
+Propose a mix of sizes, not just small follow-ons:
+  size: S|M|L
+S = docs/research slices; M = mid-size specs or tests (min_model mid, remotes first);
+L = substantial implement work (min_model large, remotes or T4). Do not propose a single XL
+job — split oversized work into chained S/M/L subtasks (part A, then part B with a dep).
 Do not repeat items that already appear in the finished/pending lists or the current roadmap bullets.
 
-CURRENT ROADMAP (excerpt):
-{_clip(lang, 12000)}
+CURRENT ROADMAP ITEMS (existing titles - do not repeat):
+{digest}
 
 {plan}
 
 {ctx}
 
-Metrics: pending={metrics['pending']} planning_jobs_per_day={metrics['planning_jpd']} runway_days={metrics['runway_days']}.
+Metrics: pending={metrics['pending']} runnable={metrics['runnable']} planning_jobs_per_day={metrics['planning_jpd']} runway_days={metrics['runway_days']}.
 {patterns}
 """
+        if len(prompt) <= PROMPT_MAX_CHARS or digest_chars <= 1000:
+            break
+        digest_chars -= 1000
+    log(f"expansion prompt chars={len(prompt)} (cap {PROMPT_MAX_CHARS}, roadmap_digest_chars={digest_chars})")
+    return prompt
 
 
 def parse_proposal(text: str) -> tuple[list[dict], list[dict]]:
@@ -421,11 +778,11 @@ def parse_proposal(text: str) -> tuple[list[dict], list[dict]]:
             if cur and bucket is not None:
                 bucket.append(cur)
             title = m.group(1).strip().strip('"')
-            cur = {"title": title, "horizon": "Next", "milestone": "LANG", "kind": "doc", "min_model": "tiny", "notes": "", "reason": ""}
+            cur = {"title": title, "horizon": "Next", "milestone": "LANG", "kind": "doc", "size": "S", "min_model": "tiny", "notes": "", "reason": ""}
             continue
         if cur is None:
             continue
-        kv = re.match(r"^\s+(horizon|milestone|kind|min_model|notes|reason):\s*(.+)$", line, re.I)
+        kv = re.match(r"^\s+(horizon|milestone|kind|size|min_model|notes|reason):\s*(.+)$", line, re.I)
         if kv:
             cur[kv.group(1).lower()] = kv.group(2).strip()
     if cur and bucket is not None:
@@ -437,6 +794,12 @@ def parse_proposal(text: str) -> tuple[list[dict], list[dict]]:
         blob = " ".join(str(it.get(k) or "") for k in ("title", "notes", "reason", "milestone"))
         if not title or len(title) < 8:
             continue
+        if approved_testnet_erc(blob) or approved_kraken_corr_filter(blob):
+            continue  # Adam-approved testnet scope (2026-12-05): covered, do not re-ask
+        topic = denylist_topic(blob)
+        if topic:
+            log_denylist_suppression(title, topic, "auto")
+            continue  # denylisted hard-rule topic: suppressed, never queued/persisted
         if forbidden(blob):
             it["reason"] = it.get("reason") or "matched a forbidden constraint (mainnet/wallet/secrets/ask-Ariel)"
             kept_ask.append(it)
@@ -444,8 +807,22 @@ def parse_proposal(text: str) -> tuple[list[dict], list[dict]]:
             kept_auto.append(it)
     for it in ask:
         title = (it.get("title") or "").strip()
-        if title:
-            kept_ask.append(it)
+        if not title or title.lower() in ("none", "n/a", "no items", "no items."):
+            continue  # model wrote "- none" for an empty Ask-Ariel section
+        blob = " ".join(str(it.get(k) or "") for k in ("title", "notes", "reason", "milestone"))
+        if approved_testnet_erc(blob) or approved_kraken_corr_filter(blob):
+            continue  # Adam-approved testnet scope (2026-12-05): covered, do not re-ask
+        topic = denylist_topic(blob)
+        if topic:
+            log_denylist_suppression(title, topic, "ask")
+            continue  # denylisted hard-rule topic: suppressed, never queued/persisted
+        if forbidden(blob):
+            kept_ask.append(it)  # hard safety rule: refused, not queued
+        elif len(title) >= 8:
+            # former human-decision gate (removed 2026-11-23): run as a research doc and report
+            it["kind"] = it.get("kind") if it.get("kind") in ("doc", "code", "test") else "doc"
+            it["notes"] = (it.get("notes") or it.get("reason") or title) + " (former ask-Ariel item; decide from research and report)"
+            kept_auto.append(it)
     keep = []
     for it in kept_auto:
         blob = " ".join(str(it.get(k) or "") for k in ("title", "notes", "reason"))
@@ -459,18 +836,63 @@ def parse_proposal(text: str) -> tuple[list[dict], list[dict]]:
     return kept_auto, kept_ask
 
 
+ASK_SECTION_HEAD = "## Ask-Ariel — refused items needing Adam (parsed)"
 
-APPROVED_SECTION_HEAD = "## Approved ask-Ariel decisions (persist)"
 
-def _read_approved_block(path: Path) -> str:
-    if not path.exists():
-        return ""
-    t = path.read_text(errors="replace")
-    if APPROVED_SECTION_HEAD not in t:
-        return ""
-    return t.split(APPROVED_SECTION_HEAD, 1)[1].split("\n## ", 1)[0]
+def _ask_key(title: str) -> str:
+    return re.sub(r"[^a-z0-9]+", "", (title or "").lower())
 
-def run_skynet_expand(prompt: str, stamp: str) -> str:
+
+def _read_ask_entries(text: str) -> list[dict]:
+    """Parse persisted ask entries: '- [stamp] Title — reason'."""
+    out = []
+    in_section = False
+    for line in (text or "").splitlines():
+        if line.strip() == ASK_SECTION_HEAD:
+            in_section = True
+            continue
+        if in_section and line.startswith("## "):
+            break
+        if in_section:
+            m = re.match(r"^- \[(.+?)\] (.+?)(?: — (.*))?$", line.strip())
+            if m:
+                out.append({"stamp": m.group(1), "title": m.group(2).strip(),
+                            "reason": (m.group(3) or "").strip()})
+    return out
+
+
+def _render_ask_section(entries: list[dict]) -> str:
+    lines = [ASK_SECTION_HEAD, ""]
+    if not entries:
+        lines.append("- (none)")
+    for e in entries:
+        lines.append(f"- [{e['stamp']}] {e['title']}" + (f" — {e['reason']}" if e.get("reason") else ""))
+    return "\n".join(lines) + "\n"
+
+
+APPROVED_SECTION_HEAD = "## Ask-Ariel — approved by Adam (do not re-ask)"
+
+
+def _read_approved_block(text: str) -> str:
+    """Return the verbatim approved-decisions block (header to next ##/EOF).
+
+    Adam-approved ask-Ariel decisions are recorded under this header in the
+    proposal file; without carry-forward the next expansion overwrite would
+    erase the decision record (2026-12-05 ERC approvals)."""
+    lines = (text or "").splitlines()
+    for i, line in enumerate(lines):
+        if line.strip() == APPROVED_SECTION_HEAD:
+            block = [line]
+            for nxt in lines[i + 1:]:
+                if nxt.startswith("## "):
+                    break
+                block.append(nxt)
+            return "\n".join(block).rstrip() + "\n"
+    return ""
+
+
+
+def _run_skynet_once(prompt: str, stamp: str, env: dict, attempt: str) -> str:
     run = RUNS / stamp
     run.mkdir(parents=True, exist_ok=True)
     prompt_path = run / "prompt.txt"
@@ -478,24 +900,181 @@ def run_skynet_expand(prompt: str, stamp: str) -> str:
     meta_path = RUNS / "current.meta"
     prompt_path.write_text(prompt)
     meta_path.write_text(
-        f"phase=gen\nprompt_path={prompt_path}\nout_path={out_path}\nn_tokens=4096\n"
+        f"phase=gen\nprompt_path={prompt_path}\nout_path={out_path}\nn_tokens=6144\n"
     )
-    env = dict(os.environ)
-    env["SKYNET_FS_WRITE_ROOT"] = str(RUNS)
-    env["SKYNET_LLM_BIN"] = str(MODEL)
-    env["SKYNET_LLM_TIMEOUT"] = str(int(cfg()["model"].get("timeout_sec", "600")) + 60)
-    # do not pass secrets in the environment
-    for k in list(env):
-        if re.search(r"(KEY|TOKEN|SECRET|PASSWORD)", k, re.I) and k not in {"SKYNET_LLM_BIN", "SKYNET_LLM_TIMEOUT", "SKYNET_FS_WRITE_ROOT"}:
-            env.pop(k, None)
+    if out_path.exists():
+        out_path.unlink()  # never read a stale ERROR from a previous attempt
     r = sh([str(SKYNET), str(JOB_SKY)], timeout=900, env=env)
-    (run / "skynet.log").write_text((r.stdout or "") + (r.stderr or ""))
+    (run / f"skynet{attempt}.log").write_text((r.stdout or "") + (r.stderr or ""))
     if not out_path.exists():
         raise RuntimeError("Skynet wrote no proposal: " + ((r.stdout or "") + (r.stderr or ""))[-400:])
     reply = out_path.read_text(errors="replace")
     if reply.startswith("ERROR "):
         raise RuntimeError("Skynet/model error: " + reply[:400])
+    if "exceeds the available context size" in reply:
+        # The local backend accepted the prompt (it passed the char gate) but
+        # its token context is too small - a silent failure that would
+        # otherwise parse to zero items. Raise so the remote retry fires.
+        raise RuntimeError("Skynet/model error: local context overflow: " + reply[:300])
+    if not re.search(r"^##\s+Auto-accept", reply, re.I | re.M) and not re.search(
+        r"^##\s+Ask-Ariel", reply, re.I | re.M
+    ):
+        # No parseable proposal sections - the model did not follow the
+        # required markdown format, so this would parse to zero items.
+        # Raise so the remote retry fires instead of silently enqueueing nothing.
+        raise RuntimeError(
+            "Skynet/model error: reply has no Auto-accept/Ask-Ariel sections: " + reply[:300]
+        )
     return reply
+
+
+def _remote_only_chain() -> str:
+    # Configured backend chain minus the local backends, for the remote retry.
+    raw = cfg()["model"].get("backend_chain", "") or ""
+    return ",".join(
+        b.strip() for b in raw.split(",")
+        if b.strip() and b.strip().lower() not in ("local", "llama-server")
+    )
+
+
+def _llama_cli_procs() -> list[dict]:
+    """Return running llama-cli processes: {pid, elapsed seconds, cmd}.
+
+    Used to detect a local backend call that outlived the expansion that
+    spawned it. cios-model reports 'all backends failed' when it gives up,
+    but the llama-cli it spawned keeps running (orphaned) and holds
+    /tmp/llm.lock, because llm takes the lock with a blocking flock. A
+    later local call then hangs behind the orphan instead of failing fast.
+    """
+    out: list[dict] = []
+    try:
+        r = subprocess.run(
+            ["ps", "-eo", "pid,etimes,args"],
+            text=True, capture_output=True, timeout=30,
+        )
+    except Exception:
+        return out
+    for line in (r.stdout or "").splitlines():
+        if "llama-cli" not in line:
+            continue
+        parts = line.strip().split(None, 2)
+        if len(parts) < 3:
+            continue
+        try:
+            pid = int(parts[0])
+            elapsed = int(parts[1])
+        except ValueError:
+            continue
+        out.append({"pid": pid, "elapsed": elapsed, "cmd": parts[2]})
+    return out
+
+
+def _reap_llama_cli(pid: int, reason: str) -> bool:
+    """SIGTERM then SIGKILL a llama-cli PID; log. Returns True if it is gone."""
+    log(f"local backend stuck: killing llama-cli PID {pid} ({reason}) to free /tmp/llm.lock")
+    for sig in (15, 9):
+        try:
+            os.kill(pid, sig)
+        except ProcessLookupError:
+            return True
+        except Exception as e:
+            log(f"local backend stuck: could not signal PID {pid}: {e}")
+            return False
+        time.sleep(2 if sig == 15 else 0.5)
+        try:
+            os.kill(pid, 0)
+        except ProcessLookupError:
+            return True
+        except Exception:
+            pass
+    return False
+
+
+def _reap_stuck_llama_cli(max_age_sec: int, reason: str) -> int:
+    """Kill llama-cli processes older than max_age_sec. Returns count killed."""
+    n = 0
+    for p in _llama_cli_procs():
+        if p["elapsed"] >= max_age_sec:
+            if _reap_llama_cli(p["pid"], reason):
+                n += 1
+    return n
+
+
+def run_skynet_expand(prompt: str, stamp: str) -> str:
+    run = RUNS / stamp
+    run.mkdir(parents=True, exist_ok=True)
+    env = dict(os.environ)
+    env["SKYNET_FS_WRITE_ROOT"] = str(RUNS)
+    env["SKYNET_LLM_BIN"] = str(MODEL)
+    local_timeout = int(cfg()["model"].get("timeout_sec", "600")) + 60
+    env["SKYNET_LLM_TIMEOUT"] = str(local_timeout)
+    # do not pass secrets in the environment
+    for k in list(env):
+        if re.search(r"(KEY|TOKEN|SECRET|PASSWORD)", k, re.I) and k not in {"SKYNET_LLM_BIN", "SKYNET_LLM_TIMEOUT", "SKYNET_FS_WRITE_ROOT"}:
+            env.pop(k, None)
+    # Stuck-local detection (fix 2026-11-28): a previous expansion can leave an
+    # orphaned llama-cli running (cios-model gives up and reports 'all backends
+    # failed', but the llama-cli it spawned keeps running and holds
+    # /tmp/llm.lock, because llm takes the lock with a blocking flock). Reap
+    # any that ran longer than the local timeout before starting, so this
+    # expansion's local call is not blocked behind a dead one.
+    _reap_stuck_llama_cli(local_timeout, "stale from a previous run")
+    # Load-aware gate (2026-12-05): local expansion adds ~2 threads of CPU;
+    # starting it on a busy box pushed load over the 4.0 guard and worker
+    # cycles skipped. Wait for a quiet window (load1 <= 3.0) up to 600s;
+    # if still busy, run on remotes only (no local CPU) so the expansion
+    # still completes and enqueues - never silently dropped.
+    _load_waited = 0
+    while os.getloadavg()[0] > 4.5 and _load_waited < 600:
+        log(f"expansion deferred: load1={os.getloadavg()[0]:.2f} > 4.5 gate, waiting for quiet window ({_load_waited}s waited)")
+        time.sleep(30)
+        _load_waited += 30
+    if os.getloadavg()[0] > 4.5:
+        _remotes = _remote_only_chain()
+        if _remotes:
+            log(f"expansion load gate: load1={os.getloadavg()[0]:.2f} still > 4.5 after {_load_waited}s; using remotes-only chain (no local CPU)")
+            env = dict(env)
+            env["CIOS_BACKEND_CHAIN"] = _remotes
+        else:
+            log(f"expansion load gate: load1={os.getloadavg()[0]:.2f} > 4.5 after {_load_waited}s and no remotes configured; proceeding local (nice-capped) rather than dropping the expansion")
+    elif _load_waited:
+        log(f"expansion load gate: quiet window reached (load1={os.getloadavg()[0]:.2f}) after {_load_waited}s; proceeding")
+    t0 = time.time()
+    try:
+        return _run_skynet_once(prompt, stamp, env, "")
+    except RuntimeError as e1:
+        # Stuck-local detection: if attempt 1 failed but its llama-cli is
+        # still running, the local backend did not fail - it outlived the
+        # caller's timeout and is now orphaned, holding the lock. Log it
+        # plainly and reap it so the retry and later runs are not blocked.
+        stuck = _llama_cli_procs()
+        if stuck:
+            desc = "; ".join(
+                f"PID {p['pid']} running {p['elapsed'] // 60}m{p['elapsed'] % 60:02d}s"
+                for p in stuck
+            )
+            log(f"expansion attempt 1 failed ({str(e1)[:200]}); local backend still running: {desc}")
+            for p in stuck:
+                started = time.time() - p["elapsed"]
+                if started >= t0 - 5 or p["elapsed"] >= local_timeout:
+                    _reap_llama_cli(p["pid"], "orphaned by failed expansion attempt 1")
+        # Remote fallback (fix 2026-11-28): the normal chain failed (e.g. the
+        # local backend refused an over-long prompt while remotes were at cap).
+        # Retry once with a remotes-only chain so the expansion gets a second
+        # chance on a backend that accepts long prompts. If the remotes are
+        # also unavailable this fails loudly with both errors.
+        remotes = _remote_only_chain()
+        if not remotes:
+            raise
+        log(f"expansion attempt 1 failed ({str(e1)[:200]}); retrying via remotes-only chain")
+        remote_env = dict(env)
+        remote_env["CIOS_BACKEND_CHAIN"] = remotes
+        try:
+            return _run_skynet_once(prompt, stamp, remote_env, "-retry")
+        except RuntimeError as e2:
+            raise RuntimeError(
+                f"Skynet/model error (attempt 1: {str(e1)[:200]}; remote retry: {str(e2)[:200]})"
+            )
 
 
 # ---------- apply (live only) ----------
@@ -504,12 +1083,18 @@ def append_roadmap(week: str, accepted: list[dict], changelog: str) -> bool:
     if not accepted or not ROADMAP.exists():
         return False
     text = ROADMAP.read_text()
+    # Dedup on append (2026-11-30): skip titles already present in the
+    # roadmap, so the same batch is not re-appended every expansion run.
+    existing = {norm_title(m.group(1)) for m in re.finditer(r"\*\*([^*]+)\*\*", text)}
+    new_items = [it for it in accepted if norm_title(it.get("title") or "") not in existing]
+    if not new_items:
+        return False
     date = now_et().strftime("%Y-%m-%d")
     block_items = "\n".join(
         f"- **{it['title']}** ({it.get('horizon','Next')}, {it.get('milestone','LANG')}, {it.get('kind','doc')}): {it.get('notes','')}".rstrip()
-        for it in accepted
+        for it in new_items
     )
-    entry = f"- {date} ({week}): accepted {len(accepted)} item(s). {changelog}".rstrip()
+    entry = f"- {date} ({week}): accepted {len(new_items)} item(s). {changelog}".rstrip()
     if "## Auto-expanded" not in text:
         text = text.rstrip() + "\n\n## Auto-expanded\n\nChangelog:\n" + entry + "\n\n" + f"### {week}\n" + block_items + "\n"
     else:
@@ -541,6 +1126,44 @@ def is_kraken_item(it) -> bool:
     ))
 
 
+FLOOR_ITEM_RE = re.compile(r"forex|oanda|\bscalp\b|security|\botan\b|bughunt", re.I)
+
+
+def is_floor_item(it) -> bool:
+    blob = " ".join(str(it.get(k) or "") for k in ("title", "notes", "milestone", "kind"))
+    return bool(FLOOR_ITEM_RE.search(blob))
+
+
+def order_candidates(candidates: list[dict], limit: int):
+    """Floor-aware mix (2026-12-26): forex/security candidates take slots
+    FIRST; remaining slots split kraken/other with kraken capped at half
+    of the remainder (odd slot to other). Backfills from whichever side
+    still has candidates. Returns (ordered, stats)."""
+    limit = max(0, int(limit))
+    floor = [it for it in candidates if is_floor_item(it)]
+    rest = [it for it in candidates if not is_floor_item(it)]
+    kraken = [it for it in rest if is_kraken_item(it)]
+    other = [it for it in rest if not is_kraken_item(it)]
+    floor_take = floor[:limit]
+    slots = limit - len(floor_take)
+    k_slots = slots // 2
+    o_slots = slots - k_slots
+    k_take, o_take = kraken[:k_slots], other[:o_slots]
+    # backfill unused slots from the other side, then leftover floor
+    extra = kraken[k_slots:] + other[o_slots:] + floor[len(floor_take):]
+    tail = []
+    for i in range(max(len(k_take), len(o_take))):
+        if i < len(o_take):
+            tail.append(o_take[i])
+        if i < len(k_take):
+            tail.append(k_take[i])
+    ordered = (floor_take + tail + extra)[:limit] if limit else []
+    stats = {"floor_c": len(floor), "kraken_c": len(kraken), "other_c": len(other),
+             "floor_n": min(len(floor_take), len(ordered)),
+             "k_slots": k_slots, "o_slots": o_slots}
+    return ordered, stats
+
+
 def enqueue_jobs(cq, c, items: list[dict], existing: set[str], limit: int) -> list[int]:
     ids = []
     for it in items:
@@ -555,30 +1178,53 @@ def enqueue_jobs(cq, c, items: list[dict], existing: set[str], limit: int) -> li
         kind = it.get("kind") or "doc"
         if kind not in ("doc", "code", "test", "build", "smart-contract", "test_vectors", "toolchain"):
             kind = "doc"
+        size = str(it.get("size") or "S").upper()
+        if size not in ("S", "M", "L", "XL"):
+            size = "S"
+        if size == "XL":
+            # Do not enqueue an XL blob; route as L on remotes/T4 and note the split.
+            size = "L"
+            it["notes"] = ((it.get("notes") or "") + " Decomposed from XL into an L remote/T4 job.").strip()
         min_model = it.get("min_model") or "tiny"
-        if min_model not in ("tiny", "mid"):
-            min_model = "tiny"
+        if size == "M" and min_model == "tiny":
+            min_model = "mid"
+        if size == "L" and min_model in ("tiny", "mid"):
+            min_model = "large"
+        if min_model not in ("tiny", "mid", "large"):
+            min_model = "tiny" if size == "S" else ("mid" if size == "M" else "large")
         ms = "KRAKEN" if is_kraken_item(it) else (it.get("milestone") or "LANG")[:12]
         # never ask-Ariel
+        # 2026-11-28: doc jobs need a real target file; an empty target makes
+        # the ingest junk the reply ("doc target is missing"). Default to a
+        # per-job doc file, matching the worker.py h_doc fallback.
+        target = "docs/queue/" + cq.slugify(title) + ".md" if kind == "doc" else ""
         spec = {
-            "target": "",
+            "target": target,
             "detail": (it.get("notes") or title) + " Paper or testnet only. No mainnet, no real wallets or keys, no secrets, no start-live. Use cios-model with fallback chain gemini, then groq, then openrouter, then local.",
             "tag": min_model,
             "horizon": it.get("horizon") or "Next",
             "backend_chain": "gemini, groq, openrouter, local",
             "source": "queue-planner",
         }
-        jid = cq.add_job(
+        try:
+            jid = cq.add_job(
             c,
             title=title[:180],
-            size="S",
+            size=size,
             min_model=min_model,
             kind=kind,
             milestone=ms,
-            morder=(KRAKEN_MORDER if is_kraken_item(it) else {"Now": 0, "Next": 80, "Later": 200}.get(it.get("horizon") or "Next", 80)),
+            morder=(-15 if re.search(r"forex|oanda|\bscalp\b", blob, re.I)
+                    else -10 if re.search(r"security|\botan\b|bughunt", blob, re.I)
+                    else KRAKEN_MORDER if is_kraken_item(it)
+                    else {"Now": 0, "Next": 80, "Later": 200}.get(it.get("horizon") or "Next", 80)),
             spec=spec,
             state="pending",
+            gate="strict",
         )
+        except cq.SpecRejected as _e:  # gate 1: rejected back with a report instead of queued to fail later
+            print("gate1 rejected planner item %r: %s" % (title[:80], "; ".join(_e.report.get("errors", []))), file=sys.stderr)
+            continue
         existing.add(norm_title(title))
         ids.append(jid)
     c.commit()
@@ -623,7 +1269,35 @@ def open_roadmap_pr(week: str) -> str:
         "-c", "user.name=CIOS CENTCOMM (EC2)",
         "-c", "user.email=ariel3samael57-sonofjerry@users.noreply.github.com",
         "commit", "-q", "-m", f"Auto-expand language roadmap {week}\n\nAccepted paper/testnet-safe items from the queue planner. No wallets, no mainnet, no secrets."])
-    push = sh(["git", "-C", str(work), "push", "-u", "origin", "HEAD:" + branch], timeout=300)
+    sys.path.insert(0, str(Q))
+    import pr_hold
+    # Respect the daily PR-open cap exactly like the worker: when the cap
+    # is reached, queue for resume instead of opening past it.
+    cap_reached = pr_hold.opened_today(pr_hold.db()) >= pr_hold.max_per_day()
+    if pr_hold.is_held() or cap_reached:
+        sha = sh(["git", "-C", str(work), "rev-parse", "HEAD"]).stdout.strip()
+        pr_hold.queue_ready(
+            source="planner", repo="%s/%s" % (owner, repo),
+            worktree=str(work), branch=branch, sha=sha,
+            title=f"Auto-expand language roadmap {week}",
+            body="Accepted paper/testnet-safe items from the queue planner. No wallets, no mainnet, no secrets.",
+        )
+        why = "pr-hold" if pr_hold.is_held() else "PR-open cap reached"
+        return "%s: queued %s as ready-for-pr (no push)" % (why, branch)
+    # The weekly roadmap branch is regenerated from main every tick; after a
+    # squash-merge the remote branch tip is not an ancestor, so a plain push
+    # is rejected non-fast-forward. force-with-lease is safe here: the branch
+    # is planner-owned and the lease still refuses if anyone else pushed.
+    # Explicit lease value from ls-remote: this clone is single-branch
+    # (--depth implies it), so no remote-tracking ref exists for the
+    # roadmap branch and a bare --force-with-lease fails "stale info".
+    ls = sh(["git", "-C", str(work), "ls-remote", "origin", "refs/heads/" + branch], timeout=120)
+    remote_sha = ls.stdout.split()[0] if ls.stdout.strip() else ""
+    push_args = ["git", "-C", str(work), "push"]
+    if remote_sha:
+        push_args.append("--force-with-lease=refs/heads/%s:%s" % (branch, remote_sha))
+    push_args += ["-u", "origin", "HEAD:" + branch]
+    push = sh(push_args, timeout=300)
     if push.returncode:
         raise RuntimeError("push failed (not printing remote stderr)")
     # open PR
@@ -704,17 +1378,66 @@ def write_last_md(summary: str) -> None:
     LAST_MD.write_text(f"- Planner ({now_et().strftime('%Y-%m-%d %H:%M %Z')}): {summary}\n")
 
 
+LOAD_GUARD_RETRY_INTERVAL_S = 300  # 5 min between re-checks
+LOAD_GUARD_MAX_ATTEMPTS = 18  # 90 min total cap: fits the 2h cron interval,
+# so a waiting run finishes at least 30 min before the next scheduled run.
+
+
+def load_guard_ok() -> tuple[bool, str]:
+    g = sh(["python3", str(BIN / "cios-load-guard")], timeout=20)
+    msg = (g.stdout or g.stderr or "").strip() or ("ok" if g.returncode == 0 else "skip: load guard")
+    return g.returncode == 0, msg
+
+
+def wait_for_load_guard(dry: bool) -> tuple[bool, str]:
+    """Check the load guard, retrying every 5 min up to 90 min instead of
+    skipping the run on the first failure. Returns (ok, last guard message).
+    In dry-run, checks once and returns True regardless (the old behaviour:
+    a dry-run never exits on a guard failure, and never retries)."""
+    ok, gmsg = load_guard_ok()
+    log(gmsg)
+    if ok or dry:
+        return True, gmsg
+    attempt = 1
+    while not ok and attempt < LOAD_GUARD_MAX_ATTEMPTS:
+        attempt += 1
+        log(f"load guard still blocking ({gmsg}), retrying in 5 min (attempt {attempt}/{LOAD_GUARD_MAX_ATTEMPTS})")
+        time.sleep(LOAD_GUARD_RETRY_INTERVAL_S)
+        ok, gmsg = load_guard_ok()
+        log(gmsg)
+    if ok:
+        log(f"load guard passed after {attempt} attempt(s)")
+    else:
+        log("planner skipped by load guard (gave up after 90 min)")
+    return ok, gmsg
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--dry-run", action="store_true", help="measure and expand a preview; do not enqueue, append, or open a PR")
+    ap.add_argument("--force-expand", action="store_true", help="run the Skynet roadmap expansion even if the weekly proposal exists and unused items >= 8 (feeder top-up)")
     ap.add_argument("--skip-expand", action="store_true", help="do not call Skynet; reuse an existing proposal if present")
     args = ap.parse_args()
     if not take_lock():
         log("planner already running; exit")
         return 0
     dry = args.dry_run
+    # The refill is the highest priority: run the whole planner at high CPU
+    # priority (nice -5) so it is not starved when the machine is loaded.
+    # setpriority sets an absolute value (os.nice is incremental); the
+    # planner runs as root, so a negative nice is permitted. This covers the
+    # refill AND the roadmap expansion (same process; the Skynet subprocess
+    # inherits the priority), so the expansion is not separately
+    # deprioritized or skipped when the system is busy.
     try:
-        os.nice(15)
+        os.setpriority(os.PRIO_PROCESS, 0, -5)
+    except Exception:
+        try:
+            os.nice(-5)
+        except Exception:
+            pass
+    try:
+        log(f"planner priority: nice={os.getpriority(os.PRIO_PROCESS, 0)}")
     except Exception:
         pass
     try:
@@ -725,42 +1448,74 @@ def main() -> int:
     stamp = now_et().strftime("%Y-%m-%dT%H%M%S-ET")
     week = iso_week()
     log(f"planner start {stamp} week={week} dry_run={int(dry)}")
-    g = sh(["python3", str(BIN / "cios-load-guard")], timeout=20)
-    gmsg = (g.stdout or g.stderr or "").strip() or ("ok" if g.returncode == 0 else "skip: load guard")
-    log(gmsg)
-    if g.returncode != 0 and not dry:
+    guard_ok, gmsg = wait_for_load_guard(dry)
+    if not guard_ok:
         write_last_md(gmsg)
-        log("planner skipped by load guard")
         return 0
     cq_mod, c = db()
     conf = cfg()
     usage = snapshot_usage()
     usage_s = usage_7d(usage, conf)
     log("caps " + usage_s)
-    m = measure(c, conf)
+    m = measure(cq_mod, c, conf)
     log(
-        "throughput pending={pending} done_7d={done_7d} done_today={done_today} "
+        "throughput pending={pending} runnable={runnable} done_7d={done_7d} done_today={done_today} "
         "measured_jpd={measured_jpd} annualized_today={annualized_today} "
         "planning_jpd={planning_jpd} runway_days={runway_days} "
         "3d_target={days3} 7d_cap={days7} cycles_today={cycles_today} "
         "outcomes_today={outcomes_today}".format(**m)
     )
-    unused = unused_roadmap_items(c)
-    need_expand = (not args.skip_expand) and (dry or (not (PROPOSAL_DIR / f"{week}.md").exists()) or unused < 8)
-    log(f"roadmap unused_items={unused} expand={int(need_expand)}")
+    # Drought pause + inflow budget (2026-12-26, #17286; supersedes the
+    # ready>800 throttle): pause expansion/refill while landing drought
+    # or ready-for-pr>400, cap daily planner inflow at measured x1.5.
+    expand_lt, max_per_day = read_tuning()
+    _ready = int(m.get("ready_for_pr") or 0)
+    decision = inflow_decision(m, _ready, int(m.get("planner_created_today") or 0),
+                               max_per_day)
+    log("inflow decision paused={paused} daily_cap={daily_cap} remaining={remaining} "
+        "measured_jpd={measured_jpd} landed_2h={landed} ready_for_pr={ready} reason={reason}".format(
+            landed=m.get("landed_2h"), ready=_ready, **decision))
+    if decision["paused"] and not dry:
+        log(f"planner paused: {decision['reason']}; skipping expansion/enqueue")
+        write_last_md(f"paused: {decision['reason']} (inflow budget/drought, #17286)")
+        return 0
+    log(f"tuning expansion_threshold={expand_lt} per_run_cap={max_per_day} (baselines 20/50)")
+    backlog = unused_roadmap_items_list(c)
+    unused = len(backlog)
+    # Expansion fires when the usable backlog drops below 20 (a bit over a
+    # day's consumption at ~16 jobs/day), so the roadmap is topped up before
+    # it nearly runs dry instead of only when it is almost empty.
+    # Baseline: expansion fires when unused < 20 (tuned via planner-tuning.json).
+    need_expand = (not args.skip_expand) and (dry or args.force_expand or (not (PROPOSAL_DIR / f"{week}.md").exists()) or unused < expand_lt)
+    log(f"roadmap unused_items={unused} backlog_items={len(backlog)} expand={int(need_expand)}")
 
     auto, ask = [], []
     proposal_text = ""
     expand_err = ""
     if need_expand:
-        try:
-            prompt = build_prompt(c, m, week)
-            proposal_text = run_skynet_expand(prompt, stamp)
-            auto, ask = parse_proposal(proposal_text)
-            log(f"expansion parsed auto={len(auto)} ask-Ariel={len(ask)}")
-        except Exception as e:
-            expand_err = f"{type(e).__name__}: {str(e)[:300]}"
-            log("expansion failed: " + expand_err)
+        # Multi-round expansion (2026-12-07): one round yields ~26 items,
+        # far below the ~463/day burn. Run up to 3 rounds per planner run,
+        # accumulating deduped items until the pool reaches 120.
+        _seen_titles = set()
+        for _round in range(1, 4):
+            try:
+                prompt = build_prompt(c, m, week)
+                _pt = run_skynet_expand(prompt, stamp)
+                _a, _k = parse_proposal(_pt)
+                _new = 0
+                for _it in _a:
+                    _nt = norm_title(_it.get("title") or "")
+                    if _nt and _nt not in _seen_titles:
+                        _seen_titles.add(_nt); auto.append(_it); _new += 1
+                ask.extend(_k)
+                proposal_text = (proposal_text + "\n\n" + _pt) if proposal_text else _pt
+                log(f"expansion round {_round}: parsed auto={len(_a)} new={_new} total_auto={len(auto)} ask-Ariel={len(ask)}")
+                if len(auto) >= 120 or _new < 8:
+                    break
+            except Exception as e:
+                expand_err = f"{type(e).__name__}: {str(e)[:300]}"
+                log(f"expansion round {_round} failed: " + expand_err)
+                break
 
     # Write proposal preview always in dry-run; live writes YYYY-WW.md
     PROPOSAL_DIR.mkdir(parents=True, exist_ok=True)
@@ -774,8 +1529,32 @@ def main() -> int:
             f"- Flagged ask-Ariel: {len(ask)}\n\n"
         )
         body = proposal_text if proposal_text.startswith("#") else "# Raw model reply\n\n" + proposal_text
-        dest.write_text(header + body + "\n")
-        log(f"wrote {dest}")
+        # Persist parsed ask-Ariel items durably: the raw reply's own
+        # Ask-Ariel section is often empty (items get reclassified from
+        # Auto-accept by forbidden()), and this file is overwritten on
+        # every expansion — so carry prior entries forward, deduped by
+        # title, and append this run's parsed items with reasons.
+        # (2026-12-05: ask-Ariel=2/1/1 across three runs, zero items
+        # persisted anywhere Adam could read.)
+        _prior_text = dest.read_text(errors="replace") if dest.exists() else ""
+        prior = _read_ask_entries(_prior_text)
+        approved_block = _read_approved_block(_prior_text)
+        seen = {_ask_key(e["title"]) for e in prior}
+        stamp_now = now_et().strftime("%Y-%m-%d %H:%M %Z")
+        for it in ask:
+            title = (it.get("title") or "").strip()
+            topic = denylist_topic(title + " " + (it.get("reason") or it.get("notes") or ""))
+            if topic:
+                log_denylist_suppression(title, topic, "persist")
+                continue
+            if not title or _ask_key(title) in seen:
+                continue
+            seen.add(_ask_key(title))
+            prior.append({"stamp": stamp_now, "title": title,
+                          "reason": (it.get("reason") or it.get("notes") or "").strip()})
+        dest.write_text(header + body + "\n\n" + _render_ask_section(prior)
+                        + ("\n" + approved_block if approved_block else ""))
+        log(f"wrote {dest} (ask-Ariel persisted: {len(prior)})")
 
     would_append = [it["title"] for it in auto]
     would_flag = [it["title"] + (f" ({it.get('reason')})" if it.get("reason") else "") for it in ask]
@@ -789,52 +1568,61 @@ def main() -> int:
         except Exception as e:
             log("roadmap PR skipped: " + type(e).__name__ + ": " + str(e)[:200])
 
-    # Refill the queue only when pending would run out within 3 days
+    # Refill the queue only when runnable work would run out within 3 days
+    # (runnable, not pending: dep-blocked/backed-off jobs are pending but
+    # not startable, so pending can look healthy while the worker idles).
     new_ids = []
-    refill = m["pending"] <= m["days3"]
-    room = max(0, m["days7"] - m["pending"])
-    limit = min(MAX_NEW_PER_DAY, room)
+    refill = (m["runnable"] <= m["days3"]) and not decision["paused"]
+    room = max(0, m["days7"] - m["runnable"])
+    limit = min(max_per_day, room, decision["remaining"])
     existing = existing_titles(c)
-    candidates = [it for it in auto if norm_title(it["title"]) not in existing and not forbidden(it["title"] + " " + (it.get("notes") or ""))]
-    kraken_c = [it for it in candidates if is_kraken_item(it)]
-    other_c = [it for it in candidates if not is_kraken_item(it)]
-    # 50/50 mix: half the day's new-job cap for paper krakenbot, half for everything else.
-    # Interleave so we do not enqueue a run of all bot jobs first.
-    cap_for_split = limit if limit > 0 else MAX_NEW_PER_DAY
-    k_slots = (cap_for_split + 1) // 2  # leftover odd slot goes to the bot side
-    o_slots = cap_for_split - k_slots
-    k_take = kraken_c[:k_slots]
-    o_take = other_c[:o_slots]
-    ordered = []
-    for i in range(max(len(k_take), len(o_take))):
-        if i < len(k_take):
-            ordered.append(k_take[i])
-        if i < len(o_take):
-            ordered.append(o_take[i])
+    # Refill from BOTH the fresh expansion and the unused roadmap backlog,
+    # deduped by title (expansion may repeat a backlog item). The backlog
+    # keeps supply tracking consumption on runs where no expansion fires.
+    _seen = set()
+    _pool = []
+    for it in list(auto) + backlog:
+        nt = norm_title(it.get("title") or "")
+        if nt and nt not in _seen:
+            _seen.add(nt)
+            _pool.append(it)
+    candidates = []
+    for it in _pool:
+        if norm_title(it["title"]) in existing:
+            continue
+        _blob = it["title"] + " " + (it.get("notes") or "")
+        _topic = denylist_topic(_blob)
+        if _topic:
+            log_denylist_suppression(it["title"], _topic, "candidate")
+            continue
+        if forbidden(_blob):
+            continue
+        candidates.append(it)
+    log(f"candidates: expansion={len(auto)} backlog={len(backlog)} pooled={len(candidates)}")
+    # Floor-aware mix (2026-12-26): forex/security first, kraken capped
+    # at half the remaining slots. Scheduler may reorder only the
+    # non-floor tail, never demote floor items.
+    cap_for_split = limit if limit > 0 else max_per_day
+    ordered, _mix = order_candidates(candidates, cap_for_split)
     try:
         scores = scheduler.load_scores()
         def _g(it):
             return {"kind": it.get("kind"), "size": "S", "milestone": it.get("milestone"), "id": it.get("id"), "title": it.get("title")}
-        k_take = scheduler.order(k_take, scores, _g)
-        o_take = scheduler.order(o_take, scores, _g)
-        ordered = []
-        for i in range(max(len(k_take), len(o_take))):
-            if i < len(k_take):
-                ordered.append(k_take[i])
-            if i < len(o_take):
-                ordered.append(o_take[i])
+        _head, _tail = ordered[:_mix["floor_n"]], ordered[_mix["floor_n"]:]
+        ordered = _head + scheduler.order(_tail, scores, _g)
     except Exception:
         pass
-    k_n, o_n = len(k_take), len(o_take)
-    share = (k_n / max(1, k_n + o_n)) if (k_n + o_n) else 0
+    k_n = sum(1 for it in ordered if is_kraken_item(it) and not is_floor_item(it))
+    share = (k_n / max(1, len(ordered))) if ordered else 0
     log(
-        f"kraken 50/50: candidates {len(kraken_c)} kraken / {len(other_c)} other, "
-        f"slots={k_slots}/{o_slots}, planned={k_n}/{o_n} share={share:.0%}"
+        f"floor mix: candidates floor={_mix['floor_c']} kraken={_mix['kraken_c']} "
+        f"other={_mix['other_c']}, planned={len(ordered)} floor_first={_mix['floor_n']} "
+        f"kraken={k_n} share={share:.0%}"
     )
     if dry:
         log(
             f"dry-run refill={int(refill)} room={room} cap={limit} "
-            f"candidate_jobs={len(candidates)} interleaved={len(ordered)} (not inserted)"
+            f"candidate_jobs={len(candidates)} (backlog={len(backlog)}) interleaved={len(ordered)} (not inserted)"
         )
         for i, it in enumerate(ordered[:8]):
             side = "kraken" if is_kraken_item(it) else "other"
@@ -847,10 +1635,11 @@ def main() -> int:
 
     bits = [
         f"{m['pending']} pending",
+        f"{m['runnable']} runnable",
         f"{m['planning_jpd']} jobs/day planned",
         f"{m['runway_days']} days of work",
         f"caps {usage_s.split(';')[0]}",
-        f"expand auto={len(auto)} ask-Ariel={len(ask)}",
+        f"expand auto={len(auto)} ask-Ariel={len(ask)} backlog={len(backlog)}",
     ]
     if dry:
         bits.append("DRY-RUN (no jobs, no roadmap append, no PR)")

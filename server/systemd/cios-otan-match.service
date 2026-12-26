@@ -1,0 +1,7 @@
+[Unit]
+Description=SEAL SIEGE OTAN nation-state cyber defense - hourly IOC/TTP matching
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/root/cios/security/siege-intel/nation/run_match.sh

@@ -1,0 +1,122 @@
+#!/usr/bin/env python3
+"""Pull CIOS/colab-outbox results, verify sha256, attach to queue jobs, archive."""
+from __future__ import annotations
+import hashlib, json, os, shutil, subprocess, sys, time, zipfile
+from pathlib import Path
+
+CIOS = Path(os.environ.get("CIOS", "/root/cios"))
+RCLONE = Path(os.environ.get("RCLONE", str(CIOS / "bin" / "rclone")))
+REMOTE = os.environ.get("CIOS_DRIVE_REMOTE", "gdrive:CIOS")
+OUTBOX = f"{REMOTE}/colab-outbox"
+PROCESSED = f"{REMOTE}/colab-processed"
+STATE = CIOS / "state"
+INCOMING = STATE / "colab-incoming"
+BUDGET = STATE / "colab-budget.json"
+QDB = CIOS / "queue" / "queue.db"
+RESULTS = CIOS / "out" / "colab-results"
+
+def log(msg: str) -> None:
+    print(time.strftime("%Y-%m-%d %H:%M:%S %Z"), "colab-combine:", msg, flush=True)
+
+def sh(cmd, **kw):
+    return subprocess.run(cmd, text=True, capture_output=True, **kw)
+
+def sha256_file(p: Path) -> str:
+    h = hashlib.sha256()
+    with p.open("rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+def load_budget():
+    today = time.strftime("%Y-%m-%d")
+    try:
+        data = json.loads(BUDGET.read_text())
+    except Exception:
+        data = {}
+    if data.get("day") != today:
+        data = {"day": today, "reptilian_min": 0.0, "xl_min": 0.0, "jobs_packed": data.get("jobs_packed") or []}
+    return data
+
+def main() -> int:
+    os.environ.setdefault("TZ", "America/New_York")
+    if not RCLONE.is_file():
+        log(f"rclone missing: {RCLONE}")
+        return 2
+    INCOMING.mkdir(parents=True, exist_ok=True)
+    RESULTS.mkdir(parents=True, exist_ok=True)
+    r = sh([str(RCLONE), "copy", OUTBOX, str(INCOMING), "--retries", "3"], timeout=300)
+    if r.returncode != 0:
+        log(f"rclone pull failed: {(r.stderr or r.stdout or '')[-400:]}")
+        return 1
+    files = list(INCOMING.glob("*"))
+    if not files:
+        log("outbox empty")
+        return 0
+    ok_n = fail_n = 0
+    data = load_budget()
+    for meta in INCOMING.glob("*.meta.json"):
+        try:
+            info = json.loads(meta.read_text())
+        except Exception as e:
+            log(f"bad meta {meta.name}: {e}")
+            fail_n += 1
+            continue
+        jid = info.get("job_id")
+        want = (info.get("sha256") or "").strip().lower()
+        fname = info.get("file") or info.get("result_file")
+        payload = INCOMING / fname if fname else None
+        if not payload or not payload.is_file():
+            # accept a same-stem zip or tarball
+            cands = list(INCOMING.glob(f"job-{jid}*"))
+            cands = [p for p in cands if p.suffix in {".zip", ".tgz", ".tar", ".json", ".md"}]
+            payload = cands[0] if cands else None
+        if payload is None or not payload.is_file():
+            log(f"#{jid} missing payload")
+            fail_n += 1
+            continue
+        got = sha256_file(payload)
+        if want and got != want:
+            log(f"#{jid} SHA256 MISMATCH want={want[:16]} got={got[:16]} — left in incoming, not combined")
+            fail_n += 1
+            continue
+        dest = RESULTS / f"job-{jid}"
+        dest.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(payload, dest / payload.name)
+        shutil.copy2(meta, dest / meta.name)
+        (dest / "VERIFY.sha256").write_text(f"{got}  {payload.name}\nverified_et={time.strftime('%Y-%m-%d %H:%M:%S %Z')}\n")
+        # credit GPU minutes if the runner reported them
+        mins = float(info.get("gpu_minutes") or 0)
+        cls = (info.get("class") or "xl").lower()
+        if mins:
+            key = "reptilian_min" if cls == "reptilian" else "xl_min"
+            data[key] = float(data.get(key) or 0) + mins
+        # queue event (do not mark done automatically — human/combine review)
+        try:
+            sys.path.insert(0, str(CIOS / "queue"))
+            import sqlite3, cq
+            c = cq.db()
+            cq.event(c, int(jid), f"colab-combine verified sha256={got[:16]}… file={payload.name}")
+            c.commit()
+        except Exception as e:
+            log(f"queue event #{jid}: {type(e).__name__}: {e}")
+        # archive on Drive
+        sh([str(RCLONE), "move", f"{OUTBOX}/{payload.name}", PROCESSED], timeout=180)
+        sh([str(RCLONE), "move", f"{OUTBOX}/{meta.name}", PROCESSED], timeout=180)
+        sha = INCOMING / (payload.name + ".sha256")
+        if sha.exists():
+            sh([str(RCLONE), "move", f"{OUTBOX}/{sha.name}", PROCESSED], timeout=60)
+        log(f"verified #{jid} sha256={got[:16]}… -> {dest}")
+        ok_n += 1
+        try:
+            meta.unlink()
+            payload.unlink(missing_ok=True)
+        except Exception:
+            pass
+    STATE.mkdir(parents=True, exist_ok=True)
+    BUDGET.write_text(json.dumps(data, indent=2) + "\n")
+    log(f"combined ok={ok_n} fail={fail_n}; budget reptilian={data.get('reptilian_min')}m xl={data.get('xl_min')}m")
+    return 0 if fail_n == 0 else 1
+
+if __name__ == "__main__":
+    sys.exit(main())

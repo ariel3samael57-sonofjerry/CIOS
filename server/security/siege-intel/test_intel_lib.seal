@@ -1,0 +1,44 @@
+use "intel_lib.seal";
+
+fn main() -> Unit {
+    assert_eq(parse_int("443"), 443);
+    assert_eq(ts_seconds("2026-12-07T23:35:05.329629+01:00"), 84905);
+    assert_eq(ts_date("2026-12-07T23:35:05+01:00"), "2026-12-07");
+    assert_eq(reverse_ipv4("172.56.29.139"), "139.29.56.172");
+    assert(cidr_contains("172.56.28.0/23", "172.56.29.139"));
+    assert_eq(cidr_contains("172.56.28.0/23", "172.56.31.1"), false);
+    assert(is_scanner_org("MODAT GmbH"));
+    assert_eq(is_scanner_org("T-Mobile USA, Inc."), false);
+
+    // Dec 7 2026 anomaly facts (gathered live by the investigator):
+    // failed_preamble=0 accepted=1 normal_disconnect=1 carrier=1
+    // key_bootstrap=1 concurrent_baseline=1 fresh_host=1 followon=0
+    // baseline_fp_auth=0 distinct_users=1
+    let o1 = score_owner(0, 1, 1, 1, 1, 1, 1, 0, 0);
+    let s1 = score_stuffing(0, 1, 1, 0, 1, 1);
+    let i1 = score_insider(0, 0, 1, 0);
+    assert_eq(o1, 10);
+    assert_eq(verdict_of(o1, s1, i1, 1), "owner-activity|high|baseline");
+
+    // Scanner control facts (77.239.124.142): failed=91 accepted=0
+    // normal_disconnect=0 carrier=0 key_bootstrap=0 concurrent=1
+    // fresh_host=1 followon=1 baseline_fp_auth=0 distinct_users=1
+    let o2 = score_owner(91, 0, 0, 0, 0, 1, 1, 1, 0);
+    let s2 = score_stuffing(91, 0, 1, 1, 0, 0);
+    let i2 = score_insider(0, 1, 0, 91);
+    assert_eq(verdict_of(o2, s2, i2, 0), "hostile-probe|high|watch");
+
+    // Benign Hatch control facts: failed=0 accepted=1 normal=1 carrier=0
+    // key_bootstrap=0 concurrent=1 fresh=1 followon=0 baseline_fp=1
+    let o3 = score_owner(0, 1, 1, 0, 0, 1, 1, 0, 1);
+    let s3 = score_stuffing(0, 1, 1, 0, 0, 0);
+    let i3 = score_insider(1, 0, 1, 0);
+    assert_eq(verdict_of(o3, s3, i3, 1), "owner-activity|high|baseline");
+
+    // Ambiguous case must escalate, never baseline:
+    let o4 = score_owner(2, 1, 0, 0, 0, 0, 0, 0, 0);
+    let s4 = score_stuffing(2, 1, 1, 0, 0, 0);
+    assert_eq(verdict_of(o4, s4, 0, 1), "unknown|low|escalate");
+
+    print("intel lib ok");
+}

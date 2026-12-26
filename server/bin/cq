@@ -1,0 +1,8 @@
+#!/bin/bash
+export TZ=America/New_York
+case "${1:-}" in
+  flag|unflag)
+    exec python3 /root/cios/queue/priority_lane.py "$@"
+    ;;
+esac
+exec python3 /root/cios/queue/cq.py "$@"

@@ -1,0 +1,803 @@
+#!/usr/bin/env python3
+"""Auto pack + upload the next T4 (Colab) batch.
+
+Runs on a 30-min timer (schedule.ini [t4-auto-pack]). When the previous batch
+is done (rotation says "Last completed" == highest packed batch) and 12 jobs
+are packable, packs the next batch (bN) and uploads the zip + .sha256 + batch
+manifest to the batch inbox, verifying by downloading back and hashing.
+Transport is per-batch: batches before b36 use the Google Drive inbox;
+b36+ use Hugging Face (private dataset arielsamael/cios-colab-inbox) so
+Colab runs need no Drive mount approval (Adam, 2026-12-01). The staged
+transport is recorded in the state file; Drive code is retained as the
+fallback (CIOS_COLAB_TRANSPORT=drive|hf overrides the default). Records the staged
+batch plus a lanes-first policy snapshot in
+/root/cios/state/t4-auto-pack.json for the batch watchdog.
+
+Lanes-first policy (Adam, 2026-12-07 21:47 EST): lanes are the primary
+execution path; Colab is the fallback. A staged batch is an offer, never
+a lock — when lanes drain >=50% of a staged batch, this loop auto-retires
+(supersedes) it and stages the next batch from fresh runnable work. A
+Colab RUN is recommended only when GPU work is pending (LoRA/distill
+training lanes cannot do) or lanes are exhausted/backlogged (xAI benched,
+runnable>300 with landed_6h<30, or lanes flat-lined). Colab quota
+exhaustion alone is not an alert; the watchdog alerts only when lanes
+are also stalled (runnable>0, landed_6h<=2, running==0).
+
+Safety:
+- Never overwrites a live inbox zip: the inbox is only overwritten when its
+  current zip is empty or matches the last COMPLETED batch.
+- Never packs when the previous batch is not complete.
+- Never packs fewer than 12 jobs (requires n_packed == 12).
+- Excludes Kaggle-v4 duplicate jobs.
+- Idempotent: once a batch is staged, later runs are no-ops until it
+  completes. A pack that succeeded but whose upload failed is retried
+  (upload only, no re-pack) on the next run.
+- Never starts a Colab run, never drives a browser, never signs in to
+  Google. The Colab run stays manual (needs Adam's Google sign-in and his
+  approval in the main chat).
+
+Stdlib only.
+"""
+from __future__ import annotations
+
+import fcntl
+import hashlib
+import json
+import os
+import re
+import sqlite3
+import subprocess
+import sys
+import time
+from datetime import datetime
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+CIOS = Path(os.environ.get("CIOS", "/root/cios"))
+COLAB_DIR = CIOS / "colab"
+STAGING = CIOS / "state" / "colab-staging"
+PACKER = COLAB_DIR / "pack_continuous_batch.py"
+NOTEBOOK = COLAB_DIR / "CIOS_colab_coder_continuous-r2.ipynb"
+ROTATION_MD = COLAB_DIR / "COLAB-ROTATION.md"
+ROTATION_STATE = CIOS / "state" / "rotation-state.json"
+UPDATE_ROTATION = COLAB_DIR / "update-rotation.py"
+STATE_FILE = CIOS / "state" / "t4-auto-pack.json"
+PACK_REPORT = Path("/tmp/cios-continuous-build-b2/pack-report.json")
+RCLONE = CIOS / "bin" / "rclone"
+RCLONE_CONF = Path("/root/.config/rclone/rclone.conf")
+INBOX = "gdrive:CIOS/colab-inbox"
+INBOX_ZIP = INBOX + "/continuous-coder-batch.zip"
+INBOX_SHA = INBOX + "/continuous-coder-batch.zip.sha256"
+# Hugging Face transport (b36+): private dataset repos via cios-hf-transport.
+NOTEBOOK_R3 = COLAB_DIR / "CIOS_colab_coder_continuous-r3.ipynb"
+HF_TRANSPORT = CIOS / "bin" / "cios-hf-transport"
+HF_INBOX_REPO = "arielsamael/cios-colab-inbox"
+HF_OUTBOX_REPO = "arielsamael/cios-colab-outbox"
+HF_FROM_BATCH = 36
+TRANSPORT_ENV = os.environ.get("CIOS_COLAB_TRANSPORT", "").strip().lower()
+BATCH_JOBS = 12
+# --- Lanes-first execution policy (Adam, 2026-12-07 21:47 EST) ----------
+QDB = CIOS / "queue" / "queue.db"
+MODEL_USAGE = CIOS / "state" / "model-usage.json"
+GPU_PENDING_FILE = CIOS / "state" / "gpu-work-pending.json"
+COUNTER_FILE = CIOS / "state" / "colab-batch-counter.json"
+LANDED_STATES = {"done", "ready-for-pr"}
+# A staged batch is stale when its jobs landed OR died on lanes
+# (failed/split): either way the packed specs will never run as-is.
+STALE_STATES = LANDED_STATES | {"failed", "split"}
+DRAIN_RETIRE_FRACTION = 0.5
+LANE_BACKLOG_RUNNABLE = 300
+LANE_BASELINE_LANDED_6H = 30
+STICKY_ORDER = (1, 3, 5)  # #2 banned 2026-12-07; #4 lost
+KAGGLE_V4_DUP = {
+    100, 108, 109, 165, 193, 422, 425, 426, 430, 433,
+    556, 562, 84, 126, 179,
+}
+TZ = ZoneInfo("America/New_York")
+
+
+def log(msg: str) -> None:
+    now = datetime.now(TZ).strftime("%Y-%m-%d %H:%M:%S %Z")
+    print(f"{now} cios-t4-auto-pack: {msg}", flush=True)
+
+
+def run(cmd: list[str], timeout: int = 300) -> tuple[int, str, str]:
+    p = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+    return p.returncode, p.stdout, p.stderr
+
+
+def sha256_file(p: Path) -> str:
+    h = hashlib.sha256()
+    with p.open("rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def last_completed_batch() -> int:
+    """Highest batch the rotation file marks 'Last completed' (0 if none)."""
+    try:
+        text = ROTATION_MD.read_text()
+    except OSError as e:
+        log(f"WARN: cannot read rotation file: {e}")
+        return 0
+    m = re.search(r"Last completed:\s*b(\d+)", text)
+    return int(m.group(1)) if m else 0
+
+
+def highest_packed_batch() -> int:
+    """Highest bN among local continuous-coder-batch-bN.zip files (0 if none)."""
+    used: set[int] = set()
+    for base in (STAGING, COLAB_DIR):
+        if not base.is_dir():
+            continue
+        for zpath in base.glob("continuous-coder-batch-b*.zip"):
+            mid = zpath.name[len("continuous-coder-batch-b"):-len(".zip")]
+            if mid.isdigit():
+                used.add(int(mid))
+    hi = max(used) if used else 0
+    # Persistent counter floor (2026-12-07): retired batches delete zips;
+    # numbering must never recycle (b85 mislabel root cause).
+    try:
+        hi = max(hi, int(json.loads(Path("/root/cios/state/colab-batch-counter.json").read_text()).get("highest", 0)))
+    except (OSError, ValueError, AttributeError):
+        pass
+    try:
+        _b = json.loads(Path("/root/cios/state/rotation-state.json").read_text()).get("batches", {})
+        hi = max(hi, max((int(k) for k in _b if str(k).isdigit()), default=0))
+    except (OSError, ValueError, AttributeError):
+        pass
+    return hi
+
+
+def local_batch_zip(n: int) -> Path | None:
+    """Staging zip for bN (preferred) else the colab-dir copy."""
+    for base in (STAGING, COLAB_DIR):
+        p = base / f"continuous-coder-batch-b{n}.zip"
+        if p.is_file():
+            return p
+    return None
+
+
+def local_batch_sha256(n: int) -> str | None:
+    """Full sha256 of the local bN zip from its .sha256 sidecar (or by hashing)."""
+    z = local_batch_zip(n)
+    if z is None:
+        return None
+    sidecar = z.with_suffix(".zip.sha256")
+    if sidecar.is_file():
+        try:
+            return sidecar.read_text().split()[0].strip().lower()
+        except (OSError, IndexError):
+            pass
+    return sha256_file(z)
+
+
+def transport_for_new_batch(n: int) -> str:
+    """Transport for a newly packed batch: HF from b36, Drive before."""
+    if TRANSPORT_ENV in ("hf", "drive"):
+        return TRANSPORT_ENV
+    return "hf" if n >= HF_FROM_BATCH else "drive"
+
+
+def staged_transport(n: int) -> str:
+    """Transport recorded for staged batch bN (legacy states mean Drive)."""
+    try:
+        state = json.loads(STATE_FILE.read_text())
+    except (OSError, json.JSONDecodeError):
+        state = {}
+    if state.get("staged_batch") == f"b{n}":
+        return str(state.get("transport") or "drive")
+    return transport_for_new_batch(n)
+
+
+def notebook_for_transport(transport: str) -> Path:
+    return NOTEBOOK_R3 if transport == "hf" else NOTEBOOK
+
+
+def hf_run(argv: list[str], timeout: int = 600) -> dict:
+    """Run cios-hf-transport and parse its one-line JSON stdout."""
+    rc, out, err = run([str(HF_TRANSPORT), *argv], timeout=timeout)
+    if rc != 0:
+        raise RuntimeError(
+            f"cios-hf-transport {' '.join(argv[:1])} failed (rc={rc}): "
+            f"{(err or out).strip()[:400]}")
+    lines = [ln for ln in out.splitlines() if ln.strip()]
+    if not lines:
+        raise RuntimeError("cios-hf-transport produced no JSON output")
+    return json.loads(lines[-1])
+
+
+def inbox_status(transport: str) -> tuple[str | None, str | None]:
+    """(inbox zip sha256 or None, HF revision or None) for the transport."""
+    if transport == "hf":
+        data = hf_run(["verify-inbox"])
+        if not data.get("present"):
+            return None, data.get("revision")
+        return data.get("sha256"), data.get("revision")
+    return _inbox_sha_bytes(), None
+
+
+def _inbox_sha_bytes() -> str | None:
+    """Stream-hash the inbox zip as raw bytes (correct for binary content)."""
+    rc, out, err = run([str(RCLONE), "--config", str(RCLONE_CONF),
+                        "ls", INBOX], timeout=120)
+    if rc != 0:
+        raise RuntimeError(f"rclone ls inbox failed (rc={rc}): {err.strip()[:300]}")
+    # Exact filename at end of a line (the .sha256 sidecar must not match).
+    if not re.search(r"continuous-coder-batch\.zip\s*$", out, re.M):
+        return None
+    p = subprocess.run(
+        [str(RCLONE), "--config", str(RCLONE_CONF), "cat", INBOX_ZIP],
+        capture_output=True, timeout=180)
+    if p.returncode != 0:
+        raise RuntimeError(
+            f"rclone cat inbox zip failed (rc={p.returncode}): "
+            f"{p.stderr.decode('utf-8', 'replace').strip()[:300]}")
+    return hashlib.sha256(p.stdout).hexdigest()
+
+
+def parse_packer_json(stdout: str) -> dict:
+    """Extract the packer's JSON report (stdout has leading text + trailing lines)."""
+    idx = stdout.find("{")
+    if idx < 0:
+        raise RuntimeError("packer output has no JSON report")
+    obj, _ = json.JSONDecoder().raw_decode(stdout[idx:])
+    if not isinstance(obj, dict):
+        raise RuntimeError("packer JSON report is not an object")
+    return obj
+
+
+def dry_run_pack(transport: str = "drive") -> tuple[int, list[int]]:
+    """Dry-run the packer for 12 jobs. Returns (n_packed, job_ids)."""
+    rc, out, err = run([sys.executable, str(PACKER), str(notebook_for_transport(transport)),
+                        "--next-batch", str(BATCH_JOBS), "--dry-run"],
+                       timeout=300)
+    if rc != 0:
+        raise RuntimeError(f"packer dry-run failed (rc={rc}): {err.strip()[:500]}")
+    rep = parse_packer_json(out)
+    return int(rep.get("n_packed") or 0), [int(j) for j in rep.get("job_ids") or []]
+
+
+def real_pack(transport: str = "drive") -> dict:
+    """Pack + install the next batch. Returns the pack-report dict."""
+    rc, out, err = run([sys.executable, str(PACKER), str(notebook_for_transport(transport)),
+                        "--next-batch", str(BATCH_JOBS), "--install"],
+                       timeout=600)
+    if rc != 0:
+        raise RuntimeError(f"packer --install failed (rc={rc}): {err.strip()[:500]}")
+    if not PACK_REPORT.is_file():
+        raise RuntimeError("packer succeeded but pack-report.json is missing")
+    rep = json.loads(PACK_REPORT.read_text())
+    if not rep.get("ok"):
+        raise RuntimeError(f"pack-report not ok: {rep}")
+    return rep
+
+
+def batch_name_from_report(rep: dict) -> tuple[str, Path]:
+    """Batch name (e.g. 'b20') + staging zip path from the pack report."""
+    installed = rep.get("installed") or {}
+    staging_zip = None
+    name = None
+    for dest in installed:
+        base = Path(dest).name
+        if base.startswith("continuous-coder-batch-b") and base.endswith(".zip"):
+            name = base[:-len(".zip")].replace("continuous-coder-batch-", "")
+            if str(STAGING) in dest:
+                staging_zip = Path(dest)
+    if not name or staging_zip is None:
+        raise RuntimeError(f"cannot derive batch name/staging zip from {installed}")
+    return name, staging_zip
+
+
+def record_packed_if_needed(batch_name: str) -> None:
+    """Ensure update-rotation.py has recorded this batch (idempotent)."""
+    rc, out, err = run([sys.executable, str(UPDATE_ROTATION),
+                        "--packed", f"continuous-coder-batch-{batch_name}"],
+                       timeout=120)
+    if rc != 0:
+        log(f"WARN: update-rotation --packed failed (rc={rc}): {err.strip()[:300]}")
+
+
+def rotation_batch(n: int) -> dict | None:
+    """rotation-state.json entry for bN (account/email/jobs/packed_et/sha256)."""
+    try:
+        state = json.loads(ROTATION_STATE.read_text())
+    except (OSError, json.JSONDecodeError) as e:
+        log(f"WARN: cannot read rotation state: {e}")
+        return None
+    return (state.get("batches") or {}).get(str(n))
+
+
+
+def _qdb() -> sqlite3.Connection:
+    return sqlite3.connect(f"file:{QDB}?mode=ro", uri=True, timeout=10)
+
+
+def job_states(ids: list[int]) -> dict[int, str]:
+    """job id -> state (read-only queue.db); {} on error (fail-soft)."""
+    if not ids:
+        return {}
+    try:
+        con = _qdb()
+        try:
+            ph = ",".join("?" for _ in ids)
+            rows = con.execute(
+                f"SELECT id, state FROM jobs WHERE id IN ({ph})", tuple(ids)).fetchall()
+            return {int(i): str(s) for i, s in rows}
+        finally:
+            con.close()
+    except Exception as e:  # noqa: BLE001 - policy reads must not kill the cycle
+        log(f"WARN: job_states failed: {e}")
+        return {}
+
+
+def lane_health() -> dict:
+    """Lane throughput snapshot + exhausted/stalled verdicts (fail-soft)."""
+    h: dict = {"runnable": None, "running": None, "landed_1h": None,
+               "landed_6h": None, "xai_benched": None,
+               "exhausted": False, "stalled": False}
+    try:
+        con = _qdb()
+        try:
+            now = time.time()
+            h["runnable"] = con.execute(
+                "SELECT COUNT(*) FROM jobs WHERE state='pending' AND paused=0 "
+                "AND (next_try_at IS NULL OR next_try_at<=?)", (now,)).fetchone()[0]
+            h["running"] = con.execute(
+                "SELECT COUNT(*) FROM jobs WHERE state='running'").fetchone()[0]
+            for hrs, key in ((1, "landed_1h"), (6, "landed_6h")):
+                h[key] = con.execute(
+                    "SELECT COUNT(*) FROM jobs WHERE state IN ('done','ready-for-pr') "
+                    "AND updated_at>?", (now - hrs * 3600,)).fetchone()[0]
+        finally:
+            con.close()
+    except Exception as e:  # noqa: BLE001
+        log(f"WARN: lane_health queue read failed: {e}")
+    try:
+        usage = json.loads(MODEL_USAGE.read_text())
+        h["xai_benched"] = bool((usage.get("xai") or {}).get("benched"))
+    except Exception as e:  # noqa: BLE001
+        log(f"WARN: lane_health model-usage read failed: {e}")
+    r, run, l1, l6 = h["runnable"], h["running"], h["landed_1h"], h["landed_6h"]
+    if None not in (r, run, l1, l6):
+        flat = (run == 0 and l1 == 0 and r > 0)
+        backlogged = (r > LANE_BACKLOG_RUNNABLE and l6 < LANE_BASELINE_LANDED_6H)
+        h["exhausted"] = bool(h["xai_benched"]) or backlogged or flat
+        h["stalled"] = bool(r > 0 and l6 <= 2 and run == 0)
+    return h
+
+
+def gpu_work_pending() -> tuple[bool, str]:
+    """GPU training work lanes cannot do (flag file written by pack staging)."""
+    try:
+        d = json.loads(GPU_PENDING_FILE.read_text())
+        return bool(d.get("pending")), str(d.get("what") or "")
+    except Exception:  # noqa: BLE001 - absent flag = no GPU work pending
+        return False, ""
+
+
+def colab_quota_exhausted_all() -> bool:
+    try:
+        ex = json.loads(ROTATION_STATE.read_text()).get("exhausted") or {}
+        return all(str(a) in ex for a in STICKY_ORDER)
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def policy_block() -> dict:
+    """Lanes-first policy snapshot recorded in t4-auto-pack.json each cycle."""
+    h = lane_health()
+    gpu, what = gpu_work_pending()
+    return {
+        "name": "lanes-first, Colab fallback (Adam 2026-12-07 21:47 EST)",
+        "checked_et": datetime.now(TZ).strftime("%Y-%m-%d %H:%M:%S %Z"),
+        "lanes": h,
+        "gpu_work_pending": gpu,
+        "gpu_work_what": what,
+        "colab_quota_exhausted_all": colab_quota_exhausted_all(),
+        "colab_run_recommended": bool(gpu or h["exhausted"]),
+        "run_trigger": (
+            "Start a Colab run only when gpu_work_pending is true (LoRA/distill "
+            "training lanes cannot do) or lanes.exhausted is true (xAI benched, "
+            "runnable>300 with landed_6h<30, or lanes flat-lined). Otherwise "
+            "lanes own the work and the staged batch waits as an offer."),
+        "watchdog_alert": bool(h["stalled"]),
+        "watchdog_rule": (
+            "Alert only when lanes.stalled (runnable>0, landed_6h<=2, "
+            "running==0). Colab quota exhaustion alone is NOT an alert; "
+            "lane throughput is the metric that matters."),
+        "drain_retire_fraction": DRAIN_RETIRE_FRACTION,
+    }
+
+
+def batch_drain(job_ids: list[int]) -> tuple[list[int], list[int], float, dict[int, str]]:
+    """(stale ids, remaining ids, stale fraction, states).
+
+    Stale = landed (done/ready-for-pr) or dead on lanes (failed/split);
+    both make the staged batch non-viable under lanes-first.
+    """
+    states = job_states(job_ids)
+    drained = [j for j in job_ids if states.get(j) in STALE_STATES]
+    remaining = [j for j in job_ids if states.get(j) not in STALE_STATES]
+    frac = (len(drained) / len(job_ids)) if job_ids else 0.0
+    return drained, remaining, frac, states
+
+
+def supersede_batch(n: int, drained: list[int], remaining: list[int],
+                    states: dict[int, str]) -> bool:
+    """Move bN to rotation-state superseded (lanes drained it); bump counter."""
+    try:
+        state = json.loads(ROTATION_STATE.read_text())
+    except Exception as e:  # noqa: BLE001
+        log(f"WARN: supersede: cannot read rotation state: {e}")
+        return False
+    batches = state.get("batches") or {}
+    entry = batches.pop(str(n), None)
+    if entry is None:
+        log(f"WARN: supersede: b{n} not in rotation batches")
+        return False
+    now = datetime.now(TZ).strftime("%Y-%m-%d %H:%M:%S %Z")
+    by_state: dict[str, list[int]] = {}
+    for j in drained:
+        by_state.setdefault(states.get(j) or "?", []).append(j)
+    entry = dict(entry)
+    entry["superseded_et"] = now
+    entry["zip_sha256"] = local_batch_sha256(n)
+    entry["landed_via_queue"] = {**by_state, "remaining": remaining}
+    entry["superseded_note"] = (
+        f"b{n} superseded {now} — {len(drained)}/{len(drained) + len(remaining)} "
+        f"landed/failed/split on lanes before any Colab run (lanes-first policy 2026-12-07); "
+        f"remaining {remaining} stay lane-first and are eligible for the next "
+        f"batch if still pending")
+    sup = state.get("superseded") or {}
+    sup[str(n)] = entry
+    state["superseded"] = sup
+    state["batches"] = batches
+    state["updated_et"] = now
+    tmp = ROTATION_STATE.with_suffix(".json.tmp")
+    tmp.write_text(json.dumps(state, indent=2) + "\n")
+    os.replace(tmp, ROTATION_STATE)
+    try:
+        cur = int(json.loads(COUNTER_FILE.read_text()).get("highest", 0))
+    except Exception:  # noqa: BLE001
+        cur = 0
+    if n > cur:
+        COUNTER_FILE.write_text(json.dumps({"highest": n}) + "\n")
+    try:
+        with ROTATION_MD.open("a") as f:
+            f.write(
+                f"\nb{n} superseded {now} — {len(drained)}/{len(drained) + len(remaining)} "
+                f"landed/failed/split on lanes before any Colab run (lanes-first policy, Adam "
+                f"2026-12-07 21:47 EST); remaining {remaining} stay lane-first, "
+                f"eligible for b{n + 1}+ if still pending. zips retired after "
+                f"b{n + 1} staged, manifest retained.\n")
+    except OSError as e:
+        log(f"WARN: supersede: rotation note failed: {e}")
+    log(f"superseded b{n}: drained {len(drained)} {by_state}, remaining {remaining}")
+    return True
+
+
+def inbox_overwritable(inbox_sha: str | None, completed: int) -> bool:
+    """Inbox may be overwritten iff it is empty, holds the last completed
+    batch's zip, or holds a superseded (lane-drained, retired) batch's zip."""
+    if inbox_sha is None:
+        return True
+    completed_sha = local_batch_sha256(completed) if completed else None
+    if completed_sha and inbox_sha == completed_sha:
+        return True
+    try:
+        sup = json.loads(ROTATION_STATE.read_text()).get("superseded") or {}
+    except Exception:  # noqa: BLE001
+        sup = {}
+    for e in sup.values():
+        full = str(e.get("zip_sha256") or "")
+        if full and inbox_sha == full:
+            return True
+        pref = str(e.get("sha256") or "")
+        if pref and inbox_sha.startswith(pref):
+            return True
+    return False
+
+
+def retire_batch_artifacts(n: int) -> None:
+    """Delete bN zips (both dirs; manifest retained) + HF archive trio."""
+    removed: list[str] = []
+    for base in (STAGING, COLAB_DIR):
+        for suffix in (".zip", ".zip.sha256"):
+            p = base / f"continuous-coder-batch-b{n}{suffix}"
+            if p.is_file():
+                p.unlink()
+                removed.append(str(p))
+    for name in ("continuous-coder-batch.zip", "continuous-coder-batch.zip.sha256",
+                 "batch-manifest.json"):
+        try:
+            hf_run(["delete-file", "--repo", "inbox",
+                    "--path-in-repo", f"batches/b{n}/{name}",
+                    "--message",
+                    f"Retire superseded Colab batch b{n} archive (lanes-first policy)"])
+            removed.append(f"hf:batches/b{n}/{name}")
+        except RuntimeError as e:
+            log(f"WARN: retire b{n}: HF archive delete {name} failed: {e}")
+    log(f"retired b{n} artifacts: {removed}")
+
+
+def upload_and_verify_drive(staging_zip: Path, batch_name: str) -> str:
+    """Upload zip + .sha256 to the inbox; verify by streaming back + hashing.
+
+    Returns the verified sha256. Raises on any mismatch (nothing is marked
+    staged, so the next run retries the upload).
+    """
+    staging_sha = staging_zip.with_suffix(".zip.sha256")
+    if not staging_sha.is_file():
+        raise RuntimeError(f"missing sidecar {staging_sha}")
+    local_sha = staging_sha.read_text().split()[0].strip().lower()
+    for src, dest in ((staging_zip, INBOX_ZIP), (staging_sha, INBOX_SHA)):
+        rc, _o, err = run([str(RCLONE), "--config", str(RCLONE_CONF),
+                           "copyto", str(src), dest], timeout=300)
+        if rc != 0:
+            raise RuntimeError(f"rclone copyto {src.name} failed (rc={rc}): "
+                               f"{err.strip()[:300]}")
+    back = _inbox_sha_bytes()
+    if back != local_sha:
+        raise RuntimeError(
+            f"UPLOAD VERIFY FAILED for {batch_name}: inbox sha {back} != "
+            f"local sha {local_sha}; not marking staged")
+    rc, out, err = run([str(RCLONE), "--config", str(RCLONE_CONF),
+                        "cat", INBOX_SHA], timeout=120)
+    if rc != 0 or local_sha not in out.lower():
+        raise RuntimeError(
+            f"UPLOAD VERIFY FAILED for {batch_name}: inbox .sha256 sidecar "
+            f"mismatch (rc={rc})")
+    return local_sha
+
+
+def build_manifest(batch_name: str, n: int, job_ids: list[int], sha: str,
+                   staging_zip: Path) -> Path:
+    """Batch manifest JSON uploaded beside the zip (HF transport)."""
+    entry = rotation_batch(n) or {}
+    manifest = {
+        "batch": batch_name,
+        "batch_num": n,
+        "job_ids": job_ids,
+        "job_count": len(job_ids),
+        "zip_sha256": sha,
+        "transport": "hf",
+        "notebook": NOTEBOOK_R3.name,
+        "account": entry.get("account"),
+        "email": entry.get("email"),
+        "packed_et": entry.get("packed_et"),
+        "hf_inbox_repo": HF_INBOX_REPO,
+        "hf_outbox_repo": HF_OUTBOX_REPO,
+    }
+    mpath = staging_zip.parent / f"{batch_name}-manifest.json"
+    mpath.write_text(json.dumps(manifest, indent=2) + "\n")
+    return mpath
+
+
+def upload_and_verify_hf(staging_zip: Path, batch_name: str,
+                         job_ids: list[int]) -> tuple[str, str | None]:
+    """Upload zip + .sha256 + manifest to the HF inbox; verify by download.
+
+    Returns (verified sha256, HF revision). Raises on any mismatch
+    (nothing is marked staged, so the next run retries the upload).
+    """
+    staging_sha = staging_zip.with_suffix(".zip.sha256")
+    if not staging_sha.is_file():
+        raise RuntimeError(f"missing sidecar {staging_sha}")
+    local_sha = staging_sha.read_text().split()[0].strip().lower()
+    if sha256_file(staging_zip) != local_sha:
+        raise RuntimeError(f"local zip sha != sidecar for {batch_name}; refusing upload")
+    n = int(batch_name[1:]) if batch_name[1:].isdigit() else 0
+    mpath = build_manifest(batch_name, n, job_ids, local_sha, staging_zip)
+    up = hf_run(["upload-inbox", "--zip", str(staging_zip),
+                 "--sha-file", str(staging_sha), "--manifest", str(mpath),
+                 "--batch", batch_name])
+    if up.get("sha256") != local_sha:
+        raise RuntimeError(f"HF upload sha mismatch for {batch_name}: {up.get('sha256')} != {local_sha}")
+    ver = hf_run(["verify-inbox", "--expected-sha", local_sha])
+    if not ver.get("present") or not ver.get("ok") or ver.get("sha256") != local_sha:
+        raise RuntimeError(
+            f"UPLOAD VERIFY FAILED for {batch_name}: HF inbox sha "
+            f"{ver.get('sha256')} != local sha {local_sha}; not marking staged")
+    return local_sha, ver.get("revision") or up.get("revision")
+
+
+def upload_and_verify(staging_zip: Path, batch_name: str, transport: str,
+                      job_ids: list[int]) -> tuple[str, str | None]:
+    """Dispatch to the batch transport. Returns (sha256, HF revision|None)."""
+    if transport == "hf":
+        return upload_and_verify_hf(staging_zip, batch_name, job_ids)
+    return upload_and_verify_drive(staging_zip, batch_name), None
+
+
+def write_state(state: dict) -> None:
+    """Atomic write of the staged-batch state file."""
+    STATE_FILE.parent.mkdir(parents=True, exist_ok=True)
+    tmp = STATE_FILE.with_suffix(".json.tmp")
+    tmp.write_text(json.dumps(state, indent=2) + "\n")
+    os.replace(tmp, STATE_FILE)
+
+
+def build_state(batch_name: str, n: int, job_ids: list[int], sha: str,
+                transport: str = "drive", hf_revision: str | None = None,
+                policy: dict | None = None) -> dict:
+    now = datetime.now(TZ).strftime("%Y-%m-%d %H:%M:%S %Z")
+    entry = rotation_batch(n) or {}
+    state = {
+        "staged_batch": batch_name,
+        "batch_num": n,
+        "job_count": len(job_ids),
+        "job_ids": job_ids,
+        "account": entry.get("account"),
+        "email": entry.get("email"),
+        "packed_et": entry.get("packed_et"),
+        "zip_sha256": sha,
+        "transport": transport,
+        "uploaded_et": now,
+        "updated_et": now,
+    }
+    if transport == "hf":
+        state["hf_inbox_repo"] = HF_INBOX_REPO
+        state["hf_outbox_repo"] = HF_OUTBOX_REPO
+        state["hf_revision"] = hf_revision
+        state["notebook"] = NOTEBOOK_R3.name
+    if policy is not None:
+        state["policy"] = policy
+    return state
+
+
+def pack_next_batch(completed: int, policy: dict,
+                    retired_n: int | None = None) -> int:
+    """Previous batch done (or retired): pack + upload the next one."""
+    highest = highest_packed_batch()
+    log(f"previous batch b{completed} done; checking packability")
+    transport = transport_for_new_batch(highest + 1)
+    try:
+        inbox_sha, _rev = inbox_status(transport)
+    except RuntimeError as e:
+        log(f"ERROR: {e}")
+        return 1
+    if not inbox_overwritable(inbox_sha, completed):
+        log(f"REFUSE: inbox holds an unknown zip (sha {(inbox_sha or '')[:8]}…), "
+            f"not the last completed b{completed} or a superseded batch; not overwriting")
+        return 0
+    try:
+        n_packed, job_ids = dry_run_pack(transport)
+    except RuntimeError as e:
+        log(f"ERROR: {e}")
+        return 1
+    log(f"dry-run: n_packed={n_packed} jobs={job_ids}")
+    if n_packed != BATCH_JOBS:
+        log(f"only {n_packed} jobs packable (need {BATCH_JOBS}); skipping")
+        # Refresh policy snapshot even when skipping (2026-12-25): otherwise
+        # t4-auto-pack.json goes stale at last staged batch and watchdog
+        # reads an old policy. Preserve staged-batch fields.
+        try:
+            state = json.loads(STATE_FILE.read_text()) if STATE_FILE.is_file() else {}
+            state["policy"] = policy
+            state["updated_et"] = datetime.now(TZ).strftime("%Y-%m-%d %H:%M:%S %Z")
+            state["packability"] = {"n_packable": n_packed, "need": BATCH_JOBS,
+                                    "job_ids": job_ids, "checked_et": state["updated_et"]}
+            write_state(state)
+        except Exception as e:
+            log(f"state refresh on skip failed: {e}")
+        return 0
+    overlap = sorted(set(job_ids) & KAGGLE_V4_DUP)
+    if overlap:
+        log(f"REFUSE: picked jobs overlap Kaggle-v4 run: {overlap}")
+        return 0
+    try:
+        rep = real_pack(transport)
+    except RuntimeError as e:
+        log(f"ERROR: {e}")
+        return 1
+    if int(rep.get("n_packed") or 0) != BATCH_JOBS:
+        log(f"ERROR: real pack produced {rep.get('n_packed')} jobs, expected "
+            f"{BATCH_JOBS}; not uploading")
+        return 1
+    try:
+        batch_name, staging_zip = batch_name_from_report(rep)
+    except RuntimeError as e:
+        log(f"ERROR: {e}")
+        return 1
+    n = int(batch_name[1:]) if batch_name[1:].isdigit() else 0
+    transport = transport_for_new_batch(n)
+    record_packed_if_needed(batch_name)
+    job_ids = [int(j) for j in rep.get("job_ids") or []]
+    try:
+        sha, hf_revision = upload_and_verify(staging_zip, batch_name, transport, job_ids)
+    except RuntimeError as e:
+        log(f"ERROR: {e}")
+        return 1
+    write_state(build_state(batch_name, n, job_ids, sha, transport, hf_revision, policy))
+    entry = rotation_batch(n) or {}
+    log(f"staged {batch_name} ({len(job_ids)} jobs) in {transport} inbox "
+        f"(sha {sha[:8]}…); account #{entry.get('account')} "
+        f"{entry.get('email')}; staged as a Colab offer — run only on policy "
+        f"trigger (run_recommended={policy.get('colab_run_recommended')})")
+    if retired_n is not None:
+        retire_batch_artifacts(retired_n)
+    return 0
+
+
+def main() -> int:
+    log("start")
+    lock_f = open(CIOS / "state" / "t4-auto-pack.lock", "w")
+    try:
+        fcntl.flock(lock_f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        log("another auto-pack cycle holds the lock; exiting")
+        return 0
+    policy = policy_block()
+    log(f"policy: lanes={policy['lanes']} gpu_pending={policy['gpu_work_pending']} "
+        f"run_recommended={policy['colab_run_recommended']}")
+    try:
+        highest = highest_packed_batch()
+        completed = last_completed_batch()
+        log(f"highest packed b{highest}, last completed b{completed}")
+    except Exception as e:
+        log(f"ERROR reading batch state: {e}")
+        return 1
+
+    # --- Case 1: a batch is packed but not yet complete (live batch) ------
+    if highest > completed:
+        n = highest
+        batch_name = f"b{n}"
+        transport = staged_transport(n)
+        entry = rotation_batch(n) or {}
+        job_ids = [int(j) for j in entry.get("jobs") or []]
+        # Lanes-first: a staged batch is an offer, never a lock. If lanes
+        # drained >=50% of it, retire (supersede) and stage fresh work.
+        if job_ids:
+            drained, remaining, frac, states = batch_drain(job_ids)
+            log(f"{batch_name} drain check: {len(drained)}/{len(job_ids)} "
+                f"stale landed/failed/split ({frac:.0%})")
+            if frac >= DRAIN_RETIRE_FRACTION:
+                try:
+                    n_packed, _ids = dry_run_pack(transport)
+                except RuntimeError as e:
+                    log(f"ERROR: {e}")
+                    return 1
+                if n_packed == BATCH_JOBS and supersede_batch(n, drained, remaining, states):
+                    return pack_next_batch(n, policy, retired_n=n)
+                log(f"{batch_name} drained but repack unavailable "
+                    f"(n_packed={n_packed}); keeping it staged as an offer")
+        try:
+            inbox_sha, hf_revision = inbox_status(transport)
+        except RuntimeError as e:
+            log(f"ERROR: {e}")
+            return 1
+        local_sha = local_batch_sha256(n)
+        if inbox_sha is not None and local_sha is not None and inbox_sha == local_sha:
+            log(f"{batch_name} already staged in {transport} inbox (sha {local_sha[:8]}…); "
+                f"staged as a Colab offer — lanes own the work unless the policy "
+                f"trigger fires (run_recommended={policy['colab_run_recommended']})")
+            write_state(build_state(batch_name, n, job_ids, local_sha, transport, hf_revision, policy))
+            return 0
+        # Packed but not uploaded (or upload failed last time): upload it now.
+        log(f"{batch_name} packed but not in inbox; uploading existing zip")
+        z = local_batch_zip(n)
+        if z is None:
+            log(f"ERROR: no local zip for {batch_name}")
+            return 1
+        if not inbox_overwritable(inbox_sha, completed):
+            log(f"REFUSE: inbox holds an unknown zip (sha {(inbox_sha or '')[:8]}…), "
+                f"not the last completed b{completed} or a superseded batch; not overwriting")
+            return 0
+        try:
+            sha, hf_revision = upload_and_verify(z, batch_name, transport, job_ids)
+        except RuntimeError as e:
+            log(f"ERROR: {e}")
+            return 1
+        write_state(build_state(batch_name, n, job_ids, sha, transport, hf_revision, policy))
+        log(f"staged {batch_name} in {transport} inbox (sha {sha[:8]}…); "
+            f"account #{entry.get('account')} {entry.get('email')}")
+        return 0
+
+    # --- Case 2: previous batch done — pack + upload the next one --------
+    return pack_next_batch(completed, policy)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -1,0 +1,283 @@
+// SEAL SIEGE anomaly investigator v0.1
+// Usage: sealc run anomaly_investigator.seal <case_id> <src_ip> <date_prefix> <hour_prefix> <auth_mode>
+//   e.g. sealc run anomaly_investigator.seal dec7-root 172.56.29.139 2026-12-07 2026-12-07T23 password
+// Gathers evidence from own telemetry + public enrichment (Cymru/rDNS),
+// scores competing hypotheses, emits a human dossier (stdout) and a
+// machine verdict in schema siege-intel/v1 (cases/<case_id>/verdict.json).
+// Propose-only: identity verdicts go to Adam; never acts on accounts.
+use "intel_lib.seal";
+
+fn run_cmd(cmd: String) -> Int {
+    let pid = process_spawn(cmd);
+    return process_wait(pid);
+}
+
+fn read_all(path: String) -> String {
+    let f = file_open(path, "r");
+    let mut out = "";
+    let mut done = 0;
+    while done == 0 {
+        let chunk = file_read(f, 65536);
+        if str_len(chunk) == 0 { done = 1; }
+        out = out + chunk;
+    }
+    file_close(f);
+    return out;
+}
+
+fn count_contains(text: String, needle: String) -> Int {
+    let lines = str_split(text, "\n");
+    let mut n = 0;
+    for line in lines {
+        if str_contains(line, needle) { n = n + 1; }
+    }
+    return n;
+}
+
+fn first_line_contains(text: String, needle: String) -> String {
+    let lines = str_split(text, "\n");
+    for line in lines {
+        if str_contains(line, needle) { return line; }
+    }
+    return "";
+}
+
+fn line_ts(line: String) -> String {
+    let parts = str_split(line, " ");
+    return parts[0];
+}
+
+fn user_of(line: String) -> String {
+    let parts = str_split(line, " ");
+    let mut i = 0;
+    let n = len(parts);
+    while i < n {
+        if parts[i] == "for" {
+            if i + 1 < n { return parts[i + 1]; }
+        }
+        if parts[i] == "user" {
+            if i + 1 < n { return parts[i + 1]; }
+        }
+        i = i + 1;
+    }
+    return "";
+}
+
+fn main() -> Unit {
+    let case_id = args_get(0);
+    let src = args_get(1);
+    let date_prefix = args_get(2);
+    let hour_prefix = args_get(3);
+    let auth_mode = args_get(4);
+    let dir = "/root/cios/security/siege-intel/cases/" + case_id;
+    dir_create(dir);
+
+    // ---- gather ----
+    run_cmd("grep -F '" + src + "' /var/log/auth.log > " + dir + "/src_lines.txt 2>/dev/null; true");
+    run_cmd("grep -E '^" + hour_prefix + "' /var/log/auth.log | grep -E 'Accepted|Server listening' > " + dir + "/window.txt 2>/dev/null; true");
+    run_cmd("grep -m1 'Server listening' /var/log/auth.log > " + dir + "/first_listen.txt 2>/dev/null; true");
+    run_cmd("timeout 10 dig @1.1.1.1 +time=3 +tries=1 +short TXT " + reverse_ipv4(src) + ".origin.asn.cymru.com > " + dir + "/cymru_origin.txt 2>/dev/null; true");
+    run_cmd("timeout 10 dig @1.1.1.1 +time=3 +tries=1 +short -x " + src + " > " + dir + "/rdns.txt 2>/dev/null; true");
+    run_cmd("sshd -T 2>/dev/null | grep -E '^(passwordauthentication|permitrootlogin|listenaddress)' > " + dir + "/config_now.txt; ls -l --time-style=+%Y-%m-%d /etc/ssh/sshd_config.d/ >> " + dir + "/config_now.txt 2>/dev/null; grep -H . /etc/ssh/sshd_config.d/*.conf >> " + dir + "/config_now.txt 2>/dev/null; true");
+    run_cmd("stat -c %y /root/.bash_history > " + dir + "/hist_mtime.txt 2>/dev/null; grep -oE 'ssh-(ed25519|rsa) [A-Za-z0-9+/=]+' /root/.bash_history | head -1 > " + dir + "/hist_key.pub 2>/dev/null; ssh-keygen -lf " + dir + "/hist_key.pub > " + dir + "/hist_keyfp.txt 2>/dev/null; true");
+
+    let src_lines = read_all(dir + "/src_lines.txt");
+    let window = read_all(dir + "/window.txt");
+    let first_listen = read_all(dir + "/first_listen.txt");
+    let cymru_origin = str_trim(read_all(dir + "/cymru_origin.txt"));
+    let rdns = str_trim(read_all(dir + "/rdns.txt"));
+    let config_now = read_all(dir + "/config_now.txt");
+    let hist_mtime = str_trim(read_all(dir + "/hist_mtime.txt"));
+    let hist_keyfp = read_all(dir + "/hist_keyfp.txt");
+
+    // ASN name lookup once origin known
+    let mut asn = "";
+    let mut asn_org = "";
+    let mut asn_prefix = "";
+    if str_len(cymru_origin) > 0 {
+        let clean = str_replace(cymru_origin, "\"", "");
+        let fields = str_split(clean, "|");
+        if len(fields) >= 2 {
+            asn = str_trim(fields[0]);
+            asn_prefix = str_trim(fields[1]);
+        }
+        run_cmd("timeout 10 dig @1.1.1.1 +time=3 +tries=1 +short TXT AS" + asn + ".asn.cymru.com > " + dir + "/cymru_asn.txt 2>/dev/null; true");
+        let asn_line = str_trim(read_all(dir + "/cymru_asn.txt"));
+        let aclean = str_replace(asn_line, "\"", "");
+        let afields = str_split(aclean, "|");
+        if len(afields) >= 5 { asn_org = str_trim(afields[4]); }
+    }
+
+    // baseline fingerprints
+    let mut fps = map_new();
+    let fptext = read_all("/root/cios/security/siege/baseline-fingerprints.txt");
+    for fl in str_split(fptext, "\n") {
+        if str_len(fl) > 0 { map_set(fps, fl, 1); }
+    }
+
+    // ---- facts from src_lines ----
+    let lines = str_split(src_lines, "\n");
+    let mut failed_preamble = 0;
+    let mut accepted_count = 0;
+    let mut normal_disconnect = 0;
+    let mut followon_hostile = 0;
+    let mut baseline_fp_auth = 0;
+    let mut seen_accepted = 0;
+    let mut first_accept_ts = "";
+    let mut disconnect_ts = "";
+    let mut users = map_new();
+    let mut total_src_lines = 0;
+    for line in lines {
+        if str_len(line) > 0 {
+            total_src_lines = total_src_lines + 1;
+            let d = ts_date(line_ts(line));
+            let mut hostile = 0;
+            if str_contains(line, "Failed password") { hostile = 1; }
+            if str_contains(line, "Failed publickey") { hostile = 1; }
+            if str_contains(line, "Invalid user") { hostile = 1; }
+            if str_contains(line, "authentication failure") { hostile = 1; }
+            if str_contains(line, "Accepted ") {
+                accepted_count = accepted_count + 1;
+                if seen_accepted == 0 { first_accept_ts = line_ts(line); }
+                seen_accepted = 1;
+                let lp = str_split(line, " ");
+                for tok in lp {
+                    if str_starts_with(tok, "SHA256:") {
+                        if map_has(fps, tok) { baseline_fp_auth = 1; }
+                    }
+                }
+            }
+            if hostile == 1 {
+                if seen_accepted == 0 { failed_preamble = failed_preamble + 1; }
+            }
+            if d > date_prefix {
+                if hostile == 1 { followon_hostile = followon_hostile + 1; }
+            }
+            if str_contains(line, "Normal Shutdown") { normal_disconnect = 1; }
+            if str_contains(line, "disconnected by user") { normal_disconnect = 1; }
+            if str_contains(line, "Disconnected from") { disconnect_ts = line_ts(line); }
+            let u = user_of(line);
+            if str_len(u) > 0 { map_set(users, u, 1); }
+        }
+    }
+    let distinct_users = len(map_keys(users));
+    let mut session_seconds = 0;
+    if str_len(first_accept_ts) > 0 {
+        if str_len(disconnect_ts) > 0 {
+            session_seconds = ts_seconds(disconnect_ts) - ts_seconds(first_accept_ts);
+        }
+    }
+
+    // ---- concurrent baseline activity in window ----
+    let mut concurrent_baseline = 0;
+    let mut concurrent_count = 0;
+    for wline in str_split(window, "\n") {
+        if str_contains(wline, "Accepted publickey") {
+            let wp = str_split(wline, " ");
+            for tok in wp {
+                if str_starts_with(tok, "SHA256:") {
+                    if map_has(fps, tok) {
+                        concurrent_baseline = 1;
+                        concurrent_count = concurrent_count + 1;
+                    }
+                }
+            }
+        }
+    }
+
+    // ---- fresh host: sshd first listen same date, < 60 min before accept ----
+    let mut fresh_host = 0;
+    let fl_line = first_line_contains(first_listen, "Server listening");
+    if str_len(fl_line) > 0 {
+        if ts_date(line_ts(fl_line)) == date_prefix {
+            if str_len(first_accept_ts) > 0 {
+                let gap = ts_seconds(first_accept_ts) - ts_seconds(line_ts(fl_line));
+                if gap >= 0 { if gap < 3600 { fresh_host = 1; } }
+            }
+            if accepted_count == 0 { fresh_host = 1; }
+        }
+    }
+
+    // ---- key bootstrap: bash_history mtime on case date + installed key is baseline ----
+    let mut key_bootstrap = 0;
+    let mut hist_fp = "";
+    for tok in str_split(hist_keyfp, " ") {
+        if str_starts_with(tok, "SHA256:") { hist_fp = tok; }
+    }
+    // Bootstrap attribution must tie to THIS case session window, not just
+    // the date: bash_history mtime (UTC) must fall inside the session.
+    if accepted_count > 0 {
+        if str_len(hist_fp) > 0 {
+            if map_has(fps, hist_fp) {
+                let hp = str_split(hist_mtime, " ");
+                if len(hp) >= 2 {
+                    let hist_utc = ts_seconds(hp[0] + "T" + hp[1]);
+                    let offp = str_split(first_accept_ts, "+");
+                    let mut off_h = 0;
+                    if len(offp) >= 2 { off_h = parse_int(str_split(offp[1], ":")[0]); }
+                    let accept_utc = ts_seconds(first_accept_ts) - off_h * 3600;
+                    let disc_utc = ts_seconds(disconnect_ts) - off_h * 3600;
+                    if hist_utc >= accept_utc {
+                        if hist_utc <= disc_utc + 2 { key_bootstrap = 1; }
+                    }
+                }
+            }
+        }
+    }
+
+    // ---- carrier match: owner carrier = T-Mobile (Mint MVNO) ----
+    let mut carrier_match = 0;
+    let org_lower = str_lower(asn_org);
+    if str_contains(org_lower, "t-mobile") { carrier_match = 1; }
+    if str_contains(str_lower(rdns), "tmodns") { carrier_match = 1; }
+
+    // ---- score ----
+    let owner = score_owner(failed_preamble, accepted_count, normal_disconnect, carrier_match, key_bootstrap, concurrent_baseline, fresh_host, followon_hostile, baseline_fp_auth);
+    let stuffing = score_stuffing(failed_preamble, accepted_count, distinct_users, followon_hostile, key_bootstrap, carrier_match);
+    let insider = score_insider(baseline_fp_auth, followon_hostile, accepted_count, failed_preamble);
+    let vparts = str_split(verdict_of(owner, stuffing, insider, accepted_count), "|");
+    let verdict = vparts[0];
+    let confidence = vparts[1];
+    let disposition = vparts[2];
+
+    // ---- dossier (human) ----
+    print("# SEAL SIEGE anomaly dossier — case " + case_id);
+    print("");
+    print("Subject: " + src + " auth_mode=" + auth_mode + " window=" + hour_prefix);
+    print("Source enrichment: ASN " + asn + " (" + asn_org + "), prefix " + asn_prefix + ", rDNS " + rdns);
+    print("");
+    print("## Evidence chain");
+    print("- E1 auth footprint: " + str_format("{}", total_src_lines) + " log lines from source in corpus; failed_preamble=" + str_format("{}", failed_preamble) + " accepted=" + str_format("{}", accepted_count) + " distinct_users=" + str_format("{}", distinct_users));
+    print("- E2 session: first_accept=" + first_accept_ts + " disconnect=" + disconnect_ts + " session_seconds=" + str_format("{}", session_seconds) + " normal_disconnect=" + str_format("{}", normal_disconnect));
+    print("- E3 carrier: asn_org=" + asn_org + " carrier_match=" + str_format("{}", carrier_match) + " (owner carrier T-Mobile/Mint)");
+    print("- E4 key bootstrap: bash_history_mtime=" + hist_mtime + " installed_key_fp=" + hist_fp + " key_bootstrap_match=" + str_format("{}", key_bootstrap));
+    print("- E5 concurrent baseline: baseline-key sessions in window=" + str_format("{}", concurrent_count) + " concurrent_baseline=" + str_format("{}", concurrent_baseline));
+    print("- E6 fresh host: first_listen=" + fl_line + " fresh_host=" + str_format("{}", fresh_host));
+    print("- E7 follow-on: hostile lines from source after " + date_prefix + "=" + str_format("{}", followon_hostile));
+    print("- E8 config now: " + str_replace(str_trim(config_now), "\n", "; "));
+    print("");
+    print("## Hypotheses");
+    print("- owner-activity: " + str_format("{}", owner));
+    print("- credential-stuffing: " + str_format("{}", stuffing));
+    print("- insider: " + str_format("{}", insider));
+    print("");
+    print("## Verdict");
+    print("verdict=" + verdict + " confidence=" + confidence + " disposition=" + disposition);
+    print("Propose-only: identity-class verdicts go to Adam. No account or firewall action taken.");
+
+    // ---- verdict JSON (siege-intel/v1, Dolphin corpus) ----
+    let mut js = "{";
+    js = js + "\"schema\":\"siege-intel/v1\",\"kind\":\"anomaly_resolution\",";
+    js = js + "\"case_id\":\"" + json_escape(case_id) + "\",";
+    js = js + "\"subject\":{\"src\":\"" + src + "\",\"auth_mode\":\"" + auth_mode + "\",\"date\":\"" + date_prefix + "\",\"asn\":\"" + asn + "\",\"asn_org\":\"" + json_escape(asn_org) + "\",\"prefix\":\"" + asn_prefix + "\",\"rdns\":\"" + json_escape(rdns) + "\"},";
+    js = js + "\"facts\":{\"failed_preamble\":" + str_format("{}", failed_preamble) + ",\"accepted_count\":" + str_format("{}", accepted_count) + ",\"distinct_users\":" + str_format("{}", distinct_users) + ",\"session_seconds\":" + str_format("{}", session_seconds) + ",\"normal_disconnect\":" + str_format("{}", normal_disconnect) + ",\"carrier_match\":" + str_format("{}", carrier_match) + ",\"key_bootstrap_match\":" + str_format("{}", key_bootstrap) + ",\"concurrent_baseline\":" + str_format("{}", concurrent_baseline) + ",\"fresh_host\":" + str_format("{}", fresh_host) + ",\"followon_hostile\":" + str_format("{}", followon_hostile) + ",\"baseline_fp_auth\":" + str_format("{}", baseline_fp_auth) + "},";
+    js = js + "\"hypotheses\":[{\"name\":\"owner-activity\",\"score\":" + str_format("{}", owner) + "},{\"name\":\"credential-stuffing\",\"score\":" + str_format("{}", stuffing) + "},{\"name\":\"insider\",\"score\":" + str_format("{}", insider) + "}],";
+    js = js + "\"verdict\":\"" + verdict + "\",\"confidence\":\"" + confidence + "\",\"disposition\":\"" + disposition + "\",";
+    js = js + "\"evidence_refs\":[\"src_lines.txt\",\"window.txt\",\"cymru_origin.txt\",\"config_now.txt\",\"hist_keyfp.txt\"],";
+    js = js + "\"dolphin_constructs\":[{\"name\":\"authorized-key-bootstrap\",\"rationale\":\"session installs a baseline key then disconnects: owner bootstrap signature\",\"evidence_refs\":[\"E4\",\"E5\"]},{\"name\":\"failed-preamble-ratio\",\"rationale\":\"zero failures before success separates owner login from stuffing success\",\"evidence_refs\":[\"E1\"]},{\"name\":\"carrier-consistency\",\"rationale\":\"source ASN matches owner carrier (T-Mobile/Mint)\",\"evidence_refs\":[\"E3\"]},{\"name\":\"fresh-host-window\",\"rationale\":\"first sshd listen <60m before event marks provisioning context\",\"evidence_refs\":[\"E6\"]}]";
+    js = js + "}";
+    let jf = file_open(dir + "/verdict.json", "w");
+    file_write(jf, js);
+    file_close(jf);
+    print("JSON " + js);
+}

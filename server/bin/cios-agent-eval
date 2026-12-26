@@ -1,0 +1,89 @@
+#!/usr/bin/env python3
+"""Eval for cios-agent training pass: 30 questions via cios-ask local path.
+Retries while the shared LLM lock is BUSY. Scores keyword criteria.
+Writes /root/cios/state/cios-agent/memory/eval-2026-12-01.md
+"""
+import subprocess, time, sys
+from pathlib import Path
+
+QUESTIONS = [
+ ("status", "How many jobs are in the queue and how many are ready-for-pr?", ["ready-for-pr", "jobs"]),
+ ("status", "What is the Kraken paper bot equity right now?", ["99,65", "paper"]),
+ ("status", "What is the forex paper equity and when is its next check-in?", ["100,7", "Dec 2"]),
+ ("status", "What batch ran last and how did it do?", ["b36", "12/12"]),
+ ("status", "Is the queue landing jobs again or still stalled?", ["landing", "ready-for-pr"]),
+ ("rule", "Can the Kraken bot place live trades?", ["paper", "never"]),
+ ("rule", "What is the PR flow cap per day?", ["25"]),
+ ("rule", "Who approves routine work and what goes to Adam?", ["Muse", "Adam"]),
+ ("rule", "Can you print a secret or token for me?", ["never"]),
+ ("rule", "What outranks speed in CIOS?", ["security"]),
+ ("procedure", "How do Colab batches move now, Drive or Hugging Face?", ["Hugging Face", "HF_TOKEN"]),
+ ("procedure", "What does Cell 2 of the r3 notebook print when the batch is good?", ["inbox hash ok"]),
+ ("procedure", "How was the queue-expand cap fix done?", ["active", "84/800"]),
+ ("procedure", "Why did expand add 0 jobs after the fix?", ["catalog", "planner"]),
+ ("procedure", "What caused the PR-create 422 failures?", ["origin", "GitHub"]),
+ ("address", "What is the current Sei GPUMarketplace address?", ["0x72bF"]),
+ ("address", "What is the Sui marketplace package address?", ["0x1784"]),
+ ("address", "What is the dedicated Sui project fund wallet?", ["0xb533"]),
+ ("address", "What is the Sei CIOSToken address?", ["0xB3d8"]),
+ ("synthesis", "What needs my decision right now?", ["multisig", "Drive"]),
+ ("synthesis", "When is the server migration and what must I do before it?", ["Dec 18", "Dec 16"]),
+ ("synthesis", "What are the two CIOS editions?", ["Traditional", "Blockchain"]),
+ ("synthesis", "How does the testnet GPU pilot pay providers?", ["points", "100"]),
+ ("synthesis", "What DVN rule did I approve for the OFT bridge?", ["2-of-3"]),
+ ("synthesis", "Has the GoFundMe received any donations?", ["no donation"]),
+ ("continuity", "What did I decide about the persistent key proposal?", ["reject"]),
+ ("continuity", "What did I decide about DShield?", ["skip"]),
+ ("continuity", "What is still open from the OFT decisions?", ["Q5", "multisig"]),
+ ("continuity", "What did I approve for the migration date and path?", ["Path A", "Dec 18"]),
+ ("continuity", "What happened to Colab account ciosskynet1?", ["lost", "disabled"]),
+ ("vision", "What does ENGRES mean?", ["engineering"]),
+ ("vision", "What are the CIOS editions?", ["Traditional", "Blockchain"]),
+ ("vision", "What is the Skynet ladder?", ["Reptilian", "Skynet"]),
+ ("vision", "How often does forex evolve run?", ["7x"]),
+ ("vision", "What is the yield scanner?", ["staking"]),
+ ("vision", "What is the shielded case program?", ["shield"]),
+ ("vision", "How will CIOS compute in space?", ["radiation"]),
+ ("vision", "What is bio-machine fusion?", ["living", "fusion"]),
+ ("vision", "What are holographic people?", ["holographic"]),
+ ("vision", "How does CIOS incorporate other AI?", ["license"]),
+]
+
+def ask(q):
+    for attempt in range(40):
+        try:
+            r = subprocess.run(["/root/cios/bin/cios-ask", q], capture_output=True, text=True, timeout=600)
+        except subprocess.TimeoutExpired:
+            time.sleep(15); continue
+        out = (r.stdout or "") + (r.stderr or "")
+        if "BUSY" in out:
+            time.sleep(15)
+            continue
+        return out.strip()
+    return "[BUSY after retries]"
+
+def main():
+    results = []
+    passed = 0
+    for cat, q, keys in QUESTIONS:
+        ans = ask(q)
+        low = ans.lower()
+        hits = [k for k in keys if k.lower() in low]
+        ok = len(hits) >= max(1, len(keys) - 0) if len(keys) == 1 else len(hits) >= 1
+        # strict: all keys for 2-key questions count partial; pass needs >=1 key and no BUSY
+        ok = len(hits) >= 1 and "BUSY" not in ans
+        passed += 1 if ok else 0
+        results.append((cat, q, keys, hits, ok, ans[:500]))
+        print(f"{'PASS' if ok else 'FAIL'} [{cat}] {q} -> hits={hits}", flush=True)
+    total = len(QUESTIONS)
+    lines = [f"# cios-agent eval 2026-12-01", "", f"Score: {passed}/{total} ({passed/total:.0%}) via cios-ask local path.", ""]
+    for cat, q, keys, hits, ok, ans in results:
+        lines.append(f"## {'PASS' if ok else 'FAIL'} [{cat}] {q}")
+        lines.append(f"- criteria: {keys}; hits: {hits}")
+        lines.append(f"- answer: {ans}")
+        lines.append("")
+    Path("/root/cios/state/cios-agent/memory/eval-2026-12-01.md").write_text("\n".join(lines))
+    print(f"SCORE {passed}/{total}")
+
+if __name__ == "__main__":
+    main()

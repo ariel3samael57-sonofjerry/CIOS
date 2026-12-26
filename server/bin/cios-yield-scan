@@ -1,0 +1,3 @@
+#!/bin/sh
+# Staking + LP opportunity scanner (paper only, read-only). Adam 2026-12-01.
+cd /root/cios/krakenbot && PYTHONPATH=/root/cios/krakenbot exec python3 -m krakenbot.yield_scanner

@@ -1,0 +1,98 @@
+#!/bin/bash
+# cios-ubuntu-feeder: keep cios-worker-1 busy and the queue loaded. Added 2026-11-28 (Ariel).
+# - flock (no overlap); runs only when Ubuntu is idle (load < 1.5, no worker/planner/sweep running)
+# - claimable pending job -> existing runner (cios-dev-cycle -> cios-job-worker), nice 15
+# - claimable < THRESHOLD -> top-up via existing cios-queue-expand (dedup, caps), then queue-planner
+#   (Skynet roadmap expansion) at most every 12h; queue.db backed up first; every top-up logged
+# - every tick (even when not idle): cios-t4-auto-ingest (Kaggle poll/pull+r3 ingest once;
+#   Colab b10-r2 outbox copy+ingest once; flag Kaggle QUEUED>6h in digest; Drive additive-only)
+# - nothing claimable -> useful paper-only work: 48h forward-shadow compare of c-9e2e51b745 (never
+#   promotes) every 6h, Krakenbot offload sweep every 12h
+# PAPER ONLY. No git push / PR. Never touches krakenbot-paper.service, PaperGuard, keys, cios-*.timer.
+set -u
+export TZ=America/New_York HOME=/root CIOS=/root/cios PATH=/usr/local/bin:/usr/bin:/bin
+THRESHOLD=${FEEDER_THRESHOLD:-20}
+CAP=${FEEDER_TOPUP_CAP:-25}
+LOG=/root/cios/out/ubuntu-feeder.log
+ST=/root/cios/state/feeder; mkdir -p "$ST" /root/cios/state/locks
+exec 9>/root/cios/state/locks/ubuntu-feeder.lock
+flock -n 9 || exit 0
+log(){ echo "$(date '+%F %T %Z') $*" >> "$LOG"; }
+age_h(){ f="$ST/$1"; [ -f "$f" ] && echo $(( ($(date +%s) - $(stat -c %Y "$f")) / 3600 )) || echo 999; }
+[ "$(stat -c %s "$LOG" 2>/dev/null || echo 0)" -gt 1000000 ] && tail -c 400000 "$LOG" > "$LOG.tmp" && mv "$LOG.tmp" "$LOG"
+
+# Auto-ingest T4 results first, even when the box is busy. Poll is cheap;
+# pull+ingest only runs when a run is complete and not yet marked.
+# Drive: rclone copy only (nothing is removed).
+if [ "${FEEDER_SKIP_INGEST:-0}" != "1" ]; then
+  nice -n 15 timeout 30m python3 /root/cios/bin/cios-t4-auto-ingest ${FEEDER_INGEST_ARGS:-} >>"$LOG" 2>&1 || log "auto-ingest rc=$?"
+fi
+
+LOAD=$(cut -d' ' -f1 /proc/loadavg)
+BUSY=$(pgrep -af 'queue/worker.py|cios-job-worker|offload_sweep|queue-planner|cios-queue-expand|ingest_colab|pack_continuous|cios-kaggle-t4 (run|pull)' | grep -v pgrep | grep -v cios-ubuntu-feeder | wc -l)
+if awk -v l="$LOAD" 'BEGIN{exit !(l>=1.5)}' || [ "$BUSY" -gt 0 ]; then
+  log "skip: not idle (load=$LOAD busy_procs=$BUSY)"; exit 0
+fi
+
+CLAIM=$(python3 - <<'PY'
+import sys,time
+sys.path.insert(0,"/root/cios/queue")
+import cq
+c=cq.db(); now=time.time(); n=0
+for r in c.execute("SELECT * FROM jobs WHERE state='pending' AND paused=0").fetchall():
+    try:
+        if (r["next_try_at"] or 0) <= now and cq.deps_done(c, r): n+=1
+    except Exception: pass
+print(n)
+PY
+)
+CLAIM=${CLAIM:-0}
+PEND=$(sqlite3 /root/cios/queue/queue.db "select count(*) from jobs where state='pending' and paused=0" 2>/dev/null || echo ?)
+log "tick: load=$LOAD claimable=$CLAIM pending_unpaused=$PEND threshold=$THRESHOLD cap=$CAP"
+
+if [ "$CLAIM" -gt 0 ]; then
+  nice -n 15 ionice -c2 -n7 timeout 25m /root/cios/bin/cios-dev-cycle >/dev/null 2>&1
+  log "ran cios-dev-cycle (runner) rc=$? claimable_before=$CLAIM"
+fi
+
+# ---- auto top-up
+if [ "$CLAIM" -lt "$THRESHOLD" ] && [ "$(age_h topup-expand)" -ge 1 ]; then
+  B=/root/cios/backups/$(date +%Y%m%d-%H%M%S)-ET-feeder-topup; mkdir -p "$B"
+  sqlite3 /root/cios/queue/queue.db ".backup $B/queue.db" && log "topup: queue.db backup $B"
+  OUT=$(nice -n 15 timeout 10m /root/cios/bin/cios-queue-expand --max-add "$CAP" 2>&1 | grep -E "expand added|ADDED_IDS|skip|stop" | tr '\n' ' ' | cut -c1-300)
+  touch "$ST/topup-expand"; log "topup: queue-expand cap=$CAP -> $OUT"
+  CLAIM2=$(sqlite3 /root/cios/queue/queue.db "select count(*) from jobs where state='pending' and paused=0 and deps='[]'")
+  if [ "$CLAIM2" -lt "$THRESHOLD" ] && [ "$(age_h topup-planner)" -ge 12 ]; then
+    FORCE=""; [ "$(age_h force-expand)" -ge 24 ] && FORCE="--force-expand" && touch "$ST/force-expand"
+    OUT=$(nice -n 15 timeout 20m /root/cios/bin/queue-planner $FORCE 2>&1 | grep -E "planner done|no enqueue|enqueued|new jobs|expansion" | tail -3 | tr '\n' ' ' | cut -c1-300)
+    touch "$ST/topup-planner"; log "topup: queue-planner $FORCE (Skynet roadmap expansion) -> $OUT"
+  fi
+  # research arm: seed priority-90 research jobs when thin; refresh roadmap status
+  OUT=$(nice -n 15 python3 /root/cios/bin/cios-roadmap-sync --seed-research 3 2>&1 | grep "roadmap-sync:" | cut -c1-250)
+  log "topup: $OUT"
+fi
+# daily Drive free-space check (additive-only; feeds the 4x/day report's low-space warning)
+if [ "$(age_h drive-check)" -ge 24 ]; then
+  touch "$ST/drive-check"; nice -n 15 timeout 10m python3 /root/cios/bin/cios-drive-balance check >/dev/null 2>&1; log "drive: free-space check -> out/drive-balance/free.json"
+fi
+# daily roadmap status refresh
+if [ "$(age_h roadmap-status)" -ge 24 ]; then
+  nice -n 15 python3 /root/cios/bin/cios-roadmap-sync --status-only >/dev/null 2>&1; touch "$ST/roadmap-status"; log "roadmap: daily status refresh -> out/roadmap_status.md"
+fi
+
+# ---- fallback useful work when nothing was claimable
+if [ "$CLAIM" -eq 0 ]; then
+  SH="$ST/shadow-c-9e2e51b745.start"
+  [ -f "$SH" ] || { date +%s > "$SH"; log "shadow: started 48h PAPER forward-shadow tracking for c-9e2e51b745 (no promotion)"; }
+  START=$(cat "$SH")
+  if [ $(( $(date +%s) - START )) -lt 172800 ] && [ "$(age_h shadow-compare)" -ge 6 ]; then
+    OUT=$(timeout 25m /root/cios/krakenbot-offload/run-offload-sweep.sh compare --candidate c-9e2e51b745 2>&1 | tail -3 | tr '\n' ' ' | cut -c1-250)
+    touch "$ST/shadow-compare"; log "shadow: compare c-9e2e51b745 -> $OUT"
+  elif [ "$(age_h offload-sweep)" -ge 12 ]; then
+    OUT=$(timeout 25m /root/cios/krakenbot-offload/run-offload-sweep.sh sweep 2>&1 | tail -3 | tr '\n' ' ' | cut -c1-250)
+    touch "$ST/offload-sweep"; log "fallback: krakenbot offload sweep (paper) -> $OUT"
+  else
+    log "idle: nothing due (shadow/sweep on cooldown)"
+  fi
+fi
+exit 0

@@ -1,0 +1,65 @@
+#!/usr/bin/env python3
+"""One-time xAI activation (Adam, 2026-11-30 10:00 AM EST).
+
+Puts xai FIRST in backend_chain in /root/cios/queue/config.ini so
+cios-model --tier reports "large", which unblocks the large-model jobs
+(blocked-needs-bigger-model) and routes them to Grok-4 via routing.py
+(chain_for_job prepends xai only for min_model == large).
+
+Text edit only (no configparser) so the file's comments survive.
+Idempotent: if xai is already first, does nothing. Run once via cron.
+Logs to /root/cios/out/admin/xai-activation.log. Never prints the key.
+"""
+import re
+import subprocess
+import sys
+from datetime import datetime, timezone
+
+CFG = "/root/cios/queue/config.ini"
+LOG = "/root/cios/out/admin/xai-activation.log"
+
+
+def log(msg):
+    line = f"{datetime.now(timezone.utc).isoformat()} {msg}"
+    print(line)
+    try:
+        with open(LOG, "a") as f:
+            f.write(line + "\n")
+    except Exception:
+        pass
+
+
+def main():
+    s = open(CFG).read()
+    m = re.search(r"^backend_chain\s*=\s*(.+)$", s, re.M)
+    if not m:
+        log("ERROR: backend_chain line not found")
+        return 1
+    parts = [p.strip() for p in m.group(1).split(",") if p.strip()]
+    if parts and parts[0].lower() == "xai":
+        log("xai already first in backend_chain; nothing to do")
+        return 0
+    parts = [p for p in parts if p.lower() != "xai"]
+    parts.insert(0, "xai")
+    new_line = "backend_chain = " + ", ".join(parts)
+    s = s[: m.start()] + new_line + s[m.end():]
+    open(CFG, "w").write(s)
+    log(f"backend_chain now: {', '.join(parts)}")
+    # Verify the tier flips to large.
+    try:
+        tier = subprocess.run(
+            ["/root/cios/bin/cios-model", "--tier"],
+            capture_output=True, text=True, timeout=30,
+        ).stdout.strip()
+    except Exception as e:
+        tier = f"ERROR {e}"
+    log(f"cios-model --tier now: {tier}")
+    if tier != "large":
+        log("WARNING: tier is not large after activation")
+        return 1
+    log("xAI activation complete: large-model jobs now route to Grok-4")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

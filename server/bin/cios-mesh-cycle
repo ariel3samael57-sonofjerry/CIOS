@@ -1,0 +1,54 @@
+#!/bin/bash
+# Ubuntu mesh cycle: flock, then fill free worker slots for ~50s, re-ticking every 15s
+# so a finished job is replaced without waiting for the next cron minute.
+# Workers also spawn `cios-mesh-coord --scan-and-run --refill` on exit (mesh-dispatch.lock
+# prevents double-dispatch when this linger loop and a refill overlap).
+# Ubuntu is the coordinator. EC2 must not run this (t3.micro baseline).
+# Slot count is not set here: cios-mesh-coord reads state/perf-tuning.json
+# (max_remote_workers; Ariel 2026-11-26 03:30 ET: 7) and applies RAM/load
+# guards (LOAD_MAX 6.0, 2048 MB MemAvailable; 3072 MB / at most 2 remotes if writer busy).
+set -uo pipefail
+export PATH="/usr/local/bin:/usr/bin:/bin:/root/cios/bin"
+export TZ="America/New_York"
+export HOME="${HOME:-/root}"
+export CIOS="${CIOS:-/root/cios}"
+export CIOS_LLM_MODEL="${CIOS_LLM_MODEL:-$CIOS/models/qwen2.5-coder-3b-instruct-q4_k_m.gguf}"
+export CIOS_LLAMA_DIR="${CIOS_LLAMA_DIR:-$CIOS/opt/llama.cpp}"
+
+# Refuse EC2 / t3.micro.
+if [ -d /home/ec2-user ] && [ ! -f /root/cios/queue/queue.db ]; then
+  echo "$(date '+%F %T %Z') refuse: mesh coordinator runs on Ubuntu only"
+  exit 0
+fi
+
+Q="$CIOS/queue"
+OUT="$CIOS/out/cios-queue"
+mkdir -p "$OUT" "$Q"
+exec 9>"$Q/mesh-cycle.lock"
+if ! flock -n 9; then
+  echo "$(date '+%F %T %Z') mesh coordinator already running; exit"
+  exit 0
+fi
+
+# Do not pile on during lang-sync.
+if ! flock -s -n /root/cios/out/lang-sync/ubuntu-lang-sync.lock true 2>/dev/null && [ -z "${CQ_IGNORE_LANGSYNC:-}" ]; then
+  echo "$(date '+%F %T %Z') lang-sync running; skip mesh tick"
+  exit 0
+fi
+
+# Linger: tick immediately, then every 15s until ~50s have elapsed.
+start=$(date +%s)
+tick=0
+while true; do
+  tick=$((tick + 1))
+  echo "$(date '+%F %T %Z') mesh-cycle linger tick=$tick"
+  /usr/bin/python3 "$CIOS/bin/cios-mesh-coord" "$@" || echo "$(date '+%F %T %Z') mesh-coord exit $?"
+  now=$(date +%s)
+  elapsed=$((now - start))
+  if [ "$elapsed" -ge 50 ]; then
+    break
+  fi
+  # Shorter sleep if a worker just finished; still cap the wait at 15s.
+  sleep 15
+done
+exit 0

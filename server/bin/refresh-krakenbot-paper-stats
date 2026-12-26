@@ -1,0 +1,103 @@
+#!/usr/bin/env python3
+"""Refresh Ubuntu-local redacted paper stats for cios-agent.
+
+Paper only. Never reads .env, wallets, keys, or PaperGuard config.
+"""
+from __future__ import annotations
+
+import json
+import os
+import subprocess
+from datetime import datetime
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+ET = ZoneInfo("America/New_York")
+BOT = Path(os.environ.get("KRAKEN_DIR", "/root/cios/krakenbot"))
+STATE = Path(os.environ.get("CIOS_STATE", "/root/cios/state"))
+BUILDER = Path(os.environ.get("CIOS_PAPER_STATS_BUILDER", "/root/cios/bin/build-krakenbot-paper-stats"))
+OUT = STATE / "krakenbot-paper-stats.json"
+
+
+def ts() -> str:
+    return datetime.now(ET).strftime("%Y-%m-%d %H:%M:%S %Z")
+
+
+def pids_matching(substr: str) -> list[int]:
+    out = []
+    for p in Path("/proc").iterdir():
+        if not p.name.isdigit():
+            continue
+        try:
+            cmd = (p / "cmdline").read_bytes().replace(b"\x00", b" ").decode("utf-8", "replace")
+        except OSError:
+            continue
+        if substr in cmd and "bin/bash" not in cmd and "flock" not in cmd:
+            out.append(int(p.name))
+    return out
+
+
+def main() -> int:
+    paper_state = BOT / "data" / "paper_state.json"
+    if not paper_state.is_file():
+        print(f"{ts()} refresh-paper-stats: missing {paper_state}")
+        return 1
+    cmd = [
+        "python3",
+        str(BUILDER),
+        "--paper-state",
+        str(paper_state),
+        "--health",
+        "",
+        "--leaderboard",
+        str(STATE / "krakenbot-leaderboard.json"),
+        "--shadow",
+        str(STATE / "krakenbot-shadow.json"),
+        "--out",
+        str(OUT),
+    ]
+    # builder treats empty --health as Path("") which is not a file; ok
+    env = os.environ.copy()
+    r = subprocess.run(cmd, capture_output=True, text=True)
+    if r.returncode != 0:
+        print(f"{ts()} refresh-paper-stats: builder failed: {r.stderr.strip() or r.stdout.strip()}")
+        return r.returncode
+
+    paper_pids = pids_matching("krakenbot.cli start-paper")
+    live_pids = pids_matching("krakenbot.cli start-live")
+    paper_alive = bool(paper_pids)
+    pid = paper_pids[0] if paper_pids else None
+    mode = "paper" if paper_alive else ("live" if live_pids else "down")
+    # PaperGuard proxy from the running command only (do not read .env).
+    paper_guard = False
+    if paper_alive and pid:
+        try:
+            cmdl = Path(f"/proc/{pid}/cmdline").read_bytes().replace(b"\x00", b" ").decode("utf-8", "replace")
+            paper_guard = "start-paper" in cmdl and "start-live" not in cmdl
+        except OSError:
+            paper_guard = False
+
+    data = json.loads(OUT.read_text())
+    data["source"] = "Ubuntu paper_state"
+    data["source_path"] = str(paper_state)
+    data["copied"] = datetime.now(ET).strftime("%Y-%m-%d %H:%M:%S ET")
+    data["paper_only"] = True
+    data["live_trading"] = False
+    data["bot"] = {
+        "mode": mode,
+        "alive": paper_alive,
+        "pid": pid,
+        "paper_guard": paper_guard,
+        "live_process": bool(live_pids),
+        "host": "cios-worker-1",
+    }
+    tmp = OUT.with_suffix(OUT.suffix + ".tmp")
+    tmp.write_text(json.dumps(data, indent=2) + "\n")
+    os.chmod(tmp, 0o644)
+    os.replace(tmp, OUT)
+    print(f"{ts()} refresh-paper-stats: ok source=Ubuntu paper_state alive={paper_alive} pid={pid} -> {OUT}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

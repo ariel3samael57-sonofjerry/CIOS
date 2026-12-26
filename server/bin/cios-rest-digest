@@ -1,0 +1,171 @@
+#!/usr/bin/env python3
+"""Morning rest-shield digest (Adam 2026-12-03).
+
+Runs at 08:00 ET. Lists every decision held overnight by the rest shield,
+releases held tg-approval requests (posts them with Approve/Reject buttons),
+and summarizes held info messages. Undecided approvals reappear once flagged
+aging, then are handed back with a two-mornings note. Empty queue -> the
+digest says plainly that nothing waited.
+
+Usage: cios-rest-digest [--dry-run] [--test-label]
+"""
+from __future__ import annotations
+
+import argparse
+import importlib.machinery
+import importlib.util
+import json
+import os
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+CIOS = Path("/root/cios")
+BIN = CIOS / "bin"
+STATE = CIOS / "state"
+LOG = CIOS / "out" / "admin" / "rest-shield.log"
+APPROVAL_STATE = STATE / "tg-approvals" / "muse-requests.json"
+
+
+def _load(name: str, path: Path):
+    loader = importlib.machinery.SourceFileLoader(name, str(path))
+    spec = importlib.util.spec_from_loader(loader.name, loader)
+    mod = importlib.util.module_from_spec(spec)
+    loader.exec_module(mod)
+    return mod
+
+
+def log(msg: str) -> None:
+    try:
+        LOG.parent.mkdir(parents=True, exist_ok=True)
+        with LOG.open("a") as f:
+            f.write(time.strftime("%Y-%m-%d %H:%M:%S %Z") + " rest-digest: " + str(msg) + "\n")
+    except Exception:
+        pass
+
+
+def held_approvals() -> list[dict]:
+    try:
+        data = json.loads(APPROVAL_STATE.read_text())
+    except Exception:
+        return []
+    out = []
+    for e in (data.get("requests") or {}).values():
+        if e.get("status") == "pending" and e.get("rest_held"):
+            out.append(e)
+    out.sort(key=lambda e: e.get("created_at", ""))
+    return out
+
+
+def aging_approvals() -> list[dict]:
+    """Released earlier, still undecided, not yet handed back."""
+    try:
+        data = json.loads(APPROVAL_STATE.read_text())
+    except Exception:
+        return []
+    out = []
+    for e in (data.get("requests") or {}).values():
+        if e.get("status") == "pending" and not e.get("rest_held") \
+                and int(e.get("rest_digest_count") or 0) >= 1 \
+                and not e.get("rest_handed_back"):
+            out.append(e)
+    out.sort(key=lambda e: e.get("created_at", ""))
+    return out
+
+
+def build_digest(shield, test_label: bool) -> tuple[str, list[dict], list[dict], list[dict]]:
+    held = held_approvals()
+    aging = aging_approvals()
+    info = shield.held_items()
+    cfg = shield.load_config()
+    lines = []
+    head = "🌅 Morning digest — rest shield %s–%s" % (
+        cfg.get("window_start"), cfg.get("window_end"))
+    if test_label:
+        head = "🧪 TEST " + head
+    lines.append(head)
+    if not held and not aging and not info:
+        lines.append("\nNothing waited overnight. No decisions held.")
+        return "\n".join(lines), held, aging, info
+    if held or aging:
+        lines.append("\nDecisions waiting for you (%d):" % (len(held) + len(aging)))
+        n = 0
+        for e in held:
+            n += 1
+            lines.append("%d. %s" % (n, (e.get("question") or "").strip()[:300]))
+            if (e.get("context") or "").strip():
+                lines.append("   %s" % e["context"].strip()[:300])
+            lines.append("   (held overnight; Approve/Reject buttons follow below)")
+        for e in aging:
+            n += 1
+            dc = int(e.get("rest_digest_count") or 0)
+            if dc >= 2:
+                lines.append("%d. ⏳ HANDED BACK — waited through two mornings: %s" % (
+                    n, (e.get("question") or "").strip()[:300]))
+            else:
+                lines.append("%d. ⏳ Aging (second morning): %s" % (
+                    n, (e.get("question") or "").strip()[:300]))
+            lines.append("   (buttons from the earlier post still work)")
+    if info:
+        lines.append("\nHeld updates (%d):" % len(info))
+        for i in info[:10]:
+            first = (i.get("text") or "").strip().splitlines()[0][:160] if i.get("text") else ""
+            lines.append("- [%s] %s" % (i.get("kind"), first))
+        if len(info) > 10:
+            lines.append("- …and %d more in the shield log" % (len(info) - 10))
+    lines.append("\nNothing above was approved or acted on while you rested.")
+    return "\n".join(lines), held, aging, info
+
+
+def release_approvals(held: list[dict], aging: list[dict], dry: bool) -> None:
+    """Post held approvals with buttons; bump digest counts; hand back at 2."""
+    if dry:
+        return
+    tg = _load("tg_approval_mod", BIN / "tg-approval")
+    env = tg.load_env()
+    token = (env.get("TELEGRAM_BOT_TOKEN") or "").strip()
+    chat_id = tg.resolve_channel_id(env)
+    for e in held:
+        try:
+            mid = tg.send_approval_message(
+                token, e["id"], e.get("question") or "", e.get("context") or "", chat_id)
+            tg.set_entry_field(e["id"], "telegram", {"chat_id": chat_id, "message_id": mid})
+        except Exception as ex:
+            log("release failed id=%s err=%s" % (e.get("id"), tg.redact(ex)))
+            continue
+        tg.set_entry_field(e["id"], "rest_held", False)
+        tg.set_entry_field(e["id"], "rest_digest_count",
+                           int(e.get("rest_digest_count") or 0) + 1)
+        log("released held approval id=%s" % e.get("id"))
+    for e in aging:
+        dc = int(e.get("rest_digest_count") or 0) + 1
+        tg.set_entry_field(e["id"], "rest_digest_count", dc)
+        if dc >= 2:
+            tg.set_entry_field(e["id"], "rest_handed_back", True)
+            log("handed back approval id=%s after two mornings" % e.get("id"))
+
+
+def main() -> int:
+    p = argparse.ArgumentParser()
+    p.add_argument("--dry-run", action="store_true")
+    p.add_argument("--test-label", action="store_true")
+    a = p.parse_args()
+    shield = _load("rest_shield_mod", BIN / "rest_shield.py")
+    text, held, aging, info = build_digest(shield, a.test_label)
+    if a.dry_run:
+        print(text)
+        print("\n[dry-run: held=%d aging=%d info=%d]" % (len(held), len(aging), len(info)))
+        return 0
+    r = subprocess.run(
+        [str(BIN / "tg-notify"), "--kind", "digest", "--force", text],
+        capture_output=True, text=True, timeout=120)
+    log("digest send rc=%s held=%d aging=%d info=%d" % (r.returncode, len(held), len(aging), len(info)))
+    release_approvals(held, aging, dry=False)
+    if info:
+        shield.mark_digested([i["id"] for i in info])
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

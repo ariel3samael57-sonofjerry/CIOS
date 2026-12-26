@@ -1,0 +1,10 @@
+[Unit]
+Description=CIOS TIME CORE temporal-integrity verification
+After=network-online.target systemd-timesyncd.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/root/cios/security/timecore/run.sh
+Nice=10
+TimeoutStartSec=180

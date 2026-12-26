@@ -102,7 +102,7 @@ def work_dir_bytes() -> int:
         lock_path = WORK_DIR_CACHE + ".lock"
         with open(lock_path, "w") as lock_f:
             try:
-                fcntl.flock(lock_f, fcntl.LOCK_SH | fcntl.LOCK_NB)
+                fcntl.flock(lock_f, fcntl.LOCK_EX | fcntl.LOCK_NB)  # EX not SH: SH let every lane run du at once (2026-12-20 claim spin)
             except OSError:
                 try:
                     with open(WORK_DIR_CACHE, "r") as f:
@@ -159,7 +159,7 @@ def cpu_pct(ld: float | None = None) -> float:
 
 
 def _pgrep(pattern: str) -> bool:
-    r = subprocess.run(["pgrep", "-f", pattern], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+    r = subprocess.run(["pgrep", "-f", pattern], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=5)
     return r.returncode == 0
 
 
@@ -197,8 +197,31 @@ def langsync_running() -> bool:
     return False
 
 
+_imds_cache = None
 def _imds_instance() -> tuple[str, str]:
-    """Return (instance_id, region) from IMDSv2, or ('','')."""
+    """Return (instance_id, region) from IMDSv2, or ('','').
+    Negative-cached 1h in a file (2026-12-20): on Contabo IMDS never
+    answers and every guard run paid 2x curl -m 2."""
+    global _imds_cache
+    if _imds_cache is not None:
+        return _imds_cache
+    import json as _json
+    _cf = "/root/cios/state/imds-cache.json"
+    try:
+        _d = _json.loads(open(_cf).read())
+        if time.time() - float(_d["ts"]) < 3600:
+            _imds_cache = (_d.get("iid",""), _d.get("region",""))
+            return _imds_cache
+    except Exception:
+        pass
+    _imds_cache = _imds_instance_uncached()
+    try:
+        open(_cf,"w").write(_json.dumps({"ts":time.time(),"iid":_imds_cache[0],"region":_imds_cache[1]}))
+    except Exception:
+        pass
+    return _imds_cache
+
+def _imds_instance_uncached() -> tuple[str, str]:
     try:
         tok_r = subprocess.run(
             ["curl", "-sS", "-m", "2", "-X", "PUT",

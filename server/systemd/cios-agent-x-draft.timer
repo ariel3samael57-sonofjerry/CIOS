@@ -1,0 +1,10 @@
+[Unit]
+Description=CIOS agent timer: Daily X draft plus intent link (09:00 ET, never posts to X)
+
+[Timer]
+OnCalendar=*-*-* 09:00:00 America/New_York
+Persistent=true
+Unit=cios-agent-x-draft.service
+
+[Install]
+WantedBy=timers.target

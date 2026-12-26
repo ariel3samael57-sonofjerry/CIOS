@@ -1,0 +1,28 @@
+// TIME CORE verdict tests — synthetic cases incl. step/tamper controls.
+use "time_lib.seal";
+
+fn main() -> Unit {
+    // Nominal: -900us offset, 700us spread, no step, 4 sources, synced.
+    assert_eq(verdict_of(-900, 700, 0, 50, 3000, 0, 0, 1, 4), "nominal|100");
+    // Step: +800ms wall-vs-monotonic divergence.
+    assert_eq(verdict_of(-900, 700, 800000, 0, 3000, 0, 0, 1, 4), "step|60");
+    // Tamper: future-dated telemetry outranks step; penalties stack.
+    assert_eq(verdict_of(-900, 700, 800000, 0, 3000, 2, 0, 1, 4), "tamper-signal|0");
+    // Tamper by regression alone (>3600s backward jump).
+    assert_eq(verdict_of(-900, 700, 0, 0, 3000, 0, 7200, 1, 4), "tamper-signal|40");
+    // Source disagreement: 450ms spread.
+    assert_eq(verdict_of(-900, 450000, 0, 0, 3000, 0, 0, 1, 4), "source-disagreement|75");
+    // Offset alert: 900ms median offset, sources agree.
+    assert_eq(verdict_of(900000, 2000, 0, 0, 3000, 0, 0, 1, 4), "offset-alert|80");
+    // Peer skew: 2.5s peer offset.
+    assert_eq(verdict_of(-900, 700, 0, 0, 2500000, 0, 0, 1, 4), "peer-skew|85");
+    // Peer unreachable sentinel must not fire peer-skew.
+    assert_eq(verdict_of(-900, 700, 0, 0, 999999999, 0, 0, 1, 4), "nominal|100");
+    // Drift: 150 ppm.
+    assert_eq(verdict_of(-900, 700, 0, 15000, 3000, 0, 0, 1, 4), "drift|90");
+    // Unsynchronized local clock.
+    assert_eq(verdict_of(-900, 700, 0, 0, 3000, 0, 0, 0, 4), "unsynchronized|85");
+    // No sources at all -> disagreement class.
+    assert_eq(verdict_of(999999999, 999999999, 0, 0, 999999999, 0, 0, 1, 0), "source-disagreement|30");
+    print("time_lib tests: all passed");
+}

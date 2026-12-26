@@ -1,0 +1,238 @@
+// SEAL SIEGE Nation-State Threat Defense — dossier builder v0.1
+// Usage: sealc run nation_dossiers.seal
+// Reads gatherer TSVs (MITRE ATT&CK STIX groups/techniques/software,
+// MISP galaxy cross-check, cited infra patterns) and emits
+// siege-intel/v1 nation dossiers (JSONL + MD) to the nation-threat
+// state dir. Attribution is public-source only, confidence-labeled.
+// Propose-only intel: dossiers name and map, guards dispose.
+use "nation_lib.seal";
+
+fn read_all(path: String) -> String {
+    if path_exists(path) == false { return ""; }
+    let f = file_open(path, "r");
+    let mut out = "";
+    let mut done = 0;
+    while done == 0 {
+        let chunk = file_read(f, 65536);
+        if str_len(chunk) == 0 { done = 1; }
+        out = out + chunk;
+    }
+    file_close(f);
+    return out;
+}
+
+fn map_str(m: Any, k: String) -> String {
+    let v = map_get(m, k);
+    return v;
+}
+
+fn map_int(m: Any, k: String) -> Int {
+    let v = map_get(m, k);
+    return v;
+}
+
+fn col(row: Any, i: Int) -> String {
+    if i >= len(row) { return ""; }
+    return row[i];
+}
+
+fn main() -> Unit {
+    let base = "/root/cios/security/siege-intel/nation";
+    let state = "/root/cios/state/nation-threat";
+    dir_create(state);
+
+    // techniques per group: gid -> "TID|name|tactics;..." and counts
+    let mut tech_by_group = map_new();
+    let mut tech_count = map_new();
+    let mut obs_count = map_new();
+    let tlines = str_split(read_all(base + "/group_techniques.tsv"), "\n");
+    let mut i = 1;
+    while i < len(tlines) {
+        let line = str_trim(tlines[i]);
+        if str_len(line) > 0 {
+            let r = str_split(line, "\t");
+            let gid = col(r, 0);
+            let entry = col(r, 1) + "|" + col(r, 2) + "|" + col(r, 3);
+            if map_has(tech_by_group, gid) {
+                map_set(tech_by_group, gid, map_str(tech_by_group, gid) + ";" + entry);
+                map_set(tech_count, gid, map_int(tech_count, gid) + 1);
+            } else {
+                map_set(tech_by_group, gid, entry);
+                map_set(tech_count, gid, 1);
+            }
+            if technique_observable(col(r, 1)) != "none" {
+                if map_has(obs_count, gid) { map_set(obs_count, gid, map_int(obs_count, gid) + 1); }
+                else { map_set(obs_count, gid, 1); }
+            }
+        }
+        i = i + 1;
+    }
+
+    // software per group
+    let mut soft_by_group = map_new();
+    let slines = str_split(read_all(base + "/group_software.tsv"), "\n");
+    i = 1;
+    while i < len(slines) {
+        let line = str_trim(slines[i]);
+        if str_len(line) > 0 {
+            let r = str_split(line, "\t");
+            let gid = col(r, 0);
+            let entry = col(r, 1) + " (" + col(r, 2) + ")";
+            if map_has(soft_by_group, gid) {
+                map_set(soft_by_group, gid, map_str(soft_by_group, gid) + ";" + entry);
+            } else {
+                map_set(soft_by_group, gid, entry);
+            }
+        }
+        i = i + 1;
+    }
+
+    // cited infra patterns per group
+    let mut pat_by_group = map_new();
+    let plines = str_split(read_all(base + "/group_patterns.tsv"), "\n");
+    i = 1;
+    while i < len(plines) {
+        let line = str_trim(plines[i]);
+        if str_len(line) > 0 {
+            let r = str_split(line, "\t");
+            let gid = col(r, 0);
+            let entry = col(r, 1) + "||" + col(r, 2) + "||" + col(r, 3);
+            if map_has(pat_by_group, gid) {
+                map_set(pat_by_group, gid, map_str(pat_by_group, gid) + ";;" + entry);
+            } else {
+                map_set(pat_by_group, gid, entry);
+            }
+        }
+        i = i + 1;
+    }
+
+    // MISP cross-check per group
+    let mut misp_by_group = map_new();
+    let mlines = str_split(read_all(base + "/misp_groups.tsv"), "\n");
+    i = 1;
+    while i < len(mlines) {
+        let line = str_trim(mlines[i]);
+        if str_len(line) > 0 {
+            let r = str_split(line, "\t");
+            map_set(misp_by_group, col(r, 0), col(r, 1) + "|" + col(r, 2) + "|" + col(r, 3));
+        }
+        i = i + 1;
+    }
+
+    let mut jsonl = "";
+    let mut md = "# OTAN — Nation-State Threat Dossiers (SEAL SIEGE)\n\nPublic-source attribution only; confidence-labeled; propose-only intel.\n\n";
+    let glines = str_split(read_all(base + "/groups.tsv"), "\n");
+    i = 1;
+    let mut ngroups = 0;
+    while i < len(glines) {
+        let line = str_trim(glines[i]);
+        if str_len(line) > 0 {
+            let r = str_split(line, "\t");
+            let gid = col(r, 0);
+            ngroups = ngroups + 1;
+            let mut total = 0;
+            if map_has(tech_count, gid) { total = map_int(tech_count, gid); }
+            let mut obs = 0;
+            if map_has(obs_count, gid) { obs = map_int(obs_count, gid); }
+
+            // observable techniques JSON + construct set
+            let mut tech_json = "";
+            let mut constructs = "";
+            let mut seen_construct = map_new();
+            if map_has(tech_by_group, gid) {
+                let entries = str_split(map_str(tech_by_group, gid), ";");
+                let mut j = 0;
+                let mut first = 1;
+                while j < len(entries) {
+                    let e = str_split(entries[j], "|");
+                    let tid = col(e, 0);
+                    let cls = technique_observable(tid);
+                    if cls != "none" {
+                        if first == 0 { tech_json = tech_json + ","; }
+                        first = 0;
+                        tech_json = tech_json + "{\"id\":\"" + tid + "\",\"name\":\"" + json_escape(col(e, 1)) + "\",\"telemetry\":\"" + cls + "\",\"construct\":\"" + technique_construct(tid) + "\"}";
+                        let cname = technique_construct(tid);
+                        if map_has(seen_construct, cname) == false {
+                            map_set(seen_construct, cname, 1);
+                            if str_len(constructs) > 0 { constructs = constructs + ","; }
+                            constructs = constructs + "\"" + cname + "\"";
+                        }
+                    }
+                    j = j + 1;
+                }
+            }
+
+            let mut soft_json = "";
+            if map_has(soft_by_group, gid) {
+                let entries = str_split(map_str(soft_by_group, gid), ";");
+                let mut j = 0;
+                while j < len(entries) {
+                    if j > 0 { soft_json = soft_json + ","; }
+                    soft_json = soft_json + "\"" + json_escape(entries[j]) + "\"";
+                    j = j + 1;
+                }
+            }
+
+            let mut pat_json = "";
+            if map_has(pat_by_group, gid) {
+                let entries = str_split(map_str(pat_by_group, gid), ";;");
+                let mut j = 0;
+                while j < len(entries) {
+                    let e = str_split(entries[j], "||");
+                    if j > 0 { pat_json = pat_json + ","; }
+                    pat_json = pat_json + "{\"pattern\":\"" + json_escape(col(e, 0)) + "\",\"observable\":\"" + json_escape(col(e, 1)) + "\",\"citation\":\"" + json_escape(col(e, 2)) + "\"}";
+                    j = j + 1;
+                }
+            }
+
+            let mut misp_json = "null";
+            if map_has(misp_by_group, gid) {
+                let e = str_split(map_str(misp_by_group, gid), "|");
+                misp_json = "{\"value\":\"" + json_escape(col(e, 0)) + "\",\"country\":\"" + json_escape(col(e, 1)) + "\",\"suspected_sponsor\":\"" + json_escape(col(e, 2)) + "\"}";
+            }
+
+            let mut alias_json = "";
+            let aliases = str_split(col(r, 4), ";");
+            let mut j = 0;
+            let mut afirst = 1;
+            while j < len(aliases) {
+                if str_len(str_trim(aliases[j])) > 0 {
+                    if afirst == 0 { alias_json = alias_json + ","; }
+                    afirst = 0;
+                    alias_json = alias_json + "\"" + json_escape(str_trim(aliases[j])) + "\"";
+                }
+                j = j + 1;
+            }
+
+            let unobs = total - obs;
+            jsonl = jsonl + "{\"schema\":\"siege-intel/v1\",\"kind\":\"nation_dossier\",\"program\":\"OTAN\",\"group_id\":\"" + gid
+                + "\",\"name\":\"" + json_escape(col(r, 1)) + "\",\"nation\":\"" + json_escape(col(r, 2))
+                + "\",\"sponsor\":\"" + json_escape(col(r, 3)) + "\",\"sponsor_cite\":\"" + json_escape(col(r, 5))
+                + "\",\"aliases\":[" + alias_json + "],\"mitre_url\":\"" + json_escape(col(r, 7))
+                + "\",\"techniques_total\":" + str_format("{}", total)
+                + ",\"techniques_observable\":[" + tech_json + "]"
+                + ",\"techniques_unobservable_count\":" + str_format("{}", unobs)
+                + ",\"software\":[" + soft_json + "]"
+                + ",\"infra_patterns\":[" + pat_json + "]"
+                + ",\"misp_crosscheck\":" + misp_json
+                + ",\"dolphin_constructs\":[" + constructs + "]"
+                + ",\"countermeasure_defaults\":[\"monitor\",\"conduct-ban-proposal\",\"govban-proposal+deception+hardening\"]"
+                + ",\"sources\":[\"MITRE ATT&CK enterprise STIX (mitre/cti)\",\"MISP galaxy threat-actor (CC0)\",\"CISA advisories per sponsor_cite\"]}\n";
+
+            md = md + "## " + gid + " " + col(r, 1) + " — " + col(r, 2) + " (" + col(r, 3) + ")\n\n"
+                + "- Sponsor cite: " + col(r, 5) + "\n"
+                + "- MITRE: " + col(r, 7) + "\n"
+                + "- Techniques: " + str_format("{}", total) + " total, " + str_format("{}", obs) + " observable in CIOS telemetry, " + str_format("{}", unobs) + " not observable\n"
+                + "- " + col(r, 6) + "\n\n";
+        }
+        i = i + 1;
+    }
+
+    let jf = file_open(state + "/dossiers.jsonl", "w");
+    file_write(jf, jsonl);
+    file_close(jf);
+    let mf = file_open(state + "/dossiers.md", "w");
+    file_write(mf, md);
+    file_close(mf);
+    print("nation dossiers written: " + str_format("{}", ngroups) + " groups");
+}

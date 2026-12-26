@@ -1,0 +1,187 @@
+#!/usr/bin/env python3
+"""Build a secret-scrubbed Reptilian seed dataset from CIOS docs/specs/practices.
+
+Pushes to the HF Hub only if /root/.config/cios/hf.env exists and is non-empty.
+Never prints the token. Does not train. Does not train from scratch.
+"""
+from __future__ import annotations
+import json, os, re, sys, time, hashlib
+from pathlib import Path
+
+CIOS = Path(os.environ.get("CIOS", "/root/cios"))
+OUT = CIOS / "datasets" / "reptilian-seed"
+HF_ENV = Path("/root/.config/cios/hf.env")
+RCLONE = Path(os.environ.get("RCLONE", str(CIOS / "bin" / "rclone")))
+REMOTE = os.environ.get("CIOS_DRIVE_REMOTE", "gdrive:CIOS")
+
+SECRET_PATTS = [
+    re.compile(r"(?i)(api[_-]?key|secret|token|password|passwd|authorization|bearer)\s*[:=]\s*\S+"),
+    re.compile(r"\b(?:sk|pk|rk)-[A-Za-z0-9]{16,}\b"),
+    re.compile(r"\b[A-Za-z0-9_\-]{32,}\b"),  # long tokens — redacted if near a secret word
+    re.compile(r"(?i)oanda\s+(?:api\s+)?key[^\n]{0,80}"),
+]
+NEAR_SECRET = re.compile(r"(?i)(api[_-]?key|token|secret|password|bearer|authorization|oanda|telegram)")
+
+SKIP_DIR = {".git", "node_modules", "__pycache__", "models", "opt", "queue/work", "queue/runs", ".cache", "datasets"}
+OK_SUF = {".md", ".txt", ".rst"}
+
+def log(msg: str) -> None:
+    print(time.strftime("%Y-%m-%d %H:%M:%S %Z"), "dataset:", msg, flush=True)
+
+def scrub(text: str) -> str:
+    # Never keep OANDA keys or assignment-like secrets
+    text = re.sub(r"(?i)(oanda[^\n]{0,40})([A-Za-z0-9_\-]{12,})", r"\1[REDACTED]", text)
+    text = re.sub(r"(?i)(api[_-]?key|secret|token|password|authorization|bearer)\s*[:=]\s*\S+", r"\1=[REDACTED]", text)
+    # long tokens only in a secret-ish window
+    def _long(m):
+        start = max(0, m.start() - 80)
+        win = text[start:m.end() + 40]
+        if NEAR_SECRET.search(win):
+            return "[REDACTED]"
+        return m.group(0)
+    text = re.sub(r"\b[A-Za-z0-9_\-]{40,}\b", _long, text)
+    return text
+
+def iter_docs():
+    roots = [
+        CIOS / "knowledge",
+        CIOS / "docs",
+        CIOS / "POLICY.md",
+        CIOS / "languages",
+        CIOS / "collab" / "POLICY.md",
+    ]
+    # language specs/readmes only (not huge trees of sources)
+    for root in roots:
+        if root.is_file():
+            yield root
+            continue
+        if not root.is_dir():
+            continue
+        for dirpath, dirnames, filenames in os.walk(root):
+            dirnames[:] = [d for d in dirnames if d not in SKIP_DIR and not d.startswith(".")]
+            # skip deep language version trees beyond readme/spec
+            rel = os.path.relpath(dirpath, start=str(CIOS))
+            if rel.startswith("languages/") and rel.count(os.sep) > 3:
+                dirnames[:] = []
+            for fn in filenames:
+                p = Path(dirpath) / fn
+                if p.suffix.lower() in OK_SUF or fn.upper() in {"README", "SPEC", "LICENSE"}:
+                    if p.stat().st_size > 800_000:
+                        continue
+                    yield p
+
+def row_for(path: Path) -> dict | None:
+    try:
+        raw = path.read_text(errors="replace")
+    except Exception:
+        return None
+    text = scrub(raw).strip()
+    if len(text) < 80:
+        return None
+    rel = str(path.relative_to(CIOS)) if str(path).startswith(str(CIOS)) else str(path)
+    # keep chunks ~1500 chars
+    chunks = []
+    buf = []
+    n = 0
+    for line in text.splitlines():
+        buf.append(line)
+        n += len(line) + 1
+        if n >= 1500:
+            chunks.append("\n".join(buf))
+            buf, n = [], 0
+    if buf:
+        chunks.append("\n".join(buf))
+    rows = []
+    for i, ch in enumerate(chunks):
+        rows.append({
+            "instruction": f"Study this CIOS project document ({rel}" + (f" part {i+1}" if len(chunks)>1 else "") + ") and learn its practices, specs, or language notes.",
+            "input": "",
+            "output": ch,
+            "source": rel,
+        })
+    return rows
+
+def load_hf_token() -> str | None:
+    if not HF_ENV.is_file() or HF_ENV.stat().st_size == 0:
+        return None
+    # parse KEY=value; never print
+    try:
+        raw = HF_ENV.read_text()
+    except Exception:
+        return None
+    token = None
+    for line in raw.splitlines():
+        line = line.strip()
+        if not line or line.startswith("#"):
+            continue
+        if "=" in line:
+            k, _, v = line.partition("=")
+            if k.strip() in {"HF_TOKEN", "HUGGING_FACE_HUB_TOKEN", "HUGGINGFACE_TOKEN", "TOKEN"}:
+                token = v.strip().strip("'\"")
+                break
+        else:
+            token = line
+            break
+    if token and len(token) >= 8:
+        return token
+    return None
+
+def main() -> int:
+    os.environ.setdefault("TZ", "America/New_York")
+    OUT.mkdir(parents=True, exist_ok=True)
+    rows = []
+    used = []
+    for p in iter_docs():
+        got = row_for(p)
+        if not got:
+            continue
+        rows.extend(got)
+        used.append(str(p))
+    train = OUT / "train.jsonl"
+    with train.open("w") as f:
+        for r in rows:
+            f.write(json.dumps(r, ensure_ascii=False) + "\n")
+    meta = {
+        "built_et": time.strftime("%Y-%m-%d %H:%M:%S %Z"),
+        "rows": len(rows),
+        "files": len(used),
+        "sha256": hashlib.sha256(train.read_bytes()).hexdigest(),
+        "note": "Secret-scrubbed seed from docs/specs/dev-practices. Not a trillion-token set. No training in this script.",
+    }
+    (OUT / "manifest.json").write_text(json.dumps(meta, indent=2) + "\n")
+    log(f"wrote {train} rows={len(rows)} files={len(used)} sha256={meta['sha256'][:16]}...")
+    # copy to Drive for Colab
+    if RCLONE.is_file():
+        dest = f"{REMOTE}/datasets/reptilian-seed"
+        r = __import__("subprocess").run([str(RCLONE), "copy", str(OUT), dest, "--retries", "3"], capture_output=True, text=True, timeout=300)
+        if r.returncode == 0:
+            log(f"copied seed to {dest}")
+        else:
+            log(f"Drive copy failed: {(r.stderr or r.stdout or '')[-300:]}")
+    token = load_hf_token()
+    if not token:
+        log("hf.env not present (or empty) — skipping HF Hub push. Will push when the file exists.")
+        return 0
+    # push without printing token
+    os.environ["HF_TOKEN"] = token
+    os.environ["HUGGING_FACE_HUB_TOKEN"] = token
+    try:
+        from huggingface_hub import HfApi, login
+        login(token=token, add_to_git_credential=False)
+        api = HfApi()
+        # default repo under the logged-in account
+        repo = os.environ.get("CIOS_HF_DATASET_REPO") or "arielsamael/reptilian-seed"
+        api.create_repo(repo_id=repo, repo_type="dataset", exist_ok=True, private=True)
+        api.upload_folder(folder_path=str(OUT), repo_id=repo, repo_type="dataset",
+                          commit_message="CIOS reptilian-seed (scrubbed docs/specs/practices)")
+        log(f"pushed dataset to hf.co/datasets/{repo} (token not logged)")
+    except Exception as e:
+        log(f"HF push failed: {type(e).__name__}: {e}")
+        return 1
+    finally:
+        os.environ.pop("HF_TOKEN", None)
+        os.environ.pop("HUGGING_FACE_HUB_TOKEN", None)
+    return 0
+
+if __name__ == "__main__":
+    sys.exit(main())

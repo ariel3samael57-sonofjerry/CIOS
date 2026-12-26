@@ -1,0 +1,10 @@
+[Unit]
+Description=Weekly CIOS PR status reconciliation (DB-open vs GitHub-open delta)
+
+[Timer]
+OnCalendar=Sun *-*-* 09:15:00 America/New_York
+Persistent=true
+Unit=cios-pr-reconcile.service
+
+[Install]
+WantedBy=timers.target

@@ -1,0 +1,777 @@
+#!/usr/bin/env python3
+"""Daily CIOS team report for Telegram (once a day, all server teams).
+
+Gathers the last 24 h of status for Security, Communications, Admin,
+Trading, Compute and Engineering on cios-worker-1, formats ONE organized
+plain-text message (same style as cios-hourly-digest: no markdown, bullet
+lines), writes an additive record to out/daily/team-report-<date>.md and
+posts via /root/cios/bin/tg-notify --kind daily (message on stdin).
+
+Every team section is gathered defensively: a missing or unreadable source
+degrades to a "data unavailable" line instead of crashing the report.
+No secret values are read or printed; tg-notify loads the Telegram token
+itself. queue.db is opened read-only.
+
+Usage:
+  cios-daily-team-report           # build, save record, post to Telegram
+  cios-daily-team-report --dry-run # print the message, post nothing
+"""
+from __future__ import annotations
+
+import argparse
+import configparser
+import json
+import os
+import re
+import sqlite3
+import subprocess
+import sys
+import time
+from collections import Counter
+from datetime import datetime, timedelta
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+ET = ZoneInfo("America/New_York")
+CIOS = Path(os.environ.get("CIOS") or "/root/cios")
+STATE = CIOS / "state"
+OUT = CIOS / "out"
+TG_NOTIFY = CIOS / "bin" / "tg-notify"
+QUEUE_DB = CIOS / "queue" / "queue.db"
+CONFIG_INI = CIOS / "queue" / "config.ini"
+MAX_CHARS = 3800
+
+OK, WARN, BAD = "✅", "⚠", "🔴"
+
+
+def now_et() -> datetime:
+    return datetime.now(ET)
+
+
+def load_json(path: Path):
+    try:
+        d = json.loads(path.read_text())
+        return d if isinstance(d, dict) else None
+    except Exception:
+        return None
+
+
+def fmt_age(seconds: float) -> str:
+    if seconds < 0:
+        seconds = 0
+    if seconds < 3600:
+        return f"{int(seconds // 60)}m ago"
+    if seconds < 86400:
+        return f"{seconds / 3600:.1f}h ago"
+    return f"{seconds / 86400:.1f}d ago"
+
+
+def file_age_s(path: Path):
+    try:
+        return time.time() - path.stat().st_mtime
+    except Exception:
+        return None
+
+
+def money(x) -> str:
+    try:
+        return f"${float(x):,.0f}"
+    except Exception:
+        return "$?"
+
+
+def smoney(x) -> str:
+    try:
+        v = float(x)
+        return f"+${v:,.0f}" if v >= 0 else f"-${abs(v):,.0f}"
+    except Exception:
+        return "$?"
+
+
+def parse_iso(s):
+    try:
+        return datetime.fromisoformat(str(s).replace("Z", "+00:00"))
+    except Exception:
+        return None
+
+
+def section(emoji, name, icon, word, bullets, decisions=None):
+    return {"emoji": emoji, "name": name, "icon": icon, "word": word,
+            "bullets": [b for b in bullets if b], "decisions": decisions or []}
+
+
+
+
+def yield_digest_lines():
+    """Staking/LP opportunities digest (Kraken + forex carry feed)."""
+    try:
+        d = (CIOS / "krakenbot" / "yield" / "digest.md").read_text().strip()
+        return [ln for ln in d.splitlines() if ln.strip()][:14]
+    except Exception:
+        return ["Yield scan: no digest yet (scanner runs 08:30/20:30 ET)"]
+
+# ---------------------------------------------------------------- queue ----
+
+def queue_data(t0: float):
+    """One read-only pass over queue.db. Returns dict or None."""
+    if not QUEUE_DB.is_file():
+        return None
+    try:
+        con = sqlite3.connect(f"file:{QUEUE_DB}?mode=ro", uri=True, timeout=30)
+        try:
+            counts = {str(s): int(n) for s, n in
+                      con.execute("SELECT state, COUNT(*) FROM jobs GROUP BY state")}
+            def one(sql, args=()):
+                return int(con.execute(sql, args).fetchone()[0])
+            ready24 = one("SELECT COUNT(*) FROM jobs WHERE state='ready-for-pr' AND updated_at>=?", (t0,))
+            done24 = one("SELECT COUNT(*) FROM jobs WHERE state IN ('done','merged') AND updated_at>=?", (t0,))
+            pr_done = one("SELECT COUNT(*) FROM jobs WHERE pr_number IS NOT NULL AND state IN ('done','merged')")
+            langs = {}
+            for label, like in (("AI lang", "%] AI lang:%"), ("Skynet", "%] Skynet:%"),
+                                ("Reptilian", "%] Reptilian:%")):
+                total = one("SELECT COUNT(*) FROM jobs WHERE title LIKE ?", (like,))
+                merged = one("SELECT COUNT(*) FROM jobs WHERE title LIKE ? AND state IN ('done','merged')", (like,))
+                ready = one("SELECT COUNT(*) FROM jobs WHERE title LIKE ? AND state='ready-for-pr'", (like,))
+                langs[label] = (merged, ready, total)
+            return {
+                "counts": counts,
+                "total": sum(counts.values()),
+                "ready24": ready24, "done24": done24, "landed24": ready24 + done24,
+                "blocked": counts.get("blocked-needs-bigger-model", 0),
+                "ask_ariel": counts.get("ask-Ariel", 0),
+                "pr_done": pr_done, "langs": langs,
+            }
+        finally:
+            con.close()
+    except Exception:
+        return None
+
+
+# -------------------------------------------------------------- security ----
+
+def _finding_label(key: str) -> str:
+    if key.startswith("file-changed-"):
+        return "file changed: " + Path(key[len("file-changed-"):]).name
+    m = re.match(r"listener-new-tcp-(\d+)", key)
+    if m:
+        return f"new listener tcp/{m.group(1)}"
+    if key.startswith("proc-cpu-"):
+        return "process CPU spike"
+    if key.startswith("satan-"):
+        return "SATAN " + key.split("-")[1] if "-" in key else "SATAN finding"
+    return key.replace("-", " ")[:48]
+
+
+def security_section(t0: float):
+    bullets, decisions = [], []
+    icon, word = OK, "nominal"
+
+    # attack counts: 24 h from attacks.jsonl, cumulative totals from attack-log
+    try:
+        ev24 = Counter()
+        p = OUT / "security" / "attacks.jsonl"
+        if p.is_file():
+            for line in p.read_text(errors="replace").splitlines():
+                try:
+                    e = json.loads(line)
+                except Exception:
+                    continue
+                dt = parse_iso(e.get("ts"))
+                if dt and dt.timestamp() >= t0:
+                    ev24[str(e.get("event") or "?")] += 1
+        totals = (load_json(STATE / "attack-log.json") or {}).get("totals") or {}
+        if ev24 or totals:
+            bullets.append(
+                f"Attacks 24h: {ev24.get('blocked', 0):,} blocked · {ev24.get('port_scan', 0)} port scans"
+                f" · {ev24.get('auth_failed', 0)} failed logins · {ev24.get('ban', 0)} bans"
+                f" (cumulative: {int(totals.get('auth_failed') or 0)} failed logins, "
+                f"{int(totals.get('ban') or 0)} bans)")
+        else:
+            bullets.append("Attack counts: data unavailable")
+    except Exception:
+        bullets.append("Attack counts: data unavailable")
+        ev24 = Counter()
+
+    mon = load_json(STATE / "security-monitor.json")
+    banned_now = None
+    active_bad = []  # (severity, label, last_seen_epoch)
+    if mon is None:
+        bullets.append("Security monitor: data unavailable")
+        icon, word = BAD, "needs attention"
+        decisions.append("Security monitor state unreadable — check cios-security-monitor")
+    else:
+        tick = parse_iso(mon.get("last_tick"))
+        tick_age = (time.time() - tick.timestamp()) if tick else None
+        try:
+            fb = mon.get("fail2ban") or {}
+            banned_now = sum(int((fb.get(j) or {}).get("currently_banned") or 0)
+                             for j in ("sshd", "recidive"))
+        except Exception:
+            banned_now = None
+        free_gb = None
+        try:
+            free_gb = float(mon.get("disk_free")) / 2**30
+        except Exception:
+            pass
+        mon_line = "Monitor: " + (f"up · tick {fmt_age(tick_age)}" if tick_age is not None else "tick unknown")
+        if banned_now is not None:
+            mon_line += f" · fail2ban {banned_now} banned now"
+        if free_gb is not None:
+            mon_line += f" · disk free {free_gb:.1f}G"
+        bullets.append(mon_line)
+        if tick_age is None or tick_age > 1800:
+            icon, word = BAD, "needs attention"
+            decisions.append("Security monitor looks down (no tick in 30m) — check the service")
+        try:
+            for key, v in (mon.get("findings") or {}).items():
+                if not isinstance(v, dict):
+                    continue
+                sev = str(v.get("severity") or "").lower()
+                seen = parse_iso(v.get("last_seen"))
+                seen_ts = seen.timestamp() if seen else 0
+                if sev in ("critical", "high") and seen_ts >= t0:
+                    active_bad.append((sev, _finding_label(str(key)), seen_ts))
+        except Exception:
+            pass
+        active_bad.sort(key=lambda x: -x[2])
+        if active_bad:
+            ncrit = sum(1 for s, _, _ in active_bad if s == "critical")
+            nhigh = len(active_bad) - ncrit
+            newest = active_bad[0][1]
+            bullets.append(f"Findings 24h: {ncrit} critical + {nhigh} high active · newest: {newest}")
+            if icon != BAD:
+                icon, word = BAD, "needs attention"
+            decisions.append(f"Security: review {len(active_bad)} active high/critical findings (newest: {newest})")
+        # SATAN audit: monitor copy first, else newest audit file
+        try:
+            sa = mon.get("satan_audit") or {}
+            counts = sa.get("counts") or {}
+            ran = parse_iso(sa.get("ran_at"))
+            if counts:
+                when = ran.astimezone(ET).strftime("%b %-d %H:%M ET") if ran else "time unknown"
+                bullets.append(f"SATAN audit {when}: worst {sa.get('worst') or '?'} · "
+                               f"{int(counts.get('high') or 0)} high · {int(counts.get('low') or 0)} low")
+                if int(counts.get("high") or 0) > 0 or int(counts.get("critical") or 0) > 0:
+                    if icon != BAD:
+                        icon, word = BAD, "needs attention"
+            else:
+                bullets.append("SATAN audit: no audit in window")
+        except Exception:
+            bullets.append("SATAN audit: data unavailable")
+
+    if icon == OK and (ev24.get("auth_failed", 0) >= 50 or ev24.get("port_scan", 0) >= 50
+                       or (banned_now or 0) > 0):
+        icon, word = WARN, "watch"
+    return section("🛡", "SECURITY", icon, word, bullets, decisions)
+
+
+# ----------------------------------------------------------------- comms ----
+
+def comms_section(t0: float):
+    bullets, decisions = [], []
+    icon, word = OK, "current"
+
+    try:
+        collab = CIOS / "collab"
+        recent = [p for p in collab.iterdir() if p.is_file() and p.stat().st_mtime >= t0]
+        if recent:
+            latest = max(recent, key=lambda p: p.stat().st_mtime)
+            bullets.append(f"Board: {len(recent)} notes in 24h · latest {fmt_age(time.time() - latest.stat().st_mtime)}")
+        else:
+            bullets.append("Board: no notes in 24h")
+    except Exception:
+        bullets.append("Board: data unavailable")
+        recent = []
+
+    digest_age = file_age_s(STATE / "hourly-digest-last.json")
+    if digest_age is None:
+        bullets.append("Hourly digest: data unavailable")
+        icon, word = WARN, "watch"
+    else:
+        bullets.append(f"Hourly digest: last post {fmt_age(digest_age)}")
+        if digest_age > 7200:
+            icon, word = WARN, "watch"
+            if digest_age > 21600:
+                decisions.append(f"Hourly Telegram digest stale ({fmt_age(digest_age)}) — check the digest job")
+
+    # X draft: last "daily x-draft:" line in the cios-agent log
+    try:
+        log = OUT / "admin" / "cios-agent.log"
+        found = None
+        if log.is_file():
+            data = log.read_bytes()[-262144:].decode("utf-8", "replace")
+            for m in re.finditer(r"(\d{4}-\d{2}-\d{2}) \d{2}:\d{2}:\d{2} \w+ cios-agent: daily x-draft: (\w+)", data):
+                found = m
+        if found:
+            d = datetime.strptime(found.group(1), "%Y-%m-%d")
+            bullets.append(f"X draft: last {found.group(2)} {d.strftime('%b %-d')} 09:00 ET · next daily 09:00 ET")
+        else:
+            bullets.append("X draft: scheduled 09:00 ET")
+    except Exception:
+        bullets.append("X draft: scheduled 09:00 ET")
+
+    try:
+        req_path = STATE / "tg-approvals" / "muse-requests.json"
+        if not req_path.is_file():
+            bullets.append("Approval relay: data unavailable")
+        else:
+            req = load_json(req_path) or {}
+            pending = len(req.get("requests") or {})
+            bullets.append(f"Approval relay: {pending} pending")
+    except Exception:
+        bullets.append("Approval relay: data unavailable")
+
+    if icon == OK and not recent:
+        icon, word = WARN, "watch"
+    return section("📡", "COMMUNICATIONS", icon, word, bullets, decisions)
+
+
+# ----------------------------------------------------------------- admin ----
+
+def admin_section(q):
+    bullets, decisions = [], []
+    icon, word = OK, "nominal"
+
+    h = load_json(STATE / "health.json")
+    if h is None:
+        bullets.append("Server health: data unavailable")
+        icon, word = WARN, "watch"
+    else:
+        try:
+            disk = h.get("disk") or {}
+            mem = h.get("memory") or {}
+            load = h.get("load") or {}
+            swap_g = float(mem.get("swap_used_mb") or 0) / 1024
+            swap_t = float(mem.get("swap_total_mb") or 0) / 1024
+            line = (f"Disk {disk.get('used_pct', '?')}% ({float(disk.get('avail_gb') or 0):.1f}G free)"
+                    f" · load {load.get('avg1', '?')} · RAM {float(mem.get('ram_used_pct') or 0):.0f}%"
+                    f" · swap {swap_g:.1f}/{swap_t:.1f}G"
+                    f" · reboot {'NEEDED' if h.get('reboot_needed') else 'not needed'}")
+            bullets.append(line)
+            if disk.get("flagged"):
+                icon, word = BAD, "needs attention"
+                decisions.append(f"Disk flagged at {disk.get('used_pct')}% — cleanup needed")
+            elif mem.get("pressure"):
+                icon, word = WARN, "watch"
+            if h.get("reboot_needed"):
+                decisions.append("Server reboot needed" + (f": {h.get('reboot_reason')}" if h.get("reboot_reason") else ""))
+                if icon == OK:
+                    icon, word = WARN, "watch"
+        except Exception:
+            bullets.append("Server health: data unavailable")
+
+    b = load_json(STATE / "daily-backup.json")
+    if b is None:
+        bullets.append("Backup: data unavailable")
+        if icon == OK:
+            icon, word = WARN, "watch"
+    else:
+        try:
+            dstr = str(b.get("date") or "")
+            try:
+                dlabel = datetime.strptime(dstr, "%Y%m%d").strftime("%b %-d")
+            except Exception:
+                dlabel = dstr or "?"
+            bullets.append(f"Backup {dlabel}: build {b.get('build') or '?'} · restore test {b.get('test') or '?'}"
+                           f" · rotation {b.get('rotation') or '?'}"
+                           f" · secrets {'CHANGED' if b.get('secrets_changed') else 'current'}")
+            if str(b.get("test")).lower() == "fail" or str(b.get("rotation")).lower() == "blocked":
+                icon, word = BAD, "needs attention"
+                bits = []
+                if str(b.get("test")).lower() == "fail":
+                    bits.append("restore test failed")
+                if b.get("secrets_changed"):
+                    bits.append("fresh secrets archive needs your passphrase")
+                decisions.append("Backup rotation blocked: " + " + ".join(bits or ["see backup state"]))
+        except Exception:
+            bullets.append("Backup: data unavailable")
+
+    if q is None:
+        bullets.append("Queue: data unavailable")
+    else:
+        c = q["counts"]
+        bullets.append(f"Queue: {q['total']} jobs · {c.get('ready-for-pr', 0)} ready-for-PR · "
+                       f"{c.get('pending', 0)} pending · {q['blocked']} blocked · {c.get('failed', 0)} failed"
+                       f" · landed 24h: {q['landed24']}")
+        if q["blocked"] >= 20 and icon == OK:
+            icon, word = WARN, "watch"
+
+    try:
+        pl = OUT / "cios-queue" / "planner-last.md"
+        age = file_age_s(pl)
+        if age is None:
+            bullets.append("Planner: data unavailable")
+        else:
+            txt = pl.read_text(errors="replace").strip()
+            m_new = re.search(r"new jobs (\d+)", txt)
+            m_run = re.search(r"(\d+) runnable", txt)
+            extra = ""
+            if m_new:
+                extra += f" · {m_new.group(1)} new jobs"
+            if m_run:
+                extra += f" · {m_run.group(1)} runnable"
+            bullets.append(f"Planner: last run {fmt_age(age)}{extra}")
+    except Exception:
+        bullets.append("Planner: data unavailable")
+
+    return section("⚙", "ADMIN", icon, word, bullets, decisions)
+
+
+# --------------------------------------------------------------- trading ----
+
+def _kraken_exits_24h(t0: float):
+    """(count, wins, pnl) of PAPER_EXIT events in the Kraken journal, or None."""
+    p = CIOS / "krakenbot" / "data" / "journal.jsonl"
+    if not p.is_file():
+        return None
+    try:
+        size = p.stat().st_size
+        with p.open("rb") as f:
+            f.seek(max(0, size - 20 * 1024 * 1024))
+            raw = f.read().decode("utf-8", "replace")
+        n = wins = 0
+        pnl = 0.0
+        for line in raw.splitlines():
+            if '"PAPER_EXIT"' not in line:
+                continue
+            try:
+                e = json.loads(line)
+            except Exception:
+                continue
+            if float(e.get("ts") or 0) >= t0:
+                n += 1
+                v = float(e.get("pnl") or 0)
+                pnl += v
+                wins += 1 if v > 0 else 0
+        return n, wins, pnl
+    except Exception:
+        return None
+
+
+def _forex_exits_24h(t0: float):
+    p = CIOS / "forexbot" / "state" / "paper-trades.jsonl"
+    if not p.is_file():
+        return None
+    try:
+        n = wins = 0
+        pnl = 0.0
+        for line in p.read_text(errors="replace").splitlines():
+            try:
+                e = json.loads(line)
+            except Exception:
+                continue
+            dt = parse_iso(e.get("exit_time"))
+            if dt and dt.timestamp() >= t0:
+                n += 1
+                pnl += float(e.get("usd_net") or 0)
+                wins += 1 if e.get("win") else 0
+        return n, wins, pnl
+    except Exception:
+        return None
+
+
+
+def _kraken_stock_exits_24h(t0: float):
+    """(count, wins, pnl) of PAPER_EXIT events in the Kraken stock journal, or None."""
+    p = CIOS / "krakenbot" / "data" / "stock_journal.jsonl"
+    if not p.is_file():
+        return None
+    try:
+        n = wins = 0
+        pnl = 0.0
+        for line in p.read_text(errors="replace").splitlines():
+            if '"PAPER_EXIT"' not in line:
+                continue
+            try:
+                e = json.loads(line)
+            except Exception:
+                continue
+            if float(e.get("ts") or 0) >= t0:
+                n += 1
+                v = float(e.get("pnl") or 0)
+                pnl += v
+                wins += 1 if v > 0 else 0
+        return n, wins, pnl
+    except Exception:
+        return None
+
+
+def _forex_stock_exits_24h(t0: float):
+    p = CIOS / "forexbot" / "state" / "stock-paper-trades.jsonl"
+    if not p.is_file():
+        return None
+    try:
+        n = wins = 0
+        pnl = 0.0
+        for line in p.read_text(errors="replace").splitlines():
+            try:
+                e = json.loads(line)
+            except Exception:
+                continue
+            dt = parse_iso(e.get("exit_time"))
+            if dt and dt.timestamp() >= t0:
+                n += 1
+                pnl += float(e.get("usd_net") or 0)
+                wins += 1 if e.get("win") else 0
+        return n, wins, pnl
+    except Exception:
+        return None
+
+def _bot_bullet(label: str, stats, exits):
+    if not stats:
+        return f"{label}: data unavailable", None
+    eq = float(stats.get("equity") or 0)
+    start = float(stats.get("start_cash") or 0)
+    pct = (100 * (eq - start) / start) if start else 0.0
+    op = len(stats.get("open_positions") or [])
+    line = (f"{label}: {money(eq)} ({pct:+.2f}%) · realized {smoney(stats.get('realized'))}"
+            f" · fees {money(stats.get('fees'))} · {op} open")
+    if exits is None:
+        line += " · 24h exits unavailable"
+    else:
+        n, wins, pnl = exits
+        wr = f" ({100 * wins / n:.0f}% wins)" if n else ""
+        line += f" · 24h: {n} exit{'' if n == 1 else 's'}{wr}, P&L {smoney(pnl)}"
+    return line, pct
+
+
+def trading_section(t0: float):
+    bullets = []
+    k_line, k_pct = _bot_bullet("Kraken paper", load_json(STATE / "krakenbot-paper-stats.json"),
+                                _kraken_exits_24h(t0))
+    f_line, f_pct = _bot_bullet("Forex paper", load_json(STATE / "forexbot-paper-stats.json"),
+                                _forex_exits_24h(t0))
+    ks_line, ks_pct = _bot_bullet("Kraken stocks", load_json(STATE / "krakenbot-stocks-stats.json"),
+                                  _kraken_stock_exits_24h(t0))
+    fs_line, fs_pct = _bot_bullet("Forex stocks", load_json(STATE / "forexbot-stocks-stats.json"),
+                                  _forex_stock_exits_24h(t0))
+    bullets += [k_line, f_line, ks_line, fs_line,
+                "All four books paper only — no real money at risk"]
+    pcts = [p for p in (k_pct, f_pct, ks_pct, fs_pct) if p is not None]
+    if not pcts:
+        return section("📈", "TRADING", WARN, "watch", bullets)
+    if min(pcts) < -2.0:
+        return section("📈", "TRADING", WARN, "watch", bullets)
+    return section("📈", "TRADING", OK, "steady", bullets)
+
+
+# --------------------------------------------------------------- compute ----
+
+def compute_section(t0: float, q):
+    bullets, decisions = [], []
+    icon, word = OK, "nominal"
+
+    try:
+        rot = load_json(STATE / "rotation-state.json")
+        if rot is None:
+            bullets.append("Colab: data unavailable")
+        else:
+            batches = rot.get("batches") or {}
+            packed24, latest_id, latest_jobs = 0, None, 0
+            for bid, rec in batches.items():
+                if not isinstance(rec, dict):
+                    continue
+                try:
+                    dt = datetime.strptime(str(rec.get("packed_et") or "")[:16], "%Y-%m-%d %H:%M").replace(tzinfo=ET)
+                except Exception:
+                    continue
+                if dt.timestamp() >= t0:
+                    packed24 += 1
+                if latest_id is None or int(bid) > int(latest_id):
+                    latest_id, latest_jobs = bid, len(rec.get("jobs") or [])
+            landed = q["landed24"] if q else "?"
+            bullets.append(f"Colab: sticky account #{rot.get('active_account', '?')} · {packed24} batches packed 24h"
+                           f" (latest b{latest_id}, {latest_jobs} jobs) · queue landings 24h (all sources): {landed}")
+    except Exception:
+        bullets.append("Colab: data unavailable")
+
+    try:
+        caps = {}
+        if CONFIG_INI.is_file():
+            cfg = configparser.ConfigParser()
+            cfg.read(CONFIG_INI)
+            if "model" in cfg:
+                for k, v in cfg["model"].items():
+                    if k.endswith("_daily_cap"):
+                        try:
+                            caps[k[: -len("_daily_cap")]] = int(v)
+                        except Exception:
+                            pass
+        usage = load_json(STATE / "model-usage.json") or {}
+        now_ts = time.time()
+        bits, flags = [], []
+        for name in ("xai", "gemini", "groq", "cloudflare", "electronhub", "openrouter", "pollinations", "speka"):
+            rec = usage.get(name)
+            if not isinstance(rec, dict):
+                continue
+            count = rec.get("count")
+            cap = caps.get(name)
+            label = f"{name} {count if count is not None else '?'}" + (f"/{cap}" if cap else "")
+            budget = usage.get(name + "_budget") or {}
+            if cap and isinstance(count, (int, float)) and count > cap:
+                label += " OVER"
+                flags.append(name)
+            elif rec.get("benched"):
+                label += " benched"
+                flags.append(name)
+            elif isinstance(budget, dict) and budget.get("exhausted"):
+                label += " budget-out"
+                flags.append(name)
+            elif float(rec.get("backoff_until") or 0) > now_ts:
+                until = datetime.fromtimestamp(float(rec["backoff_until"]), tz=ET).strftime("%H:%M")
+                label += f" backoff→{until}"
+            bits.append(label)
+        bullets.append("Backends today: " + (" · ".join(bits) if bits else "data unavailable"))
+        if flags:
+            icon, word = WARN, "strained"
+        elif not bits:
+            icon, word = WARN, "watch"
+        xai = usage.get("xai") or {}
+        xcap = caps.get("xai")
+        if xcap and isinstance(xai.get("count"), (int, float)) and xai["count"] > xcap:
+            decisions.append(f"xAI at {int(xai['count'])}/{xcap} over its daily cap — raise the cap or let it reset")
+    except Exception:
+        bullets.append("Backends: data unavailable")
+
+    return section("💻", "COMPUTE", icon, word, bullets, decisions)
+
+
+# ----------------------------------------------------------- engineering ----
+
+def engineering_section(q):
+    bullets, decisions = [], []
+    if q is None:
+        return section("🛠", "ENGINEERING", WARN, "watch", ["Queue: data unavailable"])
+    c = q["counts"]
+    bullets.append(f"Landed 24h: {q['landed24']} ({q['ready24']} ready-for-PR + {q['done24']} done)"
+                   f" · ready-for-PR backlog: {c.get('ready-for-pr', 0)}")
+    bullets.append(f"Blocked (needs bigger model): {q['blocked']} · pending: {c.get('pending', 0)}"
+                   f" · failed: {c.get('failed', 0)} · PR-linked done all-time: {q['pr_done']}")
+    try:
+        lang_bits = []
+        for label in ("AI lang", "Skynet", "Reptilian"):
+            merged, ready, total = q["langs"][label]
+            lang_bits.append(f"{label} {merged + ready}/{total} landed ({merged} merged)")
+        bullets.append("Languages: " + " · ".join(lang_bits))
+    except Exception:
+        bullets.append("Languages: data unavailable")
+    if q["ask_ariel"] > 0:
+        decisions.append(f"{q['ask_ariel']} ask-Ariel job(s) waiting on your call")
+    if q["landed24"] > 0 and q["blocked"] < 20:
+        return section("🛠", "ENGINEERING", OK, "shipping", bullets, decisions)
+    return section("🛠", "ENGINEERING", WARN, "watch", bullets, decisions)
+
+
+# ---------------------------------------------------------------- render ----
+
+def _render_once(sections) -> str:
+    n = now_et()
+    attention = [s for s in sections if s["icon"] in (WARN, BAD)]
+    decisions = [d for s in sections for d in s["decisions"]]
+    lines = [f"📋 CIOS Daily Team Report — {n.strftime('%A, %b %-d, %Y')}"]
+    if not attention and not decisions:
+        lines.append(f"✅ All teams nominal · last 24h to {n.strftime('%H:%M ET')}")
+    else:
+        total = len(attention) + len(decisions)
+        dlabel = "decision" if len(decisions) == 1 else "decisions"
+        lines.append(f"⚠ {total} items need attention ({len(attention)} teams flagged · "
+                     f"{len(decisions)} {dlabel} below) · last 24h to {n.strftime('%H:%M ET')}")
+    for s in sections:
+        lines.append("")
+        lines.append(f"{s['emoji']} {s['name']} — {s['icon']} {s['word']}")
+        for b in s["bullets"][:4]:
+            lines.append(f"• {b}")
+    lines.append("")
+    if decisions:
+        lines.append("📌 Needs your decision:")
+        for d in decisions:
+            lines.append(f"• {d}")
+    else:
+        lines.append("📌 No decisions needed today.")
+    return "\n".join(lines)
+
+
+def render(sections) -> str:
+    msg = _render_once(sections)
+    # Trim whole bullets (never mid-line) until under the Telegram-safe cap.
+    while len(msg) > MAX_CHARS:
+        droppable = [s for s in sections if len(s["bullets"]) > 2]
+        if not droppable:
+            break
+        max(droppable, key=lambda s: len(s["bullets"]))["bullets"].pop()
+        msg = _render_once(sections)
+    return msg
+
+
+def write_record(msg: str) -> None:
+    try:
+        d = OUT / "daily"
+        d.mkdir(parents=True, exist_ok=True)
+        (d / f"team-report-{now_et().strftime('%Y-%m-%d')}.md").write_text(msg + "\n")
+    except Exception as e:
+        print(f"cios-daily-team-report: could not write record: {e}", file=sys.stderr)
+
+
+def post(msg: str) -> int:
+    if not TG_NOTIFY.is_file():
+        print("cios-daily-team-report: tg-notify missing", file=sys.stderr)
+        return 2
+    env = dict(os.environ)
+    env.setdefault("HOME", "/root")
+    env.setdefault("CIOS", str(CIOS))
+    env.setdefault("TZ", "America/New_York")
+    key = now_et().strftime("daily-team-%Y%m%d")
+    proc = subprocess.run([str(TG_NOTIFY), "--kind", "daily", "--dedupe", key],
+                          input=msg, env=env, capture_output=True, text=True, timeout=60)
+    out = (proc.stdout or "") + (proc.stderr or "")
+    print(out[-2000:], end="" if out.endswith("\n") or not out else "\n")
+    return proc.returncode
+
+
+def gather() -> list:
+    t0 = time.time() - 86400
+    q = queue_data(t0)
+    builders = [
+        ("🛡", "SECURITY", lambda: security_section(t0)),
+        ("📡", "COMMUNICATIONS", lambda: comms_section(t0)),
+        ("⚙", "ADMIN", lambda: admin_section(q)),
+        ("📈", "TRADING", lambda: trading_section(t0)),
+        ("🌾", "YIELD", lambda: section("🌾", "YIELD", OK, "paper sim",
+                                        yield_digest_lines())),
+        ("💻", "COMPUTE", lambda: compute_section(t0, q)),
+        ("🛠", "ENGINEERING", lambda: engineering_section(q)),
+    ]
+    sections = []
+    for emoji, name, fn in builders:
+        try:
+            sections.append(fn())
+        except Exception:
+            sections.append(section(emoji, name, WARN, "watch", ["data unavailable"]))
+    return sections
+
+
+def main(argv=None) -> int:
+    os.environ.setdefault("HOME", "/root")
+    os.environ.setdefault("TZ", "America/New_York")
+    p = argparse.ArgumentParser(description="Post the daily CIOS team report to Telegram.")
+    p.add_argument("--dry-run", action="store_true", help="Print the message; do not post.")
+    args = p.parse_args(argv)
+    msg = render(gather())
+    write_record(msg)
+    if args.dry_run:
+        print(msg)
+        return 0
+    return post(msg)
+
+
+
+def regen_bot_snapshot():
+    """Refresh the Telegram bot current-status KB doc. Best-effort."""
+    try:
+        subprocess.run([str(CIOS / "bin" / "cios-bot-status-snapshot")],
+                       capture_output=True, timeout=60)
+    except Exception:
+        pass
+
+if __name__ == "__main__":
+    sys.exit(main())
