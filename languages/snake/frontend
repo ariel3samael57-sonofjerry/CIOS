@@ -1,0 +1,14 @@
+# Frontend
+
+<!-- drafted by the CIOS dev queue (job #10530, model tier tiny); merged on green CI, reported -->
+## Design
+
+The Snake frontend operates within the Dolphin bootstrap tooling chain, processing source input through a strict pipeline of lexer, parser, and checker stages. This architecture ensures that syntactic validity is verified before semantic analysis begins. The lexer tokenizes raw input into a stream of typed tokens, preserving positional data for error reporting. The parser consumes this stream to construct an abstract syntax tree, enforcing grammar rules defined by the language specification. The checker then validates the tree against type constraints and scope rules, producing a deterministic oracle output.
+
+Stream types facilitate efficient data flow between stages, minimizing memory allocation overhead. Oracle types provide a reference implementation for expected outputs, enabling automated regression testing. The design prioritizes determinism and reproducibility, ensuring that identical inputs always yield identical results. This is critical for CIOS kernel integration, where predictable behavior prevents race conditions and undefined states.
+
+The frontend must handle edge cases such as unterminated strings, invalid identifiers, and type mismatches gracefully. Error messages include precise line and column numbers, aiding rapid debugging. The tooling supports incremental compilation, allowing only modified files to be reprocessed. This reduces build times in large projects while maintaining correctness.
+
+Integration with CIOS requires adherence to strict memory management practices. No dynamic allocation occurs during the parsing phase; all buffers are pre-allocated based on input size estimates. The checker phase uses static analysis techniques to detect potential issues without executing code. This approach aligns with CIOS security requirements, preventing code injection vulnerabilities.
+
+Testing covers both happy paths and failure scenarios. Unit tests verify individual lexer and parser components, while integration tests validate the full pipeline. Property-based testing ensures that random inputs do not crash the tooling. The design documentation must reflect these constraints, providing clear guidelines for developers extending the frontend. Changes to the grammar or type system require corresponding updates to the oracle definitions, ensuring test coverage remains comprehensive.
