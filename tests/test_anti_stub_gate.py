@@ -99,7 +99,5 @@ def test_docs_and_tests_exempt(tmp_path):
 def test_server_mirror_exempt(tmp_path):
     # server/ is a verbatim live mirror (job #17277 sync), not a
     # generated patch; marker words there must not fail the gate.
-    fails = judge(tmp_path, {"server/queue/mod.py": "# parity stub
-x = 1
-"})
+    fails = judge(tmp_path, {"server/queue/mod.py": "# parity stub" + chr(10) + "x = 1" + chr(10)})
     assert fails == []
