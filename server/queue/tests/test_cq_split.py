@@ -17,6 +17,9 @@ QDIR = Path(__file__).resolve().parents[1]
 
 def fresh_cq(tmp):
     os.environ["CIOS_QUEUE_ROOT"] = tmp
+    # Split/rollup logic is under test, not spec gate 1 (which may
+    # legitimately resize/rekind the fixture jobs).
+    os.environ["CIOS_SPEC_GATE"] = "off"
     sys.path.insert(0, str(QDIR))
     import cq
     cq = importlib.reload(cq)

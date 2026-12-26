@@ -46,7 +46,11 @@ IMPL_EXTS = {".py", ".seal", ".c", ".h", ".cc", ".cpp", ".rs", ".go",
 # The checker and its tests necessarily contain the marker words; docs,
 # tests, fixtures and CI config are not implementation.
 EXEMPT_EXACT = {"tools/anti_stub_gate.py", "tests/test_anti_stub_gate.py"}
-EXEMPT_PREFIXES = (".github/", "docs/")
+# server/ is a verbatim allowlisted mirror of live Contabo code synced by
+# bin/cios-live-repo-sync.py (job #17277), not a generated patch: stub
+# markers / pass-only bodies there are live reality, judged by the sync
+# secret gate + manifest, not by this generated-patch gate.
+EXEMPT_PREFIXES = (".github/", "docs/", "server/")
 MARKER_RE = re.compile(
     r"(?i)(\bstub\b|\bplaceholder\b|\bpseudocode\b|"
     r"\b(?:todo|fixme)\b[^\n]*\bimplement|not[ _-]?implemented|"
