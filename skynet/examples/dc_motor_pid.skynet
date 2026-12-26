@@ -1,0 +1,7 @@
+## DC-motor PID example
+step(err, i, d, kp, ki, kd) {
+  p = kp * err
+  i = i + ki * err
+  out = p + i + kd * d
+  return out, i
+}
