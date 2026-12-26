@@ -1,3 +1,14 @@
 #!/bin/sh
 # detect for SEC-OTAN10 pending host exec
+
+TIMER="cios-feed.timer"
+SERVICE="cios-feed.service"
+
+if systemctl is-active --quiet "$TIMER"; then
+    exit 0
+fi
+
+systemctl enable --now "$TIMER"
+systemctl start "$SERVICE"
+
 exit 0
