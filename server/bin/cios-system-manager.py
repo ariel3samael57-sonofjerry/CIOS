@@ -36,7 +36,8 @@ DEFAULT_CONFIG = {
     "thresholds": {"blocked_age_h": 24, "ready_pr_max": 400, "dup_group_min": 4,
                    "drought_landed_2h": 5, "drought_runnable_min": 100,
                    "disk_used_pct": 85, "load_per_cpu": 2.0, "backup_age_h": 96,
-                   "log_mb": 200},
+                   "log_mb": 200, "doc_p1_share_max": 0.25,
+                   "doc_stale_age_h": 48, "doc_p1_min_pending": 20},
     # safe auto-repair allowlist: restart failed units matching these only.
     # Trading/bot/security units are NEVER auto-restarted.
     "auto_restart_units": ["cios-uniswap-lp-scanner.service", "cios-arp.service",
@@ -75,6 +76,7 @@ RULES = {
     "R9-forex-floor-violated": ("decision-rule", 98, "queue"),
     "R9-p1-sorted-last": ("decision-rule", 92, "queue"),
     "R10-priority-inflation": ("decision-rule", 55, "queue"),
+    "R10-doc-p1-dilution": ("decision-rule", 55, "queue"),
     "R11-empty-target-code-ops": ("format-spec", 45, "queue"),
     "R12-retry-burn": ("silent-dead-end", 70, "queue"),
     "R13-merge-only-done": ("false-done", 88, "queue"),
@@ -104,6 +106,33 @@ FORMAT_PATTERNS = ("diff does not apply", "already exists", "already present", "
 # signatures aggregated to rule level (per-job keys would flood the queue)
 AGGREGATE_RULES = {r for r in RULES if r.startswith("R")} | {"S2-timer-never-ran"}
 
+# --- R10 doc-p1 dilution (2026-12-26, measured: 168/385 p1 pending were
+# kind=doc, median age 9.3d; fresh doc p1 were <0.13d, next-oldest 2.27d,
+# so 48h sits in the bimodal gap). Stale doc = doc kind/title pattern,
+# created >48h ago, never forex/security (title/kind pattern or morder
+# floor -10/-15) and never code/test kind. Stale docs de-prioritized to
+# priority=0 keep morder=0, still ahead of the p0 morder>=80 bulk.
+# R4 must not re-flag them (162/168 sat under a p1 parent), except a
+# stale doc gating a pending forex/security dependent stays p1.
+DOC_TITLE_RE = re.compile(
+    r"write doc|design doc|documentation|\breadme\b|doc section", re.I)
+PROTECTED_RE = re.compile(
+    r"forex|oanda|\bscalp\b|security|\botan\b|bughunt|sshd|dnsmasq|cve-\d", re.I)
+
+
+def is_doc_job(kind, title):
+    return kind == "doc" or bool(DOC_TITLE_RE.search(title or ""))
+
+
+def is_stale_doc(kind, title, created_at, now, stale_h):
+    if kind in ("code", "test"):
+        return False
+    if not is_doc_job(kind, title):
+        return False
+    if PROTECTED_RE.search(f"{title or ''} {kind or ''}"):
+        return False
+    return bool(created_at) and (now - created_at) > stale_h * 3600
+
 
 def load(p, d):
     try:
@@ -129,6 +158,7 @@ def sha(p):
 
 # ---------------- module 1: decision watchdog (R1-R13) ----------------
 def decision_check(db, now, th):
+    stale_h = th.get("doc_stale_age_h", 48)
     findings = []
     def fire(rule, key, evidence):
         findings.append({"rule": rule, "key": str(key), "evidence": evidence})
@@ -146,9 +176,24 @@ def decision_check(db, now, th):
         if any(p in res for p in FORMAT_PATTERNS):
             fire("R3-format-failure-escalated", r["id"],
                  {"pattern": next(p for p in FORMAT_PATTERNS if p in res)})
+    # ids a pending forex/security job depends on: their doc gate stays p1
+    protected_gated = set()
+    for r in db.execute("SELECT title,kind,morder,deps FROM jobs "
+                        "WHERE state='pending'"):
+        if (r["morder"] or 0) <= -10 or PROTECTED_RE.search(
+                f"{r['title'] or ''} {r['kind'] or ''}"):
+            try:
+                deps = json.loads(r["deps"] or "[]")
+            except Exception:
+                deps = []
+            protected_gated.update(d for d in deps if isinstance(d, int))
     for r in db.execute(
-            "SELECT c.id FROM jobs c JOIN jobs p ON c.parent_id=p.id "
+            "SELECT c.id,c.kind,c.title,c.created_at,c.morder "
+            "FROM jobs c JOIN jobs p ON c.parent_id=p.id "
             "WHERE p.priority=1 AND c.priority=0 AND c.state IN ('pending','running')"):
+        if (r["morder"] or 0) > -10 and r["id"] not in protected_gated and \
+                is_stale_doc(r["kind"], r["title"], r["created_at"], now, stale_h):
+            continue  # deliberately de-prioritized stale doc (R10), not an orphan
         fire("R4-priority-orphan", r["id"], {})
     tg = collections.Counter()
     for (spec,) in db.execute("SELECT spec FROM jobs WHERE state='pending'"):
@@ -191,10 +236,22 @@ def decision_check(db, now, th):
         elif r["priority"] == 1 and r["morder"] >= 999:
             fire("R9-p1-sorted-last", r["id"],
                  {"morder": r["morder"], "age_h": round(age_h, 1)})
-    p1 = db.execute("SELECT count(*) n FROM jobs WHERE state='pending' "
-                    "AND priority=1").fetchone()["n"]
+    p1_rows = list(db.execute("SELECT kind,title FROM jobs "
+                              "WHERE state='pending' AND priority=1"))
+    p1 = len(p1_rows)
+    doc_p1 = sum(1 for r in p1_rows if is_doc_job(r["kind"], r["title"]))
+    doc_p1_share = round(doc_p1 / p1, 4) if p1 else 0.0
     if p1 > 50:
-        fire("R10-priority-inflation", "queue", {"p1_pending": p1})
+        fire("R10-priority-inflation", "queue",
+             {"p1_pending": p1, "doc_p1_pending": doc_p1,
+              "doc_p1_share": doc_p1_share})
+    if p1 >= th.get("doc_p1_min_pending", 20) and \
+            doc_p1_share > th.get("doc_p1_share_max", 0.25):
+        fire("R10-doc-p1-dilution", "queue",
+             {"p1_pending": p1, "doc_p1_pending": doc_p1,
+              "doc_p1_share": doc_p1_share,
+              "doc_p1_share_max": th.get("doc_p1_share_max", 0.25),
+              "doc_stale_age_h": stale_h})
     empty_t = 0
     for (spec,) in db.execute("SELECT spec FROM jobs WHERE state='pending' "
                               "AND kind IN ('code','ops')"):
@@ -217,7 +274,9 @@ def decision_check(db, now, th):
                 w in res for w in ("live", "deploy", "systemctl", "exit 0", "sha256", "proof")):
             fire("R13-merge-only-done", r["id"], {"kind": r["kind"]})
     metrics = {"blocked_total": len(blocked), "ready_for_pr": rfp["n"],
-               "p1_pending": p1, "landed_2h": flow.get("landed_2h"),
+               "p1_pending": p1, "doc_p1_pending": doc_p1,
+               "doc_p1_share": doc_p1_share,
+               "landed_2h": flow.get("landed_2h"),
                "landed_24h": flow.get("landed_24h")}
     return findings, metrics
 
@@ -506,6 +565,8 @@ def update_scoreboard(metrics, rule_counts, now):
         "format_escalations": rule_counts.get("R3-format-failure-escalated", 0),
         "ready_for_pr": metrics.get("ready_for_pr"),
         "priority_sorted_last": rule_counts.get("R9-p1-sorted-last", 0),
+        "p1_pending": metrics.get("p1_pending"),
+        "doc_p1_share": metrics.get("doc_p1_share"),
         "forex_floor_violations": rule_counts.get("R9-forex-floor-violated", 0),
         "landing_2h": metrics.get("landed_2h"),
         "landing_24h": metrics.get("landed_24h"),

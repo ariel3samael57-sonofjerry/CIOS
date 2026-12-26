@@ -311,14 +311,19 @@ def gather_queue(since_epoch: float, gaps: list[str]):
         result["ready_counts"] = {str(s): int(n) for s, n in con.execute("SELECT status, COUNT(*) FROM ready_for_pr GROUP BY status")}
         result["max_event_id"] = int(con.execute("SELECT COALESCE(MAX(id),0) FROM events WHERE ts IS NOT NULL").fetchone()[0])
 
-        def distinct_jobs(patterns: list[str]) -> int:
+        def distinct_jobs(patterns: list[str], exclude_retired: bool = False) -> int:
             clauses = " OR ".join("lower(e.msg) LIKE ?" for _ in patterns)
             args = [since_epoch] + [f"%{p.lower()}%" for p in patterns]
-            return int(con.execute(f"SELECT COUNT(DISTINCT e.job_id) FROM events e WHERE e.ts>=? AND ({clauses})", args).fetchone()[0])
+            # A job retired/superseded after a false 'done' event is not
+            # landed work (2026-12-26); exclude it from done/landed only,
+            # never from created/failed counts.
+            join = " JOIN jobs j ON j.id=e.job_id" if exclude_retired else ""
+            excl = " AND j.state NOT IN ('retired','superseded')" if exclude_retired else ""
+            return int(con.execute(f"SELECT COUNT(DISTINCT e.job_id) FROM events e{join} WHERE e.ts>=?{excl} AND ({clauses})", args).fetchone()[0])
 
-        result["done_distinct"] = distinct_jobs(["state=done", "state=merged"])
-        result["ready_distinct"] = distinct_jobs(["state=ready-for-pr"])
-        result["landed_distinct"] = distinct_jobs(["state=done", "state=merged", "state=ready-for-pr"])
+        result["done_distinct"] = distinct_jobs(["state=done", "state=merged"], exclude_retired=True)
+        result["ready_distinct"] = distinct_jobs(["state=ready-for-pr"], exclude_retired=True)
+        result["landed_distinct"] = distinct_jobs(["state=done", "state=merged", "state=ready-for-pr"], exclude_retired=True)
         result["created_distinct"] = distinct_jobs(["created state="])
         result["failed_distinct"] = distinct_jobs(["state=failed"])
         result["throttle_events"] = int(con.execute(
@@ -331,7 +336,7 @@ def gather_queue(since_epoch: float, gaps: list[str]):
             """
             SELECT e.job_id, j.title, e.msg, e.ts
             FROM events e JOIN jobs j ON j.id=e.job_id
-            WHERE e.ts>=? AND (lower(e.msg) LIKE '%state=done%' OR lower(e.msg) LIKE '%state=merged%' OR lower(e.msg) LIKE '%state=ready-for-pr%')
+            WHERE e.ts>=? AND j.state NOT IN ('retired','superseded') AND (lower(e.msg) LIKE '%state=done%' OR lower(e.msg) LIKE '%state=merged%' OR lower(e.msg) LIKE '%state=ready-for-pr%')
             ORDER BY e.ts DESC
             LIMIT 80
             """,

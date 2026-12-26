@@ -139,7 +139,7 @@ def main():
         fire("R13-merged-unproven", "queue", {"count": mu},
              {"action": "flag-record-proof-or-waiver", "why": "merged without live-proof evidence; close via cq done --proof/--waiver"})
     dp = db.execute("""SELECT count(DISTINCT p.id) n FROM jobs p JOIN jobs ch ON ch.parent_id=p.id
-        WHERE p.state='done' AND ch.state!='done'""").fetchone()["n"]
+        WHERE p.state='done' AND ch.state NOT IN ('done','retired','superseded')""").fetchone()["n"]
     if dp:
         fire("R13-done-parent-open-children", "queue", {"parents": dp},
              {"action": "flag-grandfathered-rollup-debt", "why": "pre-gate parents closed with children not done; forward rollup is proof-gated"})

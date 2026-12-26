@@ -40,6 +40,55 @@ def log(msg):
     LOG_LINES.append(line); print(line, flush=True)
 
 
+def used_backend(job, home=None, now_ts=None):
+    """Per-job backend attribution (#17299, 2026-12-26): read this job's
+    model-last-job-<id>.json (written by cios-model via
+    CIOS_MODEL_LAST_FILE, set by routing.chain_for_job) instead of the
+    global model-last.json, which races under parallel lanes and
+    mis-credits author_backend. Global only as fallback when fresh
+    (ts_epoch within 1800s), matching routing.record_job_outcome."""
+    base = Path(home) if home is not None else HOME
+    try:
+        jid = int(job.get("id") if isinstance(job, dict) else job["id"])
+    except Exception:
+        jid = None
+    if jid is not None:
+        try:
+            b = (json.loads((base / "cios/state"
+                             / f"model-last-job-{jid}.json").read_text())
+                 or {}).get("backend") or ""
+            if b:
+                return b
+        except Exception:
+            pass
+    try:
+        rec = json.loads((base / "cios/state/model-last.json").read_text()) or {}
+        t = time.time() if now_ts is None else now_ts
+        if t - float(rec.get("ts_epoch") or 0) <= 1800:
+            return rec.get("backend") or ""
+    except Exception:
+        pass
+    return ""
+
+
+def record_author_backend(c, job, backend):
+    """Stamp spec.author_backend from per-job attribution (#17299).
+    Never blocks the landing. Returns True when the spec changed."""
+    if not backend:
+        return False
+    try:
+        _sp = json.loads(job.get("spec") or "{}")
+        if isinstance(_sp, dict) and _sp.get("author_backend") != backend:
+            _sp["author_backend"] = backend
+            job["spec"] = json.dumps(_sp)
+            c.execute("UPDATE jobs SET spec=? WHERE id=?",
+                      (job["spec"], job["id"])); c.commit()
+            return True
+    except Exception:
+        pass  # author recording must never block the landing
+    return False
+
+
 def sh(cmd, cwd=None, timeout=1800, env=None, check=False):
     r = subprocess.run(cmd, cwd=cwd, text=True, capture_output=True, timeout=timeout, env=env)
     if check and r.returncode:
@@ -1401,17 +1450,32 @@ def _deps_done_batched(c, row, skip_stuck):
     if missing:
         marks = ",".join("?" * len(missing))
         found = {}
-        for r in c.execute(f"SELECT id,state,next_try_at FROM jobs WHERE id IN ({marks})", missing):
-            found[r["id"]] = (r["state"], r["next_try_at"])
+        try:
+            _rows = c.execute(f"SELECT id,state,next_try_at,superseded_by FROM jobs WHERE id IN ({marks})", missing).fetchall()
+        except Exception:  # pre-retire-column DB
+            _rows = c.execute(f"SELECT id,state,next_try_at,NULL AS superseded_by FROM jobs WHERE id IN ({marks})", missing).fetchall()
+        for r in _rows:
+            found[r["id"]] = (r["state"], r["next_try_at"], r["superseded_by"])
         for d in missing:
             _dep_state_cache[d] = (now_t, found.get(d))
     for d in deps:
         st = _dep_state_cache[d][1]
         if st is None:
             return False
-        state, nxt = st
-        if state in ("done", "ready-for-pr"):
+        state, nxt = st[0], st[1]
+        if state in ("done", "ready-for-pr", "merged-unproven", "retired"):
             continue
+        if state == "superseded":
+            # Satisfied via keeper only (dependents normally repointed at
+            # supersede time); no keeper recorded = legacy terminal row.
+            _keeper = st[2] if len(st) > 2 else None
+            if not _keeper:
+                continue
+            _k = c.execute("SELECT state FROM jobs WHERE id=?", (_keeper,)).fetchone()
+            if _k and _k[0] in ("done", "ready-for-pr", "merged-unproven",
+                                "retired", "superseded"):
+                continue
+            return False
         if skip_stuck and state in cq.STUCK_DEP_STATES:
             if nxt is not None and nxt > now_t:
                 return False
@@ -1543,6 +1607,7 @@ def _split_failed_job(c, job, diag):
                    min_model=_mm, kind=job["kind"] or "code", deps=[_prev] if _prev else [],
                    milestone=job["milestone"] or "M0", morder=job["morder"] or 0,
                    parent_id=job["id"], seq=i + 1,
+                   priority=int(cq.row_get(job, "priority", 0) or 0),
                    spec={**spec, "detail": (spec.get("detail") or title) + " " + suffix + " Keep the change small.",
                          "source": "auto-debug-split"},
                    state="pending")
@@ -1909,11 +1974,7 @@ def run_one(c, jid):
         log("route %s chain=%s" % ("easy/local-first" if routing.is_easy_job(job) else "quota-ranked", chain or "none"))
         ensure_local_model(job)
         t0 = time.time(); skynet(chain=chain, kind=job["kind"])
-        used_b = ""
-        try:
-            used_b = (json.loads((HOME / "cios/state/model-last.json").read_text()) or {}).get("backend") or ""
-        except Exception:
-            used_b = ""
+        used_b = used_backend(job)  # per-job, #17299
         log(f"model replied in {time.time() - t0:.0f}s" + (f" via {used_b}" if used_b else ""))
         reply = read_model_reply()
         if reply.startswith("ERROR "):
@@ -1928,15 +1989,7 @@ def run_one(c, jid):
         # backend on the job spec so the landing review record names a
         # real author instead of "backend unrecorded" (gate logs never
         # carry the "model replied ... via X" line).
-        if used_b:
-            try:
-                _sp = json.loads(job.get("spec") or "{}")
-                if isinstance(_sp, dict) and _sp.get("author_backend") != used_b:
-                    _sp["author_backend"] = used_b
-                    job["spec"] = json.dumps(_sp)
-                    c.execute("UPDATE jobs SET spec=? WHERE id=?", (job["spec"], jid)); c.commit()
-            except Exception:
-                pass  # author recording must never block the landing
+        record_author_backend(c, job, used_b)
         files, summary = HANDLERS.get(job["kind"], h_patch)(job, reply)
         lines = guards(files)
         ok, gate = host_gate(jid)
@@ -1949,11 +2002,7 @@ def run_one(c, jid):
         state, result = e.state, e.result
     except Junk as e:
         result = f"unusable model output: {e}"
-        used_b = ""
-        try:
-            used_b = (json.loads((HOME / "cios/state/model-last.json").read_text()) or {}).get("backend") or ""
-        except Exception:
-            used_b = ""
+        used_b = used_backend(job)  # per-job, #17299
         # Playbook: for "no valid patches" / "only garbage" / junk-patch, retry
         # once with a smaller context and a strict unified-diff-only prompt.
         # This is reduce_prompt, not fail_over.
@@ -1974,6 +2023,7 @@ def run_one(c, jid):
                                 "out_path": RUN / "model-reply.txt"})
                     t_r = time.time(); skynet(chain=chain, kind=job["kind"])
                     log("reduce_prompt replied in %.0fs" % (time.time() - t_r))
+                    record_author_backend(c, job, used_backend(job))
                     reply_r = read_model_reply()
                     if reply_r.startswith("ERROR "):
                         raise RuntimeError("model backend: " + reply_r[:300])
@@ -2001,6 +2051,7 @@ def run_one(c, jid):
                 git("checkout", "-q", "-B", branch)
                 t1 = time.time(); skynet(chain=ranked, kind=job["kind"])
                 log("escalate replied in %.0fs" % (time.time() - t1))
+                record_author_backend(c, job, used_backend(job))
                 reply2 = read_model_reply()
                 if reply2.startswith("ERROR "):
                     raise RuntimeError("model backend: " + reply2[:300])
