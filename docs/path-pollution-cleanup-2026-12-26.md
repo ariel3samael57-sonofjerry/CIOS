@@ -91,3 +91,7 @@ Polluted files removed: 317 (root/ 210, ~/ 83, cios/<live-tree>/ 22, bare OTAN f
 
 Unique content moved to canonical paths: 255 files (see manifest).
 Remaining `cios/` tree is the repo module tree (not live-tree duplicates) and is untouched.
+
+## Correction (same day)
+
+Two moved files landed on paths that were existing directories (`evolve`, `token-gpu/provider-client`), clobbering 159 files in the squash merge. Restored in the follow-up PR; the moved files now live at `evolve/design-overview.md` and `token-gpu/provider-client/client.py`.
