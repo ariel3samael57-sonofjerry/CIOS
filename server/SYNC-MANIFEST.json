@@ -3193,7 +3193,7 @@
   "scheduler/schedule.ini": "4aca14d85fe5da09b9c9be00b1089ed5ef98e2aa07752cd428c30871b87ffc59",
   "security/add-phone-peer.sh": "a42c7ecd816e18ee3190b52446e847ea74b4a781547a898327f624c485f60b10",
   "security/apply_host.sh": "b20b2cf7480f404fc6eb69cd1b61bfdbf1d388ca572e7ae8d4748398eff129cc",
-  "security/ban-hits-weekly.md": "540e181504fd21b9a55166d8f338bb1dc77486fbba0e31ab6786aabeee49badd",
+  "security/ban-hits-weekly.md": "65b3aead480ac35e3e7326e68b6c2d49e6d197a3ecbae2c13b551e291becb413",
   "security/ban_telemetry.py": "d92b29beffa55a9342001abb6729e80d4a4686c8e23e17d67f1249d6fcb77312",
   "security/cios-govban-apply.nft": "976559c7f3ea94c87e44bf5a754536478feb2068c011cb7284aef9409230866d",
   "security/cios-govban.nft": "f4697151c3cd9233f9ad0c6d8beaf194307c718d4e0d311862f5d67ddb3a4c43",
@@ -3376,7 +3376,8 @@
   "systemd/cios-uniswap-lp-trial.service": "35ac24ee1f331123073558df8d893c79cfe0e955a0a5a45f55256894d4d01e83",
   "systemd/cios-uniswap-lp-trial.timer": "a2d506d2c8f383d0ac71c51a9b8c28610a4ca33b581c715e01cc3937fc2d2238",
   "systemd/cios-vast-minute-watch.service": "8190fe2146f9562c970e72ef953144c5df89cec55786c853455cc34187ec77cd",
-  "systemd/cios-wg0-qos.service": "4c55a2aba89da1dca476ad292e9d3a1f565c04bca4b2de2d12557385e7d2eade"
+  "systemd/cios-wg0-qos.service": "4c55a2aba89da1dca476ad292e9d3a1f565c04bca4b2de2d12557385e7d2eade",
+  "systemd/cios-wg0-qos.service.d/10-after-wg0.conf": "fecb1466ed3e0b75a6e3eac3e359bfa1e180023e271f46c2c8fca6d2dd315b84"
  },
  "job": 17277,
  "source": "allowlisted live trees on Contabo -> server/"
