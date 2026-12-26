@@ -64,6 +64,19 @@ static inline int32_t stoch_cross(const int32_t *high, const int32_t *low, const
 }
 #include <stdint.h>
 
+static double rsi_divergence(const double *prices, size_t n, size_t period) {
+    if (n < period + 1) return 0.0;
+    double gain = 0.0, loss = 0.0;
+    for (size_t i = 1; i <= period; i++) {
+        double d = prices[i] - prices[i-1];
+        if (d > 0) gain += d; else loss -= d;
+    }
+    double rs = (loss == 0.0) ? 100.0 : gain / loss;
+    double rsi = 100.0 - (100.0 / (1.0 + rs));
+    return (rsi > 70.0 || rsi < 30.0) ? 1.0 : 0.0;
+}
+#include <stdint.h>
+
 static int macd_hist_filter(double hist) {
     if (hist > 0.0) return 1;
     return 0;
