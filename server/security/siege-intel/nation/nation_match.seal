@@ -1,0 +1,356 @@
+// SEAL SIEGE Nation-State Threat Defense — IOC/TTP matcher v0.2 (chunked)
+// Usage: echo K > /root/cios/state/nation-threat/chunk.txt; sealc run nation_match.seal
+// Processes telemetry chunk K of 4 (Seal interpreter statement cap; chunked
+// pipeline is the documented workaround). nation_reduce.seal merges chunks.
+// Matches public IOCs (Feodo family-tagged C2 IPs, Spamhaus DROP CIDRs,
+// Emerging Threats compromised IPs) and ATT&CK technique sightings against
+// CIOS telemetry extracts. Attribution discipline: an IOC match alone
+// attributes infrastructure, not a nation; nation attribution requires
+// family->MITRE-software linkage. Technique overlap alone is weak evidence
+// (score 15, monitor rung). All outputs are proposals under guarded apply.
+use "nation_lib.seal";
+
+fn read_all(path: String) -> String {
+    if path_exists(path) == false { return ""; }
+    let f = file_open(path, "r");
+    let mut out = "";
+    let mut done = 0;
+    while done == 0 {
+        let chunk = file_read(f, 65536);
+        if str_len(chunk) == 0 { done = 1; }
+        out = out + chunk;
+    }
+    file_close(f);
+    return out;
+}
+
+fn map_str(m: Any, k: String) -> String {
+    let v = map_get(m, k);
+    return v;
+}
+
+fn map_int(m: Any, k: String) -> Int {
+    let v = map_get(m, k);
+    return v;
+}
+
+fn col(row: Any, i: Int) -> String {
+    if i >= len(row) { return ""; }
+    return row[i];
+}
+
+fn first_octet(ip: String) -> String {
+    let p = str_split(ip, ".");
+    if len(p) < 1 { return "0"; }
+    return p[0];
+}
+
+// family tag -> nation group candidates via MITRE software names.
+fn family_groups(family: String, soft_list: String) -> String {
+    let fam = str_lower(family);
+    if str_len(fam) == 0 { return ""; }
+    if fam == "criminal-infra" { return ""; }
+    if fam == "compromised-host" { return ""; }
+    let mut out = "";
+    let entries = str_split(soft_list, ";;");
+    let mut i = 0;
+    while i < len(entries) {
+        let e = str_split(entries[i], "|");
+        if len(e) >= 2 {
+            let mut hit = false;
+            if col(e, 0) == fam { hit = true; }
+            if str_contains(col(e, 0), fam) { hit = true; }
+            if hit {
+                if str_len(out) > 0 { out = out + ";"; }
+                out = out + col(e, 1);
+            }
+        }
+        i = i + 1;
+    }
+    return out;
+}
+
+fn groups_json(glist: String) -> String {
+    if str_len(glist) == 0 { return "[]"; }
+    let parts = str_split(glist, ";");
+    let mut out = "[";
+    let mut i = 0;
+    while i < len(parts) {
+        if i > 0 { out = out + ","; }
+        out = out + "\"" + parts[i] + "\"";
+        i = i + 1;
+    }
+    return out + "]";
+}
+
+fn main() -> Unit {
+    let base = "/root/cios/security/siege-intel/nation";
+    let state = "/root/cios/state/nation-threat";
+    dir_create(state);
+    let mut nchunks = 16;
+    if path_exists(state + "/nchunks.txt") == true {
+        nchunks = parse_int(str_trim(read_all(state + "/nchunks.txt")));
+        if nchunks < 1 { nchunks = 16; }
+    }
+    let chunk = parse_int(str_trim(read_all(state + "/chunk.txt")));
+    let pid = process_spawn("date -u +%Y-%m-%dT%H:%M:%SZ > " + state + "/match-ts.txt");
+    process_wait(pid);
+    let ts = str_trim(read_all(state + "/match-ts.txt"));
+
+    // ---- load IOCs (CIDRs indexed by network key "baseInt/bits") ----
+    let mut ip_ioc = map_new();
+    let mut cidr_net = map_new();
+    let mut bits_seen = map_new();
+    let mut bits_list = "";
+    let mut octet_has = map_new();
+    let mut has_wide = 0;
+    let mut dom_ioc = map_new();
+    let mut n_ip_ioc = 0;
+    let mut n_cidr_ioc = 0;
+    let mut n_dom_ioc = 0;
+    let ilines = str_split(read_all(base + "/iocs.tsv"), "\n");
+    let mut i = 1;
+    while i < len(ilines) {
+        let line = str_trim(ilines[i]);
+        if str_len(line) > 0 {
+            let r = str_split(line, "\t");
+            let typ = col(r, 0);
+            let val = col(r, 1);
+            let tag = col(r, 2) + "|" + col(r, 3);
+            if typ == "ip" {
+                map_set(ip_ioc, val, tag);
+                n_ip_ioc = n_ip_ioc + 1;
+            }
+            if typ == "cidr" {
+                let p = str_split(val, "/");
+                let bits = parse_int(col(p, 1));
+                let div = pow2(32 - bits);
+                let net = ipv4_int(col(p, 0)) / div * div;
+                let key = str_format("{}", net) + "/" + str_format("{}", bits);
+                map_set(cidr_net, key, tag + "|" + val);
+                let bs = str_format("{}", bits);
+                if map_has(bits_seen, bs) == false {
+                    map_set(bits_seen, bs, 1);
+                    if str_len(bits_list) > 0 { bits_list = bits_list + ";"; }
+                    bits_list = bits_list + bs;
+                }
+                if bits >= 8 { map_set(octet_has, first_octet(val), 1); }
+                if bits < 8 { has_wide = 1; }
+                n_cidr_ioc = n_cidr_ioc + 1;
+            }
+            if typ == "domain" {
+                map_set(dom_ioc, str_lower(val), tag);
+                n_dom_ioc = n_dom_ioc + 1;
+            }
+        }
+        i = i + 1;
+    }
+    let bits_arr = str_split(bits_list, ";");
+    let mut div_by_bits = map_new();
+    i = 0;
+    while i < len(bits_arr) {
+        map_set(div_by_bits, bits_arr[i], pow2(32 - parse_int(bits_arr[i])));
+        i = i + 1;
+    }
+
+    // ---- group software (family linkage) ----
+    let mut soft_list = "";
+    let slines = str_split(read_all(base + "/group_software.tsv"), "\n");
+    i = 1;
+    while i < len(slines) {
+        let line = str_trim(slines[i]);
+        if str_len(line) > 0 {
+            let r = str_split(line, "\t");
+            let entry = str_lower(col(r, 1)) + "|" + col(r, 0);
+            if str_len(soft_list) > 0 { soft_list = soft_list + ";;"; }
+            soft_list = soft_list + entry;
+        }
+        i = i + 1;
+    }
+
+    // ---- match this chunk of telemetry IPs ----
+    let mut matches = "";
+    let mut proposals = "";
+    let mut n_matches = 0;
+    let mut n_high = 0;
+    let mut n_medium = 0;
+    let mut n_nation = 0;
+    let mut n_criminal = 0;
+    let mut n_tele = 0;
+    let mut sight = map_new();
+    let chunk_path = state + "/telemetry-chunk-" + str_format("{}", chunk) + ".tsv";
+    let mut tele_path = base + "/telemetry_ips.tsv";
+    let mut eff_chunks = nchunks;
+    let mut eff_chunk = chunk;
+    if path_exists(chunk_path) == true { tele_path = chunk_path; eff_chunks = 1; eff_chunk = 0; }
+    let trows = str_split(read_all(tele_path), "\n");
+    let mut row_idx = 0;
+    i = 1;
+    while i < len(trows) {
+        let line = str_trim(trows[i]);
+        if str_len(line) > 0 {
+            let mine = row_idx - (row_idx / eff_chunks) * eff_chunks;
+            row_idx = row_idx + 1;
+            if mine == eff_chunk {
+                n_tele = n_tele + 1;
+                let r = str_split(line, "\t");
+                let ip = col(r, 0);
+                let sources = col(r, 5);
+                let dports = parse_int(col(r, 7));
+                let ip_int = parse_int(col(r, 10));
+
+                let mut tech_here = "";
+                if str_contains(sources, "alerts:auth-probe") { tech_here = tech_here + "T1110;"; }
+                if dports >= 20 { tech_here = tech_here + "T1595.001;T1046;"; }
+                if str_contains(sources, "alerts:canary-touch") { tech_here = tech_here + "T1190;"; }
+                if str_contains(sources, "alerts:possible-c2") { tech_here = tech_here + "T1071;"; }
+                if str_contains(sources, "alerts:campaign") { tech_here = tech_here + "T1584;"; }
+                if str_contains(sources, "alerts:spoof-attempt") { tech_here = tech_here + "T1090;"; }
+                if str_len(tech_here) > 0 {
+                    let tps = str_split(tech_here, ";");
+                    let mut j = 0;
+                    while j < len(tps) {
+                        if str_len(tps[j]) > 0 {
+                            if map_has(sight, tps[j]) { map_set(sight, tps[j], map_int(sight, tps[j]) + 1); }
+                            else { map_set(sight, tps[j], 1); }
+                        }
+                        j = j + 1;
+                    }
+                }
+
+                let mut kind = "";
+                let mut ioc_src = "";
+                let mut family = "";
+                let mut target = "";
+                if map_has(ip_ioc, ip) {
+                    kind = "exact-ip";
+                    let e = str_split(map_str(ip_ioc, ip), "|");
+                    ioc_src = col(e, 0);
+                    family = col(e, 1);
+                    target = ip + "/32";
+                } else {
+                    let mut gate = 0;
+                    if map_has(octet_has, first_octet(ip)) { gate = 1; }
+                    if has_wide == 1 { gate = 1; }
+                    if gate == 1 {
+                        let mut bi = 0;
+                        while bi < len(bits_arr) {
+                            if str_len(kind) == 0 {
+                                let div = map_int(div_by_bits, bits_arr[bi]);
+                                let net = ip_int / div * div;
+                                let key = str_format("{}", net) + "/" + bits_arr[bi];
+                                if map_has(cidr_net, key) {
+                                    let e = str_split(map_str(cidr_net, key), "|");
+                                    kind = "cidr-ioc";
+                                    ioc_src = col(e, 0);
+                                    family = col(e, 1);
+                                    target = col(e, 2);
+                                }
+                            }
+                            bi = bi + 1;
+                        }
+                    }
+                }
+
+                if str_len(kind) > 0 {
+                    let score = match_score(kind);
+                    let groups = family_groups(family, soft_list);
+                    let mut attribution = "criminal-infra";
+                    if str_len(groups) > 0 { attribution = "nation-candidate"; }
+                    let mut corrob = 0;
+                    if str_len(tech_here) > 0 { corrob = 1; }
+                    let ladder = ladder_of(score, corrob);
+                    let conf = confidence_label(score);
+                    n_matches = n_matches + 1;
+                    if conf == "high" { n_high = n_high + 1; }
+                    if conf == "medium" { n_medium = n_medium + 1; }
+                    if attribution == "nation-candidate" { n_nation = n_nation + 1; }
+                    if attribution == "criminal-infra" { n_criminal = n_criminal + 1; }
+                    let collision = protect_collision(target);
+                    let mut coll_s = "false";
+                    if collision { coll_s = "true"; }
+                    matches = matches + "{\"ts\":\"" + ts + "\",\"subject\":\"" + ip + "\",\"kind\":\"" + kind
+                        + "\",\"score\":" + str_format("{}", score) + ",\"confidence\":\"" + conf
+                        + "\",\"attribution\":\"" + attribution + "\",\"group_candidates\":" + groups_json(groups)
+                        + ",\"ioc_source\":\"" + ioc_src + "\",\"family\":\"" + json_escape(family)
+                        + "\",\"asn\":\"" + json_escape(col(r, 1)) + "\",\"org\":\"" + json_escape(col(r, 4))
+                        + "\",\"techniques\":\"" + tech_here + "\",\"corroborated\":" + str_format("{}", corrob)
+                        + ",\"ladder\":\"" + ladder + "\",\"target\":\"" + target + "\",\"protect_collision\":" + coll_s + "}\n";
+                    if score >= 50 {
+                        let mut status = "propose-only";
+                        if collision { status = "rejected-protect-collision"; }
+                        proposals = proposals + "{\"target\":\"" + target + "\",\"subject\":\"" + ip
+                            + "\",\"kind\":\"" + kind + "\",\"score\":" + str_format("{}", score)
+                            + ",\"attribution\":\"" + attribution + "\",\"group_candidates\":" + groups_json(groups)
+                            + ",\"ladder\":\"" + ladder + "\",\"protect_collision\":" + coll_s
+                            + ",\"status\":\"" + status + "\",\"apply_path\":\"snapshot->auto-revert->fresh-session-proof\"}\n";
+                    }
+                }
+            }
+        }
+        i = i + 1;
+    }
+
+    // ---- domain matching (chunk 0 only; domain set is small) ----
+    let mut n_tele_domains = 0;
+    if chunk == 0 {
+        let drows = str_split(read_all(base + "/telemetry_domains.tsv"), "\n");
+        i = 1;
+        while i < len(drows) {
+            let line = str_trim(drows[i]);
+            if str_len(line) > 0 {
+                n_tele_domains = n_tele_domains + 1;
+                let r = str_split(line, "\t");
+                let dom = str_lower(col(r, 0));
+                if map_has(dom_ioc, dom) {
+                    let e = str_split(map_str(dom_ioc, dom), "|");
+                    let score = match_score("exact-domain");
+                    let groups = family_groups(col(e, 1), soft_list);
+                    let mut attribution = "criminal-infra";
+                    if str_len(groups) > 0 { attribution = "nation-candidate"; n_nation = n_nation + 1; }
+                    if attribution == "criminal-infra" { n_criminal = n_criminal + 1; }
+                    n_matches = n_matches + 1;
+                    n_high = n_high + 1;
+                    matches = matches + "{\"ts\":\"" + ts + "\",\"subject\":\"" + json_escape(dom)
+                        + "\",\"kind\":\"exact-domain\",\"score\":" + str_format("{}", score)
+                        + ",\"confidence\":\"high\",\"attribution\":\"" + attribution
+                        + "\",\"group_candidates\":" + groups_json(groups)
+                        + ",\"ioc_source\":\"" + col(e, 0) + "\",\"family\":\"" + json_escape(col(e, 1))
+                        + "\",\"queries\":" + col(r, 1) + ",\"ladder\":\"" + ladder_of(score, 0) + "\"}\n";
+                }
+            }
+            i = i + 1;
+        }
+    }
+
+    let cs = str_format("{}", chunk);
+    let mf = file_open(state + "/matches-chunk-" + cs + ".jsonl", "w");
+    file_write(mf, matches);
+    file_close(mf);
+    let pf = file_open(state + "/proposals-chunk-" + cs + ".jsonl", "w");
+    file_write(pf, proposals);
+    file_close(pf);
+
+    let mut summ = "tele_ips\t" + str_format("{}", n_tele) + "\n"
+        + "tele_domains\t" + str_format("{}", n_tele_domains) + "\n"
+        + "ioc_ips\t" + str_format("{}", n_ip_ioc) + "\n"
+        + "ioc_cidrs\t" + str_format("{}", n_cidr_ioc) + "\n"
+        + "ioc_domains\t" + str_format("{}", n_dom_ioc) + "\n"
+        + "matches\t" + str_format("{}", n_matches) + "\n"
+        + "high\t" + str_format("{}", n_high) + "\n"
+        + "medium\t" + str_format("{}", n_medium) + "\n"
+        + "nation\t" + str_format("{}", n_nation) + "\n"
+        + "criminal\t" + str_format("{}", n_criminal) + "\n";
+    let skeys = map_keys(sight);
+    i = 0;
+    while i < len(skeys) {
+        summ = summ + "sight:" + skeys[i] + "\t" + str_format("{}", map_int(sight, skeys[i])) + "\n";
+        i = i + 1;
+    }
+    let sf = file_open(state + "/summary-chunk-" + cs + ".tsv", "w");
+    file_write(sf, summ);
+    file_close(sf);
+    print("nation match chunk " + cs + ": tele=" + str_format("{}", n_tele)
+        + " matches=" + str_format("{}", n_matches) + " nation=" + str_format("{}", n_nation)
+        + " criminal=" + str_format("{}", n_criminal));
+}

@@ -1,0 +1,228 @@
+// SEAL SIEGE Nation-State Threat Defense — chunk reducer v0.1
+// Usage: sealc run nation_reduce.seal (after all match chunks)
+// Merges chunk outputs into final matches.jsonl, countermeasures.json
+// (chunk proposals + KEV hardening tickets), dolphin-constructs.json
+// (propose-only, from observable techniques + sightings), and
+// match-summary.json with the DAFNA OTAN sector level.
+use "nation_lib.seal";
+
+fn read_all(path: String) -> String {
+    if path_exists(path) == false { return ""; }
+    let f = file_open(path, "r");
+    let mut out = "";
+    let mut done = 0;
+    while done == 0 {
+        let chunk = file_read(f, 65536);
+        if str_len(chunk) == 0 { done = 1; }
+        out = out + chunk;
+    }
+    file_close(f);
+    return out;
+}
+
+fn map_str(m: Any, k: String) -> String {
+    let v = map_get(m, k);
+    return v;
+}
+
+fn map_int(m: Any, k: String) -> Int {
+    let v = map_get(m, k);
+    return v;
+}
+
+fn col(row: Any, i: Int) -> String {
+    if i >= len(row) { return ""; }
+    return row[i];
+}
+
+fn groups_json(glist: String) -> String {
+    if str_len(glist) == 0 { return "[]"; }
+    let parts = str_split(glist, ";");
+    let mut out = "[";
+    let mut i = 0;
+    while i < len(parts) {
+        if i > 0 { out = out + ","; }
+        out = out + "\"" + parts[i] + "\"";
+        i = i + 1;
+    }
+    return out + "]";
+}
+
+fn main() -> Unit {
+    let base = "/root/cios/security/siege-intel/nation";
+    let state = "/root/cios/state/nation-threat";
+    let mut nchunks = 16;
+    if path_exists(state + "/nchunks.txt") == true {
+        nchunks = parse_int(str_trim(read_all(state + "/nchunks.txt")));
+        if nchunks < 1 { nchunks = 16; }
+    }
+    let ts = str_trim(read_all(state + "/match-ts.txt"));
+
+    let mut tele_ips = 0;
+    let mut tele_domains = 0;
+    let mut ioc_ips = 0;
+    let mut ioc_cidrs = 0;
+    let mut ioc_domains = 0;
+    let mut n_matches = 0;
+    let mut n_high = 0;
+    let mut n_medium = 0;
+    let mut n_nation = 0;
+    let mut n_criminal = 0;
+    let mut sight = map_new();
+    let mut matches = "";
+    let mut proposals = "";
+
+    let mut c = 0;
+    while c < nchunks {
+        let cs = str_format("{}", c);
+        matches = matches + read_all(state + "/matches-chunk-" + cs + ".jsonl");
+        let props = str_split(read_all(state + "/proposals-chunk-" + cs + ".jsonl"), "\n");
+        let mut i = 0;
+        while i < len(props) {
+            let line = str_trim(props[i]);
+            if str_len(line) > 0 {
+                if str_len(proposals) > 0 { proposals = proposals + ","; }
+                proposals = proposals + line;
+            }
+            i = i + 1;
+        }
+        let srows = str_split(read_all(state + "/summary-chunk-" + cs + ".tsv"), "\n");
+        i = 0;
+        while i < len(srows) {
+            let line = str_trim(srows[i]);
+            if str_len(line) > 0 {
+                let r = str_split(line, "\t");
+                let k = col(r, 0);
+                let v = parse_int(col(r, 1));
+                if k == "tele_ips" { tele_ips = tele_ips + v; }
+                if k == "tele_domains" { tele_domains = tele_domains + v; }
+                if k == "ioc_ips" { ioc_ips = v; }
+                if k == "ioc_cidrs" { ioc_cidrs = v; }
+                if k == "ioc_domains" { ioc_domains = v; }
+                if k == "matches" { n_matches = n_matches + v; }
+                if k == "high" { n_high = n_high + v; }
+                if k == "medium" { n_medium = n_medium + v; }
+                if k == "nation" { n_nation = n_nation + v; }
+                if k == "criminal" { n_criminal = n_criminal + v; }
+                if str_contains(k, "sight:") {
+                    let tid = str_replace(k, "sight:", "");
+                    if map_has(sight, tid) { map_set(sight, tid, map_int(sight, tid) + v); }
+                    else { map_set(sight, tid, v); }
+                }
+            }
+            i = i + 1;
+        }
+        c = c + 1;
+    }
+
+    // technique sighting summary rows (aggregate; score 15 = monitor)
+    let skeys = map_keys(sight);
+    let mut sight_total = 0;
+    let mut sight_json = "";
+    let mut i = 0;
+    while i < len(skeys) {
+        let tid = skeys[i];
+        let n = map_int(sight, tid);
+        sight_total = sight_total + n;
+        if i > 0 { sight_json = sight_json + ","; }
+        sight_json = sight_json + "\"" + tid + "\":" + str_format("{}", n);
+        matches = matches + "{\"ts\":\"" + ts + "\",\"subject\":\"telemetry-aggregate\",\"kind\":\"technique\",\"score\":15,\"confidence\":\"watch\",\"attribution\":\"technique-only\",\"group_candidates\":[],\"technique\":\"" + tid + "\",\"sightings\":" + str_format("{}", n) + ",\"ladder\":\"monitor\"}\n";
+        i = i + 1;
+    }
+
+    // KEV hardening proposals
+    let mut kev_n = 0;
+    let krows = str_split(read_all(base + "/kev.tsv"), "\n");
+    i = 1;
+    while i < len(krows) {
+        let line = str_trim(krows[i]);
+        if str_len(line) > 0 {
+            kev_n = kev_n + 1;
+            let r = str_split(line, "\t");
+            if str_len(proposals) > 0 { proposals = proposals + ","; }
+            proposals = proposals + "{\"target\":\"" + json_escape(col(r, 0))
+                + "\",\"kind\":\"hardening-ticket\",\"product\":\"" + json_escape(col(r, 2))
+                + "\",\"vendor\":\"" + json_escape(col(r, 1)) + "\",\"date_added\":\"" + col(r, 3)
+                + "\",\"ladder\":\"hardening\",\"status\":\"propose-only\",\"apply_path\":\"verify stack version vs KEV; patch via queue; closure probe\"}";
+        }
+        i = i + 1;
+    }
+
+    // Dolphin constructs from observable techniques across tracked groups
+    let mut construct_groups = map_new();
+    let mut construct_techs = map_new();
+    let tlines = str_split(read_all(base + "/group_techniques.tsv"), "\n");
+    i = 1;
+    while i < len(tlines) {
+        let line = str_trim(tlines[i]);
+        if str_len(line) > 0 {
+            let r = str_split(line, "\t");
+            let cname = technique_construct(col(r, 1));
+            if cname != "none" {
+                if map_has(construct_groups, cname) {
+                    let cur = map_str(construct_groups, cname);
+                    if str_contains(cur, col(r, 0)) == false {
+                        map_set(construct_groups, cname, cur + ";" + col(r, 0));
+                    }
+                    let curt = map_str(construct_techs, cname);
+                    if str_contains(curt, col(r, 1)) == false {
+                        map_set(construct_techs, cname, curt + ";" + col(r, 1));
+                    }
+                } else {
+                    map_set(construct_groups, cname, col(r, 0));
+                    map_set(construct_techs, cname, col(r, 1));
+                }
+            }
+        }
+        i = i + 1;
+    }
+    let ckeys = map_keys(construct_groups);
+    let mut constructs_json = "";
+    i = 0;
+    while i < len(ckeys) {
+        let cname = ckeys[i];
+        if i > 0 { constructs_json = constructs_json + ","; }
+        constructs_json = constructs_json + "{\"construct\":\"" + cname
+            + "\",\"techniques\":" + groups_json(map_str(construct_techs, cname))
+            + ",\"groups\":" + groups_json(map_str(construct_groups, cname))
+            + ",\"status\":\"propose-only\",\"gate\":\"D5 adoption gates (parity+perf+effect-safety+shadow)\"}";
+        i = i + 1;
+    }
+
+    // DAFNA OTAN sector level
+    let mut level = "quiet";
+    if sight_total > 0 { level = "watch"; }
+    if n_criminal > 0 { level = "watch"; }
+    if n_medium > 0 { level = "contact"; }
+    if n_nation > 0 { level = "contact"; }
+    if n_high > 0 {
+        if n_nation > 0 { level = "engaged"; }
+    }
+
+    let mf = file_open(state + "/matches.jsonl", "w");
+    file_write(mf, matches);
+    file_close(mf);
+    let cf = file_open(state + "/countermeasures.json", "w");
+    file_write(cf, "{\"generated_at\":\"" + ts + "\",\"proposals\":[" + proposals + "]}\n");
+    file_close(cf);
+    let df = file_open(state + "/dolphin-constructs.json", "w");
+    file_write(df, "{\"generated_at\":\"" + ts + "\",\"constructs\":[" + constructs_json + "]}\n");
+    file_close(df);
+
+    let summary = "{\"generated_at\":\"" + ts + "\",\"coverage\":{\"telemetry_ips\":" + str_format("{}", tele_ips)
+        + ",\"telemetry_domains\":" + str_format("{}", tele_domains)
+        + ",\"ioc_ips\":" + str_format("{}", ioc_ips) + ",\"ioc_cidrs\":" + str_format("{}", ioc_cidrs)
+        + ",\"ioc_domains\":" + str_format("{}", ioc_domains) + ",\"kev_stack\":" + str_format("{}", kev_n)
+        + "},\"matches\":{\"total\":" + str_format("{}", n_matches) + ",\"high\":" + str_format("{}", n_high)
+        + ",\"medium\":" + str_format("{}", n_medium) + ",\"nation_attributed\":" + str_format("{}", n_nation)
+        + ",\"criminal_infra\":" + str_format("{}", n_criminal)
+        + "},\"technique_sightings\":{" + sight_json + "},\"technique_sightings_total\":" + str_format("{}", sight_total)
+        + ",\"dafna_sector\":{\"sector\":\"OTAN\",\"level\":\"" + level + "\",\"high_matches\":" + str_format("{}", n_high)
+        + ",\"nation_attributed\":" + str_format("{}", n_nation) + ",\"technique_sightings\":" + str_format("{}", sight_total) + "}}\n";
+    let sf = file_open(state + "/match-summary.json", "w");
+    file_write(sf, summary);
+    file_close(sf);
+    print("nation reduce complete: matches=" + str_format("{}", n_matches)
+        + " nation=" + str_format("{}", n_nation) + " criminal=" + str_format("{}", n_criminal)
+        + " sightings=" + str_format("{}", sight_total) + " level=" + level);
+}
