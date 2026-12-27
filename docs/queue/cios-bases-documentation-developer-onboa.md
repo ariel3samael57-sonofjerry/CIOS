@@ -1,0 +1,10 @@
+# Cios Bases Documentation Developer Onboa
+
+<!-- drafted by the CIOS dev queue (job #15312, model tier mid); merged on green CI, reported -->
+## CIOS Bases: Documentation and Developer Onboarding
+
+The CIOS documentation suite provides a complete onboarding path for new developers. The architecture guide details the freestanding C11 kernel structure, memory management, and scheduler design. Language references cover the CIOS-specific extensions and bytecode execution model. The driver SDK outlines the interface for adding hardware support, including examples for network, storage, and input devices. A dedicated porting guide explains how to adapt the kernel for new architectures, focusing on the abstraction layer and boot process. The security model document describes the isolation mechanisms, permission checks, and audit logging capabilities.
+
+To begin development, clone the repository and review the contributing guidelines. Set up the build environment using the provided scripts, which handle cross-compilation and toolchain configuration. The hello-world path is verified through a simple kernel module that prints a message to the console. This exercise ensures the build system, linker script, and boot process are functioning correctly. Developers should run the test suite in a virtualized environment to validate their changes. The documentation site builds automatically from the source tree, ensuring that all guides remain synchronized with the code.
+
+Key acceptance criteria include a successful documentation site build and a verified hello-world execution. All development must occur in a test environment, with strict adherence to the security guards. No mainnet operations or live trading are permitted during development. Changes should be minimal and focused, avoiding unnecessary complexity. The documentation emphasizes the importance of clear, factual descriptions and plain ASCII punctuation. Developers are encouraged to contribute improvements to the guides, ensuring that the onboarding experience remains smooth and efficient. This structured approach supports rapid iteration while maintaining system stability and security.
