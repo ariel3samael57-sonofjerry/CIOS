@@ -1,0 +1,10 @@
+# Frontend
+
+<!-- drafted by the CIOS dev queue (job #10546, model tier mid); merged on green CI, reported -->
+## Design of the Shark Front-End (languages/shark/frontend)
+
+The Shark front-end is built on top of the Dolphin bootstrap toolchain and provides a complete compilation pipeline for the Shark language: lexical analysis, parsing, semantic checking, and type inference for case and ladder types. The lexer is a deterministic finite automaton generated from a concise token specification; it produces a stream of token objects that retain source location information for precise diagnostics. The parser implements an LL(1) recursive-descent strategy, driven by a grammar that mirrors the language's block-structured syntax and supports optional whitespace and comments without affecting token boundaries.
+
+Semantic checking follows parsing and validates identifier scopes, ensures that case statements exhaust all possible variants, and enforces ladder-type monotonicity constraints. Type inference for ladder types propagates lower-bound and upper-bound information through expressions, rejecting any operation that would violate the ladder's ordering guarantees. Errors are accumulated in a central diagnostics buffer, allowing the front-end to report multiple issues in a single compilation pass.
+
+The front-end is deliberately modular: each stage exports a clean C interface, enabling the Dolphin bootstrap to invoke the lexer, parser, or checker independently. This separation facilitates unit testing of individual components and future extensions such as macro processing or additional type constructors. All public symbols are prefixed with `shark_` to avoid namespace collisions within the CIOS kernel.
