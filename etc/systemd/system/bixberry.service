@@ -1,0 +1,14 @@
+[Unit]
+Description=Bixberry Chrome instance for testing
+After=network.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/google-chrome --no-sandbox --disable-gpu --load-extension=/opt/bixberry/extensions/glmefccgiekjeloaoppbinddoagehcod
+CPUQuota=25%
+MemoryMax=512M
+Nice=19
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target
