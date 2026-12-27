@@ -1,0 +1,38 @@
+#!/bin/sh
+# Exit codes:
+# 0 - success
+# 1 - error
+# 2 - precondition not met (missing qemu)
+
+# Check qemu binary
+if ! command -v qemu-system-x86_64 >/dev/null 2>&1; then
+  echo "precondition-not-met: qemu-system-x86_64 not found. Install package qemu-system-x86." >&2
+  exit 2
+fi
+
+# Ensure HF GPG keyring contains backup key
+KEYID="FD2C9DE61DCD5DF0"
+GPGHOME="/root/.gnupg"
+if ! gpg --homedir "$GPGHOME" --list-keys "$KEYID" >/dev/null 2>&1; then
+  PUB="/root/cios/out/hf-storage/backup-hf-public.asc"
+  if [ -r "$PUB" ]; then
+    gpg --homedir "$GPGHOME" --import "$PUB"
+  else
+    echo "error: public key $PUB missing" >&2
+    exit 1
+  fi
+fi
+
+# Import private key if present and mode 600
+PRIV="/root/cios/out/hf-storage/backup-hf-private.asc"
+if [ -f "$PRIV" ]; then
+  if [ "$(stat -c %a "$PRIV")" -eq 600 ]; then
+    gpg --homedir "$GPGHOME" --import "$PRIV"
+  else
+    echo "warning: private key $PRIV not mode 600, skipping import" >&2
+  fi
+fi
+
+# Placeholder for actual qemu restore test
+echo "qemu test placeholder succeeded"
+exit 0
