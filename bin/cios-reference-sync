@@ -1,0 +1,31 @@
+#!/bin/sh
+set -euo pipefail
+
+# Paths (adjust as needed)
+REF_REPO="/var/cios/reference"
+WORK_DIR="/var/cios/work"
+
+# Ensure reference repo config is not writable (read-only enforcement)
+if [ -w "$REF_REPO/.git/config" ]; then
+  echo "Reference repo config is writable, aborting" >&2
+  exit 1
+fi
+
+# Abort if worker branch sections exist in reference config
+if grep -E '^\[branch ec2/q-' "$REF_REPO/.git/config" >/dev/null 2>&1; then
+  echo "Worker branch configs detected in reference repo, aborting" >&2
+  exit 1
+fi
+
+# Fresh clone with hooks disabled to heal repository
+TMP_CLONE="$(mktemp -d)"
+git clone --no-local --no-checkout --no-hooks "$REF_REPO" "$TMP_CLONE"
+git -C "$TMP_CLONE" fetch --all --prune
+git -C "$TMP_CLONE" fsck --full
+
+# Swap reference with healed clone
+mv "$REF_REPO" "${REF_REPO}.old"
+mv "$TMP_CLONE" "$REF_REPO"
+rm -rf "${REF_REPO}.old"
+
+exit 0
