@@ -2839,6 +2839,10 @@
   {
    "name": "security/vpn-egress.txt.bak",
    "reason": "denied-name"
+  },
+  {
+   "name": "systemd/cios-stage6b.service.d/tune.conf.bak-20261227-093335",
+   "reason": "denied-name"
   }
  ],
  "files": {
@@ -3193,7 +3197,7 @@
   "scheduler/schedule.ini": "4aca14d85fe5da09b9c9be00b1089ed5ef98e2aa07752cd428c30871b87ffc59",
   "security/add-phone-peer.sh": "a42c7ecd816e18ee3190b52446e847ea74b4a781547a898327f624c485f60b10",
   "security/apply_host.sh": "b20b2cf7480f404fc6eb69cd1b61bfdbf1d388ca572e7ae8d4748398eff129cc",
-  "security/ban-hits-weekly.md": "8b15e2233463fc6814a8939db35228e3efeeb0a8e47a7c92c197f9cf0f90db40",
+  "security/ban-hits-weekly.md": "2b5910a32ed3c57ea86ccb0da8eda9c17a23d0148a7d3783815d001b64f47541",
   "security/ban_telemetry.py": "d92b29beffa55a9342001abb6729e80d4a4686c8e23e17d67f1249d6fcb77312",
   "security/cios-govban-apply.nft": "976559c7f3ea94c87e44bf5a754536478feb2068c011cb7284aef9409230866d",
   "security/cios-govban.nft": "a1623e038afdaaff887759fb33e4b0bcfdcaf23ba5e0b2075ed062fcaefd9377",
@@ -3352,7 +3356,7 @@
   "systemd/cios-seal-siege-canary.service": "dc9ad07e8bfefcfaaa781e76fce3cf16e961a81911886d9c055e9786d0bbdc6c",
   "systemd/cios-seal-siege-canary.timer": "610ca3607d167ba50880a4a489a9d4f84d326a59a444e4647d2ee514da11e68a",
   "systemd/cios-stage6b.service": "e1d412c81f3f2f8f9c9734c9912898721f692f6438db8d8bc8680253b87fdc8b",
-  "systemd/cios-stage6b.service.d/tune.conf": "892639d513ad5b128f9567187b12212a943a93239e1d5684ff2e9557fb40662e",
+  "systemd/cios-stage6b.service.d/tune.conf": "9ffa914b422d3d5d95ad0726e0aba745d1d4214970d5b323109f82aa360ec9a0",
   "systemd/cios-stampede-watchdog.service": "595310c1a6374c407684d491a56d544d9ec457a603027e3b822a1474b8a9ef42",
   "systemd/cios-stampede-watchdog.timer": "ffb76e1a92ff2c0cd6056213c61b42c9bfa928ae080b3b00fb955d3e027327c3",
   "systemd/cios-system-audit.service": "19fcd1a84dea782529050939a2833ef644cf07433b9447ad1916c6001e1a578f",
