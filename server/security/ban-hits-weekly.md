@@ -23,7 +23,7 @@ Counters:
 - gov_input:vpn_egress:drop: 1 pkts
 - gov_input:vpn_egress_v6:drop: 0 pkts
 - gov_output:gov_exclude:accept: 0 pkts
-- gov_output:gov_protect:accept: 84270 pkts
+- gov_output:gov_protect:accept: 91879 pkts
 - gov_output:gov_tier1:drop: 0 pkts
 - gov_output:gov_tier2:drop: 0 pkts
 - gov_output:gov_mil:drop: 0 pkts
