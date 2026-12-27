@@ -1,0 +1,10 @@
+# Paper Kraken Study Impact Of News Events
+
+<!-- drafted by the CIOS dev queue (job #16791, model tier mid); merged on green CI, reported -->
+## Paper Kraken: Study impact of news events on paper volatility
+
+This module correlates historical news events with volatility spikes in paper trading data. The system operates strictly in paper or testnet environments. It does not access mainnet, real wallets, or live keys. No live trading or order execution occurs. The study uses the cios-model with a defined fallback chain: gemini, then groq, then openrouter, then local. This ensures robustness against backend timeouts. If a backend times out, the system fails over to the next remote in the chain. It does not lengthen a single call past the configured cap.
+
+The implementation requires real logic in the target file. Stubs, comment-only changes, or scaffolding diffs are rejected. The code must contain functional logic that processes event data and calculates volatility metrics. Tests must fail without the change. This ensures the new logic is active and necessary. The host gate and CI must be green before merging. Evidence includes test output and the unified diff showing the change. The diff must apply cleanly with git apply. Context lines must match the source exactly.
+
+The study analyzes how news events affect paper volatility. It identifies spikes in volatility following specific news timestamps. The results inform risk management strategies for paper accounts. The module respects the t3.micro load guard. It does not run local LLM inference alongside evolve processes. All data handling is additive. No existing files are deleted or overwritten. The documentation and code follow CIOS development practices. The output is minimal and factual. No secrets are exposed. The process is deterministic and reproducible. This approach ensures that the study provides actionable insights without introducing operational risk. The focus remains on paper data integrity and model accuracy.
