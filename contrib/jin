@@ -16,3 +16,38 @@ Security audits reveal that the decentralized model reduces single points of fai
 Testing infrastructure validates continuity across network partitions. Simulated failures demonstrate that the system maintains consistency even when up to thirty percent of validators are unavailable. These tests confirm that the encryption continuity guarantees hold under realistic network conditions.
 
 The language specification remains stable during the v0 phase, focusing on core cryptographic primitives. Future versions will extend the design to support advanced protocols like zero-knowledge proofs. Current implementation targets compatibility with existing CIOS kernel modules for seamless integration.
+
+<!-- drafted by the CIOS dev queue (job #10784, model tier mid); merged on green CI, reported -->
+## Design Overview for contrib/jin Integration
+
+The **JIN** contribution adds a modular, extensible framework for embedding high-level AI-driven policies into the CIOS kernel. Its design follows the existing Borg-Snake-Shark-Reptilian architecture, providing a clear separation between policy definition, execution, and monitoring while respecting the kernel's freestanding constraints.
+
+### Core Components  
+
+1. **Policy Engine (`jin_engine.c`)** - Implements a lightweight interpreter for JIN scripts. The engine parses a binary-encoded policy blob, validates it against a static schema, and registers callbacks for kernel events (e.g., process creation, network packet receipt). All memory allocations use the kernel's slab allocator to avoid fragmentation.  
+
+2. **Policy Store (`jin_store.c`)** - Persists compiled policies in the in-memory VFS (`ramfs`). Policies are versioned using a monotonic counter; the store exposes `jin_load_policy(id)` and `jin_unload_policy(id)` syscalls. Access is gated by the existing `sec_deny` module to ensure only privileged processes can modify policies.  
+
+3. **Event Dispatcher (`jin_dispatch.c`)** - Hooks into existing kernel subsystems (process scheduler, network stack, block I/O) via the `kernel_export_callgraph` mechanism. When an event occurs, the dispatcher looks up matching policy callbacks and executes them in a pre-emptible context, preserving kernel stability.  
+
+4. **Metrics & Auditing (`jin_audit.c`)** - Records policy decisions in the journal (`cios_journal_log`) and updates a per-policy counter in `kernel/queue_monitor.c`. This enables the Borg-Snake-Shark monitoring tools to visualize policy impact without additional instrumentation.  
+
+### Integration Points  
+
+- **Borg**: The Borg orchestrator can query `jin_audit` counters to decide when to reload or retire policies based on system health thresholds.  
+- **Snake**: Snake's dynamic reconfiguration API now includes `jin_reload(id)` to hot-swap policies without reboot.  
+- **Shark**: Shark's performance profiler automatically excludes JIN callback execution time from critical path measurements, ensuring accurate latency reporting.  
+- **Reptilian**: Reptilian's sandboxing layer validates JIN bytecode signatures before loading, preventing malicious policy injection.  
+
+### Safety Guarantees  
+
+- All JIN callbacks run with a bounded stack (`JIN_MAX_STACK = 4 KiB`) and are subject to the kernel's existing exception handler (`exception_handler`).  
+- The engine enforces a deterministic execution limit (`JIN_MAX_TICKS`) to avoid starvation of other kernel tasks.  
+- Policy updates are atomic; the store writes a new version to a temporary buffer and swaps pointers only after a successful checksum verification.  
+
+### Future Extensions  
+
+- **Remote Policy Distribution**: Leverage `net` and `tcp` modules to fetch signed policy blobs from a trusted server, integrating with the existing `testnet_gas_estimator` workflow for safe testing.  
+- **Machine-Learning Hooks**: Provide a thin wrapper around `kernel/fitness` functions so policies can adapt based on runtime performance metrics.  
+
+This design aligns with CIOS development practices: it introduces no new external dependencies, reuses existing kernel abstractions, and maintains strict separation of concerns to keep the kernel stable and testable.
