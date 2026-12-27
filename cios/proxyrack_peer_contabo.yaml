@@ -1,0 +1,26 @@
+service:
+  name: proxyrack-peer
+  state: disabled
+  user: cios-proxy
+  container:
+    image: cios/proxyrack:latest
+    cpu_quota: 25000
+    cpu_period: 100000
+    memory_max: 512M
+    nice: 19
+    network:
+      bandwidth_cap: 100Mbit
+    security:
+      no_new_privileges: true
+      read_only_rootfs: true
+      tmpfs:
+        - /tmp
+      deny_paths:
+        - /root/cios/mesh/credentials
+  monitoring:
+    abuse_detection: true
+    log_path: /var/log/cios/proxyrack-peer.log
+  acceptance:
+    staged: true
+    caps_proven: true
+    sign_in_ready: true
