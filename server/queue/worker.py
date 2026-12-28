@@ -912,6 +912,7 @@ def host_gate(job_id=None):
         logs.append("std_gate ERROR (merge blocked, gate must not fail open): %r" % _sg_e)
         ok = False
     sh(["rm", "-rf", str(WORK / "build")], timeout=60)
+    RUN.mkdir(parents=True, exist_ok=True)  # pruned during long gate: 2026-12-28 #7499 crash
     (RUN / "host-gate.log").write_text("\n".join(logs) + "\n")
     return ok, logs
 
