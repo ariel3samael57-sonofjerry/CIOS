@@ -1,0 +1,6 @@
+[Unit]
+Description=Pre-backup disk headroom guard (Mon/Thu)
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 /root/cios/bin/cios-backup-headroom-guard.py
+Nice=10
