@@ -1,0 +1,12 @@
+# Forex New Mechanism Rates Differential T
+
+<!-- drafted by the CIOS dev queue (job #12429, model tier mid); merged on green CI, reported -->
+## Design
+
+The rates-differential term-structure signal isolates yield curve dynamics to generate directional forex bias. The core logic calculates the spread between short-term and long-term sovereign yields for the base and quote currencies. This differential captures relative monetary policy divergence, which drives capital flows and interest rate parity adjustments. The signal normalizes these spreads against historical volatility to produce a z-score. A positive z-score indicates the base currency is yielding more relative to its recent range, suggesting upward pressure. Conversely, a negative z-score implies relative weakness.
+
+The implementation integrates into the existing strategy pipeline as a standalone feature vector. It does not replace price-based indicators but complements them by adding a fundamental macroeconomic dimension. The module reads yield data from the standard dataset loader, ensuring compatibility with current backtesting infrastructure. It handles missing data by forward-filling values, preventing signal gaps during market closures or data delays. 
+
+Risk management applies standard position sizing rules based on the signal strength. The system caps exposure to prevent over-concentration in high-yield environments. This design ensures the signal remains robust across different market regimes, including periods of steepening or flattening curves. The module is deterministic, allowing for reproducible backtests and clear attribution of performance to the rates differential component. 
+
+Testing verifies that the signal correctly identifies known historical yield curve inversions and steepenings. Unit tests confirm that the z-score calculation handles edge cases, such as zero volatility or constant yields, without producing division errors. Integration tests ensure the signal feeds correctly into the order execution engine. The design prioritizes clarity and maintainability, avoiding complex curve fitting in favor of simple, interpretable spread calculations. This approach aligns with the CIOS principle of minimal, verifiable logic. The signal is paper-traded first to validate its economic rationale before any live deployment considerations. Documentation includes clear definitions of all input parameters and expected output ranges.
