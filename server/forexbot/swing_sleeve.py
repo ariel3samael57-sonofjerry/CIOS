@@ -47,7 +47,7 @@ import json
 import os
 import sys
 import time
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -170,6 +170,40 @@ def pnl_r(pair, pos, exit_px, caps):
     return r, r * (START_CASH * RISK_PCT / 100.0)
 
 
+FINANCING_RATES = os.path.join(STATE, "financing-rates-frozen-20261221.json")
+
+def financing_usd(pair, pos, exit_time_iso):
+    """Paper financing accrual at 17:00 ET rollovers in (entry, exit].
+    Rates: OANDA Dec 21 2026 values, frozen thru Jan 4 2027 per OANDA
+    hours page (fetched 2026-12-28, state snapshot). After Jan 4 the
+    snapshot is stale -- refresh before trusting grades past then.
+    Returns USD (credit positive). 0.0 if snapshot missing (logged)."""
+    try:
+        rates = json.load(open(FINANCING_RATES))["rates"][pair]
+    except Exception as e:
+        print("swing-loop: financing snapshot missing %s: %s" % (pair, e))
+        return 0.0
+    rate = float(rates["longRate"] if pos["direction"] > 0
+                 else rates["shortRate"])
+    days = {d["dayOfWeek"]: d["daysCharged"]
+            for d in rates["financingDaysOfWeek"]}
+    notional = pos["units"] * (pos["entry"]
+                               if not pair.startswith("USD_") else 1.0)
+    et = ZoneInfo("America/New_York")
+    entry = datetime.strptime(pos["entry_bar"], "%Y-%m-%dT%H:%M:%SZ")\
+        .replace(tzinfo=timezone.utc)
+    exit_ = datetime.strptime(exit_time_iso, "%Y-%m-%dT%H:%M:%SZ")\
+        .replace(tzinfo=timezone.utc)
+    total, d = 0.0, entry.astimezone(et).date()
+    while d <= exit_.astimezone(et).date():
+        roll = datetime(d.year, d.month, d.day, 17, 0, tzinfo=et)
+        if entry < roll <= exit_:
+            total += notional * rate * days.get(
+                d.strftime("%A").upper(), 0) / 365.0
+        d += timedelta(days=1)
+    return total
+
+
 def load_state():
     if os.path.exists(PAPER_STATE):
         with open(PAPER_STATE) as f:
@@ -254,10 +288,14 @@ def run_live():
             if ex:
                 exit_px, reason = ex
                 r, usd = pnl_r(pair, pos, exit_px, caps)
+                fin = financing_usd(pair, pos, bar_time)
+                usd += fin
+                r = usd / (START_CASH * RISK_PCT / 100.0)
                 rec = {"pair": pair, "direction": pos["direction"],
                        "entry_time": pos["entry_bar"], "exit_time": bar_time,
                        "entry": pos["entry"], "exit": exit_px,
                        "reason": reason, "pnl_usd": round(usd, 2),
+                       "financing_usd": round(fin, 4),
                        "r_multiple": round(r, 4), "adx": pos.get("adx"),
                        "mode": "paper", "executed": False, "job": JOB}
                 append_jsonl(TRADES_LOG, rec)

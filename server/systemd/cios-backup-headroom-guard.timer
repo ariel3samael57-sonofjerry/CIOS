@@ -1,0 +1,7 @@
+[Unit]
+Description=Run backup headroom guard before Mon/Thu backups
+[Timer]
+OnCalendar=Mon,Thu *-*-* 07:30:00 UTC
+Persistent=true
+[Install]
+WantedBy=timers.target
