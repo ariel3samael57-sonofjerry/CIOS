@@ -8,3 +8,33 @@ The security reconnaissance module operates as a passive observer within the ker
 Recon logic is isolated in a dedicated worker thread, scheduled with low priority to avoid starving critical system tasks. It monitors ARP, DHCP, and TCP handshake patterns to identify anomalous connection attempts. Detection rules are compiled into a static lookup table, eliminating runtime parsing overhead. When a potential threat is detected, the system triggers a secure denial of service via the existing security gate, blocking the source IP and port combination.
 
 All reconnaissance data is encrypted in transit using the kernel's built-in cryptographic primitives, ensuring that even if the memory is compromised, the logs remain unreadable. The module integrates with the CIOS shell for manual inspection, allowing operators to review flagged events and adjust detection thresholds dynamically. This approach balances security rigor with operational simplicity, providing robust protection without introducing complex state machines or external dependencies. The design adheres to the freestanding C11 standard, ensuring portability across x86_64, aarch64, and riscv64 architectures. By keeping the reconnaissance logic tight and efficient, the system maintains high performance while delivering comprehensive security visibility.
+
+## DAFNA OTAN Sector Collector
+
+The DAFNA OTAN sector collector extends the recon-scout to ingest threat intelligence from `/root/cios/state/nation-threat/match-summary.json`. It parses the `dafna_sector` object to extract the current threat level (`quiet`, `watch`, `contact`, `engaged`), `high_matches` count, `nation_attributed` flag, and `technique_sightings` list.
+
+### Readiness Scoring
+
+Readiness is computed as a weighted score based on the threat level and match density:
+- `quiet`: Base score 10, no escalation.
+- `watch`: Base score 40, triggers monitoring.
+- `contact`: Base score 70, triggers alerting.
+- `engaged`: Base score 90, triggers immediate response.
+
+The score is adjusted by `high_matches` (capped at 10) and `technique_sightings` (capped at 5). A stale summary (older than 2 hours) forces the status to `degraded`, preventing false `quiet` reports.
+
+### Patrol Report Integration
+
+The collector renders an OTAN sector in patrol reports, displaying the current level, readiness score, and key metrics. On level escalation (e.g., `watch` to `contact`), it emits a Telegram notification prefixed with `[DAFNA]`.
+
+### Verification
+
+Patrol runs verify that the rendered OTAN sector matches the values in `match-summary.json`. Stale summaries are reported as `degraded` and never as `quiet`. Tests fail if the collector does not correctly parse the JSON or handle staleness.
+
+### Implementation Notes
+
+- JSON parsing uses a minimal freestanding C11 parser to avoid external dependencies.
+- Staleness is determined by comparing the file's modification time against the current system time.
+- Telegram notifications are queued via the existing CIOS shell interface.
+
+This extension maintains the passive observer principle, adding no new network egress beyond the existing Telegram channel. It integrates seamlessly with the existing journaling infrastructure, ensuring all DAFNA sector events are logged and auditable.
