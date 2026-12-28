@@ -1,0 +1,12 @@
+# Cios Bases Gui Ide Accessibility
+
+<!-- drafted by the CIOS dev queue (job #15374, model tier mid); merged on green CI, reported -->
+## Design
+
+The CIOS GUI, IDE, and accessibility subsystems share a unified event-driven architecture to ensure low-latency interaction and strict input validation. The GUI module, implemented in kernel/gui.c, manages display state and window compositing using a fixed-point rendering pipeline. It integrates with the framebuffer driver to provide hardware-accelerated 2D graphics without relying on external libraries. The IDE component, located in kernel/ide.c, handles direct storage access via PIO polling, supporting LBA28 and LBA48 addressing modes for reliable data persistence. This storage layer underpins the IDE's ability to save project files and configuration data securely.
+
+Accessibility features are embedded directly into the input handling path. The a11y module in kernel/a11y.c maintains a global enabled flag that gates all accessibility-specific processing. When active, the system routes keyboard and pointer events through a dedicated filter that ensures screen reader compatibility and high-contrast display modes. This design prevents accessibility logic from becoming a separate, fragile layer; instead, it is woven into the core event dispatch mechanism.
+
+The IDE and GUI communicate through a shared virtual file system interface defined in kernel/vfs.c. This allows the IDE to read and write files transparently, regardless of the underlying storage backend. The shell module, kernel/shell.c, provides a command-line interface that can launch GUI applications and IDE sessions, ensuring consistent user experience across different interaction modes. All modules adhere to the freestanding C11 standard, avoiding dynamic memory allocation where possible to maintain kernel stability.
+
+Error handling is centralized in the journaling system, kernel/journal.c, which logs all significant events from these subsystems. This ensures that any failures in GUI rendering, IDE storage operations, or accessibility processing are recorded for post-mortem analysis. The design prioritizes determinism and predictability, critical for a kernel environment where resource constraints are tight. By integrating these components tightly, CIOS achieves a cohesive user interface that is both powerful and accessible, without sacrificing performance or reliability.
