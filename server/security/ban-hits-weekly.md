@@ -1,4 +1,4 @@
-# Gov-ban weekly report 2026-12-27
+# Gov-ban weekly report 2026-12-28
 
 Table live: True | hits (7d): 22 | by tier: {'VPN': 22} | by dir: {'IN': 22}
 
@@ -23,7 +23,7 @@ Counters:
 - gov_input:vpn_egress:drop: 2 pkts
 - gov_input:vpn_egress_v6:drop: 0 pkts
 - gov_output:gov_exclude:accept: 0 pkts
-- gov_output:gov_protect:accept: 256418 pkts
+- gov_output:gov_protect:accept: 268222 pkts
 - gov_output:gov_tier1:drop: 0 pkts
 - gov_output:gov_tier2:drop: 0 pkts
 - gov_output:gov_mil:drop: 0 pkts
