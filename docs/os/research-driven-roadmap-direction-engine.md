@@ -1,0 +1,6 @@
+## Design
+The Research‑Driven Roadmap Direction Engine (RDRDE) is a lightweight decision‑making component that translates quantitative research outputs into concrete kernel development priorities. It is organized into three independent layers: data ingestion, priority scoring, and roadmap synthesis. 
+
+The ingestion layer consumes CSV and JSON experiment logs produced by the kernel’s Monte‑Carlo and back‑testing modules, normalising them into a common metric set. The scoring layer applies a configurable multi‑objective function that weights statistical significance, performance impact, and code‑coverage improvement. Scores are persisted in the kernel’s internal key‑value store to survive reboots. 
+
+The synthesis layer aggregates scores across recent releases, applies a decay factor to older data, and emits a ranked list of target modules. This list feeds the CI pipeline, where a gating job validates that each proposed change satisfies the “no‑waste” token honesty rule and passes the existing test suite before a merge request is opened. By keeping each layer pure and side‑effect free, the engine can be unit‑tested in isolation, ensuring that the roadmap evolves only on verified research signals.
