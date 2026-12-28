@@ -1,0 +1,10 @@
+# Cios Languages Standard Library Crypto N
+
+<!-- drafted by the CIOS dev queue (job #15727, model tier mid); merged on green CI, reported -->
+## Design
+
+The CIOS standard library integrates cryptographic, networking, and database primitives into a unified, freestanding C11 environment. This design prioritizes deterministic behavior and minimal external dependencies, ensuring compatibility with the kernel's strict memory constraints. The crypto module provides symmetric and asymmetric operations, while the network stack handles TLS termination and secure socket communication. These components interact through a shared context structure that manages state without heap allocation, relying instead on static buffers defined at compile time.
+
+The SQLite integration is optimized for embedded use, stripping out journaling features that conflict with the kernel's journaled memory map system. Instead, the database engine uses a custom file abstraction layer that maps directly to the VFS, allowing transparent access to block devices. This approach eliminates the need for traditional file descriptors, reducing overhead and improving latency. All network operations are asynchronous, driven by the kernel's event loop, which prevents blocking calls from stalling the scheduler.
+
+Security is enforced at the syscall boundary, where all external data is validated before entering user space. The TLS implementation uses a fixed cipher suite to avoid runtime negotiation, simplifying the state machine and reducing attack surface. Error handling follows a strict fail-safe model, where any cryptographic failure results in an immediate connection reset rather than a partial state. This design ensures that the standard library remains predictable under load, maintaining consistent performance across all supported architectures. The modular structure allows developers to link only the required components, keeping the final binary size minimal while preserving full functionality for critical operations.
