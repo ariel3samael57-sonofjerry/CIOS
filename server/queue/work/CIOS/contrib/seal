@@ -1,0 +1,3 @@
+#include <math.h>
+static double seal_sqrt(double x) { return sqrt(x); }
+int main(void) { return (int)seal_sqrt(4.0); }
