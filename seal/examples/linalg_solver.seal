@@ -1,0 +1,11 @@
+fn solve_linalg(A: matrix, b: vec) -> vec {
+    let lu = lu_decomp(A)
+    let y = forward_sub(lu.L, b)
+    back_sub(lu.U, y)
+}
+
+fn test_solver() {
+    let A = matrix([[2,1],[1,3]])
+    let b = vec([1,2])
+    assert(solve_linalg(A,b) == vec([0.2, 0.6]))
+}
