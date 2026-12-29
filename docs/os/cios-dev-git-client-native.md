@@ -1,0 +1,5 @@
+# Cios Dev Git Client Native
+
+<!-- drafted by the CIOS dev queue (job #15343, model tier mid); merged on green CI, reported -->
+## Design
+The native git client for CIOS development integrates with the kernel shell and virtual file system to support repository operations under freestanding constraints. It routes commands through shell.c for parsing and execution while using vfs.c for file and directory handling on ramfs or diskfs backends. Network interactions draw from net.c, tcp.c, and ipv4.c to manage remote fetches and pushes without external libraries. Process isolation follows patterns in proc.c and sched.c to keep client tasks within the ram budget tracked in audit26-1.c. Error paths reuse mechanisms from panic.c and except.c. The design stays additive, requires green CI status before any merge, and confines all activity to paper and testnet contexts. Validation relies on adapted walkforward checks from test_walkforward.c to confirm protocol behavior before deployment. This structure keeps the client minimal and aligned with existing kernel modules.
