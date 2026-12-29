@@ -1,0 +1,5 @@
+# Vast Workflow Feeder Keep Gpu Flowing Fe
+
+<!-- drafted by the CIOS dev queue (job #16667, model tier mid); merged on green CI, reported -->
+## Design
+The vast workflow feeder maintains continuous GPU utilization by monitoring job queues and dispatching stalled tasks after each tuning cycle. It integrates with the kernel scheduler to detect idle GPU resources through existing event and quota mechanisms. Upon identifying stalls the feeder applies a priority adjustment derived from fitness metrics to requeue work without introducing new allocation paths. This approach ensures additive changes only to workflow handling logic. Validation occurs via test vectors that confirm flow resumption and GPU activity thresholds. The design avoids redundant state by reusing current observation rings and journal entries for status tracking. All operations remain within freestanding constraints and respect load limits on target hardware. Evidence of correctness comes from passing vector tests that fail on unmodified kernels and from CI runs showing sustained throughput after tuning steps.
