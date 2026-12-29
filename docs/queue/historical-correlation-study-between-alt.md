@@ -1,0 +1,6 @@
+# Historical Correlation Study Between Alt
+
+<!-- drafted by the CIOS dev queue (job #17392, model tier mid); merged on green CI, reported -->
+## [requeue #8536] Historical correlation study between altcoins and BTC in paper reports
+
+This document records a paper-only correlation study between selected altcoins and BTC using CIOS kernel modules. All inputs come from historical replay files processed inside the kernel. Paper_kraken_backtest and paper_slope_filter supply the base series. Regime_switch and walkforward routines segment the data to isolate regime-specific coefficients. Fitness_drawdown and paper_risk_kelly then weight the outputs under fixed testnet limits. The study runs exclusively through cios-model with the ordered fallback chain of gemini, groq, openrouter, and local. No live orders, wallets, or external keys are referenced at any stage. Test vectors must fail without the added correlation logic before the change is accepted. Host gate checks and full CI runs confirm green status on every merge. Evidence consists of the failing test log prior to edit and the minimal unified diff that introduces the real computation path. The entire workflow stays inside the documented paper boundaries.
