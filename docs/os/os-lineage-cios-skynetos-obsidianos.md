@@ -1,0 +1,5 @@
+# Os Lineage Cios Skynetos Obsidianos
+
+<!-- drafted by the CIOS dev queue (job #16660, model tier mid); merged on green CI, reported -->
+## Design
+CIOS version 0.99.0 supplies the kernel sources that define the lineage to SkynetOS and ObsidianOS. The kernel directory holds freestanding C11 modules that implement core services without external dependencies. Memory management appears in pmm.c, heap.c, and memory_manager.c. Filesystem support spans ramfs.c, fat.c, ext2.c, and diskfs.c. Networking covers ipv4.c, tcp.c, udp.c, dhcp.c, and virtio_net.c. Device drivers include virtio_blk.c, nvme.c, ps2.c, and usb.c. Higher-level facilities such as gui.c, proc.c, shell.c, and evolve.c add process control, user interaction, and paper-only optimization logic. Exception handling, scheduling, and system calls reside in except.c, sched.c, and syscall.c. Each module remains minimal and additive. The same sources transition directly into SkynetOS by extending the callgraph and journal facilities, then into ObsidianOS by layering additional verification and diversity checks. All components stay within the documented line counts and avoid any live execution paths.
