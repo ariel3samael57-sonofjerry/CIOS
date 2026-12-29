@@ -1,0 +1,6 @@
+# Gpu Utilization Tracker
+
+<!-- drafted by the CIOS dev queue (job #16698, model tier mid); merged on green CI, reported -->
+## GPU Utilization Tracker Design
+
+The queue/gpu-utilization-tracker provides a daily-reset GPU allowance tracker integrated with the CIOS kernel queue system. It records cumulative GPU cycles per job class and resets counters at midnight UTC using the existing RTC interface. When allowance is exhausted the tracker blocks new submissions while preserving running tasks. An idle alert fires after a configurable period of sub-threshold utilization, notifying the scheduler to reclaim the resource. Auto-stage logic then evaluates completed jobs against allowance and idle criteria before advancing them to the next phase in the evolve pipeline. State lives in a compact kernel structure updated only on queue events. The module extends queue_monitor without altering its public signature. All checks execute in constant time and respect the t3.micro load guard. Design choices favor additive changes only and require green CI before any merge.
