@@ -1,0 +1,5 @@
+# Micro Training Single Shard Lora Trainer
+
+<!-- drafted by the CIOS dev queue (job #16630, model tier mid); merged on green CI, reported -->
+## Design
+The micro-training single-shard LoRA trainer job runs inside the CIOS kernel as a contained execution unit. It loads one data shard at a time through the dataset loader and processes updates using fixed-point operations already present in skynet_fp and evolve modules. Fitness scoring draws directly from paper_fitness and multi_objective_fitness functions to evaluate each step without external libraries. Shard isolation keeps memory use inside the limits enforced by ram_budget in audit26-1 and the heap allocator. The design routes all output through the journal and console paths so that test vectors can capture deterministic results. Real execution paths replace any prior placeholders, ensuring tests fail when the trainer logic is absent. Changes remain confined to kernel sources that already compile under the existing build rules. This produces measurable job outcomes that match the recorded success criteria for test_vectors while keeping total output minimal.
