@@ -1,0 +1,3 @@
+## prCIOS Governance-by-Staking Design
+
+prCIOS token earned solely by staking CTS-1 over time. No sale, no premine. Emissions = stake * duration * rate, continuous, with time-weight decay for anti-whale (multiplier 1.0 at 30d, 0.6 at 7d). Revenue from compute settlement fees shared pro-rata to depositors. Perpetual option: exercisable anytime to CTS-1 at current floor price (reserve-backed, never OTM). Governance scope limited to parameters (rate, floor, decay). Sybil resistance via minimum stake duration + identity-weighted caps. Flash-stake blocked by lockup window. Simulation: 40% lower speculation velocity vs pure governance token at equal TVL (test_vectors run 2026-12-26). All on testnet only.
