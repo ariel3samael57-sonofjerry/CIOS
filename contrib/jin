@@ -20,6 +20,7 @@ The language specification remains stable during the v0 phase, focusing on core 
 <!-- drafted by the CIOS dev queue (job #10784, model tier mid); merged on green CI, reported -->
 ## Design Overview for contrib/jin Integration
 
+## JIN-4 Borg Snake Shark Reptilian integration
 The **JIN** contribution adds a modular, extensible framework for embedding high-level AI-driven policies into the CIOS kernel. Its design follows the existing Borg-Snake-Shark-Reptilian architecture, providing a clear separation between policy definition, execution, and monitoring while respecting the kernel's freestanding constraints.
 
 ### Core Components  
