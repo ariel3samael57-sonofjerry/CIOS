@@ -1,0 +1,6 @@
+# Cios Gate 2 Lxc Dev Environment Containe
+
+<!-- drafted by the CIOS dev queue (job #15337, model tier mid); merged on green CI, reported -->
+## CIOS Gate 2 LXC Dev Environment Container Design
+
+CIOS version 0.99.0 maintains kernel sources exclusively in the kernel directory as freestanding C11 code. Core modules handle memory allocation through kernel/pmm.c and kernel/heap.c, process scheduling via kernel/sched.c and kernel/proc.c, and virtual memory mapping in kernel/vmm.c. Device access relies on kernel/block.c, kernel/virtio_blk.c, and kernel/console.c. Filesystem layers appear in kernel/ext2.c, kernel/fat.c, and kernel/ramfs.c. Network and protocol support exists in kernel/ipv4.c, kernel/tcp.c, and kernel/net.c. These components supply the primitives needed for controlled execution boundaries. Development rules require additive patches only, green CI status before any merge, and strict avoidance of secrets or mainnet elements. Scheduler records show four total successes across 198 outcomes, with test_vectors achieving the highest score. Any container design must therefore reuse existing kernel logic to satisfy host gate checks and produce verifiable test failures prior to the change.
