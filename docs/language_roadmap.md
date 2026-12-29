@@ -294,6 +294,7 @@ summary has a **Smart contracts** progress line (done, left, weeks remaining).
 ## Auto-expanded
 
 Changelog:
+- 2026-12-28 (2026-W53): accepted 91 item(s). From /root/cios/out/roadmap_proposals/2026-W53.md.
 - 2026-12-22 (2026-W52): accepted 53 item(s). From /root/cios/out/roadmap_proposals/2026-W52.md.
 - 2026-12-22 (2026-W52): accepted 60 item(s). From /root/cios/out/roadmap_proposals/2026-W52.md.
 - 2026-12-22 (2026-W52): accepted 62 item(s). From /root/cios/out/roadmap_proposals/2026-W52.md.
@@ -14478,3 +14479,96 @@ Changelog:
 - **Implement dimensional‑analysis library for SEAL (units handling)** (Next, ENGRES, code): Provides compile‑time unit safety for engineering contracts.
 - **Add linear‑algebra matrix multiplication primitive to Skynet stdlib** (Next, ENGRES, code): Enables basic numerical simulations in Skynet.
 - **Write test suite for SEAL fixed‑point arithmetic correctness** (Next, ENGRES, test):
+
+### 2026-W53
+- **Implement dimensional analysis checker for SEAL stdlib** (Now, ENGRES, code): Add unit consistency validation to SEAL numeric operations to prevent physical quantity mismatches.
+- **Write spec for Skynet fixed-point arithmetic module** (Now, ENGRES, doc): Define precision and overflow behavior for deterministic simulation stepping in Skynet.
+- **Implement basic linalg vector ops in AI lang** (Now, ENGRES, code): Add dot product and matrix-vector multiplication primitives for engineering calculations.
+- **Create paper forex edge test for mean-reversion signals** (Now, FOREX, test): Validate signal logic on historical data without live execution or external keys.
+- **Harden SEAL parser against malformed input** (Now, SEC, code): Add bounds checking to prevent buffer overflows in the SEAL compiler frontend.
+- **Implement simulation timestep scheduler in Skynet** (Now, ENGRES, code): Build deterministic event loop for physics-based simulations in Skynet.
+- **Write doc for CIOS hardware interface stubs** (Now, ENGRES, doc): Document API for EDA tool integration in AI lang without real hardware access.
+- **Add unit tests for SEAL numeric precision** (Now, ENGRES, test): Verify floating-point and fixed-point arithmetic accuracy in SEAL stdlib.
+- **Implement paper krakenbot volatility filter** (Now, KRAKEN, code): Add ATR-based entry filter to paper strategy without live trading.
+- **Write spec for CIOS dataset experiment tooling** (Now, ENGRES, doc): Define interface for loading and analyzing engineering datasets in CIOS languages.
+- **Implement basic HDL syntax parser in AI lang** (Next, ENGRES, code): Add Verilog-like syntax parsing for EDA tooling in AI lang.
+- **Create paper forex backtest for momentum signals** (Now, FOREX, test): Test momentum strategy on historical data with paper-only execution.
+- **Harden Skynet memory allocator against corruption** (Now, SEC, code): Add canary checks and bounds validation to Skynet heap manager.
+- **Implement linalg matrix inverse in SEAL** (Now, ENGRES, code): Add Gaussian elimination for matrix inversion in SEAL stdlib.
+- **Write doc for CIOS simulation stepping API** (Now, ENGRES, doc): Define interface for time-stepped simulations in Skynet and SEAL.
+- **Implement paper krakenbot position sizing** (Now, KRAKEN, code): Add risk-based position sizing to paper strategy without live orders.
+- **Create unit tests for AI lang HDL parser** (Now, ENGRES, test): Verify HDL syntax parsing correctness in AI lang.
+- **Implement paper forex edge for breakout signals** (Now, FOREX, test): Test breakout strategy on historical data with paper-only execution.
+- **Harden SEAL stdlib against injection attacks** (Now, SEC, code): Add input sanitization to SEAL string and file operations.
+- **Implement basic EDA netlist generator in AI lang** (Now, ENGRES, code): Add netlist output for simple circuits in AI lang EDA tooling.
+- **Write spec for CIOS engineering calculator** (Now, ENGRES, doc): Define interface for scientific calculator in CIOS languages.
+- **Implement paper krakenbot stop-loss logic** (Now, KRAKEN, code): Add trailing stop-loss to paper strategy without live trading.
+- **Create unit tests for Skynet simulation scheduler** (Now, ENGRES, test): Verify deterministic event loop behavior in Skynet.
+- **Implement paper forex backtest for trend-following** (Now, FOREX, test): Test trend-following strategy on historical data with paper-only execution.
+- **Harden Skynet syscall interface against abuse** (Now, SEC, code): Add permission checks to Skynet kernel syscalls.
+- **Implement linalg eigenvalue solver in SEAL** (Now, ENGRES, code): Add power iteration for eigenvalue approximation in SEAL stdlib.
+- **Write doc for CIOS EDA tool integration** (Now, ENGRES, doc): Define interface for EDA tooling in AI lang.
+- **Implement paper krakenbot volatility targeting** (Now, KRAKEN, code): Add volatility-based position sizing to paper strategy.
+- **Create unit tests for SEAL linalg ops** (Now, ENGRES, test): Verify matrix and vector operations in SEAL stdlib.
+- **Implement paper forex edge for carry trade** (Now, FOREX, test): Test carry trade strategy on historical data with paper-only execution.
+- **Harden SEAL file I/O against path traversal** (Now, SEC, code): Add path validation to SEAL file operations.
+- **Write spec for CIOS STEM research kit** (Now, ENGRES, doc): Define interface for STEM research tools in CIOS languages.
+- **Implement paper krakenbot regime detection** (Now, KRAKEN, code): Add market regime filter to paper strategy without live trading.
+- **Create unit tests for AI lang EDA netlist** (Now, ENGRES, test): Verify netlist generation correctness in AI lang.
+- **Implement paper forex backtest for grid trading** (Now, FOREX, test): Test grid trading strategy on historical data with paper-only execution.
+- **Harden Skynet network stack against DoS** (Now, SEC, code): Add rate limiting to Skynet network operations.
+- **Implement linalg S** (Next, LANG, doc):
+- **Implement paper‑only VWAP execution model for FOREX edge** (Now, FOREX, code): Simulated VWAP calculator for back‑testing paper strategies.
+- **Add Monte‑Carlo P&L distribution analysis to FOREX paper‑trading suite** (Now, FOREX, test): Generates risk‑metrics PDFs without live orders.
+- **Build a paper‑only order‑book depth visualizer for FOREX pairs** (Now, FOREX, toolchain): CLI tool that renders depth charts from historical tick data.
+- **Create a synthetic spread generator for FOREX pair arbitrage research** (Now, FOREX, code): Produces correlated price streams for paper‑only testing.
+- **Implement risk‑adjusted return metrics (Calmar, Sterling) for FOREX back‑tests** (Now, FOREX, test): Extends existing performance report generator.
+- **Add unit‑test harness for FOREX signal‑filter library** (Now, FOREX, test): Validates filter edge cases on paper data.
+- **Document security hardening checklist for CIOS testnet contracts** (Now, SEC, doc): Paper‑only guidelines, no live deployment.
+- **Implement static analysis linter for re‑entrancy patterns in AI‑lang contracts** (Now, SEC, toolchain): Runs on testnet contracts, flags unsafe calls.
+- **Add sandboxed execution wrapper for smart‑contract unit tests** (Now, SEC, code): Prevents side‑effects during CI runs.
+- **Create a paper‑only fuzz tester for contract input validation** (Now, SEC, test): Generates random calldata for testnet contracts.
+- **Add paper‑only Kelly‑criterion position sizing module to Krakenbot** (Now, KRAKEN, code): Computes optimal fractional bets for back‑tests.
+- **Implement paper‑only regime‑switching optimizer using hidden Markov models for Krakenbot** (Now, KRAKEN, code): Runs on GPU‑enabled Colab batch, paper‑only.
+- **Add paper‑only drawdown‑aware fitness penalty to Krakenbot evolve engine** (Now, KRAKEN, code): Adjusts fitness scores during simulation.
+- **Build a paper‑only parameter sweep UI for Krakenbot hyper‑parameter tuning** (Now, KRAKEN, toolchain): Generates CSV reports from grid searches.
+- **Write documentation for Krakenbot paper‑only back‑test result interpretation** (Now, KRAKEN, doc): Guides researchers on metrics.
+- **Add unit tests for Krakenbot paper‑only risk‑module edge cases** (Now, KRAKEN, test): Covers zero‑variance and extreme‑leverage scenarios.
+- **Implement dimensional‑analysis library for CIOS numeric types (ENGRES)** (Now, ENGRES, code): Provides compile‑time unit checking in Skynet and AI‑lang.
+- **Add linear‑algebra kernel (matrix‑multiply, solve) to Skynet stdlib (ENGRES)** (Now, LANG, doc):
+- **Implement dimensional analysis unit system in SEAL stdlib** (Now, ENGRES, code): Add base unit definitions and conversion functions for SI units in SEAL.
+- **Write test suite for SEAL dimensional analysis correctness** (Now, ENGRES, test): Verify unit conversion math and type safety for incompatible units.
+- **Implement basic linalg vector operations in Skynet** (Now, ENGRES, code): Add vector addition, dot product, and norm calculations to Skynet stdlib.
+- **Create paper forex edge study on mean-reversion signals** (Now, FOREX, doc): Analyze historical paper data for mean-reversion patterns without live trading.
+- **Implement security audit checklist for CIOS toolchain** (Now, SEC, doc): Document security requirements for toolchain installations and dependencies.
+- **Add simulation stepping primitive to Skynet language** (Now, ENGRES, code): Implement fixed-timestep simulation loop with event queue in Skynet.
+- **Write test harness for Skynet simulation stepping** (Now, ENGRES, test): Verify timestep accuracy and event ordering in simulation primitive.
+- **Implement HDL syntax parser stub in AI lang** (Now, ENGRES, code): Add basic HDL module and port declaration parsing to AI lang compiler.
+- **Create paper EDA tool prototype in AI lang** (Now, ENGRES, code): Build simple logic synthesis tool using AI lang HDL parser stub.
+- **Write gap report for missing HDL features in AI lang** (Now, ENGRES, doc): Document missing HDL constructs needed for full EDA tool support.
+- **Implement dataset loading utility in SEAL** (Now, ENGRES, code): Add CSV and JSON dataset readers with type inference to SEAL stdlib.
+- **Write test suite for SEAL dataset loading** (Now, ENGRES, test): Verify dataset parsing accuracy and error handling for malformed files.
+- **Implement experiment tracking stub in Skynet** (Now, ENGRES, code): Add basic experiment metadata logging and result storage to Skynet.
+- **Create paper research kit template in CIOS languages** (Now, ENGRES, code): Build reusable template for STEM research projects using CIOS languages.
+- **Write documentation for CIOS research kit usage** (Now, ENGRES, doc): Document how to use the research kit template for new projects.
+- **Implement hardware interface stub for sensor data in Skynet** (Now, ENGRES, code): Add simulated sensor data interface for hardware testing in Skynet.
+- **Write test suite for Skynet hardware interface stub** (Now, ENGRES, test): Verify simulated sensor data generation and interface correctness.
+- **Implement numerical integration methods in SEAL** (Now, ENGRES, code): Add trapezoidal and Simpson's rule integration to SEAL stdlib.
+- **Write test suite for SEAL numerical integration** (Now, ENGRES, test): Verify integration accuracy against known analytical solutions.
+- **Implement differential equation solver stub in Skynet** (Now, ENGRES, code): Add basic ODE solver with Euler method to Skynet stdlib.
+- **Write test suite for Skynet ODE solver** (Now, ENGRES, test): Verify ODE solver accuracy and stability for simple test cases.
+- **Implement matrix operations in SEAL linalg** (Now, ENGRES, code): Add matrix multiplication, transpose, and determinant to SEAL stdlib.
+- **Write test suite for SEAL matrix operations** (Now, ENGRES, test): Verify matrix operation correctness against known results.
+- **Implement paper forex risk management module** (Now, FOREX, code): Add position sizing and stop-loss logic for paper forex trading.
+- **Write test suite for paper forex risk management** (Now, FOREX, test): Verify risk management logic under simulated market conditions.
+- **Implement security logging for CIOS toolchain** (Now, SEC, code): Add secure logging of toolchain operations with audit trail.
+- **Write test suite for CIOS security logging** (Now, SEC, test): Verify security logging captures all required audit events.
+- **Write test suite for paper krakenbot volatility filter** (Now, KRAKEN, test): Verify volatility filter correctly identifies low-volatility periods.
+- **Implement paper krakenbot trend confirmation** (Now, KRAKEN, code): Add trend confirmation logic using multiple indicators in paper krakenbot.
+- **Write test suite for paper krakenbot trend confirmation** (Now, KRAKEN, test): Verify trend confirmation logic under simulated market conditions.
+- **Implement paper krakenbot exit strategy** (Now, KRAKEN, code): Add profit-taking and stop-loss exit logic to paper krakenbot.
+- **Write test suite for paper krakenbot exit strategy** (Now, KRAKEN, test): Verify exit strategy logic under simulated market conditions.
+- **Implement paper krakenbot performance metrics** (Now, KRAKEN, code): Add win rate, profit factor, and max drawdown calculations to paper krakenbot.
+- **Write test suite for paper krakenbot performance metrics** (Now, KRAKEN, test): Verify performance metrics calculation accuracy.
+- **Implement paper krakenbot backtest report generator** (Now, KRAKEN, code): Add automated backtest report generation for paper krakenbot.
+- **Write test suite for paper krakenbot backtest report** (Now, KRAKEN, test):
