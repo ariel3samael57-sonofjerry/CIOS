@@ -1,5 +1,18 @@
 #include <stdint.h>
 
+/* paper-only Kelly + fractional Kelly blend */
+double cios_kelly_blend(double win_prob, double odds_b, double frac) {
+    if (win_prob <= 0.0 || win_prob >= 1.0 || odds_b <= 0.0 || frac <= 0.0 || frac > 1.0)
+        return 0.0;
+    double f_full = win_prob - (1.0 - win_prob) / odds_b;
+    if (f_full <= 0.0)
+        return 0.0;
+    double f = f_full * frac;
+    if (f > 0.25) f = 0.25; /* conservative cap for paper */
+    return f;
+}
+#include <stdint.h>
+
 /*
  * Kelly Criterion Calculator
  *
