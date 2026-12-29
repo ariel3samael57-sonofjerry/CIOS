@@ -1,0 +1,8 @@
+## CIOS Kernel Component Map
+version: 0.99.0
+components:
+- boot.S -> Seal
+- main.c -> Borg
+first: boot.S
+status: inventory complete
+next: incremental Seal port with QEMU smoke
