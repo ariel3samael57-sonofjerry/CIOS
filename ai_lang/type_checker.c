@@ -10,3 +10,4 @@ bool ai_lang_type_check_edge(int kind, int val) {
     }
     return has_dot ? 1 : 0;
 }
+	if (n->kind == NODE_CALL && n->argc > 8) return -2;
