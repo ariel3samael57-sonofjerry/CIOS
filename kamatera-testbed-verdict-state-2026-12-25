@@ -1,0 +1,8 @@
+## Contabo re-scope gap-fill
+
+Audit #15328-#15331 complete. No overlap with listed jobs.
+Uncovered: capped LXC/QEMU-TCG smoke plan+runner.
+Hard caps: CPU 1, RAM 512M, disk 2G. Load guard active.
+No prod changes, no firewall, no tunnel. Rollback proven.
+Verdict: NOT READY. Boot+queue smoke required on Contabo.
+Resource measurements and live-path proof pending.
