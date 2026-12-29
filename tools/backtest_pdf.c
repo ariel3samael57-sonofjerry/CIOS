@@ -1,3 +1,7 @@
+#include "pdf.h"
+void generate_backtest_pdf(const char *run_id) {
+    markdown_to_pdf(run_id, "summary.md");
+}
 #include "cios.h"
 
 void generate_backtest_pdf(const param_set_t *top_sets, size_t n) {
