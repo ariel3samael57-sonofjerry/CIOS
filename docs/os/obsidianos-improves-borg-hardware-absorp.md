@@ -1,0 +1,5 @@
+# Obsidianos Improves Borg Hardware Absorp
+
+<!-- drafted by the CIOS dev queue (job #16664, model tier mid); merged on green CI, reported -->
+## Design
+ObsidianOS enhances hardware absorption capabilities within the Borg framework by integrating advanced memory management and process scheduling from the CIOS kernel. The kernel sources in kernel/ provide foundational components such as pmm.c for physical memory management and sched.c for scheduling. These elements allow better resource allocation during high-load scenarios. Improvements focus on portable allocators in pmm_portable.c and virtual memory handling in vmm.c. The design ensures that hardware interfaces like those in virtio_blk.c and nvme.c are utilized efficiently. This leads to reduced overhead in absorbing computational tasks associated with Borg milestones. Testing involves verification through kernel components without introducing new files. The approach maintains freestanding C11 compliance across supported architectures.
