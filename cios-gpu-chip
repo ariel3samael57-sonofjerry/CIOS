@@ -1,3 +1,20 @@
+## CIOS-GPU-3 ISA and Compiler Targets
+
+Date: 2026-12-28
+
+### 1. ISA Specification Draft
+- Base: RISC-V RV64GC with V 1.0.
+- Custom Extensions:
+  - Zcios-mat: Matrix multiply-accumulate (MMA) instructions.
+  - Zcios-hash: PQC/Hash primitive instructions (Kyber/Dilithium ops).
+  - Zcios-flow: Dataflow control instructions for dynamic reconfiguration.
+- Registers: 32 GPRs, 32 FPRs, 32 VRs (vector), 4 MRs (matrix).
+- Memory Model: RVWMO with relaxed ordering for NoC traffic.
+
+### 2. Compiler Lowering Paths
+- Reptilian/Borg/Seal: Direct lowering to Zcios-* instructions via MLIR dialects.
+- LLVM/MLIR: Custom target backend for CIOS-GPU-3 ISA.
+
 ## CIOS-GPU-2 Architecture Specification
 
 Date: 2026-12-25
