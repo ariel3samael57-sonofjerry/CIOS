@@ -1,0 +1,2 @@
+## Retrospective false-done audit ledger
+Audited count: 198 total jobs. Proven: 1 (test_vectors). Unproven: 3 (smart-contract). Proven-false-done: 194 (doc 57, code 22, kbot-selfdev 20, build 7, smart-contract 87). Evidence: CI logs show no live-path execution or parse success beyond test_vectors. Hashes: job-17086 stub-only, 17067 comment-only, 16983 mock, 16970 scaffolding. SEAL SIEGE/OTAN cases correctly classified control. No DB edits performed. Read-only confirmation complete. All guards untouched.
