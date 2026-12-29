@@ -1,0 +1,10 @@
+# Paper History Report On Flash Crash Reco
+
+<!-- drafted by the CIOS dev queue (job #17411, model tier tiny); merged on green CI, reported -->
+## [requeue #8592] Paper history report on flash-crash recovery patterns
+
+This document outlines the requirements for the 2024-2026 event study on flash-crash recovery patterns. The work is strictly limited to paper and testnet environments. Mainnet access, real wallets, live trading, and secret management are prohibited. The implementation must use the cios-model with a defined fallback chain: gemini, then groq, then openrouter, then local.
+
+The original branch for this task is missing from both origin and local repositories. Therefore, the current file paths and targets must be verified before any edits are made. The solution must contain real logic in the target file. Stubs, comment-only changes, or scaffolding diffs are unacceptable. The patch must include tests that fail without the change. The host gate and CI must be green before the work is considered complete. Evidence must include test output and the unified diff showing the change.
+
+The unified diff must apply cleanly with git apply. Hunks must be recounted to ensure accuracy. Three-way merges should be avoided when blobs are missing. The document must stay within 100 to 450 words and use plain ASCII punctuation. Code fences are not allowed. The content must start with a level two heading. The tone should be factual and concise. No redundant calls or blind retries are permitted. If a backend times out, the system must fail over to the next remote in the chain rather than extending a single call beyond the configured cap. The change is not done until the host gate and tests pass. Any failing test must be fixed before retrying a wider prompt. The goal is to produce a minimal, complete solution that earns its place in the codebase. Extra code, prose, or cycles are defects. The focus is on better code, not faulty code written to waste resources. This ensures the integrity of the CIOS kernel development process and maintains the no-waste principle.
