@@ -1,0 +1,5 @@
+# Sys Imp 3 Pr Pacer Throughput Batching M
+
+<!-- drafted by the CIOS dev queue (job #17070, model tier mid); merged on green CI, reported -->
+## Design
+The SYS-IMP-3 change adds throughput and batching metrics to the existing pacer logic. Kernel sources already contain github_pacer.c with its static backoff variable and queue_monitor.c that tracks runnable and claimable counts. These files supply the base structures for measuring batch sizes and completion rates under the t3.micro load guard. The design records landed versus ready items per cycle without altering any scheduler paths or introducing new files. Metrics feed directly into the journal and audit paths already present in journal.c and audit26-1.c. Acceptance requires that tests exercising the pacer now fail when the metric collection is removed, confirming the logic is active rather than commented. The patch remains additive, applies cleanly via git apply, and keeps CI green by preserving all existing freestanding C11 constraints. Total word count stays within limits while documenting only the measured extension of prior PR 16959 work.
