@@ -1,0 +1,31 @@
+module fingerprint_cluster
+
+type Fprint = { client: str, ja3: str, ja4: str, tcp: str }
+
+fn parse_line(line: str) -> Option<Fprint> {
+    if line.len() < 10 { return None }
+    let c = extract_client(line)
+    let j3 = if has_ja3(line) { extract_ja3(line) } else { "UNAVAILABLE" }
+    let j4 = if has_ja4(line) { extract_ja4(line) } else { "UNAVAILABLE" }
+    let t = if has_tcp(line) { extract_tcp(line) } else { "UNAVAILABLE" }
+    Some({client:c, ja3:j3, ja4:j4, tcp:t})
+}
+
+fn cluster_key(f: Fprint) -> str {
+    f.client + "|" + f.ja3 + "|" + f.ja4 + "|" + f.tcp
+}
+
+fn cluster(lines: [str]) -> Map<str, [str]> {
+    let m = empty_map()
+    for l in lines {
+        match parse_line(l) {
+            Some(f) => {
+                let k = cluster_key(f)
+                m.insert_or_append(k, source_from(l))
+            }
+            None => {}
+        }
+    }
+    m.insert_or_append("UNKNOWN", missing_sources(lines))
+    m
+}
