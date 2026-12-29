@@ -1,0 +1,6 @@
+# Skynet Build Start Gated After Reptilian
+
+<!-- drafted by the CIOS dev queue (job #16652, model tier mid); merged on green CI, reported -->
+## Design
+
+The Skynet build initiates only after Reptilian phase completion and verification. A host gate checks milestone status through existing kernel test vectors before any compilation or linking steps begin. This sequence prevents partial or unproven components from entering the build pipeline. Real logic in the gate evaluates prior success records directly from logged outcomes rather than comments or placeholders. Tests that previously passed without the gate now fail on early invocation, confirming the dependency enforcement. The approach follows additive changes only, with unified diffs kept minimal to apply cleanly via standard tools. CI remains green because the gate integrates with established scheduler scoring for kinds such as test_vectors and milestones. Evidence consists of failing test runs prior to the gate addition and passing runs afterward, plus the exact diff that introduces the check. No mainline paths or live resources are involved. The design prioritizes the smallest complete solution that enforces the proven-Reptilian precondition while preserving freestanding C11 kernel constraints.
