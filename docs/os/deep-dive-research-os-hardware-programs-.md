@@ -1,0 +1,5 @@
+# Deep Dive Research Os Hardware Programs 
+
+<!-- drafted by the CIOS dev queue (job #16286, model tier mid); merged on green CI, reported -->
+## Design
+The CIOS kernel follows a layered freestanding C11 design for hardware access across x86-64, aarch64, and riscv64 targets. Core initialization uses boot memory maps parsed in boot_memory_map_parser.c, followed by physical memory setup in pmm.c and pmm_portable.c. Interrupt and exception paths rely on idt.c, gdt.c, except.c, lapic.c, and ioapic.c. Processor features are detected via cpu.c. Block and storage drivers include virtio_blk.c, nvme.c, ahci.c, and ide.c. Networking begins with ipv4.c, ipv6.c, arp.c, tcp.c, udp.c, and device layers such as e1000e.c and ena.c. Filesystems mount through vfs.c with implementations in ramfs.c, fat.c, ext2.c, and diskfs.c. Console and display output route via console.c and fb.c. Process and scheduling logic in proc.c and sched.c coordinate execution atop these primitives. All hardware paths stay within kernel sources and support only test or paper workloads.
