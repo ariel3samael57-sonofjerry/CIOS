@@ -1,0 +1,6 @@
+# Sys Imp 4 Per Backend Success Latency Da
+
+<!-- drafted by the CIOS dev queue (job #17072, model tier mid); merged on green CI, reported -->
+## Per-Backend Success and Latency Dashboard Design
+
+The per-backend success and latency dashboard supports benching decisions by extending the unified backend quota benching already present in backend_bench.c. It records success counts and measured latencies for each backend using data from job outcomes tracked in the scheduler and claim modules. Fixed-point fitness values from evolve.c supply the base calculations, while paper_fitness.c structures hold additional metrics such as drawdown and turnover. Latency values feed directly into timeout handling so that a slow backend triggers failover to the next remote without extending any single call past its cap. Collection stays additive and avoids any overwrite of existing drive files. The design limits itself to freestanding C11 code in kernel sources and reuses the existing 198 logged job outcomes for validation. Real logic replaces any prior stubs by tying measurements to the run_one function and the multi-objective fitness routine. Tests exercise the new paths and fail when the integration is absent. The resulting view enables precise quota adjustments while respecting the t3.micro load guard and keeping all changes within the documented CI green requirement.
