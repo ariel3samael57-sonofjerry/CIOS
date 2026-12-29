@@ -1,0 +1,5 @@
+# Requeue 3540 Write Unit Tests For Paper 
+
+<!-- drafted by the CIOS dev queue (job #17571, model tier mid); merged on green CI, reported -->
+## Design
+The design centers on adding targeted unit tests for the stop-loss variant matrix inside the paper krakenbot logic. Tests exercise the matrix paths in kernel/paper_kraken.c and related risk files using only existing freestanding C11 structures and paper-only helpers. Each test case supplies concrete input sequences that trigger distinct stop-loss outcomes, confirming correct selection and application of variants. Without the matrix implementation change, the new tests fail immediately on assertion mismatches for expected drawdown and position sizing results. The approach keeps all additions minimal, additive, and confined to test vectors that run under the host gate. Evidence consists of the failing test output before the change and the passing output after, plus the unified diff that introduces the required logic. This satisfies the requeue requirement while respecting load limits and avoiding any non-paper elements.
