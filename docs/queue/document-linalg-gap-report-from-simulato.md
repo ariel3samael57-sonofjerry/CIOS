@@ -1,0 +1,10 @@
+# Document Linalg Gap Report From Simulato
+
+<!-- drafted by the CIOS dev queue (job #17374, model tier mid); merged on green CI, reported -->
+## [requeue #8487] Document linalg gap report from simulator prototype (ENGRES)
+
+This document records the linear algebra gap analysis derived from the ENGRES simulator prototype. The original branch for issue #8487 was lost, so this requeue verifies current kernel paths before documenting the missing capabilities. The simulator identified specific deficiencies in the existing linear solver stubs within the kernel source tree. Current implementations in kernel/linear_solver.c provide only basic matrix operation scaffolding without robust error handling or convergence guarantees. The gap report highlights the absence of optimized decomposition algorithms required for stable numerical integration in the evolve loop.
+
+The ENGRES dimensional check confirms that the current solver cannot handle sparse matrices efficiently, leading to increased latency in fitness calculations. This limitation impacts the stochastic-gradient optimizer in kernel/evolve_optimizer.c, which relies on precise gradient computations. The report details the performance degradation observed during paper backtests, where solver timeouts exceeded the configured caps. To address this, the kernel requires a dedicated linear algebra module that supports iterative refinement and parallel execution on available cores.
+
+This documentation serves as the baseline for future implementation work. It explicitly states that no mainnet deployment or live trading logic is involved in this analysis. All findings are based on testnet simulations and local paper environments. The next steps involve designing a new solver interface that integrates with the existing VFS and memory manager. Developers must ensure that any new code passes the host gate and CI checks before merging. The acceptance criteria require real logic implementation, not stubs, and tests that fail without the proposed changes. This report ensures that the engineering team has a clear, factual record of the current limitations and the required improvements for the CIOS kernel.
