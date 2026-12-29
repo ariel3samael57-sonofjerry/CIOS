@@ -1,0 +1,5 @@
+# Micro Training Reptilian Stage 1 Gated P
+
+<!-- drafted by the CIOS dev queue (job #16642, model tier mid); merged on green CI, reported -->
+## Design of Reptilian Stage 1 Gated Promotion
+The micro-training pipeline advances models through Reptilian Stage 1 only after gated checks confirm readiness. Promotion requires green CI results together with test_vectors scores reaching 0.57. The scheduler ranks test_vectors highest, followed by test at 0.22 and the milestones M6, M9, M10, and BORG each at 0.22. All kernel sources stay inside the kernel directory as freestanding C11 files. Every patch must be a recountable unified diff that applies cleanly with git apply and avoids three-way merges on missing blobs. Drive writes remain strictly additive. No mainnet, wallet, or live-order changes are permitted. The ledger records 198 job outcomes with four total successes. Smart-contract tasks succeeded three times out of ninety attempts while doc, code, and kbot-selfdev kinds recorded zero successes. Load limits on t3.micro instances are enforced at every step. This structure prevents premature promotion and keeps only verified increments in the training path.
