@@ -1,0 +1,6 @@
+# Another Improvements Batch Dec19
+
+<!-- drafted by the CIOS dev queue (job #16591, model tier mid); merged on green CI, reported -->
+## Design
+
+The CIOS kernel at version 0.99.0 organizes its freestanding C11 sources under the kernel directory to separate concerns across memory, storage, networking, and execution. Physical memory allocation uses linked structures defined in pmm.c and memory_manager.c while heap services come from heap.c and slab.c. Virtual memory and address space handling rely on vmm.c and vma.c. Filesystem layers include ramfs.c for in memory storage, fat.c, ext2.c, and diskfs.c for disk based formats together with vfs.c for unified operations. Block and network drivers appear in virtio_blk.c, virtio_net.c, nvme.c, and ena.c. Protocol stacks reside in ipv4.c, tcp.c, udp.c, arp.c, and dhcp.c. Process management, scheduling, and system calls are implemented in proc.c, sched.c, and syscall.c. Console output, exception dispatch, and journal logging are provided by console.c, except.c, and journal.c. Architecture support spans x86_64, aarch64, and riscv64 through portable abstractions in files such as ioapic.c and lapic.c. The overall structure favors small, focused modules that compose without hidden state or external dependencies.
