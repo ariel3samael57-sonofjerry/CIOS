@@ -5,3 +5,4 @@ double kraken_fitness(const double *w, int regime, uint32_t n) {
   for (uint32_t i = 0; i < n; i++) s += w[i] * r;
   return s;
 }
+    base -= turnover * 0.02;  /* turnover penalty */
