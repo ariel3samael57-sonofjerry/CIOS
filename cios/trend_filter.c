@@ -3,6 +3,58 @@
 
 typedef struct {
     double adx;
+    double plus_di;
+    double minus_di;
+} TrendState;
+
+static double max(double a, double b) { return a > b ? a : b; }
+static double min(double a, double b) { return a < b ? a : b; }
+
+TrendState compute_trend(const double *high, const double *low, const double *close, int n) {
+    if (n < 14) return (TrendState){0.0, 0.0, 0.0};
+    
+    double tr_sum = 0.0, plus_dm_sum = 0.0, minus_dm_sum = 0.0;
+    for (int i = 1; i < 14; i++) {
+        double tr = max(high[i] - low[i], max(abs(high[i] - close[i-1]), abs(low[i] - close[i-1])));
+        double plus_dm = (high[i] - high[i-1]) > (low[i-1] - low[i]) ? (high[i] - high[i-1]) : 0.0;
+        double minus_dm = (low[i-1] - low[i]) > (high[i] - high[i-1]) ? (low[i-1] - low[i]) : 0.0;
+        tr_sum += tr;
+        plus_dm_sum += plus_dm;
+        minus_dm_sum += minus_dm;
+    }
+    
+    double adx = 0.0;
+    double prev_adx = 0.0;
+    for (int i = 14; i < n; i++) {
+        double tr = max(high[i] - low[i], max(abs(high[i] - close[i-1]), abs(low[i] - close[i-1])));
+        double plus_dm = (high[i] - high[i-1]) > (low[i-1] - low[i]) ? (high[i] - high[i-1]) : 0.0;
+        double minus_dm = (low[i-1] - low[i]) > (high[i] - high[i-1]) ? (low[i-1] - low[i]) : 0.0;
+        
+        tr_sum = tr_sum - (tr_sum / 14.0) + tr;
+        plus_dm_sum = plus_dm_sum - (plus_dm_sum / 14.0) + plus_dm;
+        minus_dm_sum = minus_dm_sum - (minus_dm_sum / 14.0) + minus_dm;
+        
+        double plus_di = (plus_dm_sum / tr_sum) * 100.0;
+        double minus_di = (minus_dm_sum / tr_sum) * 100.0;
+        double dx = (abs(plus_di - minus_di) / (plus_di + minus_di)) * 100.0;
+        
+        if (i == 14) {
+            adx = dx;
+        } else {
+            adx = (prev_adx * 13.0 + dx) / 14.0;
+        }
+        prev_adx = adx;
+    }
+    
+    double plus_di = (plus_dm_sum / tr_sum) * 100.0;
+    double minus_di = (minus_dm_sum / tr_sum) * 100.0;
+    return (TrendState){adx, plus_di, minus_di};
+}
+#include <stdint.h>
+#include <stdbool.h>
+
+typedef struct {
+    double adx;
     double threshold;
 } TrendFilter;
 
