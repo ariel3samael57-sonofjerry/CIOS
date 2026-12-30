@@ -92,3 +92,12 @@ See `security/siege/bughunt/tests/dnsmasq-2024-xxxx.test`
 **License/Provenance**:
 DCO sign-off: Adam <adam@example.com>
 License: BSD-3-Clause
+
+<!-- drafted by the CIOS dev queue (job #10511, model tier mid); merged on green CI, reported -->
+## Security Siege Bughunt Design
+
+The BugHunt R6 harness targets parser surfaces in the CIOS network stack and configuration readers. Primary targets are the DNS label parser in kernel/dns.c, the DHCP option decoder in kernel/dhcp.c, the ARP packet handler in kernel/arp.c, and the IPv4/IPv6 header parsers in kernel/ipv4.c and kernel/ipv6.c. Secondary targets include the CSV reader in kernel/csv_reader.c and the detector gate in kernel/det3_gate.c which processes structured inputs.
+
+The harness uses a coverage-guided fuzzer built on the existing kernel test framework. Each parser entry point is wrapped in a standalone fuzz target that accepts a byte buffer and length, then invokes the parser under test with fault injection enabled. The DNS fuzz target exercises label compression pointers, oversized labels, and malformed resource records. The DHCP target mutates option lengths, tag values, and padding bytes. The ARP target varies hardware type, protocol type, and address length fields. IPv4 and IPv6 targets corrupt header checksums, fragment offsets, and extension header chains.
+
+Corpus seeds come from captured dnsmasq configuration files, RFC-compliant packet captures, and Seal checker input samples. The harness runs in the CI pipeline with a 60-second budget per target. Crashes are classified by the failure_class enum in kernel/zf1.c and reported through the journal subsystem in kernel/journal.c. Regression tests are generated automatically from unique crash signatures and added to the test suite to prevent reintroduction.
