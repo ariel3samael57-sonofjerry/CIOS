@@ -45,3 +45,18 @@ The parser rejects malformed STIX objects and logs parse failures with byte offs
 Memory safety: all string handling uses bounded copies with explicit length arguments. The trie uses iterative traversal to avoid recursion depth issues. Locking is a single spinlock per trie root; contention is low because updates are infrequent and reads are lock-free via RCU-style version counters.
 
 Testing: unit tests feed hand-crafted STIX bundles and verify trie population, match detection, and audit emission. Integration tests spin a QEMU instance, inject a signed feed, and assert journal entries appear for known-bad hashes planted in a test ramfs.
+
+## CISA Advisory STIX IOC Ingestion Expansion
+
+The gather_nation.py module is extended to ingest per-advisory CISA STIX IOC downloads (e.g., AA25-141A pattern) for tracked threat groups. The implementation:
+
+- Fetches STIX bundles from CISA advisory URLs matching the AA##-###A pattern
+- Parses STIX 2.1 indicator objects (file hashes, IPv4/IPv6 addresses, domain names, URLs, registry keys)
+- Maps indicator labels to MITRE ATT&CK group software names via a maintained lookup table
+- Emits parsed IOCs to iocs.tsv with columns: indicator_type, indicator_value, family_tag, advisory_id, confidence, first_seen
+- Tags each row with the source advisory citation for traceability
+- Integrates with existing nation-state correlation engine; matcher rerun shows source attribution
+- Maintains PROTECT-collision checks: zero false proposals on benign indicator overlap
+
+Abuse.ch URLhaus/ThreatFox feeds require Auth-Key and are excluded; revisit only with Adam-approved key.
+Acceptance: real logic in gather_nation.py (no stubs), tests fail without the change, host gate + CI green.
