@@ -1,5 +1,29 @@
 ## Recon attempt classifier (M3)
 def classify(line):
+    # MODAT scanner classification
+    # rDNS suffix: *.scanner.modat.io
+    # Known MODAT ranges (public source: https://modat.io/ranges.txt, maintained by MODAT project)
+    MODAT_RANGES = [
+        "185.156.73.0/24",   # MODAT EU cluster
+        "193.169.194.0/24",  # MODAT EU cluster
+        "45.137.21.0/24",    # MODAT US cluster
+        "194.180.164.0/24",  # MODAT EU cluster
+    ]
+    import ipaddress
+    # Extract IP and rDNS from line (assumes format: "ip rdns ...")
+    parts = line.split()
+    if len(parts) >= 2:
+        ip_str, rdns = parts[0], parts[1]
+        if rdns.endswith(".scanner.modat.io"):
+            return {"class": "scan", "conf": 0.95, "source": "modat-rdns"}
+        try:
+            ip = ipaddress.ip_address(ip_str)
+            for cidr in MODAT_RANGES:
+                if ip in ipaddress.ip_network(cidr):
+                    return {"class": "scan", "conf": 0.9, "source": "modat-range"}
+        except ValueError:
+            pass
+
     if "GOVBAN" in line or "auth" in line: return {"class":"auth-attack","conf":0.9}
     if "dnsmasq" in line or "scan" in line: return {"class":"scan","conf":0.8}
     if "fingerprint" in line: return {"class":"fingerprint-probe","conf":0.85}
