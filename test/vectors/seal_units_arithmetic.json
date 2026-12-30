@@ -1,0 +1,203 @@
+{
+  "version": 1,
+  "description": "Test vectors for units-aware arithmetic in SEAL",
+  "vectors": [
+    {
+      "name": "add_same_units",
+      "operation": "add",
+      "operands": [
+        {"value": 10, "unit": "m"},
+        {"value": 5, "unit": "m"}
+      ],
+      "expected": {"value": 15, "unit": "m"}
+    },
+    {
+      "name": "add_compatible_units_m_cm",
+      "operation": "add",
+      "operands": [
+        {"value": 1, "unit": "m"},
+        {"value": 50, "unit": "cm"}
+      ],
+      "expected": {"value": 150, "unit": "cm"}
+    },
+    {
+      "name": "add_incompatible_units",
+      "operation": "add",
+      "operands": [
+        {"value": 10, "unit": "m"},
+        {"value": 5, "unit": "kg"}
+      ],
+      "expected_error": "incompatible_units"
+    },
+    {
+      "name": "sub_same_units",
+      "operation": "sub",
+      "operands": [
+        {"value": 20, "unit": "m"},
+        {"value": 8, "unit": "m"}
+      ],
+      "expected": {"value": 12, "unit": "m"}
+    },
+    {
+      "name": "sub_compatible_units_km_m",
+      "operation": "sub",
+      "operands": [
+        {"value": 2, "unit": "km"},
+        {"value": 500, "unit": "m"}
+      ],
+      "expected": {"value": 1500, "unit": "m"}
+    },
+    {
+      "name": "mul_scalar",
+      "operation": "mul",
+      "operands": [
+        {"value": 5, "unit": "m"},
+        {"value": 3, "unit": "1"}
+      ],
+      "expected": {"value": 15, "unit": "m"}
+    },
+    {
+      "name": "mul_units_m_s",
+      "operation": "mul",
+      "operands": [
+        {"value": 10, "unit": "m"},
+        {"value": 2, "unit": "s"}
+      ],
+      "expected": {"value": 20, "unit": "m*s"}
+    },
+    {
+      "name": "div_scalar",
+      "operation": "div",
+      "operands": [
+        {"value": 20, "unit": "m"},
+        {"value": 4, "unit": "1"}
+      ],
+      "expected": {"value": 5, "unit": "m"}
+    },
+    {
+      "name": "div_units_m_s",
+      "operation": "div",
+      "operands": [
+        {"value": 100, "unit": "m"},
+        {"value": 10, "unit": "s"}
+      ],
+      "expected": {"value": 10, "unit": "m/s"}
+    },
+    {
+      "name": "div_same_units_cancel",
+      "operation": "div",
+      "operands": [
+        {"value": 1000, "unit": "m"},
+        {"value": 1, "unit": "km"}
+      ],
+      "expected": {"value": 1, "unit": "1"}
+    },
+    {
+      "name": "compound_velocity",
+      "operation": "div",
+      "operands": [
+        {"value": 3600, "unit": "m"},
+        {"value": 1, "unit": "h"}
+      ],
+      "expected": {"value": 1, "unit": "m/s"}
+    },
+    {
+      "name": "compound_acceleration",
+      "operation": "div",
+      "operands": [
+        {"value": 10, "unit": "m/s"},
+        {"value": 2, "unit": "s"}
+      ],
+      "expected": {"value": 5, "unit": "m/s^2"}
+    },
+    {
+      "name": "power_square",
+      "operation": "pow",
+      "operands": [
+        {"value": 3, "unit": "m"},
+        {"value": 2, "unit": "1"}
+      ],
+      "expected": {"value": 9, "unit": "m^2"}
+    },
+    {
+      "name": "power_cube",
+      "operation": "pow",
+      "operands": [
+        {"value": 2, "unit": "m"},
+        {"value": 3, "unit": "1"}
+      ],
+      "expected": {"value": 8, "unit": "m^3"}
+    },
+    {
+      "name": "sqrt_area",
+      "operation": "sqrt",
+      "operands": [
+        {"value": 16, "unit": "m^2"}
+      ],
+      "expected": {"value": 4, "unit": "m"}
+    },
+    {
+      "name": "convert_m_to_cm",
+      "operation": "convert",
+      "operands": [
+        {"value": 2.5, "unit": "m"}
+      ],
+      "target_unit": "cm",
+      "expected": {"value": 250, "unit": "cm"}
+    },
+    {
+      "name": "convert_km_to_m",
+      "operation": "convert",
+      "operands": [
+        {"value": 5, "unit": "km"}
+      ],
+      "target_unit": "m",
+      "expected": {"value": 5000, "unit": "m"}
+    },
+    {
+      "name": "convert_g_to_kg",
+      "operation": "convert",
+      "operands": [
+        {"value": 2000, "unit": "g"}
+      ],
+      "target_unit": "kg",
+      "expected": {"value": 2, "unit": "kg"}
+    },
+    {
+      "name": "convert_incompatible",
+      "operation": "convert",
+      "operands": [
+        {"value": 10, "unit": "m"}
+      ],
+      "target_unit": "kg",
+      "expected_error": "incompatible_units"
+    },
+    {
+      "name": "zero_add",
+      "operation": "add",
+      "operands": [
+        {"value": 0, "unit": "m"},
+        {"value": 10, "unit": "m"}
+      ],
+      "expected": {"value": 10, "unit": "m"}
+    },
+    {
+      "name": "negative_values",
+      "operation": "add",
+      "operands": [
+        {"value": -5, "unit": "m"},
+        {"value": 3, "unit": "m"}
+      ],
+      "expected": {"value": -2, "unit": "m"}
+    },
+    {
+      "name": "precision_millimeters",
+      "operation": "add",
+      "operands": [
+        {"value": 1.5, "unit": "m"},
+        {"value": 500, "unit": "mm"}
+      ],
+      "expected": {"value": 2000, "unit": "mm"}
+    }
+  ]
+}
