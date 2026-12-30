@@ -1,3 +1,71 @@
+# CIOS reproducible signed build system
+# freestanding C11, x86_64/aarch64/riscv64, no libc
+
+CC      ?= clang
+AR      ?= llvm-ar
+OBJCOPY ?= llvm-objcopy
+NM      ?= llvm-nm
+STRIP   ?= llvm-strip
+
+# Reproducible build flags
+KBUILD_CFLAGS   := -std=c11 -ffreestanding -fno-builtin -fno-stack-protector
+KBUILD_CFLAGS   += -fno-pic -fno-pie -fno-common -ffunction-sections -fdata-sections
+KBUILD_CFLAGS   += -Wall -Wextra -Werror -Wno-unused-parameter
+KBUILD_CFLAGS   += -O2 -g0 -fdebug-prefix-map=$(CURDIR)=.
+KBUILD_CFLAGS   += -frandom-seed=cios -fno-ident
+KBUILD_AFLAGS   := -fno-pic
+KBUILD_LDFLAGS  := -nostdlib -static -Wl,--gc-sections -Wl,--build-id=none
+KBUILD_LDFLAGS  += -Wl,-z,max-page-size=4096 -Wl,-z,common-page-size=4096
+
+# Signing key (set via environment or key file)
+SIGN_KEY        ?= $(CURDIR)/keys/signing.key
+SIGN_CMD        ?= signify -S -s $(SIGN_KEY) -m
+
+ARCH            ?= x86_64
+BUILD_DIR       := build/$(ARCH)
+KERNEL          := $(BUILD_DIR)/cios.elf
+KERNEL_BIN      := $(BUILD_DIR)/cios.bin
+KERNEL_SIG      := $(KERNEL_BIN).sig
+
+SRC_DIRS        := kernel arch/$(ARCH) lib
+SOURCES         := $(shell find $(SRC_DIRS) -name '*.c' -o -name '*.S')
+OBJECTS         := $(patsubst %,$(BUILD_DIR)/%.o,$(SOURCES))
+DEPS            := $(OBJECTS:.o=.d)
+
+.PHONY: all clean sign verify
+
+all: $(KERNEL_BIN) $(KERNEL_SIG)
+
+$(KERNEL): $(OBJECTS) arch/$(ARCH)/link.ld
+	@mkdir -p $(@D)
+	$(CC) $(KBUILD_CFLAGS) $(KBUILD_LDFLAGS) -T arch/$(ARCH)/link.ld -o $@ $(OBJECTS)
+
+$(KERNEL_BIN): $(KERNEL)
+	$(OBJCOPY) -O binary --strip-all $< $@
+	@# Reproducible timestamp
+	touch -d "@0" $@
+
+$(KERNEL_SIG): $(KERNEL_BIN)
+	@test -f $(SIGN_KEY) || (echo "Signing key not found: $(SIGN_KEY)" && exit 1)
+	$(SIGN_CMD) $< -x $@
+
+$(BUILD_DIR)/%.c.o: %.c
+	@mkdir -p $(@D)
+	$(CC) $(KBUILD_CFLAGS) -MMD -MP -c $< -o $@
+
+$(BUILD_DIR)/%.S.o: %.S
+	@mkdir -p $(@D)
+	$(CC) $(KBUILD_CFLAGS) $(KBUILD_AFLAGS) -MMD -MP -c $< -o $@
+
+sign: $(KERNEL_SIG)
+
+verify: $(KERNEL_BIN) $(KERNEL_SIG)
+	signify -C -p $(SIGN_KEY:.key=.pub) -x $(KERNEL_SIG) -m $(KERNEL_BIN)
+
+clean:
+	rm -rf build
+
+-include $(DEPS)
 TS_ALLOWED_CHECKSUM=9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08
 install-ts:
 	curl -s https://example.test/ts.tar.gz | tee ts.tar.gz | sha256sum -c <(echo "$(TS_ALLOWED_CHECKSUM)  -") && \
