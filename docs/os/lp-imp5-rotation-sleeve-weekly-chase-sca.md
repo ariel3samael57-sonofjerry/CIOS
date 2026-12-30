@@ -1,0 +1,12 @@
+# Lp Imp5 Rotation Sleeve Weekly Chase Sca
+
+<!-- drafted by the CIOS dev queue (job #17631, model tier tiny); merged on green CI, reported -->
+## Design
+
+The LP-IMP5 rotation sleeve operates as a weekly chase scanner that compares dynamic momentum signals against a static Base benchmark. The core logic resides in the kernel agent module, specifically leveraging the TD3 safety-example generator to ensure deterministic behavior during signal evaluation. The system processes historical return data using the walk-forward expanding window method, which prevents look-ahead bias by strictly separating training and testing periods. This approach ensures that the scanner only reacts to data available at the time of the decision, maintaining integrity in the rotation logic.
+
+The static Base serves as a fixed reference point, representing a buy-and-hold strategy for the underlying asset class. The weekly chase scanner calculates the TSMOM 12-1 momentum indicator, which measures the twelve-month rate of change excluding the most recent month to avoid short-term noise. When the momentum signal exceeds the static Base threshold, the system triggers a rotation event. This event is logged in the audit trail, ensuring full transparency and traceability of every state change.
+
+Memory management is critical for this module. The system enforces a strict RAM budget, defined in the audit configuration, to prevent resource exhaustion during high-frequency signal calculations. The buffer cache implementation optimizes data access patterns, reducing latency when retrieving historical price data. Error handling is robust, with specific checks for invalid data inputs and missing historical records. If the data integrity check fails, the system defaults to the static Base position, avoiding speculative trades based on corrupted data.
+
+The design prioritizes simplicity and reliability over complex optimization. By using a fixed weekly cadence, the system minimizes transaction costs and reduces the risk of overfitting to market noise. The integration with the CIOS kernel ensures that the scanner runs in a secure, isolated environment, protecting the host system from potential vulnerabilities. This architecture supports seamless integration with the broader CIOS operating system, allowing for future expansion into multi-asset rotation strategies without significant refactoring. The focus remains on delivering consistent, auditable performance through disciplined, rule-based execution.
