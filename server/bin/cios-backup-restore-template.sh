@@ -217,6 +217,7 @@ mkdir -p /root/cios/models
 dl() { # dl <repo> <repo-filename> <local-filename> <expected-sha256-or-empty>
   local repo="$1" rfile="$2" lfile="$3" want="$4"
   if [ -f "/root/cios/models/$lfile" ]; then echo "have $lfile"; return; fi
+  python3 /root/cios/bin/model_publisher_guard.py check "$repo" || { echo "BLOCKED $repo by publisher guard"; return; }
   echo "downloading $lfile from $repo ..."
   curl -sL --retry 3 --retry-delay 5 -o "/root/cios/models/$lfile" "https://huggingface.co/${repo}/resolve/main/${rfile}" \
     && echo "downloaded $lfile" || { echo "FAILED $lfile (re-download it manually from https://huggingface.co/$repo)"; return; }
@@ -232,6 +233,7 @@ if [ "$TEST_MODE" = "1" ]; then
   echo "TEST MODE: skipping Reptilian LoRA (private repo, needs HF token from secrets)"
 else
   # Reptilian LoRA adapter (private repo, needs the HF token)
+  python3 /root/cios/bin/model_publisher_guard.py check arielsamael/cios-reptilian-lora || exit 2
   pip install -q huggingface_hub 2>&1 | tail -1 || true
   python3 -c "from huggingface_hub import snapshot_download; snapshot_download(repo_id='arielsamael/cios-reptilian-lora', local_dir='/root/cios/models/reptilian-lora')" \
     && echo "ok reptilian-lora" || echo "FAILED reptilian-lora (needs HF token; repo arielsamael/cios-reptilian-lora)"

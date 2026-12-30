@@ -133,6 +133,10 @@
    "reason": "denied-name"
   },
   {
+   "name": "bin/cios-backup-restore-template.sh.bak-guard-20261230",
+   "reason": "denied-name"
+  },
+  {
    "name": "bin/cios-backup-restore-template.sh.bak-r4fix-20261201",
    "reason": "denied-name"
   },
@@ -249,6 +253,10 @@
    "reason": "denied-name"
   },
   {
+   "name": "bin/cios-hf-transport.bak-guard-20261230",
+   "reason": "denied-name"
+  },
+  {
    "name": "bin/cios-hf-transport.bak-storage-20261202",
    "reason": "denied-name"
   },
@@ -310,6 +318,10 @@
   },
   {
    "name": "bin/cios-kaggle-t4.bak-20261127-falsefix",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/cios-kaggle-t4.bak-guard-20261230",
    "reason": "denied-name"
   },
   {
@@ -785,6 +797,10 @@
    "reason": "denied-name"
   },
   {
+   "name": "bin/fetch-model.bak-guard-20261230",
+   "reason": "denied-name"
+  },
+  {
    "name": "bin/fetch-model.bak-hf-20261129",
    "reason": "denied-name"
   },
@@ -834,6 +850,10 @@
   },
   {
    "name": "bin/llm.bak-threads2-20261202",
+   "reason": "denied-name"
+  },
+  {
+   "name": "bin/model_publisher_guard.py.bak-guard-20261230",
    "reason": "denied-name"
   },
   {
@@ -1117,6 +1137,10 @@
    "reason": "denied-name"
   },
   {
+   "name": "forexbot/paper_loop.py.bak-eventguard-20261230",
+   "reason": "denied-name"
+  },
+  {
    "name": "forexbot/paper_loop.py.bak-maintguard-20261205",
    "reason": "denied-name"
   },
@@ -1126,6 +1150,10 @@
   },
   {
    "name": "forexbot/paper_loop.py.bak-trailing-20261202",
+   "reason": "denied-name"
+  },
+  {
+   "name": "forexbot/scalp_loop.py.bak-eventguard-20261230",
    "reason": "denied-name"
   },
   {
@@ -1170,6 +1198,10 @@
   },
   {
    "name": "forexbot/strategy.py.bak-trailing-20261202",
+   "reason": "denied-name"
+  },
+  {
+   "name": "forexbot/swing_sleeve.py.bak-eventguard-20261230",
    "reason": "denied-name"
   },
   {
@@ -1882,6 +1914,10 @@
   },
   {
    "name": "queue/routing.py.bak-20261222-xaibench",
+   "reason": "denied-name"
+  },
+  {
+   "name": "queue/routing.py.bak-20261230-xaipacing",
    "reason": "denied-name"
   },
   {
@@ -2856,6 +2892,7 @@
   "bin/bench-realtime.py": "76fad2460c487dfda39d49d61151c90dee264457ec4fd74dbb3ac9a75051dda6",
   "bin/bench-remote-chat.py": "455172df8fe5aa5ae4dfde836d3002a2712bbe44cbe9a113a1c5cc241c2d9d55",
   "bin/build-krakenbot-paper-stats": "e9b7d09a2563befe1f94de084f8e37b0e7583df2eb861160450373cfbe64e3fa",
+  "bin/check-model-download-guard.py": "e6f581ffee69f26db8590b99f9b0684001d2c6135d8e1edfccb743d7452283f3",
   "bin/cios-agent": "24190ad800e505a929cf38a0e51c9a27e218cb6698531deb89a9662af0c12f20",
   "bin/cios-agent-eval": "da730cbf19b43810b53636fd69d8a2744610e7ddd9d7a35a10388bdb2a361e94",
   "bin/cios-agent-eval-direct": "57738e319561e22a23421a5c662674efc1e33268d2e34358d16bec735571750f",
@@ -2868,10 +2905,11 @@
   "bin/cios-agent.service": "8bdccefdd4c0154192352ec1f651fa4f6ecd562b547b49ac7692f5028e14b37d",
   "bin/cios-ask": "7391da97d44494a3a6b99137a0ed1b1ef520b1585b0f6fe8eb400b2592f668e1",
   "bin/cios-attack-log": "cc2b061985a751c19ff800add967296b9bfe0b46c05589493d283105567fccbd",
+  "bin/cios-backup-coverage-check.py": "970b78f64217948677efdedbf5b9280ab0cca85f4f3650f2ebb93e95617ab04d",
   "bin/cios-backup-headroom-guard.py": "893088d670b2d90bba3007f231a1e31dfa0a2970a4151a7f9abe8574fe14d34d",
   "bin/cios-backup-hf-sync": "f9b277fe522db4b583b21f4018fa34e770c65044940df48c5347256a54383517",
   "bin/cios-backup-qemu-test": "52b34b43fb376b71a1c5f82980f3e9ae055edcd997495224cdcb6b98f773949d",
-  "bin/cios-backup-restore-template.sh": "8ac40f71661901bf0230b9a4d56fadebc9aed1d8b555b22b05409780cf44b15d",
+  "bin/cios-backup-restore-template.sh": "b1abf61ebff9c197e508ca418999159207f90a0ddf7076a86a86b5f5fdbfec37",
   "bin/cios-behavior-analysis.py": "3ecad5213e7af975e90b26146aef48658116dae97265c1dfc868a17f74c1ad45",
   "bin/cios-board-summary.py": "29a625e58dceb1a47e8d046bc048a1b45ae223d1fc5e12c59d55e6eae8b628a9",
   "bin/cios-bot-status-snapshot": "2c3ae039ce7c56567afdeb75c259652bef898d2bdfb56f7d5e9f92da2a7dadd4",
@@ -2892,11 +2930,11 @@
   "bin/cios-fix-memory": "3b0048567b993d078bb1482ac40d56d7bf30af05317e35db50f7acf242364030",
   "bin/cios-grok-timers": "4deea9456beb79d78abef6b23d74e18956e4b4106d65977ef11f85603f27904d",
   "bin/cios-hf-adapter-sync": "ba2d1cc99ef0aae2d6381c70af4869c2f813bb6eeca0fdebc28da076dd7b5a1a",
-  "bin/cios-hf-transport": "037b2482cc1ab552c90bac15cdf769a8a920201f20fa3c4308cb298a94790edb",
+  "bin/cios-hf-transport": "73494f1a876d727bff7617b0f08ff116d7305bcf84eac2cf25684b8685a940a8",
   "bin/cios-hourly-digest": "4da97fc1b742fa9d1b16356913059b8df2f41cfaf1e506b8b1c60fb4bd4cd35c",
   "bin/cios-job-watch.py": "39395ee97aedb781b06b09c7f9f6f027fc84144d6db77c0419b089500114a01e",
   "bin/cios-job-worker": "bcd45ab1d7a4f61fc1d51e8a14725ffd2d00693cad26e08f7296be7946f9d75d",
-  "bin/cios-kaggle-t4": "5db21ce9c59ddc3f3b04169c3436c562c1f5ef2e513dafabbe5192f251c5f0bc",
+  "bin/cios-kaggle-t4": "d823e83a7f91b96b594b1d880cf076a2fbe99e41331de448f163bcd57e880f11",
   "bin/cios-kb-sync": "45105ee2edb721522a15b5f582850ea3412ef0148c569353f407d2a20d400938",
   "bin/cios-knowledge": "fa0bf8825f6804119d3e60557b4a526c9eb163b392fd8c949e31f1d9f5cbe7b2",
   "bin/cios-knowledge-pr": "cf750090eb31fd0bc82670bfd72e904cfa359ce2127df21e1cf320c8d7879dad",
@@ -2981,7 +3019,7 @@
   "bin/cron-wrap": "e86c891c5c3122e1c023e153b043414caf1659f13a8bf2aabee00f5661f19f71",
   "bin/daily-summary.sh": "bbdcd79f552d4c170504ddf5133ce349e5e28fb90d39ca970a38f67095bd8157",
   "bin/evolve-cron.sh": "f4077a944b537d1045fe998bdba7aabc083169d2034c0d17de2b363faa9e3aa7",
-  "bin/fetch-model": "7e09ccfa1396b6ea5e3f8dac173d2ff50c6828ad11fd588b631d9d73de1f32bf",
+  "bin/fetch-model": "23affb5bd61eb62396595b940c73106658294c81f15b50560eb4102a95db5dff",
   "bin/gofundme-watch.py": "9209ca896bbe8fa6bcbde97ffcdd430d3db20302bc883f41086755f46db2340a",
   "bin/health-watchdog.sh": "b090dbe6b2fc1b161cf26605315ef2c484ac76280f8cffb9615af7b4498e23f5",
   "bin/krakenbot-intel": "d05425628a04168de6b53a472dd8e310b9c589665182e9b064f5d26f141d014b",
@@ -2992,7 +3030,7 @@
   "bin/krakenbot-self-dev": "ffa6f24e62bde81f4ce40b749a6896f9441b9c35c8d00bf4899750b609e42b19",
   "bin/lang-sync.sh": "620be09bba3cdfbd7cde466ed752ae8adf3c2f68f568c8db1db9147485530d01",
   "bin/llm": "e4555fc4f8252cd4dc40fe96f9843ba725dd7885267d98a2addf2fa481552c8c",
-  "bin/model_publisher_guard.py": "3069ecb9c261eb5bf55c79493f0b9b96e789ce7d69a6a3b953a08cb7cbba32c6",
+  "bin/model_publisher_guard.py": "8c61828e0515ee00add2f2ee49b2e8c072e9361946ead2e1e37af053bdee1e6f",
   "bin/queue-flow-watch": "c470b744dd695a4fa9bab9d4543699481181e05a6b571c24236e9a6e514364d9",
   "bin/queue-planner": "aacdada14977a8b5f8955a747185e32b9de183792a6ff2c877ae201613b8f376",
   "bin/queue-scores": "e127ce7c1a4c7fcb9b04014b6ab6e0e2969ff0357da0b898a7132c493b97ff1f",
@@ -3073,6 +3111,7 @@
   "botlib/verify.py": "23a217ef4d918d6fe104956ac13b0a6210e050a8670fcc71ca44732f1722ca49",
   "forexbot/advisory_shadow.py": "4d81b0a1a00c17a82a5d9cedb11447135ea703877625a72223c1ed7aa45e252b",
   "forexbot/advisory_shadow_score.py": "fd1ab1f57a451a3f976c3dab297f160c2951d1b1fc2865bff7ec35400d8901b7",
+  "forexbot/event_guard.py": "3bbbae29aad190aa905e5b1197e92ad5d856db2f8c2929fb86b340543ff40dbe",
   "forexbot/exit_replay.py": "24ece30c683cfefa137d66c48c5e1c7e33241c89b684d95ad48241e2c8567102",
   "forexbot/forexbot-evolve.py": "2c60772d4236dfa9588e1f21b78dcaa3f451f1dba098f214464067a65d1c49bb",
   "forexbot/forexbot-self-dev.py": "b73546b9b55353b060b90bb4e0e71f363d36abafc78bf0fdb98c066ff645fb49",
@@ -3085,10 +3124,10 @@
   "forexbot/maintenance_snapshot.py": "816374d8e3073833f5f15c4210be2319798ee92ddc3cba1c9463f3775d084aad",
   "forexbot/oanda_client.py": "ea10fa4e9d16139311f33c869e9f8cb4b191f3ad9ba8e92795744990bc2a0c19",
   "forexbot/paper_guard.py": "872cedfc69add924227d4c7d45157f688cc6dc4bdc222c58f09d164b5c6679e5",
-  "forexbot/paper_loop.py": "505f02afed8d798ceebbb43f9788277967a586db447a54a8d1e77b81d9b1df5d",
+  "forexbot/paper_loop.py": "fe2d82312b5b1e3f935c6cf59d51935f5ba153280027be9fb626bd9b61f04086",
   "forexbot/patch_maintguard.py": "70f204c2228245deee42e28bef886a9e008f0ee7a015b16de5f9267248c1e9ac",
   "forexbot/scalp_backtest.py": "e884b631449dddb36f04ec96abdb091271c0077fe1cd24d42efdc5ccba6a967b",
-  "forexbot/scalp_loop.py": "a8351803c4d92ee62d895d89346631f02bcf31432060a96a5443bf9baab5f343",
+  "forexbot/scalp_loop.py": "5e634dacf158eb46a8c3fa228c994ccc293de056e090a445082389668a4bb21a",
   "forexbot/scalp_reconstruct_signals.py": "0d95d17772d1dfccadb7d0672869eb55a33af581ceb0fd0078f04978faa4fe00",
   "forexbot/scalp_shadow_score.py": "c935feea70345e596e32e4bc019a04179ed7e8c57a5cd92cacaa5f3b6dd45af8",
   "forexbot/scalp_strategy.py": "6ce702f3d14abd64c70c94fcb34b999e5957310f5e59bbbd4b5134795718a69e",
@@ -3096,7 +3135,7 @@
   "forexbot/sleeve_stop_rule_check.py": "cf63b5c019b9f5e83f201ccc062611b9bd82fbc81a6feed704028ab6568e9123",
   "forexbot/stock_loop.py": "5320f9496effffb65db6ae5b7f84497594a00d8ceb59d026ec025cf1e5aa613d",
   "forexbot/strategy.py": "8a5ccacb97a3e5686ee21c9b1b20e64f8a51e2ea7d1f2449e7a942e7764703ce",
-  "forexbot/swing_sleeve.py": "490f25224056d17f39183c66c58d1b93354456869dd162df1aae103c35eba2be",
+  "forexbot/swing_sleeve.py": "cfb1a965e1b109b42ee3561a46881c4c801bebf50b2e5d256e0f618d118d228a",
   "forexbot/test_atr_stops.py": "35856bd4626ff10185df96cf4344ee56a3ed776f2dc631d40db06b49b85e0665",
   "forexbot/test_correlation_guard.py": "ed66154baf3af73140098e0ad6bb216fad4ca46354265b0d746107fa6e43098a",
   "forexbot/test_llm_advisor.py": "7520aa81b1d167a5997682de4aab8a40c20df9e00c4f5a5a478eba0b92066833",
@@ -3174,7 +3213,7 @@
   "queue/recover_ready.py": "88b2724f5c1c8b78796eab936deabe213adb9a935e22e2f2a4d0a82a5404d848",
   "queue/repos_needed.py": "e6b147150293bb318e8fb00ea71dcabb34f6b407f4dcf85be4d2a9080678cee8",
   "queue/roadmap.py": "9d036fd23fb77888ce5c9f720b0e5c0579c8ac6ab758de16fefe942df353b82f",
-  "queue/routing.py": "5085028e54a8d666d3644c2398c34ef81ef82114687bf75b11bfcc922ab1c179",
+  "queue/routing.py": "a58108c9c89248ab05fd91fe6d33e507dcbaae483ce854a10aa5bc68b08a0d81",
   "queue/run_backfill.py": "a3f9361a6ae0683146d59511b8849ddb904514afb5426c029acf6ab6ae9f79c1",
   "queue/scheduler.py": "171bbd9de373c46ffcc290265320e4aaba71e0ef3bc520664752bf365d5a5cd6",
   "queue/seed.py": "6f72aaec76b8cea5b34990f262fd68484c4af62bf82bf001eb26776a472a5456",
@@ -3200,10 +3239,11 @@
   "queue/test_split_priority_author_backend.py": "5008aca0f90b4a6a80041e59e99909cc2d84649029219f3e2fc149fe48d1b9df",
   "queue/traceability_backfill.py": "7d21296a1a9dbb880f058566d1ea3c317b03f1b942dcff7f12590e2f9395b9af",
   "queue/worker.py": "0c00620508af65e21cca9a269a748e3a256f60d1c43a285fd957ded7344d5803",
+  "queue/xai_pacing.py": "0dd475d6117e5b5dbe7ac27f2a9ed13b3fffa61559aa994a6482ca21374a4297",
   "scheduler/schedule.ini": "4aca14d85fe5da09b9c9be00b1089ed5ef98e2aa07752cd428c30871b87ffc59",
   "security/add-phone-peer.sh": "a42c7ecd816e18ee3190b52446e847ea74b4a781547a898327f624c485f60b10",
   "security/apply_host.sh": "b20b2cf7480f404fc6eb69cd1b61bfdbf1d388ca572e7ae8d4748398eff129cc",
-  "security/ban-hits-weekly.md": "bb8663c39d22305ff9eb5c157975040c7c7453547f48ee255299ceb59190196b",
+  "security/ban-hits-weekly.md": "ae9156c3810af9dba22cbac15b87b7b1950ccbaaa08271c1265f5ca9bce407c1",
   "security/ban_telemetry.py": "d92b29beffa55a9342001abb6729e80d4a4686c8e23e17d67f1249d6fcb77312",
   "security/cios-govban-apply.nft": "976559c7f3ea94c87e44bf5a754536478feb2068c011cb7284aef9409230866d",
   "security/cios-govban.nft": "4521d1a3612a853719a2cfc335337b5f9593edfce61ba4867993dd2b37496455",

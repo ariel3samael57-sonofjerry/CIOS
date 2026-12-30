@@ -24,6 +24,7 @@ from paper_guard import PaperGuard
 from oanda_client import OandaReadOnlyClient
 import strategy as strat
 import maintenance_guard
+import event_guard
 
 BASE = os.path.dirname(os.path.abspath(__file__))
 STATE = os.path.join(BASE, 'state')
@@ -133,6 +134,10 @@ def open_position(st, pair, sig, px, closes, highs, lows, cfg, prices):
     held, reason = maintenance_guard.entries_held()
     if held:
         print('paper-loop: MAINTENANCE_HOLD %s %s' % (pair, reason))
+        return False
+    paused, ev = event_guard.entry_paused(pair)
+    if paused:
+        print('paper-loop: EVENT_GUARD %s %s' % (pair, ev['slug']))
         return False
     if not can_open(pair, sig, st):
         return False

@@ -31,6 +31,7 @@ from oanda_client import OandaReadOnlyClient
 import scalp_strategy as ss
 import strategy as strat
 import maintenance_guard
+import event_guard
 
 BASE = os.path.dirname(os.path.abspath(__file__))
 STATE = os.path.join(BASE, 'state')
@@ -297,6 +298,11 @@ def main():
             continue  # already acted on this signal bar (taken already logged)
         if maint_held:
             log_signal(st, t, pair, sig, 'skipped', 'maintenance_hold')
+            continue
+        paused, ev = event_guard.entry_paused(pair, t)
+        if paused:
+            log_signal(st, t, pair, sig, 'skipped',
+                       'event_guard_' + ev['slug'])
             continue
         if len(st['positions']) >= cfg['max_positions']:
             log_signal(st, t, pair, sig, 'skipped', 'max_positions')

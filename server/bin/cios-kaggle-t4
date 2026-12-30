@@ -714,6 +714,9 @@ OUTBOX = WORK / "outbox"
 JOBS = __JOBS__
 MODEL_ID = "Qwen/Qwen2.5-Coder-7B-Instruct"
 AWQ_ID = "Qwen/Qwen2.5-Coder-7B-Instruct-AWQ"
+# model_publisher_guard wiring (inline; guard file absent on Kaggle)
+for _r in (MODEL_ID, AWQ_ID):
+    assert _r.split("/")[0] in {"Qwen","arielsamael","JetBrains","deepseek-ai","openai"}, f"BLOCKED {_r}: publisher not allowlisted"
 MAX_NEW_TOKENS = 2048
 TEMPERATURE = 0.2
 

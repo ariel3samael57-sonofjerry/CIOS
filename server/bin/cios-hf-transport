@@ -101,6 +101,11 @@ def ensure_private(api, repo_id: str) -> dict:
     return {"repo_id": repo_id, "private": True, "revision": getattr(info, "sha", None)}
 
 
+# model_publisher_guard wiring: refuse unapproved publishers before any fetch
+def _guard_dataset(repo):
+    import subprocess as _sp
+    _sp.run(["python3","/root/cios/bin/model_publisher_guard.py","check-dataset",repo],check=True)
+
 def cmd_ensure_repos(_args) -> dict:
     api = get_api()
     return {"inbox": ensure_private(api, INBOX_REPO), "outbox": ensure_private(api, OUTBOX_REPO)}
@@ -145,6 +150,7 @@ def cmd_upload_inbox(args) -> dict:
 
 
 def cmd_verify_inbox(args) -> dict:
+    _guard_dataset(INBOX_REPO)
     from huggingface_hub import hf_hub_download
 
     api = get_api()
@@ -188,6 +194,7 @@ def cmd_list_outbox(_args) -> dict:
 
 
 def cmd_download_outbox(args) -> dict:
+    _guard_dataset(OUTBOX_REPO)
     from huggingface_hub import hf_hub_download
 
     token = load_token()
@@ -316,6 +323,7 @@ def cmd_storage_pull(args) -> dict:
 
     api = get_api()
     repo = _storage_repo(api, args.cls)
+    _guard_dataset(repo)
     dest = Path(args.dest)
     dest.mkdir(parents=True, exist_ok=True)
     if args.path:
@@ -355,6 +363,7 @@ def cmd_storage_verify(args) -> dict:
 
     api = get_api()
     repo = _storage_repo(api, args.cls)
+    _guard_dataset(repo)
     tok = load_token()
     if args.path:
         expected = args.sha256.strip().lower()

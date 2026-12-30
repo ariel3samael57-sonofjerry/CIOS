@@ -96,6 +96,7 @@ do_cleanup() {
 # (passed via a mode-600 curl config file, never on the command line or in logs).
 # $2 = "resume" to resume a partial download, anything else = fresh download.
 hf_download() {
+  python3 /root/cios/bin/model_publisher_guard.py check "$HF_REPO" || return 2
   local dest="$1" resume="$2"
   local cfg=""; cfg="$(mktemp)"
   chmod 600 "$cfg"
