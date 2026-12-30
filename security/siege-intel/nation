@@ -32,3 +32,16 @@ The module processes 130 stack-relevant CISA KEV proposals from `countermeasures
 3. Real logic in target (no stubs).
 4. Tests fail without the change.
 5. Host gate + CI green.
+
+<!-- drafted by the CIOS dev queue (job #10568, model tier mid); merged on green CI, reported -->
+## security/siege-intel/nation design
+
+The nation-state intelligence subsystem ingests structured threat feeds (CISA advisories, STIX bundles, OTAN bulletins) and correlates them against local system state. A minimal parser extracts indicators of compromise - file hashes, IP ranges, domain patterns, registry keys - and stores them in a compact radix trie keyed by indicator type. The trie lives in kernel heap with a fixed 64 KiB budget; insertion fails loudly when full rather than evicting entries.
+
+Correlation runs on a dedicated worker thread triggered by timer or explicit syscall. It walks the trie against open file descriptors, mapped memory regions, and active network sockets. Matches emit structured audit records through the existing journal subsystem with severity tags (info, warn, critical). No automatic mitigation occurs; the kernel surfaces evidence for userspace policy engines.
+
+The parser rejects malformed STIX objects and logs parse failures with byte offsets. It supports STIX 2.1 indicator, observed-data, and report objects. Unknown object types are skipped with a counter increment. Feed updates arrive via a privileged netlink socket; the kernel validates a detached Ed25519 signature against a baked-in root key before applying changes.
+
+Memory safety: all string handling uses bounded copies with explicit length arguments. The trie uses iterative traversal to avoid recursion depth issues. Locking is a single spinlock per trie root; contention is low because updates are infrequent and reads are lock-free via RCU-style version counters.
+
+Testing: unit tests feed hand-crafted STIX bundles and verify trie population, match detection, and audit emission. Integration tests spin a QEMU instance, inject a signed feed, and assert journal entries appear for known-bad hashes planted in a test ramfs.
