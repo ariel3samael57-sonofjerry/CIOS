@@ -1,0 +1,4 @@
+github_handle,optin_token_sha256,scenario1,scenario1_log_sha256,scenario1_status,scenario2,scenario2_log_sha256,scenario2_status,kernel_sha256,initrd_sha256,regression_report_url,fix_pr_urls,signed_off,approved_at,notes
+template,<optin-token-sha256>,boot-stress,<log-sha256>,pending,mem-pressure,<log-sha256>,pending,<kernel-sha256>,<initrd-sha256>,<issue-url>,<pr-urls>,false,,auto-generated-template
+example,<optin-token-sha256>,sched-fairness,<log-sha256>,pass,fs-integrity,<log-sha256>,pass,<kernel-sha256>,<initrd-sha256>,<issue-url>,<pr-urls>,true,2026-12-29T00:00:00Z,verified-on-contabo
+
