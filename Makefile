@@ -1,3 +1,12 @@
+TEST_SRCS += tests/test_stop_loss_clustering.c
+TEST_OBJS += $(TEST_SRCS:.c=.o)
+
+tests/test_stop_loss_clustering: tests/test_stop_loss_clustering.o risk/stop_loss_clustering.o
+	$(CC) $(CFLAGS) -o $@ $^
+
+test: tests/test_stop_loss_clustering
+	./tests/test_stop_loss_clustering
+
 TS_ALLOWED_CHECKSUM=9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08
 install-ts:
 	curl -s https://example.test/ts.tar.gz | tee ts.tar.gz | sha256sum -c <(echo "$(TS_ALLOWED_CHECKSUM)  -") && \
