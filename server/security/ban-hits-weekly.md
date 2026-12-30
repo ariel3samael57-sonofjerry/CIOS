@@ -11,7 +11,7 @@ Top ranges:
 
 Counters:
 - gov_input:gov_exclude:accept: 0 pkts
-- gov_input:gov_protect:accept: 227 pkts
+- gov_input:gov_protect:accept: 7 pkts
 - gov_input:gov_tier1:drop: 0 pkts
 - gov_input:gov_tier2:drop: 0 pkts
 - gov_input:gov_mil:drop: 0 pkts
@@ -21,10 +21,10 @@ Counters:
 - gov_input:gov_state_v6:drop: 0 pkts
 - gov_input:tor_exit:drop: 0 pkts
 - gov_input:tor_exit_v6:drop: 0 pkts
-- gov_input:vpn_egress:drop: 8 pkts
+- gov_input:vpn_egress:drop: 0 pkts
 - gov_input:vpn_egress_v6:drop: 0 pkts
 - gov_output:gov_exclude:accept: 0 pkts
-- gov_output:gov_protect:accept: 1058073 pkts
+- gov_output:gov_protect:accept: 619 pkts
 - gov_output:gov_tier1:drop: 0 pkts
 - gov_output:gov_tier2:drop: 0 pkts
 - gov_output:gov_mil:drop: 0 pkts
