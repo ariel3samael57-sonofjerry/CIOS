@@ -1,6 +1,6 @@
 # Bughunt
 
-<!-- drafted by the CIOS dev queue (job #10509, model tier mid); merged on green CI, reported -->
+<!-- drafted by the CIOS dev queue (job #10509, model tier mid); merged on green CI, reported; R1: EC2 dnsmasq CVE-2026-2291 remediation -->
 <!-- R5: continuous advisory monitor (changelog-evidence verdicts, exposure alerts) -->
 <!-- R7: upstream patch pipeline (PR-draft batching for Adam + disclosure templates) -->
 ## Design
@@ -12,6 +12,31 @@ The design prioritizes minimal overhead to respect the t3.micro load guard. Moni
 Integration with the CI system is mandatory. No merge is permitted if the security monitor reports unresolved high-severity alerts. The monitor outputs a structured report that CI parsers can ingest, enabling automated blocking of unsafe commits. This gate ensures that only code with verified security properties advances through the pipeline.
 
 The module also supports manual override for emergency patches, requiring explicit sign-off from two maintainers. This balance between automation and human oversight prevents both false positives from blocking critical fixes and false negatives from slipping through. The design remains extensible, allowing new vulnerability classes to be added without modifying the core monitoring logic. All components are written in freestanding C11, ensuring compatibility with the kernel environment.
+
+## R1 Worked Example: EC2 dnsmasq CVE-2026-2291 Remediation
+
+### Exposure Assessment
+- **Advisory**: CERT VU#471747, CVE-2026-2291: heap overflow in `extract_name` (cache poisoning/DoS).
+- **Installed**: dnsmasq 2.90-1.amzn2023.0.4 (changelog omits 2291 fix).
+- **Running**: dnsmasq 2.90-1.amzn2023.0.4 (vulnerable).
+- **Config**: Phone-fallback DNS only (wg0 10.8.0.2), DNSSEC on, sinkholes ssa.gov/usps.com.
+- **Rating**: HIGH (network DoS, cache poisoning; dormant until fallback activates).
+
+### Remediation Plan
+1. **Snapshot**: `cp /etc/dnsmasq.conf /root/cios/snapshots/dnsmasq-conf-<ts>`; `cp /usr/sbin/dnsmasq /root/cios/snapshots/dnsmasq-bin-<ts>`.
+2. **Build/Install**: Build dnsmasq 2.93 from source on AL2023, or apply upstream 2291 patch to 2.90.
+3. **Preserve Config**: Ensure wg0 bind, DNSSEC validation, and sinkhole rules (ssa.gov/usps.com A/AAAA/HTTPS/SVCB local=) are retained.
+4. **Rollback**: Documented procedure to restore snapshot if probes fail.
+
+### Acceptance Criteria
+- `dnsmasq --version` shows 2.93 or patched 2.90.
+- Changelog/patch evidence for 2291 recorded in `security/siege/bughunt/evidence/cve-2026-2291.txt`.
+- Phone-DNS probes via temp peer:
+  - Normal resolution OK.
+  - ssa.gov/usps.com sinkholed (A/AAAA/HTTPS).
+  - DNSSEC-bad domain rejected.
+- Govban table + mesh handshakes undisturbed.
+- Fresh SSH session proof.
 
 ## R5 Implementation: Continuous Advisory Monitor
 
