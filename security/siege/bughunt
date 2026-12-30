@@ -102,6 +102,64 @@ The harness uses a coverage-guided fuzzer built on the existing kernel test fram
 
 Corpus seeds come from captured dnsmasq configuration files, RFC-compliant packet captures, and Seal checker input samples. The harness runs in the CI pipeline with a 60-second budget per target. Crashes are classified by the failure_class enum in kernel/zf1.c and reported through the journal subsystem in kernel/journal.c. Regression tests are generated automatically from unique crash signatures and added to the test suite to prevent reintroduction.
 
+## R6 Implementation: Parser Fuzzing Harness
+
+### Fuzzer Architecture
+The harness is a standalone userspace program `security/siege/bughunt/fuzz_parsers.c` built against the kernel's freestanding C11 headers. It links the parser entry points directly (no libc) and drives them through a mutation engine. Each target exports a `fuzz_entry(const uint8_t *buf, size_t len)` symbol that wraps the parser with fault injection enabled via `kernel/fault_inject.h`.
+
+### Targets and Entry Points
+| Target | Source | Entry Symbol | Corpus Seed Dir |
+|--------|--------|--------------|-----------------|
+| DNS label parser | `kernel/dns.c` | `dns_fuzz_entry` | `corpus/dns/` |
+| DHCP option decoder | `kernel/dhcp.c` | `dhcp_fuzz_entry` | `corpus/dhcp/` |
+| ARP packet handler | `kernel/arp.c` | `arp_fuzz_entry` | `corpus/arp/` |
+| IPv4 header parser | `kernel/ipv4.c` | `ipv4_fuzz_entry` | `corpus/ipv4/` |
+| IPv6 header parser | `kernel/ipv6.c` | `ipv6_fuzz_entry` | `corpus/ipv6/` |
+| CSV reader | `kernel/csv_reader.c` | `csv_fuzz_entry` | `corpus/csv/` |
+| Detector gate (regex/JSON) | `kernel/det3_gate.c` | `det3_fuzz_entry` | `corpus/det3/` |
+| dnsmasq config parser | `kernel/dnsmasq_cfg.c` | `dnsmasq_cfg_fuzz_entry` | `corpus/dnsmasq/` |
+| Seal checker input parser | `kernel/seal_checker.c` | `seal_fuzz_entry` | `corpus/seal/` |
+| Govban log parser | `kernel/govban_log.c` | `govban_fuzz_entry` | `corpus/govban/` |
+
+### Mutation Strategies
+Each fuzz iteration applies one or more mutations to a seed input:
+1. **Truncation**: Random length from 0 to original_len.
+2. **Oversized fields**: Extend length fields (DNS label len, DHCP option len, IPv4 total_len) to max uint16/uint32.
+3. **Metacharacters**: Inject regex metacharacters (`.*+?^${}()|[]\`) into string fields.
+4. **Invalid UTF-8**: Replace bytes with overlong sequences, surrogates, invalid continuation bytes.
+5. **Nested JSON**: For det3_gate and Seal checker, generate deeply nested JSON (depth 100+) and duplicate keys.
+6. **Regex-hostile strings**: Craft strings that trigger catastrophic backtracking (e.g., `(a+)+b` against `aaaaaaaaac`).
+7. **Bitflips**: Single-bit and byte-flip mutations at random offsets.
+8. **Structure corruption**: Flip DNS compression pointers, corrupt DHCP magic cookie, invalidate IP checksums.
+
+### Oracles
+A run is classified as a finding if any of:
+- **Crash**: SIGSEGV, SIGABRT, SIGFPE, or kernel panic in the parser.
+- **Timeout**: Execution exceeds 5 seconds (enforced via `alarm(5)` per iteration).
+- **Unhandled exception**: Any exception escaping the top-level `fuzz_entry` (caught via `setjmp`/`longjmp` guard).
+- **Verdict corruption**: Baseline valid input (e.g., `127.0.0.1` self-ban class) misclassified after mutation. Baseline verdicts recorded in `corpus/baseline_verdicts.json`.
+
+### Regression Corpus
+Every unique crash/timeout signature (failure_class + PC + stack hash) is minimized via delta-debugging and stored under `security/siege/bughunt/regressions/<target>/<hash>.bin`. A manifest `regressions/manifest.json` maps hash -> {target, seed, mutation, minimized_input, failure_class, timestamp}. The harness loads this manifest on startup and re-runs all regressions before new fuzzing.
+
+### CI Integration
+- Job `bughunt-fuzz` runs in CI pipeline with 60s budget per target (total 10 min).
+- Coverage report generated via `gcov`/`llvm-cov` on instrumented build; emitted to `security/siege/bughunt/coverage/`.
+- Gate: any new finding (not in manifest) fails the build and files a bug via `cios-bug-file` with minimized repro.
+- Seeded known-bad inputs (including `127.0.0.1` self-ban class) must pass without verdict corruption.
+
+### Acceptance Criteria
+- Harness executes against all 10 targets with coverage report >80% line coverage on parser functions.
+- Seeded known-bad inputs handled safely (no crash, correct verdict).
+- Any crash found becomes a filed bug with minimized repro in `regressions/`.
+- Fix for small bugs (<50 lines) included in same job; larger fixes queued via `cios-bug-queue`.
+- Evidence: harness run report (`fuzz_report.json`), corpus listing (`corpus/`), crash repros (`regressions/`).
+
+### Boundaries
+- Fuzzing only CIOS parsers on CIOS hosts; no third-party targets.
+- Resource-capped runs: 1 CPU core, 256MB RAM, 60s per target (lanes keep priority).
+- No libc dependencies; uses kernel's `kernel/alloc.c`, `kernel/string.c`, `kernel/time.c`.
+
 ## R8 Implementation: Closed-Source Mitigation Playbook
 
 ### Scope
