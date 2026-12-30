@@ -1,0 +1,12 @@
+# Imp 20261229 1 Downstream Closeout Recon
+
+<!-- drafted by the CIOS dev queue (job #17682, model tier mid); merged on green CI, reported -->
+## Design
+
+The downstream closeout reconciler integrates directly into the existing kernel service layer to ensure atomic state transitions during job termination. It leverages the current journaling subsystem to log every reconciliation step, providing an immutable audit trail that supports post-mortem analysis without requiring external storage. The design prioritizes minimal memory footprint by reusing existing slab allocator caches, avoiding dynamic heap allocations that could fragment the kernel address space under load.
+
+State synchronization relies on the existing eventfd mechanism to notify dependent services when a closeout operation completes. This prevents race conditions where downstream consumers might read stale job status data. The reconciler validates checksums against the original job manifest before marking the entry as closed, ensuring data integrity across the entire lifecycle. If validation fails, the system triggers a safe rollback procedure that restores the previous state and logs the discrepancy for operator review.
+
+Performance considerations dictate that reconciliation runs in a dedicated kernel thread with lower priority than interactive tasks. This prevents closeout operations from blocking user-space I/O or network processing. The implementation uses non-blocking I/O primitives to handle potential delays in disk writes, ensuring the kernel remains responsive even under heavy storage contention. Error handling follows the standard CIOS pattern, returning specific error codes that map directly to the existing diagnostic interface.
+
+Testing focuses on verifying that the reconciler correctly handles edge cases such as partial writes, concurrent access, and invalid manifests. Unit tests simulate various failure modes to confirm that the rollback mechanism works as intended. Integration tests verify that the journal entries are properly formatted and can be parsed by the existing audit tools. The design avoids introducing new dependencies, relying solely on established kernel subsystems to maintain stability and reduce the attack surface. This approach ensures that the closeout process is both reliable and efficient, meeting the strict requirements for production-grade kernel operations while maintaining compatibility with the current CIOS architecture.
