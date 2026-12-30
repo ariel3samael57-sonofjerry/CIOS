@@ -9,14 +9,20 @@ STATE="/root/cios/state/model-publisher-quarantine.jsonl"
 def log(repo,verdict,reason):
     os.makedirs(os.path.dirname(STATE),exist_ok=True)
     with open(STATE,"a") as f: f.write(json.dumps({"date":datetime.datetime.now(datetime.timezone.utc).isoformat(),"repo":repo,"verdict":verdict,"reason":reason})+"\n")
-def check(repo):
+def check(repo,kind="models"):
     if "/" not in repo: log(repo,"blocked","malformed repo id"); print(f"BLOCKED {repo}: malformed"); return 2
     pub=repo.split("/")[0]
     if pub not in ALLOW:
         log(repo,"blocked",f"publisher {pub} not in allowlist (new publishers need user approval)")
         print(f"BLOCKED {repo}: publisher not allowlisted"); return 2
     try:
-        req=urllib.request.Request(f"https://huggingface.co/api/models/{repo}",headers={"User-Agent":"cios-publisher-guard/1"})
+        hdr={"User-Agent":"cios-publisher-guard/1"}
+        try:
+            for _l in open("/root/.config/cios/hf.env"):
+                if _l.strip().startswith(("HF_TOKEN=","export HF_TOKEN=")):
+                    hdr["Authorization"]="Bearer "+_l.strip().split("=",1)[1].strip().strip('"').strip("'")
+        except Exception: pass
+        req=urllib.request.Request(f"https://huggingface.co/api/{kind}/{repo}",headers=hdr)
         d=json.load(urllib.request.urlopen(req,timeout=20))
     except Exception as e:
         log(repo,"blocked",f"unverifiable metadata: {e}"); print(f"BLOCKED {repo}: unverifiable ({e})"); return 2
@@ -31,5 +37,6 @@ def refresh():
     print(f"lookalikes={len(bad)} total={len(d)} qwen_owned={len(d)-len(bad)}"); return 0
 if __name__=="__main__":
     if len(sys.argv)>=3 and sys.argv[1]=="check": sys.exit(check(sys.argv[2]))
+    if len(sys.argv)>=3 and sys.argv[1]=="check-dataset": sys.exit(check(sys.argv[2],"datasets"))
     if len(sys.argv)>=2 and sys.argv[1]=="refresh-lookalikes": sys.exit(refresh())
     print(__doc__); sys.exit(2)

@@ -52,6 +52,7 @@ from zoneinfo import ZoneInfo
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import strategy as strat
+import event_guard
 
 BASE = os.path.dirname(os.path.abspath(__file__))
 STATE = os.path.join(BASE, "state")
@@ -315,7 +316,11 @@ def run_live():
         if sig:
             st["signals"] = st.get("signals", 0) + 1
             decision, reason = "taken", "opened"
-            if pos:
+            paused, ev = event_guard.entry_paused(
+                pair, datetime.now(timezone.utc))
+            if paused and not pos:
+                decision, reason = "skipped", "event_guard_" + ev["slug"]
+            elif pos:
                 decision, reason = "skipped", "position_open"
             elif len(st["positions"]) >= MAX_POSITIONS:
                 decision, reason = "skipped", "max_positions"

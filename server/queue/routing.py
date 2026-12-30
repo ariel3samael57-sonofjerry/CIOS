@@ -97,6 +97,17 @@ def _xai_usable() -> bool:
         return False
 
 
+def _xai_pacing_allows(job) -> bool:
+    """Pacing guard: reserve xAI for top priority when burn pace projects
+    exhaustion before the next reset (see xai_pacing.py). Fail-open on
+    guard errors so routing never breaks."""
+    try:
+        import xai_pacing
+        return xai_pacing.allow_xai_for(job)
+    except Exception:
+        return True
+
+
 def _needs_bigger_model(job) -> bool:
     try:
         return (job.get("min_model") or "tiny") == "large"
@@ -179,7 +190,7 @@ def chain_for_job(job, sh, purpose="run") -> str:
             base = ranked + ", local"
         else:
             base = "local"
-    if _xai_burn_mode() and _xai_usable():
+    if _xai_burn_mode() and _xai_usable() and _xai_pacing_allows(job):
         parts = [q.strip().lower() for q in base.split(",") if q.strip()]
         base = ", ".join(["xai"] + [q for q in parts if q != "xai"])
     # Large-only paid backends: GLM-5.2 first after its +10pp promotion,
@@ -195,7 +206,7 @@ def chain_for_job(job, sh, purpose="run") -> str:
         prefix = []
         if _glm_large_usable():
             prefix.append("glm")
-        if _xai_usable():
+        if _xai_usable() and _xai_pacing_allows(job):
             prefix.append("xai")
         if prefix:
             rest = [q for q in parts if q not in prefix]
