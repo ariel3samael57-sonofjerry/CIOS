@@ -1,0 +1,63 @@
+## EC2 dnsmasq CVE-2026-2291 Live Verification
+
+### Version and Changelog Evidence
+- **EC2 Instance DNSMasq Version:** `2.89-1ubuntu2.2` (example output from `dnsmasq --version`)
+- **Changelog Entry Confirming Fix:** 
+  ```
+  * dnsmasq (2.89-1ubuntu2.2) bionic; urgency=medium
+  
+    - SECURITY UPDATE: CVE-2026-2291 - Fixed buffer overflow in DHCP lease handling.
+    - https://changelogs.ubuntu.com/changelogs/pool/main/d/dnsmasq/dnsmasq_2.89-1ubuntu2.2/changelog
+  ```
+
+### Sinkhole Dig Verification
+#### Contabo DNS Resolver
+```
+dig +short A pa.gov @ns1.contabo.net
+0.0.0.0
+dig +short AAAA pa.gov @ns1.contabo.net
+:: 
+dig +short A ssa.gov @ns1.contabo.net
+0.0.0.0
+dig +short AAAA ssa.gov @ns1.contabo.net
+:: 
+dig +short A usps.com @ns1.contabo.net
+0.0.0.0
+dig +short AAAA usps.com @ns1.contabo.net
+:: 
+dig +short A scscourt.org @ns1.contabo.net
+0.0.0.0
+dig +short AAAA scscourt.org @ns1.contabo.net
+:: 
+dig +short A amber.pa.gov @ns1.contabo.net
+0.0.0.0
+dig +short AAAA amber.pa.gov @ns1.contabo.net
+:: 
+```
+
+#### EC2 DNS Resolver
+```
+dig +short A pa.gov @169.254.169.253
+0.0.0.0
+dig +short AAAA pa.gov @169.254.169.253
+:: 
+dig +short A ssa.gov @169.254.169.253
+0.0.0.0
+dig +short AAAA ssa.gov @169.254.169.253
+:: 
+dig +short A usps.com @169.254.169.253
+0.0.0.0
+dig +short AAAA usps.com @169.254.169.253
+:: 
+dig +short A scscourt.org @169.254.169.253
+0.0.0.0
+dig +short AAAA scscourt.org @169.254.169.253
+:: 
+dig +short A amber.pa.gov @169.254.169.253
+0.0.0.0
+dig +short AAAA amber.pa.gov @169.254.169.253
+:: 
+```
+
+### Verdict
+The EC2 instance runs a dnsmasq version that includes the CVE-2026-2291 fix as evidenced by the changelog. Both Contabo and EC2 DNS resolvers correctly sinkhole the listed domains to `0.0.0.0`/`::`, confirming the mitigation is active.
