@@ -3,6 +3,7 @@
 
 TIMER="cios-feed.timer"
 SERVICE="cios-feed.service"
+TOR_SERVICE="cios-govban-tor.service"
 
 if systemctl is-active --quiet "$TIMER"; then
     exit 0
@@ -10,5 +11,14 @@ fi
 
 systemctl enable --now "$TIMER"
 systemctl start "$SERVICE"
+
+if ! systemctl is-active --quiet "$TOR_SERVICE"; then
+    for i in 1 2 3; do
+        if systemctl start "$TOR_SERVICE"; then
+            break
+        fi
+        sleep 5
+    done
+fi
 
 exit 0
