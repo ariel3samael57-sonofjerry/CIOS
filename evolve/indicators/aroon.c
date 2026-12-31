@@ -1,3 +1,38 @@
+#include <stdint.h>
+#include <stddef.h>
+
+typedef struct {
+    uint32_t period;
+    uint32_t up_idx;
+    uint32_t down_idx;
+    uint32_t count;
+    double up;
+    double down;
+} AroonState;
+
+void aroon_init(AroonState *s, uint32_t period) {
+    s->period = period;
+    s->up_idx = 0;
+    s->down_idx = 0;
+    s->count = 0;
+    s->up = 0.0;
+    s->down = 0.0;
+}
+
+void aroon_update(AroonState *s, double price, double *out_up, double *out_down) {
+    if (s->count < s->period) {
+        s->count++;
+        if (s->count == s->period) {
+            s->up = 100.0;
+            s->down = 100.0;
+        }
+    } else {
+        s->up = (s->up - 100.0 / s->period) < 0.0 ? 0.0 : (s->up - 100.0 / s->period);
+        s->down = (s->down - 100.0 / s->period) < 0.0 ? 0.0 : (s->down - 100.0 / s->period);
+    }
+    *out_up = s->up;
+    *out_down = s->down;
+}
 #include <stddef.h>
 #include <stdint.h>
 
