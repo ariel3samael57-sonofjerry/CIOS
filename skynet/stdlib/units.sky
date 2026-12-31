@@ -1,0 +1,63 @@
+/* Skynet stdlib: units-aware numeric types (freestanding, paper/testnet only) */
+
+type Dimension = {
+    m: int,    /* length: meters */
+    kg: int,   /* mass: kilograms */
+    s: int,    /* time: seconds */
+    a: int     /* current: amperes */
+};
+
+type Quantity = {
+    val: int,
+    dim: Dimension
+};
+
+fn dim_eq(d1: Dimension, d2: Dimension) -> bool {
+    return d1.m == d2.m && d1.kg == d2.kg && d1.s == d2.s && d1.a == d2.a;
+}
+
+fn make_quantity(v: int, m: int, kg: int, s: int, a: int) -> Quantity {
+    return Quantity {
+        val: v,
+        dim: Dimension { m: m, kg: kg, s: s, a: a }
+    };
+}
+
+fn q_add(q1: Quantity, q2: Quantity) -> Quantity {
+    if (!dim_eq(q1.dim, q2.dim)) {
+        panic("dimension mismatch in q_add");
+    }
+    return Quantity {
+        val: q1.val + q2.val,
+        dim: q1.dim
+    };
+}
+
+fn q_sub(q1: Quantity, q2: Quantity) -> Quantity {
+    if (!dim_eq(q1.dim, q2.dim)) {
+        panic("dimension mismatch in q_sub");
+    }
+    return Quantity {
+        val: q1.val - q2.val,
+        dim: q1.dim
+    };
+}
+
+fn q_mul(q1: Quantity, q2: Quantity) -> Quantity {
+    return Quantity {
+        val: q1.val * q2.val,
+        dim: Dimension {
+            m: q1.dim.m + q2.dim.m,
+            kg: q1.dim.kg + q2.dim.kg,
+            s: q1.dim.s + q2.dim.s,
+            a: q1.dim.a + q2.dim.a
+        }
+    };
+}
+
+fn q_scale(q: Quantity, factor: int) -> Quantity {
+    return Quantity {
+        val: q.val * factor,
+        dim: q.dim
+    };
+}
