@@ -1,0 +1,6 @@
+# Write Paper Only Strategy Family Cluster
+
+<!-- drafted by the CIOS dev queue (job #16937, model tier mid); merged on green CI, reported -->
+## Write paper-only strategy-family clustering analysis report
+
+Group evolved strategies by cosine similarity of their indicator weight vectors. Each strategy produces a fixed-length vector of weights for momentum, volatility, volume, and regime indicators. Compute pairwise cosine distances, then apply hierarchical agglomerative clustering with average linkage. Cut the dendrogram at a distance threshold that yields five to eight families. For each family emit the centroid vector, member count, and median paper-only fitness (Calmar-adjusted return over the walk-forward window). Exclude any strategy that never passed the paper circuit-breaker or drawdown gate. Output a JSON report with family id, centroid, members, and summary statistics. The clustering runs offline in the evolve pipeline after each generation; it does not affect live trading. Use cios-model with the fallback chain gemini, groq, openrouter, local to generate the narrative summary for each family. Acceptance requires the clustering binary to produce identical output on the same seed, unit tests that fail when the distance function is stubbed, and CI green on the host gate. Evidence is the test log and the diff adding the clustering module and its test.
