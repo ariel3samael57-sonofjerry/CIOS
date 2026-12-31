@@ -33,6 +33,31 @@ The module processes 130 stack-relevant CISA KEV proposals from `countermeasures
 4. Tests fail without the change.
 5. Host gate + CI green.
 
+## Dolphin TTP Behavioral Rule Pack
+
+Implements 10 Dolphin-ready constructs as behavioral rules over CIOS telemetry classes (detect.db, attacks.jsonl, canary logs, DNS logs, egress baseline).
+
+**Constructs:**
+1. `nation-c2-beacon`: Detects periodic outbound connections to known C2 infrastructure with consistent timing intervals.
+2. `nation-scan-accumulation`: Identifies progressive port/service scanning patterns from single or correlated sources.
+3. `nation-exploit-probe`: Flags exploit attempts against public-facing services matching KEV vulnerability signatures.
+4. `nation-credential-attack`: Detects brute-force or credential stuffing patterns against authentication endpoints.
+5. `nation-valid-account-watch`: Monitors anomalous activity from previously valid accounts (lateral movement indicators).
+6. `nation-egress-channel`: Identifies data exfiltration channels deviating from egress baseline (size, frequency, destination).
+7. `nation-phishing-infra`: Correlates DNS queries and HTTP requests to known phishing infrastructure patterns.
+8. `nation-infra-watch`: Tracks infrastructure changes (IP rotation, domain updates) associated with active threat campaigns.
+9. `nation-host-execution`: Detects suspicious process execution patterns (living-off-the-land, script interpreters, encoded payloads).
+10. `nation-lateral-movement`: Identifies internal network movement patterns (SMB, RDP, WMI) from compromised hosts.
+
+**Implementation:**
+- Rules defined in `dolphin-constructs.json` with behavioral predicates over telemetry fields.
+- Evaluation engine processes telemetry streams in real-time, emitting match events to journal subsystem.
+- Each construct includes: trigger conditions, confidence scoring, evidence collection, and suppression logic.
+- Baseline week silence: rules tuned to fire only on anomalous patterns, not normal operational traffic.
+- Group coverage: per-construct test fixtures verify detection on seeded telemetry and silence on baseline.
+
+**Status:** Propose-only until D5 adoption gates pass (parity+perf+effect-safety+shadow).
+
 <!-- drafted by the CIOS dev queue (job #10568, model tier mid); merged on green CI, reported -->
 ## security/siege-intel/nation design
 
