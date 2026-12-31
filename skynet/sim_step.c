@@ -1,4 +1,34 @@
 #include <stdint.h>
+#include <stdbool.h>
+
+typedef struct {
+    double dt;
+    double t;
+    double x;
+    double v;
+} SimState;
+
+void sim_init(SimState *s, double dt) {
+    s->dt = dt;
+    s->t = 0.0;
+    s->x = 0.0;
+    s->v = 1.0;
+}
+
+void sim_step(SimState *s) {
+    /* Simple harmonic oscillator: a = -x */
+    double a = -s->x;
+    s->v += a * s->dt;
+    s->x += s->v * s->dt;
+    s->t += s->dt;
+}
+
+bool sim_is_valid(const SimState *s) {
+    if (s->dt <= 0.0) return false;
+    if (s->t < 0.0) return false;
+    return true;
+}
+#include <stdint.h>
 
 double sim_step(double s, double dt) { return s + dt; }
 
