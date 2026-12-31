@@ -254,6 +254,70 @@ def terminal_jobs_from_report(report: Path | None, ready: list[tuple[int, int]])
     return terminal
 
 
+# Retryable-loop guard (2026-12-31): a reply that deterministically fails
+# ingest (retired/superseded job, invalid patch filename in the reply
+# itself) was left unmarked and re-ingested every feeder tick forever,
+# creating a fresh 100MB queue.db backup each cycle (jobs 1451/11615/
+# 11618, hash 4befb6ed). Park such replies with a terminal marker
+# recording the reason; a changed reply sha (new reply) or deleting the
+# marker re-enables ingest. Other retryable outcomes (running/paused/
+# missing/transient errors) keep retrying, but identical sha+reason
+# failures are capped so no payload can loop unbounded.
+RETRYABLE_PARK_AFTER = 10
+RETRYABLE_ATTEMPTS = ST / "colab-retryable-attempts.json"
+
+
+def report_results_by_job(report):
+    if report is None or not report.is_file():
+        return {}
+    try:
+        payload = json.loads(report.read_text())
+    except (OSError, json.JSONDecodeError):
+        return {}
+    out = {}
+    for r in payload.get("results") or []:
+        try:
+            out[int(r.get("job_id"))] = r
+        except (TypeError, ValueError):
+            continue
+    return out
+
+
+def retryable_park_decision(jid, retry, sha, action, reason):
+    """Record one retryable failure; return (count, park_reason|None)."""
+    reason = (reason or "").strip()
+    key = f"{jid}-r{retry}:{sha or 'nosha'}"
+    try:
+        data = json.loads(RETRYABLE_ATTEMPTS.read_text())
+        if not isinstance(data, dict):
+            data = {}
+    except (OSError, json.JSONDecodeError):
+        data = {}
+    rec = data.get(key) or {}
+    # Identical failure = same action+reason for the same reply sha.
+    if rec.get("action") == action and rec.get("reason") == reason:
+        count = int(rec.get("count") or 0) + 1
+    else:
+        count = 1
+    data[key] = {"count": count, "action": action, "reason": reason[:300],
+                 "first_et": rec.get("first_et") or ts(), "last_et": ts()}
+    try:
+        ST.mkdir(parents=True, exist_ok=True)
+        RETRYABLE_ATTEMPTS.write_text(json.dumps(data, indent=1) + "\n")
+    except OSError:
+        pass
+    deterministic = (
+        (action == "skipped-other-state"
+         and any(w in reason for w in ("state is retired", "state is superseded")))
+        or (action == "error" and "Invalid file name" in reason)
+    )
+    if deterministic:
+        return count, f"deterministic-{action}"
+    if count >= RETRYABLE_PARK_AFTER:
+        return count, f"retryable-cap-{RETRYABLE_PARK_AFTER}"
+    return count, None
+
+
 def clear_claims(job_ids: list[int]) -> None:
     if not job_ids or not QDB.is_file():
         return
@@ -718,9 +782,26 @@ def handle_colab(dry: bool) -> dict:
         terminal = set(ready_jids)
     ST.mkdir(parents=True, exist_ok=True)
     marked: list[int] = []
+    parked: list[int] = []
+    results_by_job = report_results_by_job(report)
     for jid, retry in ready:
         if jid not in terminal:
-            log(f"colab #{jid} r{retry}: retryable skip; marker NOT written (#2005)")
+            rinfo = results_by_job.get(jid) or {}
+            sha_r = sha_by_job.get(jid) or reply_sha_local(jid, retry) or ""
+            count, park_reason = retryable_park_decision(
+                jid, retry, sha_r, str(rinfo.get("action") or ""),
+                str(rinfo.get("reason") or ""))
+            if park_reason and sha_r:
+                job_marker(jid, retry).write_text(
+                    f"ingested_et={ts()}\ningest_rc={rc}\nreply_sha256={sha_r}\n"
+                    f"outcome=terminal\nparked=1\npark_reason={park_reason}\n"
+                    f"park_attempts={count}\n")
+                marked.append(jid)
+                parked.append(jid)
+                log(f"colab #{jid} r{retry}: PARKED ({park_reason}, attempts={count}); "
+                    f"terminal marker written, will not re-ingest this reply sha")
+                continue
+            log(f"colab #{jid} r{retry}: retryable skip (attempt {count}); marker NOT written (#2005)")
             mp = job_marker(jid, retry)
             if mp.is_file():
                 # A pre-existing marker must not keep covering a reply
@@ -734,7 +815,9 @@ def handle_colab(dry: bool) -> dict:
         marked.append(jid)
     clear_claims(marked)
     rec["marked_jobs"] = marked
-    rec["retryable_jobs"] = [jid for jid, _r in ready if jid not in terminal]
+    rec["parked_jobs"] = parked
+    rec["retryable_jobs"] = [jid for jid, _r in ready
+                             if jid not in terminal and jid not in parked]
     if rec["retryable_jobs"]:
         rec["action"] = "ingested-with-retryable"
     log(f"colab ingested {rec['new_jobs']} (rc={rc}); markers written for {marked}; "

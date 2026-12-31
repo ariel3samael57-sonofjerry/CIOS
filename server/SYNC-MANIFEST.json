@@ -617,6 +617,10 @@
    "reason": "denied-name"
   },
   {
+   "name": "bin/cios-t4-auto-ingest.bak-retryable-park-20261231",
+   "reason": "denied-name"
+  },
+  {
    "name": "bin/cios-t4-auto-ingest.bak-rotation-20261205",
    "reason": "denied-name"
   },
@@ -2982,7 +2986,7 @@
   "bin/cios-system-audit.py": "eb40aadc4a5c423dfff03a78470dad546149bad1cb0066060a192c75ffe2c6df",
   "bin/cios-system-manager-health.py": "a25c5f95b9a4fb55f047953bc5a2a381812f7f21bb21792194a0469a03ff3431",
   "bin/cios-system-manager.py": "78e01b136023073c46926d33809b2e807665466b9631e5b9b56c04259c38f015",
-  "bin/cios-t4-auto-ingest": "3c10297403676ada2794f4678a2f5691c7b82d3caa4d6626b2fa964681d387d8",
+  "bin/cios-t4-auto-ingest": "965662301721a3a0838c08bb78ef5647548b40a54a95e7da761f61cb5267efee",
   "bin/cios-t4-auto-pack": "133e1995af5cbbb30fe757d45d3ca146c89772805de63745ca5da755eb39f622",
   "bin/cios-telegram-chat": "777fe054ad9b46465599516587d98c32253c9fe4c63f02628f308d447ea23c5f",
   "bin/cios-toolchain": "736c0f0922f8aea58b48d8c82e62054046103805eeb2174cf6348bf1e9ce51db",
@@ -3247,7 +3251,7 @@
   "scheduler/schedule.ini": "4aca14d85fe5da09b9c9be00b1089ed5ef98e2aa07752cd428c30871b87ffc59",
   "security/add-phone-peer.sh": "a42c7ecd816e18ee3190b52446e847ea74b4a781547a898327f624c485f60b10",
   "security/apply_host.sh": "b20b2cf7480f404fc6eb69cd1b61bfdbf1d388ca572e7ae8d4748398eff129cc",
-  "security/ban-hits-weekly.md": "0ab41155d937531924db1a35b4ef2740cde0b6012d2070fcfa6d0c68184629f7",
+  "security/ban-hits-weekly.md": "6896dfafe83b88fee55a0c14b6939f39c43bb3c71bbf0c341351b6f25d9330a2",
   "security/ban_telemetry.py": "d92b29beffa55a9342001abb6729e80d4a4686c8e23e17d67f1249d6fcb77312",
   "security/cios-govban-apply.nft": "976559c7f3ea94c87e44bf5a754536478feb2068c011cb7284aef9409230866d",
   "security/cios-govban.nft": "36bfa0a23c562ca6f1190ba7ca4fbada8eb253859c0b49c73a1c7a342562655a",
