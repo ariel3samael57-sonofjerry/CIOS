@@ -1,0 +1,10 @@
+# Backup
+
+<!-- drafted by the CIOS dev queue (job #17721, model tier mid); merged on green CI, reported -->
+## Backup Design
+
+The CIOS backup subsystem ensures system state and filesystem data remain recoverable across cold restarts and drive failures. Primary storage drivers, including kernel/nvme.c, kernel/virtio_blk.c, and kernel/virtio_blk_pci.c, interface with block devices through the abstractions defined in kernel/block.c. File-level storage operations pass through the Virtual File System in kernel/vfs.c, which delegates reads to concrete storage implementations such as kernel/ext2.c, kernel/fat.c, kernel/diskfs.c, and kernel/ramfs.c.
+
+Backup procedures operate in an additive manner. Disk state snapshots utilize journal entries recorded by kernel/journal.c and kernel/syscall_journal.c to reconstruct intermediate modifications without mutating prior archives. The backup orchestrator coordinates with memory allocators in kernel/pmm.c, kernel/pmm_portable.c, and kernel/heap.c to secure transient buffer allocations during transfer windows. Integrity verification evaluates data payloads using cyclic checksum operations from kernel/update_sig.c before committing blocks to secondary images.
+
+Network synchronization routes verified image frames through kernel/net.c and transport layers in kernel/tcp.c or kernel/udp.c, with adapter drivers including kernel/virtio_net.c and kernel/ena.c providing the physical delivery interface. During recovery sequences, kernel/recover.c reads persisted manifests, validates block hashes against the recorded journal records, and streams sectors sequentially into the active block device. If anomalies occur during restoration, execution immediately trips kernel/panic.c or transitions control to kernel/panic_handler.c, preventing compromised block data from propagating into running kernel data structures.
