@@ -1,0 +1,52 @@
+module circuit_sim;
+
+struct Resistor {
+    node_a: u32,
+    node_b: u32,
+    conductance_milli: u32,
+}
+
+struct VoltageSource {
+    node_pos: u32,
+    node_neg: u32,
+    voltage_mv: i32,
+}
+
+fn simulate_voltage_divider(v_in_mv: i32, r1_ohms: u32, r2_ohms: u32) -> i32 {
+    if (r1_ohms + r2_ohms == 0) {
+        return 0;
+    }
+    let total_r: u64 = (r1_ohms as u64) + (r2_ohms as u64);
+    let scaled_v: i64 = (v_in_mv as i64) * (r2_ohms as i64);
+    return (scaled_v / (total_r as i64)) as i32;
+}
+
+fn calculate_current_ma(v_mv: i32, r_ohms: u32) -> i32 {
+    if (r_ohms == 0) {
+        return 0;
+    }
+    return (v_mv / (r_ohms as i32));
+}
+
+fn calculate_power_mw(v_mv: i32, current_ma: i32) -> i64 {
+    let p: i64 = (v_mv as i64) * (current_ma as i64);
+    return p / 1000;
+}
+
+test "circuit_sim_voltage_divider" {
+    let v_out: i32 = simulate_voltage_divider(10000, 1000, 1000);
+    assert(v_out == 5000);
+
+    let v_out2: i32 = simulate_voltage_divider(12000, 1000, 2000);
+    assert(v_out2 == 8000);
+}
+
+test "circuit_sim_current_power" {
+    let i: i32 = calculate_current_ma(5000, 250);
+    assert(i == 20);
+
+    let p: i64 = calculate_power_mw(5000, i);
+    assert(p == 100);
+
+    assert(calculate_current_ma(5000, 0) == 0);
+}
