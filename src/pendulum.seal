@@ -1,0 +1,25 @@
+// Simple pendulum simulator using small-angle approximation.
+// All parameters are in SI units: t in seconds, L in meters, g in m/s^2, theta0 in radians.
+// Returns the angular displacement theta(t) in radians.
+import math;
+
+fn pendulum_angle(t: f64, L: f64, g: f64, theta0: f64) -> f64 {
+    // Angular frequency ω = sqrt(g / L)
+    let omega = math.sqrt(g / L);
+    // θ(t) = θ0 * cos(ω * t)
+    theta0 * math.cos(omega * t)
+}
+
+// Convenience wrapper that simulates over a time span with a fixed step.
+// Returns an array of (time, angle) pairs.
+fn simulate_pendulum(duration: f64, step: f64, L: f64, g: f64, theta0: f64) -> [(f64, f64)] {
+    var results: [(f64, f64)] = [];
+    var t = 0.0;
+    while t <= duration {
+        let theta = pendulum_angle(t, L, g, theta0);
+        results.push((t, theta));
+        t = t + step;
+    }
+    results
+}
+
