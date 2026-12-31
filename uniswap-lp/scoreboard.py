@@ -1,0 +1,154 @@
+#!/usr/bin/env python3
+"""
+LP-IMP7 proof-bar scoreboard for daily LP readout.
+Computes per-criterion pass/fail/pending from state history.
+Paper-only: no private keys, no transactions, no live-trading code path.
+"""
+import json
+import os
+from datetime import datetime, timedelta
+from pathlib import Path
+from typing import Dict, List, Optional, Tuple
+
+STATE_DIR = Path("/root/cios/state/uniswap-lp")
+REPORT_DIR = Path("/root/cios/out")
+
+CRITERIA = [
+    ("net_expectancy_positive", "Net expectancy >0 at $1k sleeve"),
+    ("beats_hold", "Beats hold"),
+    ("beats_stablecoin_3pct", "Beats 3% stablecoin baseline"),
+    ("max_dd_le_15pct", "Max DD <=15%"),
+    ("zero_guard_violations", "Zero guard violations"),
+    ("myst_lp_gt_hold_and_sell", "MYST sleeve: LP > hold and > sell"),
+    ("pool_tvl_ge_50k_sustained", "Pool TVL >= $50k sustained"),
+    ("position_le_1pct_tvl", "Position <=1% TVL"),
+]
+
+PROOF_WEEKS = 8
+
+
+def load_state_history() -> List[Dict]:
+    """Load all state JSON files sorted by timestamp."""
+    states = []
+    for f in sorted(STATE_DIR.glob("*.json")):
+        try:
+            with open(f) as fp:
+                data = json.load(fp)
+                data["_file"] = f.name
+                states.append(data)
+        except (json.JSONDecodeError, OSError):
+            continue
+    return states
+
+
+def weeks_elapsed(states: List[Dict]) -> float:
+    """Compute weeks elapsed from first to last state."""
+    if len(states) < 2:
+        return 0.0
+    first = datetime.fromisoformat(states[0]["timestamp"].replace("Z", "+00:00"))
+    last = datetime.fromisoformat(states[-1]["timestamp"].replace("Z", "+00:00"))
+    return (last - first).total_seconds() / (7 * 86400)
+
+
+def evaluate_criteria(states: List[Dict]) -> Dict[str, str]:
+    """Evaluate each criterion: pass/fail/pending."""
+    if not states:
+        return {k: "pending" for k, _ in CRITERIA}
+
+    latest = states[-1]
+    results = {}
+
+    # Net expectancy >0 at $1k sleeve
+    expectancy = latest.get("net_expectancy_usd", 0)
+    results["net_expectancy_positive"] = "pass" if expectancy > 0 else "fail"
+
+    # Beats hold
+    lp_return = latest.get("lp_return_pct", 0)
+    hold_return = latest.get("hold_return_pct", 0)
+    results["beats_hold"] = "pass" if lp_return > hold_return else "fail"
+
+    # Beats 3% stablecoin baseline (annualized ~3% -> weekly ~0.057%)
+    stablecoin_weekly = 0.03 / 52 * 100  # ~0.0577%
+    results["beats_stablecoin_3pct"] = "pass" if lp_return > stablecoin_weekly else "fail"
+
+    # Max DD <=15%
+    max_dd = latest.get("max_drawdown_pct", 100)
+    results["max_dd_le_15pct"] = "pass" if max_dd <= 15 else "fail"
+
+    # Zero guard violations
+    violations = latest.get("guard_violations", 1)
+    results["zero_guard_violations"] = "pass" if violations == 0 else "fail"
+
+    # MYST sleeve: LP > hold and > sell
+    myst_lp = latest.get("myst_lp_return_pct", 0)
+    myst_hold = latest.get("myst_hold_return_pct", 0)
+    myst_sell = latest.get("myst_sell_return_pct", 0)
+    results["myst_lp_gt_hold_and_sell"] = "pass" if (myst_lp > myst_hold and myst_lp > myst_sell) else "fail"
+
+    # Pool TVL >= $50k sustained (check last N states)
+    tvl_ok = all(s.get("pool_tvl_usd", 0) >= 50000 for s in states[-min(7, len(states)):])
+    results["pool_tvl_ge_50k_sustained"] = "pass" if tvl_ok else "fail"
+
+    # Position <=1% TVL
+    position_pct = latest.get("position_pct_tvl", 100)
+    results["position_le_1pct_tvl"] = "pass" if position_pct <= 1 else "fail"
+
+    # If proof bar not complete, mark pending for incomplete weeks
+    w = weeks_elapsed(states)
+    if w < PROOF_WEEKS:
+        for k in results:
+            if results[k] == "pass":
+                results[k] = "pending"
+
+    return results
+
+
+def generate_scoreboard() -> str:
+    """Generate markdown scoreboard section."""
+    states = load_state_history()
+    w = weeks_elapsed(states)
+    criteria_results = evaluate_criteria(states)
+
+    lines = [
+        "## Proof-Bar Scoreboard",
+        f"**Weeks elapsed:** {w:.1f} / {PROOF_WEEKS}",
+        "",
+        "| Criterion | Status |",
+        "|-----------|--------|",
+    ]
+
+    for key, label in CRITERIA:
+        status = criteria_results.get(key, "pending")
+        emoji = {"pass": "✅", "fail": "❌", "pending": "⏳"}.get(status, "❓")
+        lines.append(f"| {label} | {emoji} {status} |")
+
+    lines.append("")
+    all_pass = all(v == "pass" for v in criteria_results.values())
+    lines.append(f"**Overall:** {'✅ PASS' if all_pass and w >= PROOF_WEEKS else '⏳ IN PROGRESS' if w < PROOF_WEEKS else '❌ FAIL'}")
+
+    return "\n".join(lines)
+
+
+def write_daily_readout() -> Path:
+    """Write daily readout with scoreboard to report file."""
+    REPORT_DIR.mkdir(parents=True, exist_ok=True)
+    today = datetime.utcnow().strftime("%Y-%m-%d")
+    report_path = REPORT_DIR / f"uniswap-lp-{today}.md"
+
+    scoreboard = generate_scoreboard()
+
+    content = f"""# Uniswap LP Daily Readout - {today}
+
+{scoreboard}
+
+---
+*Generated by cios-uniswap-lp-trial timer*
+"""
+
+    report_path.write_text(content)
+    return report_path
+
+
+if __name__ == "__main__":
+    path = write_daily_readout()
+    print(f"Daily readout written to {path}")
