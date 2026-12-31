@@ -1,3 +1,45 @@
+#include <stdint.h>
+#include <stddef.h>
+
+typedef struct {
+    double tenkan_sen;
+    double kijun_sen;
+    double senkou_span_a;
+    double senkou_span_b;
+    double chikou_span;
+} IchimokuCloud;
+
+IchimokuCloud ichimoku_calculate(const double *high, const double *low, const double *close, size_t n) {
+    IchimokuCloud cloud = {0};
+    if (n < 26) return cloud;
+
+    double tenkan_high = -1e308, tenkan_low = 1e308;
+    for (size_t i = n - 9; i < n; i++) {
+        if (high[i] > tenkan_high) tenkan_high = high[i];
+        if (low[i] < tenkan_low) tenkan_low = low[i];
+    }
+    cloud.tenkan_sen = (tenkan_high + tenkan_low) / 2.0;
+
+    double kijun_high = -1e308, kijun_low = 1e308;
+    for (size_t i = n - 26; i < n; i++) {
+        if (high[i] > kijun_high) kijun_high = high[i];
+        if (low[i] < kijun_low) kijun_low = low[i];
+    }
+    cloud.kijun_sen = (kijun_high + kijun_low) / 2.0;
+
+    cloud.senkou_span_a = (cloud.tenkan_sen + cloud.kijun_sen) / 2.0;
+
+    double span_b_high = -1e308, span_b_low = 1e308;
+    for (size_t i = n - 52; i < n; i++) {
+        if (high[i] > span_b_high) span_b_high = high[i];
+        if (low[i] < span_b_low) span_b_low = low[i];
+    }
+    cloud.senkou_span_b = (span_b_high + span_b_low) / 2.0;
+
+    cloud.chikou_span = close[n - 1];
+
+    return cloud;
+}
 #include <stdbool.h>
 
 bool ichimoku_cloud_breakout_paper(const double *high, const double *low, const double *close, int n) {
