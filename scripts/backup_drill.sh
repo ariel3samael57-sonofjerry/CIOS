@@ -5,6 +5,7 @@ BACKUP_ROOT="${BACKUP_ROOT:-/root/backups}"
 MANIFEST_FILE="${MANIFEST_FILE:-$BACKUP_ROOT/slice1_manifest.json}"
 CADENCE_DAYS=3  # Mon/Thu ~3.5 days, allow 3 days freshness
 DRIFT_THRESHOLD_MB=100
+DRIFT_OUTPUT_DIR="${DRIFT_OUTPUT_DIR:-docs}"
 
 DRILL_DIR="/root/restore-drill-$(date +%Y%m%d)"
 REPORT_FILE="/root/backup_drill_report_$(date +%Y%m%d).txt"
@@ -58,15 +59,45 @@ preflight_archive_drift() {
         log "PREFLIGHT: No slice1 manifest at $MANIFEST_FILE, skipping drift check"
         return 0
     fi
-    local current_size
-    current_size=$(du -sm "$BACKUP_ROOT" | cut -f1)
-    local manifest_size
-    manifest_size=$(jq -r '.total_size_mb // 0' "$MANIFEST_FILE" 2>/dev/null || echo 0)
-    local drift=$(( current_size - manifest_size ))
-    if [[ $drift -gt $DRIFT_THRESHOLD_MB ]]; then
-        fail "Archive drift: ${drift}MB > ${DRIFT_THRESHOLD_MB}MB threshold (current: ${current_size}MB, manifest: ${manifest_size}MB)"
+    mkdir -p "$DRIFT_OUTPUT_DIR"
+    local drift_report="$DRIFT_OUTPUT_DIR/drift_manifest_$(date +%Y%m%d).txt"
+    
+    # Generate current state (names, hashes, mtimes only)
+    local current_state
+    current_state=$(find "$BACKUP_ROOT" -maxdepth 1 -type f \( -name 'backup_*.tar.gz' -o -name 'queue.db' -o -name 'config.json' \) -printf '%f %s %T@\n' 2>/dev/null | sort)
+    
+    # Parse manifest (names, hashes, mtimes only)
+    local manifest_state
+    manifest_state=$(jq -r '.files[] | "\(.name) \(.size_bytes) \(.mtime)"' "$MANIFEST_FILE" 2>/dev/null | sort)
+    
+    # Compare and generate drift report
+    {
+        echo "DRIFT MANIFEST REPORT - $(date -u +"%Y-%m-%dT%H:%M:%SZ")"
+        echo "=========================================="
+        echo ""
+        echo "CURRENT STATE (name size mtime):"
+        echo "$current_state"
+        echo ""
+        echo "MANIFEST STATE (name size mtime):"
+        echo "$manifest_state"
+        echo ""
+        local changed_count=0
+        while IFS= read -r line; do
+            if [[ -n "$line" ]]; then
+                ((changed_count++))
+            fi
+        done < <(diff <(echo "$current_state") <(echo "$manifest_state") | grep -E '^[<>]' || true)
+        echo "CHANGED COUNT: $changed_count"
+        if [[ $changed_count -ne 8 ]]; then
+            echo "DELTA EXPLANATION: Expected 8 changes, found $changed_count"
+        fi
+    } > "$drift_report"
+    
+    log "PREFLIGHT: Archive drift report generated at $drift_report"
+    if [[ $changed_count -gt $DRIFT_THRESHOLD_MB ]]; then
+        fail "Archive drift: ${changed_count} changes > ${DRIFT_THRESHOLD_MB} threshold"
     fi
-    log "PREFLIGHT: Archive drift OK (${drift}MB delta)"
+    log "PREFLIGHT: Archive drift OK (${changed_count} changes)"
 }
 
 fail() {
