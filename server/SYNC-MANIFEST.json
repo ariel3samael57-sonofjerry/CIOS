@@ -133,6 +133,10 @@
    "reason": "denied-name"
   },
   {
+   "name": "bin/cios-backup-qemu-test.pre-loopback-20261231",
+   "reason": "not-code"
+  },
+  {
    "name": "bin/cios-backup-restore-template.sh.bak-guard-20261230",
    "reason": "denied-name"
   },
@@ -2908,7 +2912,7 @@
   "bin/cios-backup-coverage-check.py": "970b78f64217948677efdedbf5b9280ab0cca85f4f3650f2ebb93e95617ab04d",
   "bin/cios-backup-headroom-guard.py": "893088d670b2d90bba3007f231a1e31dfa0a2970a4151a7f9abe8574fe14d34d",
   "bin/cios-backup-hf-sync": "f9b277fe522db4b583b21f4018fa34e770c65044940df48c5347256a54383517",
-  "bin/cios-backup-qemu-test": "52b34b43fb376b71a1c5f82980f3e9ae055edcd997495224cdcb6b98f773949d",
+  "bin/cios-backup-qemu-test": "a4b5c0183c99d030a604c9842373061ca69aa559896fd84d25f1a3f1b352e075",
   "bin/cios-backup-restore-template.sh": "b1abf61ebff9c197e508ca418999159207f90a0ddf7076a86a86b5f5fdbfec37",
   "bin/cios-behavior-analysis.py": "3ecad5213e7af975e90b26146aef48658116dae97265c1dfc868a17f74c1ad45",
   "bin/cios-board-summary.py": "29a625e58dceb1a47e8d046bc048a1b45ae223d1fc5e12c59d55e6eae8b628a9",
@@ -3243,7 +3247,7 @@
   "scheduler/schedule.ini": "4aca14d85fe5da09b9c9be00b1089ed5ef98e2aa07752cd428c30871b87ffc59",
   "security/add-phone-peer.sh": "a42c7ecd816e18ee3190b52446e847ea74b4a781547a898327f624c485f60b10",
   "security/apply_host.sh": "b20b2cf7480f404fc6eb69cd1b61bfdbf1d388ca572e7ae8d4748398eff129cc",
-  "security/ban-hits-weekly.md": "98cadc131ec6e2a78cc0d842cb4b20747ec100df3f74b5bad4b6010729cdaa3f",
+  "security/ban-hits-weekly.md": "0ab41155d937531924db1a35b4ef2740cde0b6012d2070fcfa6d0c68184629f7",
   "security/ban_telemetry.py": "d92b29beffa55a9342001abb6729e80d4a4686c8e23e17d67f1249d6fcb77312",
   "security/cios-govban-apply.nft": "976559c7f3ea94c87e44bf5a754536478feb2068c011cb7284aef9409230866d",
   "security/cios-govban.nft": "36bfa0a23c562ca6f1190ba7ca4fbada8eb253859c0b49c73a1c7a342562655a",
