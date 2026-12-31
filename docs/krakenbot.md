@@ -1,3 +1,12 @@
+## krakenbot design
+
+krakenbot is a paper-trading research engine built from the kernel modules prefixed `paper_kraken_*`. The system decomposes into four sleeves: data preparation (`paper_kraken_filter.c`), multi-timeframe backtesting (`paper_kraken_backtest.c`), risk and position sizing (`paper_kraken_risk.c`), and trailing-stop management (`paper_kraken_sar.c`). A fitness shim (`kraken_fitness.c`) scores equity curves using a Calmar-style ratio with drawdown penalty.
+
+The filter sleeve normalizes raw candles, computes session-aware correlation matrices, and emits cleaned series for downstream sleeves. The backtest sleeve runs expanding-window walk-forward simulations across two timeframes (tf1, tf2), producing per-session PnL vectors. The risk sleeve applies a Kelly-derived leverage cap keyed to realized volatility (bps) and enforces a per-trade risk budget. The SAR sleeve maintains a parabolic stop state machine updated on each bar.
+
+All sleeves are freestanding C11 with no heap allocation; they operate on fixed-size stack buffers passed by the caller. The orchestrator (not yet implemented) will sequence sleeves, persist intermediate artifacts to the AIFS journal, and expose a shell command `krakenbot run <config>` for CI-driven experiments. Configuration is a flat key-value file parsed by the existing CSV reader stub.
+
+Cross-sleeve exposure is reconciled through a shared `paper_kraken_ctx` struct that carries rolling volatility, session state, and cumulative PnL. Accounting uses 64-bit fixed-point (milli-units) to avoid floating-point drift across sleeves. The design targets deterministic replay: given identical input CSV and config, the equity curve must match bit-for-bit across architectures.
 ## Paper krakenbot: multi-objective Pareto front export for evolve
 
 Extend evolve pipeline with Pareto front export for multi-objective optimization on paper or testnet only. Use cios-model fallback chain gemini then groq then openrouter then local. Export non-dominated solutions for fitness metrics without live trading or keys. Acceptance requires real logic in target, failing tests without change, host gate plus CI green. Evidence is test output and applying diff. Drive additive only. Merge only on green CI. No mainnet, no secrets, no start-live. Scheduler favors test_vectors. Patch must be recountable unified diff applying via git apply. Keep change to one file. Document uses plain ASCII, starts with heading, stays within word limits.
