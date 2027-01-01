@@ -1,0 +1,53 @@
+// CIOS Vesting Contract Template (Testnet Only)
+// No mainnet, no real wallets, no live trading.
+
+contract Vesting {
+    address public owner;
+    address public beneficiary;
+    uint256 public totalAmount;
+    uint256 public startTimestamp;
+    uint256 public vestingDuration;
+    uint256 public releasedAmount;
+
+    event VestingStarted(address indexed beneficiary, uint256 amount, uint256 start, uint256 duration);
+    event TokensReleased(address indexed beneficiary, uint256 amount);
+
+    constructor(
+        address _beneficiary,
+        uint256 _totalAmount,
+        uint256 _startTimestamp,
+        uint256 _vestingDuration
+    ) {
+        require(_beneficiary != address(0), "Invalid beneficiary");
+        require(_totalAmount > 0, "Amount must be positive");
+        require(_vestingDuration > 0, "Duration must be positive");
+
+        owner = msg.sender;
+        beneficiary = _beneficiary;
+        totalAmount = _totalAmount;
+        startTimestamp = _startTimestamp;
+        vestingDuration = _vestingDuration;
+
+        emit VestingStarted(beneficiary, totalAmount, startTimestamp, vestingDuration);
+    }
+
+    function release() external {
+        require(msg.sender == beneficiary, "Only beneficiary can release");
+        require(block.timestamp >= startTimestamp, "Vesting not started");
+
+        uint256 elapsed = block.timestamp - startTimestamp;
+        uint256 vestedAmount = (totalAmount * elapsed) / vestingDuration;
+        uint256 releasable = vestedAmount - releasedAmount;
+
+        require(releasable > 0, "No tokens to release");
+
+        releasedAmount = vestedAmount;
+        emit TokensReleased(beneficiary, releasable);
+    }
+
+    function getVestedAmount() external view returns (uint256) {
+        if (block.timestamp < startTimestamp) return 0;
+        uint256 elapsed = block.timestamp - startTimestamp;
+        return (totalAmount * elapsed) / vestingDuration;
+    }
+}
