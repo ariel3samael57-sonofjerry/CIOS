@@ -3251,7 +3251,7 @@
   "scheduler/schedule.ini": "4aca14d85fe5da09b9c9be00b1089ed5ef98e2aa07752cd428c30871b87ffc59",
   "security/add-phone-peer.sh": "a42c7ecd816e18ee3190b52446e847ea74b4a781547a898327f624c485f60b10",
   "security/apply_host.sh": "b20b2cf7480f404fc6eb69cd1b61bfdbf1d388ca572e7ae8d4748398eff129cc",
-  "security/ban-hits-weekly.md": "9f7061fd7170b83b161fc597432e6993d39d4a7c0b03351f082aeae5fb1c3a24",
+  "security/ban-hits-weekly.md": "2870bdb65848ac8b353a07c5145ee75573167a27547b992ff36588654a0acab3",
   "security/ban_telemetry.py": "d92b29beffa55a9342001abb6729e80d4a4686c8e23e17d67f1249d6fcb77312",
   "security/cios-govban-apply.nft": "976559c7f3ea94c87e44bf5a754536478feb2068c011cb7284aef9409230866d",
   "security/cios-govban.nft": "c1af1e086ab65586c7bdd7c5524a9857edeaf0a506c69c614b2e4a25046706ed",
