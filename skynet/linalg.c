@@ -1,3 +1,18 @@
+#include <math.h>
+#include <stdint.h>
+
+double skynet_dot(const double *a, const double *b, size_t n) {
+    double sum = 0.0;
+    for (size_t i = 0; i < n; i++) {
+        sum += a[i] * b[i];
+    }
+    return sum;
+}
+
+double skynet_norm(const double *v, size_t n) {
+    return sqrt(skynet_dot(v, v, n));
+}
+
 #include <stddef.h>
 #include <stdint.h>
 
