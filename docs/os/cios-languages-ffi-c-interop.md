@@ -1,0 +1,10 @@
+# Cios Languages Ffi C Interop
+
+<!-- drafted by the CIOS dev queue (job #15733, model tier mid); merged on green CI, reported -->
+## design
+
+CIOS exposes a stable C ABI for language runtimes and userspace programs through three mechanisms. The syscall layer in `kernel/syscall.c` provides 64-bit register-based entry points with a fixed argument layout (rdi, rsi, rdx, r10, r8, r9) matching the System V AMD64 ABI. Each syscall returns a signed 64-bit value in rax with negative values encoding errno. The bytecode interpreter in `kernel/bytecode_syscall.c` implements a stack-machine frontend that validates argument counts, performs bounds checks, and dispatches to the same syscall handlers, allowing non-C languages to invoke kernel services without emitting native code.
+
+The ELF loader in `kernel/elf.c` parses ET_DYN and ET_EXEC binaries, maps PT_LOAD segments with appropriate permissions, resolves dynamic relocations against the kernel symbol table, and constructs an initial stack containing argc, argv, envp, and the auxiliary vector. Programs linked against the CIOS C library (provided by `kernel/cc.c` and `kernel/libc/` stubs) resolve `malloc`, `write`, `exit`, and other symbols to kernel-provided implementations via the syscall layer. The loader enforces W^X by marking code pages read-only after relocation processing.
+
+Language runtimes register themselves through `kernel/lang_runtimes.c` by providing a `cios_lang_runtime` structure with entry points for module loading, function lookup, and garbage-collection callbacks. The kernel maintains a per-process runtime list and invokes the GC hook during memory pressure. Inter-runtime calls use a trampoline in `kernel/service.c` that marshals arguments through a typed descriptor array, preserving ownership semantics for linear types. The shell in `kernel/shell.c` demonstrates the full chain: it parses commands, loads ELF binaries or bytecode modules, sets up file-descriptor inheritance via `kernel/fd.c`, and invokes the runtime entry point.
