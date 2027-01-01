@@ -1,0 +1,9 @@
+# Vesting Schedule Template (AI Lang)
+schedule {
+  beneficiary: "<address>"
+  start: "<unix_timestamp>"
+  cliff: "<duration>"
+  duration: "<duration>"
+  slice_period: "<duration>"
+  revocable: true
+}
