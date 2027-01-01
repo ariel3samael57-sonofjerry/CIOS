@@ -1,0 +1,17 @@
+// SEAL: compile-time unit checker example
+// Paper-only. No mainnet, no keys.
+
+// Define a unit type
+type Length = {
+    value: u64,
+    unit: "meters"
+}
+
+// Compile-time assertion: unit must be "meters"
+fn assert_unit(l: Length) -> bool {
+    l.unit == "meters"
+}
+
+// Usage: this will fail at compile time if unit is not "meters"
+let l: Length = { value: 10, unit: "meters" };
+assert_unit(l);
