@@ -1,0 +1,25 @@
+// CIOS Sensor Simulation Interface
+// Paper/testnet only. No mainnet, no real wallets, no secrets.
+
+struct SensorState {
+    u32 id;
+    f32 value;
+    u64 timestamp;
+    bool active;
+};
+
+// Initialize sensor state
+fn sensor_init(id: u32) -> SensorState {
+    return SensorState {
+        id: id,
+        value: 0.0,
+        timestamp: 0,
+        active: true
+    };
+}
+
+// Step simulation: update sensor value based on simple sine wave
+fn sensor_step(state: &mut SensorState, dt: f32) {
+    state.timestamp += 1;
+    state.value = sin(state.timestamp as f32 * 0.1) * 10.0;
+}
