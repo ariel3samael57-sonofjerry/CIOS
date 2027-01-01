@@ -1,5 +1,7 @@
 # Nation
 
+## Deception Tailoring
+
 <!-- drafted by the CIOS dev queue (job #10564, model tier mid); merged on green CI, reported -->
 ## Design
 
@@ -10,6 +12,8 @@ Reputation data is maintained in a read-only memory segment, updated only throug
 Performance is optimized for the t3.micro load guard by using fixed-size buffers and avoiding dynamic allocation. The design prioritizes deterministic behavior over complex heuristics, reducing the attack surface for timing side-channels. Integration with the existing VFS allows threat logs to be persisted to disk without blocking the network stack.
 
 Security hardening follows OTAN guidelines, mapping known KEV vulnerabilities to specific mitigation points in the code. Each mitigation is verified by unit tests that simulate attack vectors. The module fails closed, denying service if integrity checks fail. This ensures that a compromised component cannot escalate privileges or exfiltrate data.
+
+Deception tailoring customizes canary assets based on tracked group TTPs from dossiers.jsonl. Volt Typhoon receives LOTL lure paths, APT28/APT29 receive credential-lure canaries, Lazarus/Kimsuky receive social-engineering decoys, and OilRig/APT33 receive ICS-adjacent decoy services. All deception assets are CIOS-owned and log to the detect pipeline. Matcher technique sightings are updated to reflect tailored canary interactions. No production service exposure changes occur.
 
 The design supports modular extension, allowing new threat signatures to be added without recompiling the entire kernel. Signature updates are validated against a trusted root of trust before activation. This approach balances security with maintainability, ensuring that the system remains resilient against evolving threats while maintaining strict operational constraints.
 
