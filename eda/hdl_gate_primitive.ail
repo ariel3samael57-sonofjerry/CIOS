@@ -1,0 +1,13 @@
+module gate_primitive(input a, input b, output y);
+  wire w;
+  and_gate g1(a, b, w);
+  or_gate g2(w, 1'b0, y);
+endmodule
+
+module and_gate(input a, input b, output y);
+  assign y = a & b;
+endmodule
+
+module or_gate(input a, input b, output y);
+  assign y = a | b;
+endmodule
