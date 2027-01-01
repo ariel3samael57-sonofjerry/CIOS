@@ -1,0 +1,13 @@
+func generate_vesting_template(start_block: u64, cliff_blocks: u64, vesting_blocks: u64) -> string {
+    if cliff_blocks > vesting_blocks {
+        return "error: cliff exceeds vesting period"
+    }
+    let total = start_block + vesting_blocks
+    let cliff_end = start_block + cliff_blocks
+    return "vesting_template { start: " + str(start_block) + ", cliff_end: " + str(cliff_end) + ", total: " + str(total) + " }"
+}
+
+func main() {
+    let template = generate_vesting_template(1000, 100, 1000)
+    print(template)
+}
