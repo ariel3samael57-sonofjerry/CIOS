@@ -1,3 +1,5 @@
+TESTS += tests/ffi_test
+
 TEST_SRCS += tests/test_stop_loss_clustering.c
 TEST_OBJS += $(TEST_SRCS:.c=.o)
 
