@@ -1,0 +1,7 @@
+## Agent Subsystem Design
+
+The agent subsystem provides a minimal policy execution framework for the CIOS kernel. The core module `agent.c` implements a lightweight decision loop that evaluates observations against a fixed policy and emits actions. It maintains no persistent state beyond the current observation buffer and a single policy pointer, keeping the memory footprint under 256 bytes. The policy interface is a function pointer accepting a feature vector and returning an action index, allowing swap-in of different strategies without recompiling the kernel.
+
+`agent_training_td3.c` supplies a compile-time TD3 (Twin Delayed Deep Deterministic Policy Gradient) safety-example generator. It produces a static policy table derived from offline training on simulated kernel scheduling traces. The generator runs at build time, emitting a constant array of action mappings indexed by quantized state features. No runtime learning occurs; the kernel only executes the precomputed policy.
+
+The design separates policy generation from execution. Training happens in userspace with full floating-point support; the kernel receives only the quantized lookup table. This avoids pulling neural-network inference code into the freestanding environment. The agent loop is invoked from the scheduler hook at each tick, reads the current runqueue statistics, indexes the policy table, and applies the resulting scheduling hint. A watchdog counter bounds execution to 500 cycles per invocation, guaranteeing the agent cannot starve the scheduler.
