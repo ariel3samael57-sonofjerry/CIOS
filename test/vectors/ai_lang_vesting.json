@@ -1,0 +1,35 @@
+{
+  "schema": "cios.test_vectors.v1",
+  "kind": "test_vectors",
+  "target": "ai_lang_vesting_template_generator",
+  "vectors": [
+    {
+      "id": "vesting_basic_linear",
+      "input": {
+        "total_tokens": 1000000,
+        "cliff_months": 12,
+        "duration_months": 36,
+        "start_epoch": 1700000000
+      },
+      "expected": {
+        "cliff_release": 250000,
+        "monthly_release": 25000,
+        "end_epoch": 1798720000
+      }
+    },
+    {
+      "id": "vesting_zero_cliff",
+      "input": {
+        "total_tokens": 500000,
+        "cliff_months": 0,
+        "duration_months": 12,
+        "start_epoch": 1700000000
+      },
+      "expected": {
+        "cliff_release": 0,
+        "monthly_release": 41666,
+        "end_epoch": 1735680000
+      }
+    }
+  ]
+}
