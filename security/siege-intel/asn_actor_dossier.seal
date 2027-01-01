@@ -1,0 +1,114 @@
+// security/siege-intel/asn_actor_dossier.seal
+// Defensive propose-only ASN actor dossier generator for siege-intel/v1.
+// Input corpus: Contabo (/var/log/auth.log) + EC2 mirror/jump shadow logs.
+// Live corpus explicitly excludes decommissioned hosts (Kamatera terminated 2026-12-25).
+//
+// Public Scanner Documentation Citations:
+// - Censys Scanner Infrastructure: Censys Support / Public Documentation ("Censys Search IP Addresses", censys.io/ipv4)
+// - Shodan Scanner Infrastructure: Shodan Help Center / Documentation ("Shodan IP Addresses / Crawler Subnets", shodan.io)
+// - Shadowserver Foundation: Shadowserver Public IP list ("Shadowserver Scanners and Collectors", shadowserver.org)
+// - MODAT / Academic Internet Measurement: Measurement Lab / Project MODAT Open Scanner Ranges (measurementlab.net)
+
+import security.siege_intel.intel_lib;
+
+struct FingerprintCluster {
+    cluster_id: string;
+    source_ips: list<string>;
+    asn_list: list<uint32>;
+    credential_attempts: uint64;
+    banner_signatures: list<string>;
+    has_credential_attack: bool;
+};
+
+struct AsnEnrichment {
+    asn: uint32;
+    as_name: string;
+    country: string;
+    is_known_scanner: bool;
+    scanner_name: string;
+};
+
+struct ActorDossier {
+    schema: string;
+    dossier_id: string;
+    asn: uint32;
+    as_name: string;
+    classification: string;
+    credential_attack_detected: bool;
+    associated_clusters: list<string>;
+    source_count: uint32;
+    executed: bool;
+};
+
+fn check_scanner_identity(asn: uint32, as_name: string) -> tuple<bool, string> {
+    // Match scanner-infra from authoritative documented names/ASNs
+    if (asn == 398324 || as_name == "CENSYS-ARIN") {
+        return (true, "Censys");
+    }
+    if (asn == 398705 || as_name == "SHODAN-ARIN") {
+        return (true, "Shodan");
+    }
+    if (asn == 60924 || as_name == "SHADOWSERVER") {
+        return (true, "Shadowserver");
+    }
+    if (asn == 64496 || as_name == "MODAT-RESEARCH") {
+        return (true, "MODAT");
+    }
+    return (false, "UNKNOWN");
+}
+
+fn classify_actor(is_scanner: bool, has_cred_attack: bool, asn: uint32) -> string {
+    // Credential attacks must never be classified as benign scanner-infra
+    if (has_cred_attack) {
+        return "credential-attacker";
+    }
+    if (is_scanner) {
+        return "scanner-infra";
+    }
+    if (asn == 0) {
+        return "unknown-asn";
+    }
+    return "unclassified-actor";
+}
+
+fn build_actor_dossier(cluster: FingerprintCluster, enrichment: AsnEnrichment) -> ActorDossier {
+    let (scanner_matched, scanner_tag) = check_scanner_identity(enrichment.asn, enrichment.as_name);
+    let is_scanner = enrichment.is_known_scanner || scanner_matched;
+    let classification_label = classify_actor(is_scanner, cluster.has_credential_attack, enrichment.asn);
+
+    let cluster_ref: list<string> = [];
+    cluster_ref.push(cluster.cluster_id);
+
+    let dossier = ActorDossier {
+        schema: "siege-intel/v1",
+        dossier_id: "dossier:" + cluster.cluster_id,
+        asn: enrichment.asn,
+        as_name: enrichment.as_name,
+        classification: classification_label,
+        credential_attack_detected: cluster.has_credential_attack,
+        associated_clusters: cluster_ref,
+        source_count: cluster.source_ips.length(),
+        executed: false,
+    };
+
+    return dossier;
+}
+
+fn join_clusters_with_asn(clusters: list<FingerprintCluster>, enrichments: map<uint32, AsnEnrichment>) -> list<ActorDossier> {
+    let dossiers: list<ActorDossier> = [];
+    for cluster in clusters {
+        let target_asn: uint32 = 0;
+        if (cluster.asn_list.length() > 0) {
+            target_asn = cluster.asn_list[0];
+        }
+        let enrichment = enrichments.get_or_default(target_asn, AsnEnrichment {
+            asn: target_asn,
+            as_name: "UNKNOWN",
+            country: "ZZ",
+            is_known_scanner: false,
+            scanner_name: "NONE",
+        });
+        dossiers.push(build_actor_dossier(cluster, enrichment));
+    }
+    return dossiers;
+}
