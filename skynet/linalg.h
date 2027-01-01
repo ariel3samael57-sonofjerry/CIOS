@@ -1,3 +1,13 @@
+#ifndef SKYNET_LINALG_H
+#define SKYNET_LINALG_H
+
+#include <stddef.h>
+
+double skynet_dot(const double *a, const double *b, size_t n);
+double skynet_norm(const double *v, size_t n);
+
+#endif
+
 #ifndef CIOS_SKYNET_LINALG_H
 #define CIOS_SKYNET_LINALG_H
 
