@@ -1,0 +1,79 @@
+// security/siege-intel/asn_actor_dossier_test.seal
+// Unit tests for ASN actor dossier join and scanner-infra classification.
+
+import security.siege_intel.asn_actor_dossier;
+
+fn test_scanner_infra_classification() -> bool {
+    let scanner_cluster = FingerprintCluster {
+        cluster_id: "cluster-shodan-1",
+        source_ips: ["198.51.100.10"],
+        asn_list: [398705],
+        credential_attempts: 0,
+        banner_signatures: ["SSH-2.0-OpenSSH_8.9p1"],
+        has_credential_attack: false,
+    };
+    let scanner_enrichment = AsnEnrichment {
+        asn: 398705,
+        as_name: "SHODAN-ARIN",
+        country: "US",
+        is_known_scanner: true,
+        scanner_name: "Shodan",
+    };
+
+    let dossier = build_actor_dossier(scanner_cluster, scanner_enrichment);
+    assert(dossier.classification == "scanner-infra");
+    assert(dossier.schema == "siege-intel/v1");
+    assert(dossier.executed == false);
+    return true;
+}
+
+fn test_credential_attack_not_scanner_infra() -> bool {
+    let attack_cluster = FingerprintCluster {
+        cluster_id: "cluster-attack-1",
+        source_ips: ["198.51.100.11"],
+        asn_list: [398324],
+        credential_attempts: 42,
+        banner_signatures: ["libssh"],
+        has_credential_attack: true,
+    };
+    let censys_enrichment = AsnEnrichment {
+        asn: 398324,
+        as_name: "CENSYS-ARIN",
+        country: "US",
+        is_known_scanner: true,
+        scanner_name: "Censys",
+    };
+
+    let dossier = build_actor_dossier(attack_cluster, censys_enrichment);
+    assert(dossier.classification == "credential-attacker");
+    assert(dossier.credential_attack_detected == true);
+    return true;
+}
+
+fn test_unknown_asn_bucket() -> bool {
+    let unknown_cluster = FingerprintCluster {
+        cluster_id: "cluster-unknown-1",
+        source_ips: ["203.0.113.5"],
+        asn_list: [0],
+        credential_attempts: 0,
+        banner_signatures: ["unknown"],
+        has_credential_attack: false,
+    };
+    let unknown_enrichment = AsnEnrichment {
+        asn: 0,
+        as_name: "UNKNOWN",
+        country: "ZZ",
+        is_known_scanner: false,
+        scanner_name: "NONE",
+    };
+
+    let dossier = build_actor_dossier(unknown_cluster, unknown_enrichment);
+    assert(dossier.classification == "unknown-asn");
+    return true;
+}
+
+fn main() {
+    assert(test_scanner_infra_classification());
+    assert(test_credential_attack_not_scanner_infra());
+    assert(test_unknown_asn_bucket());
+}
