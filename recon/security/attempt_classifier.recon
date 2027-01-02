@@ -9,6 +9,9 @@ def classify(line):
         "45.137.21.0/24",    # MODAT US cluster
         "194.180.164.0/24",  # MODAT EU cluster
     ]
+    # Self-row exclusion: own-host IPs (ban-hits OUT src=own-host)
+    OWN_HOST_IPS = {"127.0.0.1", "::1", "10.0.0.1", "192.168.1.100"}
+
     import ipaddress
     # Extract IP and rDNS from line (assumes format: "ip rdns ...")
     parts = line.split()
@@ -16,6 +19,10 @@ def classify(line):
         ip_str, rdns = parts[0], parts[1]
         if rdns.endswith(".scanner.modat.io"):
             return {"class": "scan", "conf": 0.95, "source": "modat-rdns"}
+        # Exclude self-rows: ban-hits originating from own host
+        if ip_str in OWN_HOST_IPS:
+            return {"class": "benign", "conf": 0.99, "source": "self-row-excluded"}
+
         try:
             ip = ipaddress.ip_address(ip_str)
             for cidr in MODAT_RANGES:
@@ -66,6 +73,14 @@ def classify_with_window(line, ts=None):
         except ValueError:
             pass
     return result
+
+## Fixtures for windowed escalation (shadow cases)
+# Self-row exclusion fixture: own-host src produces no finding; non-self still classifies
+SELF_ROW_FIXTURES = [
+    {"name": "self-row-excluded", "line": "10.0.0.1 host.example.com GOVBAN ssh", "expect_class": "benign", "expect_source": "self-row-excluded"},
+    {"name": "non-self-row-classifies", "line": "10.0.0.2 host.example.com GOVBAN ssh", "expect_class": "auth-attack", "expect_source": None},
+]
+emit_json(findings)
 
 ## Fixtures for windowed escalation (shadow cases)
 # slow-scan positive: 45 cases, 1 port/day for 20 days -> escalates at day 20
