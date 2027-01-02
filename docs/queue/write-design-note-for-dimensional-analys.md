@@ -28,3 +28,16 @@ The core logic resides in the target AI language module. It rejects any contract
 The patch introduces a new validation function that parses contract metadata. It checks for unit consistency across all operations. For example, adding velocity to acceleration is rejected. The function returns a specific error code for each dimensional mismatch. This allows the CI pipeline to fail fast with clear diagnostics. The change is not a stub. It contains complete logic for parsing, validating, and reporting dimensional errors.
 
 Tests are included to verify the new behavior. These tests define contracts with valid and invalid unit combinations. The invalid cases must fail the validation step. The valid cases must pass. The tests are designed to fail if the validation logic is removed or broken. This ensures the feature is actively enforced. The host gate runs these tests locally before pushing to CI. CI must remain green for the merge to proceed. Evidence of success includes the test output showing all cases passing and the unified diff showing the new validation logic. The diff applies cleanly with git apply. No secrets are exposed in the code or logs. The implementation is minimal and focused on the specific requirement of dimensional analysis.
+
+<!-- drafted by the CIOS dev queue (job #13899, model tier mid); merged on green CI, reported -->
+## Dimensional Analysis Pass in SEAL Compiler
+
+The SEAL compiler introduces a static dimensional analysis pass to enforce unit consistency in paper-only trading logic. This pass operates after type inference and before code generation. It tracks physical dimensions for all variables, such as price, volume, time, and currency. The compiler rejects expressions that mix incompatible dimensions, preventing subtle errors in strategy calculations.
+
+For example, adding a price value to a volume value triggers a compile-time error. The pass supports derived units, allowing valid operations like multiplying price by volume to yield currency. It also handles time-based operations, ensuring that duration calculations remain consistent.
+
+This feature is strictly for paper and testnet environments. It does not interact with mainnet, real wallets, or live trading systems. The implementation uses a simple dimension vector for each type, stored in the compiler's symbol table. The pass runs in linear time relative to the number of expressions.
+
+Tests verify that valid expressions compile successfully while invalid ones fail with clear error messages. The CI pipeline includes these tests to ensure the pass does not introduce regressions. The design prioritizes clarity and safety over performance, as the compiler targets small, embedded kernels.
+
+The pass integrates with the existing SEAL type system, requiring no changes to the frontend parser. It extends the type checker with dimension metadata. This approach keeps the implementation minimal and maintainable. The feature supports the CIOS goal of reliable, verifiable paper trading logic without external dependencies.
