@@ -1,0 +1,7 @@
+## SEAL minimal manifest parser test
+fn test_parse_manifest() {
+  let m = parse_manifest("name: foo\nversion: 1.0\n");
+  assert(m.name == "foo");
+  assert(m.version == "1.0");
+}
+test test_parse_manifest;
