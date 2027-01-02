@@ -1,0 +1,6 @@
+# Decide Official Ai Lang 1 1 0 Release Ga
+
+<!-- drafted by the CIOS dev queue (job #8629, model tier mid); merged on green CI, reported -->
+## Decide official AI lang 1.1.0 release gate
+
+The release gate for AI lang 1.1.0 requires human approval after automated validation completes. The gate checks that all core language features compile and pass their test suites on the CIOS kernel without stubs or scaffolding. Testnet deployment verification runs against the local VM deployment stub in kernel/local_vm_deploy.c. The fallback model chain (cios-model, gemini, groq, openrouter, local) must produce identical semantic results for the reference test vectors in kernel/test_vectors/. CI must report green on the host gate workflow including the kernel build, the language runtime tests in kernel/lang_runtimes.c, and the contract supply verification in kernel/supply_verify.c. No mainnet credentials or live keys are used at any stage. The decision record captures the test output logs, the unified diff showing the final changes, and the CI run URL. Approval moves the version tag to 1.1.0-ga and unlocks the next queue item. Rejection returns the item to the queue with a written rationale referencing specific failing tests or missing evidence.
