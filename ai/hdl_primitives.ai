@@ -1,0 +1,4 @@
+// Basic HDL gate primitives for AI language
+primitive AND(a, b) = a & b;
+primitive OR(a, b) = a | b;
+primitive NOT(a) = ~a;
