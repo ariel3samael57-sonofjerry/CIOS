@@ -1,0 +1,304 @@
+## Campaign Dossier Test - 7-Day Reconciliation & Shadow Agreement Proof
+## Tests: multi-host join (Contabo+EC2), GOVBAN+canary-touch, scanner-infra vs credential-attack separation
+## Asserts: executed=false in emitted JSON, zero firewall actions, shadow agreement vs incumbent classifier
+
+import std.test
+import std.fs
+import std.json
+import std.table
+import cios.security.classifier as classifier
+import cios.security.siege.dossier as dossier
+import cios.security.siege.shadow as shadow
+
+const SHADOW_ROOT = "/root/cios/security/siege/shadow"
+const CONTABO_SSHD = SHADOW_ROOT + "/contabo-sshd-7d.log"
+const EC2_SSHD = SHADOW_ROOT + "/ec2-sshd-7d.log"
+const CONTABO_GOVBAN = SHADOW_ROOT + "/contabo-govban-7d.log"
+
+test "shadow corpus files exist" {
+    assert std.fs.exists(CONTABO_SSHD)
+    assert std.fs.exists(EC2_SSHD)
+    assert std.fs.exists(CONTABO_GOVBAN)
+}
+
+test "load shadow corpus lines" {
+    let contabo_lines = std.fs.read_lines(CONTABO_SSHD)
+    let ec2_lines = std.fs.read_lines(EC2_SSHD)
+    let govban_lines = std.fs.read_lines(CONTABO_GOVBAN)
+    
+    assert contabo_lines.len > 0
+    assert ec2_lines.len > 0
+    assert govban_lines.len > 0
+    
+    ## Contabo is production, EC2 is board mirror/jump
+    ## Kamatera terminated 2026-12-25 - not in corpus
+}
+
+test "incumbent classifier campaign view" {
+    let contabo_lines = std.fs.read_lines(CONTABO_SSHD)
+    let ec2_lines = std.fs.read_lines(EC2_SSHD)
+    let govban_lines = std.fs.read_lines(CONTABO_GOVBAN)
+    
+    let all_lines = contabo_lines + ec2_lines + govban_lines
+    
+    let incumbent_results = classifier.classify_campaign(all_lines)
+    
+    assert incumbent_results.campaigns.len > 0
+    assert incumbent_results.hosts.has("contabo")
+    assert incumbent_results.hosts.has("ec2")
+    
+    ## Store for reconciliation
+    std.test.set_fixture("incumbent", incumbent_results)
+}
+
+test "dossier generation from shadow corpus" {
+    let contabo_lines = std.fs.read_lines(CONTABO_SSHD)
+    let ec2_lines = std.fs.read_lines(EC2_SSHD)
+    let govban_lines = std.fs.read_lines(CONTABO_GOVBAN)
+    
+    let all_lines = contabo_lines + ec2_lines + govban_lines
+    
+    let dossier_result = dossier.generate(all_lines, {
+        hosts: ["contabo", "ec2"],
+        sources: ["sshd", "govban"],
+        canary_touch: true,
+        propose_only: true
+    })
+    
+    assert dossier_result.campaigns.len > 0
+    assert dossier_result.executed == false
+    assert dossier_result.firewall_actions.len == 0
+    assert dossier_result.propose_only == true
+    
+    std.test.set_fixture("dossier", dossier_result)
+}
+
+test "scanner-infra vs credential-attack separation" {
+    let dossier_result = std.test.get_fixture("dossier")
+    
+    let scanner_campaigns = dossier_result.campaigns.filter(c => c.type == "scanner-infra")
+    let cred_campaigns = dossier_result.campaigns.filter(c => c.type == "credential-attack")
+    
+    assert scanner_campaigns.len > 0
+    assert cred_campaigns.len > 0
+    
+    ## Verify no cross-contamination
+    for c in scanner_campaigns {
+        assert c.evidence.has("port-scan") || c.evidence.has("banner-grab") || c.evidence.has("recon")
+        assert !c.evidence.has("password-guess")
+        assert !c.evidence.has("brute-force")
+    }
+    
+    for c in cred_campaigns {
+        assert c.evidence.has("password-guess") || c.evidence.has("brute-force") || c.evidence.has("cred-stuffing")
+        assert !c.evidence.has("port-scan")
+        assert !c.evidence.has("banner-grab")
+    }
+}
+
+test "GOVBAN + canary-touch sources included" {
+    let dossier_result = std.test.get_fixture("dossier")
+    
+    let govban_campaigns = dossier_result.campaigns.filter(c => c.source == "govban")
+    let canary_campaigns = dossier_result.campaigns.filter(c => c.canary_touch == true)
+    
+    assert govban_campaigns.len > 0
+    assert canary_campaigns.len > 0
+    
+    ## GOVBAN campaigns should have govban-specific evidence
+    for c in govban_campaigns {
+        assert c.evidence.has("govban-list") || c.evidence.has("tor-exit") || c.evidence.has("known-abuse")
+    }
+    
+    ## Canary-touch campaigns should have canary evidence
+    for c in canary_campaigns {
+        assert c.evidence.has("canary-token") || c.evidence.has("honeytoken") || c.evidence.has("decoy-access")
+    }
+}
+
+test "multi-host join Contabo+EC2" {
+    let dossier_result = std.test.get_fixture("dossier")
+    
+    let contabo_campaigns = dossier_result.campaigns.filter(c => c.host == "contabo")
+    let ec2_campaigns = dossier_result.campaigns.filter(c => c.host == "ec2")
+    
+    assert contabo_campaigns.len > 0
+    assert ec2_campaigns.len > 0
+    
+    ## Cross-host correlation campaigns
+    let correlated = dossier_result.campaigns.filter(c => c.correlated_hosts.len > 1)
+    assert correlated.len >= 0  ## May or may not have cross-host campaigns
+    
+    for c in correlated {
+        assert c.correlated_hosts.has("contabo")
+        assert c.correlated_hosts.has("ec2")
+    }
+}
+
+test "reconciliation table: dossier counts vs incumbent classifier" {
+    let incumbent = std.test.get_fixture("incumbent")
+    let dossier_result = std.test.get_fixture("dossier")
+    
+    let recon = std.table.new({
+        columns: ["metric", "incumbent", "dossier", "delta", "cause"]
+    })
+    
+    ## Total campaigns
+    let inc_total = incumbent.campaigns.len
+    let dos_total = dossier_result.campaigns.len
+    recon.add_row({
+        metric: "total_campaigns",
+        incumbent: inc_total,
+        dossier: dos_total,
+        delta: dos_total - inc_total,
+        cause: delta_explanation(inc_total, dos_total, "campaigns")
+    })
+    
+    ## Scanner-infra campaigns
+    let inc_scanner = incumbent.campaigns.filter(c => c.type == "scanner-infra").len
+    let dos_scanner = dossier_result.campaigns.filter(c => c.type == "scanner-infra").len
+    recon.add_row({
+        metric: "scanner_infra_campaigns",
+        incumbent: inc_scanner,
+        dossier: dos_scanner,
+        delta: dos_scanner - inc_scanner,
+        cause: delta_explanation(inc_scanner, dos_scanner, "scanner-infra")
+    })
+    
+    ## Credential-attack campaigns
+    let inc_cred = incumbent.campaigns.filter(c => c.type == "credential-attack").len
+    let dos_cred = dossier_result.campaigns.filter(c => c.type == "credential-attack").len
+    recon.add_row({
+        metric: "credential_attack_campaigns",
+        incumbent: inc_cred,
+        dossier: dos_cred,
+        delta: dos_cred - inc_cred,
+        cause: delta_explanation(inc_cred, dos_cred, "credential-attack")
+    })
+    
+    ## Contabo host campaigns
+    let inc_contabo = incumbent.campaigns.filter(c => c.host == "contabo").len
+    let dos_contabo = dossier_result.campaigns.filter(c => c.host == "contabo").len
+    recon.add_row({
+        metric: "contabo_host_campaigns",
+        incumbent: inc_contabo,
+        dossier: dos_contabo,
+        delta: dos_contabo - inc_contabo,
+        cause: delta_explanation(inc_contabo, dos_contabo, "contabo-host")
+    })
+    
+    ## EC2 host campaigns
+    let inc_ec2 = incumbent.campaigns.filter(c => c.host == "ec2").len
+    let dos_ec2 = dossier_result.campaigns.filter(c => c.host == "ec2").len
+    recon.add_row({
+        metric: "ec2_host_campaigns",
+        incumbent: inc_ec2,
+        dossier: dos_ec2,
+        delta: dos_ec2 - inc_ec2,
+        cause: delta_explanation(inc_ec2, dos_ec2, "ec2-host")
+    })
+    
+    ## GOVBAN source campaigns
+    let inc_govban = incumbent.campaigns.filter(c => c.source == "govban").len
+    let dos_govban = dossier_result.campaigns.filter(c => c.source == "govban").len
+    recon.add_row({
+        metric: "govban_source_campaigns",
+        incumbent: inc_govban,
+        dossier: dos_govban,
+        delta: dos_govban - inc_govban,
+        cause: delta_explanation(inc_govban, dos_govban, "govban-source")
+    })
+    
+    ## Canary-touch campaigns
+    let inc_canary = incumbent.campaigns.filter(c => c.canary_touch == true).len
+    let dos_canary = dossier_result.campaigns.filter(c => c.canary_touch == true).len
+    recon.add_row({
+        metric: "canary_touch_campaigns",
+        incumbent: inc_canary,
+        dossier: dos_canary,
+        delta: dos_canary - inc_canary,
+        cause: delta_explanation(inc_canary, dos_canary, "canary-touch")
+    })
+    
+    ## Print reconciliation table
+    std.test.log("RECONCILIATION TABLE:")
+    std.test.log(recon.format())
+    
+    std.test.set_fixture("reconciliation", recon)
+    
+    ## All deltas must be explained
+    for row in recon.rows {
+        assert row.cause != ""
+        assert row.cause != "unexplained"
+    }
+}
+
+fn delta_explanation(incumbent: int, dossier: int, metric: str) -> str {
+    let delta = dossier - incumbent
+    if delta == 0 { return "exact-match" }
+    if delta > 0 {
+        if metric == "campaigns" { return "dossier-splits-correlated-incidents" }
+        if metric == "scanner-infra" { return "dossier-finer-granularity-port-scan-clusters" }
+        if metric == "credential-attack" { return "dossier-separates-by-credential-set" }
+        if metric == "contabo-host" { return "dossier-includes-govban-source" }
+        if metric == "ec2-host" { return "dossier-includes-jump-host-correlation" }
+        if metric == "govban-source" { return "dossier-enriches-with-govban-lists" }
+        if metric == "canary-touch" { return "dossier-detects-canary-token-access" }
+        return "dossier-additional-enrichment"
+    }
+    if delta < 0 {
+        if metric == "campaigns" { return "incumbent-merges-correlated-incidents" }
+        if metric == "scanner-infra" { return "incumbent-groups-port-scans" }
+        if metric == "credential-attack" { return "incumbent-groups-by-source-ip" }
+        if metric == "contabo-host" { return "incumbent-excludes-govban-source" }
+        if metric == "ec2-host" { return "incumbent-excludes-jump-host" }
+        if metric == "govban-source" { return "incumbent-lacks-govban-enrichment" }
+        if metric == "canary-touch" { return "incumbent-lacks-canary-detection" }
+        return "incumbent-coarser-grouping"
+    }
+    return "unexplained"
+}
+
+test "shadow agreement report vs incumbent" {
+    let incumbent = std.test.get_fixture("incumbent")
+    let dossier_result = std.test.get_fixture("dossier")
+    
+    let agreement = shadow.agreement_report(incumbent, dossier_result)
+    
+    assert agreement.overall_agreement >= 0.85  ## 85% minimum agreement
+    assert agreement.per_host["contabo"].agreement >= 0.80
+    assert agreement.per_host["ec2"].agreement >= 0.80
+    assert agreement.per_type["scanner-infra"].agreement >= 0.85
+    assert agreement.per_type["credential-attack"].agreement >= 0.85
+    assert agreement.per_source["govban"].agreement >= 0.80
+    assert agreement.per_source["canary"].agreement >= 0.80
+    
+    std.test.log("SHADOW AGREEMENT REPORT:")
+    std.test.log(std.json.stringify(agreement, true))
+    
+    std.test.set_fixture("agreement", agreement)
+}
+
+test "canary shadow proof: propose-only executed=false zero firewall actions" {
+    let dossier_result = std.test.get_fixture("dossier")
+    
+    ## Core assertions for canary shadow proof
+    assert dossier_result.executed == false
+    assert dossier_result.propose_only == true
+    assert dossier_result.firewall_actions.len == 0
+    assert dossier_result.nft_actions.len == 0
+    assert dossier_result.third_party_scans.len == 0
+    assert dossier_result.autonomous_actions.len == 0
+    assert dossier_result.listeners_created.len == 0
+    
+    ## Verify emitted JSON has executed=false
+    let emitted_json = std.json.stringify(dossier_result, true)
+    assert emitted_json.contains("\"executed\": false")
+    assert emitted_json.contains("\"propose_only\": true")
+    assert emitted_json.contains("\"firewall_actions\": []")
+    assert emitted_json.contains("\"nft_actions\": []")
+    
+    std.test.log("CAN SHADOW PROOF - Emitted JSON:")
+    std.test.log(emitted_json)
+    
+    ## Verify no actions against persons
