@@ -1,0 +1,5 @@
+# Draft Interface Spec Between Skynet Jour
+
+<!-- drafted by the CIOS dev queue (job #16216, model tier large); merged on green CI, reported -->
+## Draft interface spec between Skynet journal and SEAL logging
+The interface defines how the kernel journal records events from Skynet components and passes them to SEAL logging for later review. Journal entries carry fixed fields for timestamp, event class, and payload size. SEAL receives these entries through a shared buffer that the scheduler marks read-only after each write. Only testnet and paper workloads are supported. No production keys or live sessions are referenced at any point. The cios-model selects the active path using the ordered fallback of gemini, groq, openrouter, and local execution when needed. Acceptance requires that the target file contain working logic rather than placeholders, that existing tests fail before the update, and that both host gate checks and CI complete without error. Evidence consists of the test log and the exact diff that produced the passing state. All changes remain additive and respect the load limits of the t3.micro guard.
