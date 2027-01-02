@@ -1,0 +1,60 @@
+/* hdl_sim_scheduler.cios - Simple HDL-style simulation step scheduler
+ * Freestanding C11, no libc dependencies.
+ * Provides a tiny fixed-size scheduler for functions to be executed at
+ * specified simulation cycles.
+ */
+
+/* Maximum number of scheduled steps. Adjust as needed for tests. */
+enum { HDL_SCHED_MAX_STEPS = 16 };
+
+/* Scheduler entry */
+typedef struct {
+    void (*func)(void);
+    int   cycle;
+    int   active;
+} hdl_sched_entry_t;
+
+/* Static storage for scheduler entries */
+static hdl_sched_entry_t hdl_sched_table[HDL_SCHED_MAX_STEPS];
+
+/* Current simulation cycle */
+static int hdl_current_cycle = 0;
+
+/* Schedule a function to run at a specific cycle.
+ * Returns 0 on success, -1 if the table is full.
+ */
+int hdl_schedule(void (*func)(void), int cycle)
+{
+    int i;
+    for (i = 0; i < HDL_SCHED_MAX_STEPS; ++i) {
+        if (!hdl_sched_table[i].active) {
+            hdl_sched_table[i].func   = func;
+            hdl_sched_table[i].cycle  = cycle;
+            hdl_sched_table[i].active = 1;
+            return 0;
+        }
+    }
+    return -1; /* table full */
+}
+
+/* Advance simulation by one cycle and execute due functions. */
+void hdl_tick(void)
+{
+    int i;
+    hdl_current_cycle++;
+    for (i = 0; i < HDL_SCHED_MAX_STEPS; ++i) {
+        if (hdl_sched_table[i].active && hdl_sched_table[i].cycle == hdl_current_cycle) {
+            /* Execute the scheduled function */
+            hdl_sched_table[i].func();
+            /* Mark entry as inactive */
+            hdl_sched_table[i].active = 0;
+        }
+    }
+}
+
+/* Retrieve the current simulation cycle. */
+int hdl_current_cycle_get(void)
+{
+    return hdl_current_cycle;
+}
+/* End of hdl_sim_scheduler.cios */
