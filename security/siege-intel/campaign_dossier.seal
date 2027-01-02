@@ -1,0 +1,313 @@
+// campaign_dossier.seal v0.2 - Full build: Contabo+EC2 corpora, GOVBAN, canary-touch, actor wiring
+// Propose-only, executed=false, defensive enrichment only
+
+module campaign_dossier;
+
+import std.io;
+import std.json;
+import std.time;
+import std.path;
+import std.strings;
+import siege.fingerprint_cluster;
+import siege.asn_actor_dossier;
+
+const CORPUS_ROOT = "/root/cios/security/siege/shadow";
+const OUTPUT_ROOT = "/root/cios/security/siege-intel/cases/campaign-latest";
+
+struct LogEntry {
+    timestamp: string;
+    host: string;
+    source_ip: string;
+    user: string;
+    method: string;
+    success: bool;
+    raw: string;
+}
+
+struct CampaignDossier {
+    version: string = "siege-intel/v1";
+    generated_at: string;
+    corpus_sources: string[];
+    actors: ActorDossier[];
+    clusters: ClusterSummary[];
+    govban_hits: GovbanHit[];
+    canary_touches: CanaryTouch[];
+    executed: bool = false;
+    verdict: string = "propose-only";
+}
+
+struct ActorDossier {
+    actor_id: string;
+    asn: string;
+    asn_name: string;
+    first_seen: string;
+    last_seen: string;
+    source_ips: string[];
+    target_hosts: string[];
+    total_attempts: u64;
+    success_count: u64;
+    fingerprint_cluster_id: string?;
+    enrichment: EnrichmentData;
+}
+
+struct EnrichmentData {
+    country: string?;
+    org: string?;
+    is_tor: bool = false;
+    is_vpn: bool = false;
+    abuse_contacts: string[];
+}
+
+struct ClusterSummary {
+    cluster_id: string;
+    member_count: u64;
+    representative_ips: string[];
+    common_patterns: string[];
+}
+
+struct GovbanHit {
+    timestamp: string;
+    source_ip: string;
+    probe_type: string;
+    target_host: string;
+    payload_hash: string;
+}
+
+struct CanaryTouch {
+    timestamp: string;
+    source_ip: string;
+    canary_token: string;
+    trigger_type: string;
+    target_host: string;
+}
+
+fn parse_sshd_line(line: string, host: string) -> LogEntry? {
+    let parts = strings.split(line, " ");
+    if parts.len < 12 { return none; }
+
+    let timestamp = parts[0] + " " + parts[1] + " " + parts[2];
+    let src_ip = extract_ip(parts[10]) ?? "unknown";
+    let user = extract_user(parts) ?? "unknown";
+    let method = extract_method(parts) ?? "unknown";
+    let success = strings.contains(line, "Accepted") || strings.contains(line, "session opened");
+
+    return some(LogEntry{
+        timestamp: timestamp,
+        host: host,
+        source_ip: src_ip,
+        user: user,
+        method: method,
+        success: success,
+        raw: line,
+    });
+}
+
+fn extract_ip(s: string) -> string? {
+    let re = regex.compile(`(\d{1,3}\.){3}\d{1,3}`);
+    return re.find(s);
+}
+
+fn extract_user(parts: string[]) -> string? {
+    for i in 0..parts.len {
+        if parts[i] == "user" && i+1 < parts.len { return some(parts[i+1]); }
+        if parts[i] == "for" && i+1 < parts.len && parts[i+1] != "invalid" { return some(parts[i+1]); }
+    }
+    return none;
+}
+
+fn extract_method(parts: string[]) -> string? {
+    for p in parts {
+        if p == "password" || p == "publickey" || p == "keyboard-interactive" { return some(p); }
+    }
+    return none;
+}
+
+fn ingest_corpus(host: string, path: string) -> LogEntry[] {
+    let content = io.read_file(path) ?? "";
+    let lines = strings.split(content, "\n");
+    let entries = LogEntry[];
+    for line in lines {
+        if strings.contains(line, "sshd") {
+            let entry = parse_sshd_line(line, host);
+            if entry != none { entries.push(entry!); }
+        }
+    }
+    return entries;
+}
+
+fn ingest_govban(path: string) -> GovbanHit[] {
+    let content = io.read_file(path) ?? "";
+    let lines = strings.split(content, "\n");
+    let hits = GovbanHit[];
+    for line in lines {
+        if line.len == 0 { continue; }
+        let j = json.parse(line);
+        if j != none {
+            hits.push(GovbanHit{
+                timestamp: j!.get("timestamp") ?? "",
+                source_ip: j!.get("source_ip") ?? "",
+                probe_type: j!.get("probe_type") ?? "",
+                target_host: j!.get("target_host") ?? "",
+                payload_hash: j!.get("payload_hash") ?? "",
+            });
+        }
+    }
+    return hits;
+}
+
+fn ingest_canary(path: string) -> CanaryTouch[] {
+    let content = io.read_file(path) ?? "";
+    let lines = strings.split(content, "\n");
+    let touches = CanaryTouch[];
+    for line in lines {
+        if line.len == 0 { continue; }
+        let j = json.parse(line);
+        if j != none {
+            touches.push(CanaryTouch{
+                timestamp: j!.get("timestamp") ?? "",
+                source_ip: j!.get("source_ip") ?? "",
+                canary_token: j!.get("canary_token") ?? "",
+                trigger_type: j!.get("trigger_type") ?? "",
+                target_host: j!.get("target_host") ?? "",
+            });
+        }
+    }
+    return touches;
+}
+
+fn build_actor_dossiers(entries: LogEntry[], govban: GovbanHit[], canary: CanaryTouch[]) -> ActorDossier[] {
+    let ip_map = map<string, LogEntry[]>();
+    for e in entries { ip_map[e.source_ip].push(e); }
+
+    let dossiers = ActorDossier[];
+    for (ip, logs) in ip_map {
+        let asn_info = asn_actor_dossier.lookup_asn(ip);
+        let fp_cluster = fingerprint_cluster.lookup(ip);
+
+        let first = logs[0].timestamp;
+        let last = logs[logs.len-1].timestamp;
+        let hosts = set<string>();
+        let success = 0;
+        for l in logs { hosts.insert(l.host); if l.success { success++; } }
+
+        dossiers.push(ActorDossier{
+            actor_id: "actor-" + strings.replace(ip, ".", "-"),
+            asn: asn_info.asn ?? "unknown",
+            asn_name: asn_info.name ?? "unknown",
+            first_seen: first,
+            last_seen: last,
+            source_ips: [ip],
+            target_hosts: hosts.to_array(),
+            total_attempts: logs.len as u64,
+            success_count: success as u64,
+            fingerprint_cluster_id: fp_cluster?.cluster_id,
+            enrichment: EnrichmentData{
+                country: asn_info.country,
+                org: asn_info.org,
+                is_tor: asn_info.is_tor ?? false,
+                is_vpn: asn_info.is_vpn ?? false,
+                abuse_contacts: asn_info.abuse_contacts ?? [],
+            },
+        });
+    }
+    return dossiers;
+}
+
+fn build_clusters(actors: ActorDossier[]) -> ClusterSummary[] {
+    let cluster_map = map<string, ActorDossier[]>();
+    for a in actors {
+        let cid = a.fingerprint_cluster_id ?? "singleton-" + a.actor_id;
+        cluster_map[cid].push(a);
+    }
+
+    let summaries = ClusterSummary[];
+    for (cid, members) in cluster_map {
+        let reps = string[];
+        for m in members { if reps.len < 3 { reps.push(m.source_ips[0]); } }
+        summaries.push(ClusterSummary{
+            cluster_id: cid,
+            member_count: members.len as u64,
+            representative_ips: reps,
+            common_patterns: fingerprint_cluster.get_patterns(cid) ?? [],
+        });
+    }
+    return summaries;
+}
+
+fn main() -> int {
+    let contabo_sshd = ingest_corpus("contabo", CORPUS_ROOT + "/contabo-sshd-7d.log");
+    let ec2_sshd = ingest_corpus("ec2", CORPUS_ROOT + "/ec2-sshd-7d.log");
+    let all_sshd = contabo_sshd + ec2_sshd;
+
+    let govban = ingest_govban(CORPUS_ROOT + "/contabo-govban-7d.log");
+    let canary = ingest_canary(CORPUS_ROOT + "/contabo-canary-7d.log");
+
+    let actors = build_actor_dossiers(all_sshd, govban, canary);
+    let clusters = build_clusters(actors);
+
+    let dossier = CampaignDossier{
+        generated_at: time.now_rfc3339(),
+        corpus_sources: ["contabo-sshd-7d.log", "ec2-sshd-7d.log", "contabo-govban-7d.log", "contabo-canary-7d.log"],
+        actors: actors,
+        clusters: clusters,
+        govban_hits: govban,
+        canary_touches: canary,
+    };
+
+    path.mkdir_all(OUTPUT_ROOT);
+    let json_out = json.stringify(dossier);
+    io.write_file(OUTPUT_ROOT + "/dossier.json", json_out);
+
+    let md = render_markdown(dossier);
+    io.write_file(OUTPUT_ROOT + "/dossier.md", md);
+
+    return 0;
+}
+
+fn render_markdown(d: CampaignDossier) -> string {
+    let sb = strings.builder();
+    sb.append("# Campaign Dossier\n\n");
+    sb.append("**Version:** " + d.version + "\n");
+    sb.append("**Generated:** " + d.generated_at + "\n");
+    sb.append("**Verdict:** " + d.verdict + " (executed=" + (d.executed ? "true" : "false") + ")\n\n");
+
+    sb.append("## Corpus Sources\n");
+    for s in d.corpus_sources { sb.append("- " + s + "\n"); }
+    sb.append("\n");
+
+    sb.append("## Actors (" + d.actors.len + ")\n\n");
+    for a in d.actors {
+        sb.append("### " + a.actor_id + "\n");
+        sb.append("- **ASN:** " + a.asn + " (" + a.asn_name + ")\n");
+        sb.append("- **First Seen:** " + a.first_seen + "\n");
+        sb.append("- **Last Seen:** " + a.last_seen + "\n");
+        sb.append("- **Source IPs:** " + strings.join(a.source_ips, ", ") + "\n");
+        sb.append("- **Target Hosts:** " + strings.join(a.target_hosts, ", ") + "\n");
+        sb.append("- **Attempts:** " + a.total_attempts + " (success: " + a.success_count + ")\n");
+        if a.fingerprint_cluster_id != none { sb.append("- **Fingerprint Cluster:** " + a.fingerprint_cluster_id! + "\n"); }
+        sb.append("- **Enrichment:** country=" + (a.enrichment.country ?? "?") + " org=" + (a.enrichment.org ?? "?") + " tor=" + (a.enrichment.is_tor ? "yes" : "no") + " vpn=" + (a.enrichment.is_vpn ? "yes" : "no") + "\n");
+        sb.append("\n");
+    }
+
+    sb.append("## Clusters (" + d.clusters.len + ")\n\n");
+    for c in d.clusters {
+        sb.append("### " + c.cluster_id + "\n");
+        sb.append("- **Members:** " + c.member_count + "\n");
+        sb.append("- **Representative IPs:** " + strings.join(c.representative_ips, ", ") + "\n");
+        sb.append("- **Patterns:** " + strings.join(c.common_patterns, ", ") + "\n\n");
+    }
+
+    sb.append("## GOVBAN Hits (" + d.govban_hits.len + ")\n\n");
+    for g in d.govban_hits {
+        sb.append("- " + g.timestamp + " " + g.source_ip + " " + g.probe_type + " -> " + g.target_host + "\n");
+    }
+    sb.append("\n");
+
+    sb.append("## Canary Touches (" + d.canary_touches.len + ")\n\n");
+    for c in d.canary_touches {
+        sb.append("- " + c.timestamp + " " + c.source_ip + " " + c.trigger_type + " (" + c.canary_token + ") -> " + c.target_host + "\n");
+    }
+
+    return sb.build();
+}
+
