@@ -1,6 +1,6 @@
 # Gov-ban weekly report 2027-01-02
 
-Table live: True | hits (7d): 29 | by tier: {'VPN': 29} | by dir: {'IN': 29}
+Table live: True | hits (7d): 30 | by tier: {'VPN': 29, 'TOR': 1} | by dir: {'IN': 30}
 
 Top ranges:
 - 146.247.123.0/24: 9
@@ -24,12 +24,12 @@ Counters:
 - gov_input:gov_tier1_v6:drop: 0 pkts
 - gov_input:gov_mil_v6:drop: 0 pkts
 - gov_input:gov_state_v6:drop: 0 pkts
-- gov_input:tor_exit:drop: 0 pkts
+- gov_input:tor_exit:drop: 1 pkts
 - gov_input:tor_exit_v6:drop: 0 pkts
 - gov_input:vpn_egress:drop: 0 pkts
 - gov_input:vpn_egress_v6:drop: 0 pkts
 - gov_output:gov_exclude:accept: 0 pkts
-- gov_output:gov_protect:accept: 127480 pkts
+- gov_output:gov_protect:accept: 141513 pkts
 - gov_output:gov_tier1:drop: 0 pkts
 - gov_output:gov_tier2:drop: 0 pkts
 - gov_output:gov_mil:drop: 0 pkts
