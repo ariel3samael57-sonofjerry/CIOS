@@ -1,0 +1,6 @@
+# Seal Tcp Socket Stub Interface Spec
+
+<!-- drafted by the CIOS dev queue (job #4975, model tier mid); merged on green CI, reported -->
+## SEAL: TCP socket stub interface spec
+
+The SEAL TCP socket stub provides a minimal freestanding interface for TCP stream operations in the CIOS kernel. It exposes a small set of entry points: socket creation, bind, listen, accept, connect, send, receive, close, and a non-blocking poll variant. All functions operate on opaque socket handles returned by the creation routine and use the kernel's existing IPv4 and IPv6 stacks defined in ipv4.c and ipv6.c. The stub does not implement congestion control, retransmission timers, or TLS; those remain in the full tcp.c implementation. Error codes follow the kernel's errno conventions with negative return values indicating failure. The interface is designed for paper and testnet use only; no mainnet traffic, real wallets, or live keys are supported. Memory allocation uses the kernel heap from heap.c with fixed-size buffers to avoid dynamic fragmentation. Concurrency is single-threaded per socket; multi-subscriber event notification uses the sequence-number eventfd from eventfd.c. The stub compiles on x86_64, aarch64, and riscv64 via the arch HAL. CI validation runs in the testnet pipeline with synthetic packet captures; no external network access occurs during builds.
