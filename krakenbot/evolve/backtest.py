@@ -146,10 +146,13 @@ def fitness(m):
     returns = m.get('returns', [])
     max_dd = m.get('max_drawdown', 0.0)
     num_trades = m.get('num_trades', 0)
-    
+
     if not returns or len(returns) < 2:
         return -100.0
-    
+
+    if num_trades < 50:
+        return -100.0
+
     # Calculate Sharpe ratio (annualized, assuming 252 trading periods)
     mean_ret = sum(returns) / len(returns)
     variance = sum((r - mean_ret) ** 2 for r in returns) / (len(returns) - 1)
