@@ -6,6 +6,8 @@ This module provides:
 2. Shadow grading against rule-based verdicts
 3. Training pair generation with provenance
 4. Counter-evidence citation for Telegram /ask responses
+5. Meta range validation and probe detection
+6. Conduct-ban guard logic
 
 No autonomous firewall actions. LLM only classifies/summarizes/escalates.
 """
@@ -15,6 +17,12 @@ from typing import List, Dict, Optional, Any
 import json
 import hashlib
 from datetime import datetime, timezone
+import ipaddress
+
+META_RANGES = [
+    "31.13.64.0/18", "57.144.0.0/16", "129.134.0.0/16",
+    "157.240.0.0/16", "173.252.64.0/18", "185.60.216.0/22", "204.15.20.0/22"
+]
 
 
 @dataclass
@@ -165,6 +173,36 @@ class MetaWatchMonitor:
         )
         self.training_pairs.append(pair)
         return pair
+    
+    def is_meta_range(self, ip: str) -> bool:
+        """Check if IP is within known Meta ranges."""
+        try:
+            addr = ipaddress.ip_address(ip)
+        except ValueError:
+            return False
+        for cidr in META_RANGES:
+            if addr in ipaddress.ip_network(cidr):
+                return True
+        return False
+    
+    def detect_probe_pattern(self, raw_data: Dict[str, Any]) -> bool:
+        """Detect probe patterns (port scan, sshd attempt, non-443 service touch)."""
+        ports = raw_data.get("ports", [])
+        if len(ports) > 5:
+            return True
+        if 22 in ports:
+            return True
+        if any(p != 443 and p != 80 for p in ports):
+            return True
+        return False
+    
+    def should_ban(self, ip: str, is_probe: bool) -> bool:
+        """Conduct-ban guard: only ban individual abusive IPs, never Meta ranges wholesale."""
+        if not is_probe:
+            return False
+        if self.is_meta_range(ip):
+            return False  # Never ban Meta ranges wholesale
+        return True
     
     def get_counter_evidence(self, alert_id: str) -> List[str]:
         """Return counter-evidence citations for Telegram /ask responses."""
