@@ -83,6 +83,8 @@ def filter_signals(signals, drop=LOW_PRECISION_FLAGS):
     dropset = {d.lower() for d in drop}
     kept = []
     for s in signals:
+        if not s.get("volume_confirmation"):
+            continue
         flag = s.get("flag")
         if isinstance(flag, str) and flag.lower() in dropset:
             continue
