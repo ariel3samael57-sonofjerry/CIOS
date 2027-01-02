@@ -1,0 +1,4 @@
+# Simple AND gate primitive in AI language for EDA tooling
+primitive and_gate (output y, input a, input b) {
+    y = a & b;
+}
