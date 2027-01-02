@@ -1,0 +1,18 @@
+// Simulation harness for AI language tests
+// Provides step assertions to verify state transitions
+function assertStep(expectedState, actualState) {
+    if (expectedState !== actualState) {
+        throw new Error(`Step assertion failed: expected ${expectedState}, got ${actualState}`);
+    }
+}
+
+// Example usage within a test
+function runSimulationTest(simulation) {
+    let state = simulation.initialize();
+    assertStep('initialized', state);
+    state = simulation.step();
+    assertStep('running', state);
+    // Continue as needed...
+}
+
+export { assertStep, runSimulationTest };
