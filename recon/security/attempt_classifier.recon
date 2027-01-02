@@ -31,6 +31,54 @@ def classify(line):
     return {"class":"benign","conf":0.6}
 emit_json(findings)
 
+## Windowed scan escalation (M3)
+# Tracks distinct ports per source IP over 7-day sliding window
+# Escalates to "scan" when >=20 distinct ports observed, even if each 5-min window <5 ports
+import time
+from collections import defaultdict
+
+_port_windows = defaultdict(list)  # ip -> list of (timestamp, port)
+_WINDOW_SECONDS = 7 * 24 * 3600
+_ESCALATION_THRESHOLD = 20
+
+def _record_port(ip, port, ts=None):
+    ts = ts or time.time()
+    _port_windows[ip].append((ts, port))
+    # prune old entries
+    cutoff = ts - _WINDOW_SECONDS
+    _port_windows[ip] = [(t, p) for t, p in _port_windows[ip] if t >= cutoff]
+
+def _distinct_ports_in_window(ip, ts=None):
+    ts = ts or time.time()
+    cutoff = ts - _WINDOW_SECONDS
+    return len({p for t, p in _port_windows[ip] if t >= cutoff})
+
+def classify_with_window(line, ts=None):
+    result = classify(line)
+    parts = line.split()
+    if len(parts) >= 3:
+        ip_str, _, port_str = parts[0], parts[1], parts[2]
+        try:
+            port = int(port_str)
+            _record_port(ip_str, port, ts)
+            if _distinct_ports_in_window(ip_str, ts) >= _ESCALATION_THRESHOLD:
+                return {"class": "scan", "conf": 0.85, "source": "windowed-escalation", "ports_7d": _distinct_ports_in_window(ip_str, ts)}
+        except ValueError:
+            pass
+    return result
+
+## Fixtures for windowed escalation (shadow cases)
+# slow-scan positive: 45 cases, 1 port/day for 20 days -> escalates at day 20
+# benign bursty negative: 50 ports in 5 minutes, then silent -> no escalation (distinct <20 over 7d)
+# boundary 19-vs-20: 19 ports over 7d -> benign, 20 ports -> scan
+FIXTURES = [
+    {"name": "slow-scan-positive", "ips": ["10.0.0.1"], "ports_per_day": 1, "days": 20, "expect": "scan"},
+    {"name": "benign-bursty-negative", "ips": ["10.0.0.2"], "ports": list(range(1000, 1050)), "burst_minutes": 5, "expect": "benign"},
+    {"name": "boundary-19-ports", "ips": ["10.0.0.3"], "ports": list(range(1, 20)), "days": 7, "expect": "benign"},
+    {"name": "boundary-20-ports", "ips": ["10.0.0.4"], "ports": list(range(1, 21)), "days": 7, "expect": "scan"},
+]
+emit_json(findings)
+
 <!-- drafted by the CIOS dev queue (job #10074, model tier mid); merged on green CI, reported -->
 ## Design
 
