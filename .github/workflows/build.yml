@@ -83,6 +83,10 @@ jobs:
           python3 -m pip install -r contrib/finance/requirements.txt
           cd contrib/finance && python3 -m pytest -q
           python3 -m cios_finance preflight
+      - name: Borg test suite
+        run: |
+          python3 -m pip install pytest
+          cd contrib/borg && python3 -m pytest tests/ -q
       - name: Static checks
         run: |
           test -f VERSION
