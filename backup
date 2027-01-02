@@ -8,3 +8,31 @@ The CIOS backup subsystem ensures system state and filesystem data remain recove
 Backup procedures operate in an additive manner. Disk state snapshots utilize journal entries recorded by kernel/journal.c and kernel/syscall_journal.c to reconstruct intermediate modifications without mutating prior archives. The backup orchestrator coordinates with memory allocators in kernel/pmm.c, kernel/pmm_portable.c, and kernel/heap.c to secure transient buffer allocations during transfer windows. Integrity verification evaluates data payloads using cyclic checksum operations from kernel/update_sig.c before committing blocks to secondary images.
 
 Network synchronization routes verified image frames through kernel/net.c and transport layers in kernel/tcp.c or kernel/udp.c, with adapter drivers including kernel/virtio_net.c and kernel/ena.c providing the physical delivery interface. During recovery sequences, kernel/recover.c reads persisted manifests, validates block hashes against the recorded journal records, and streams sectors sequentially into the active block device. If anomalies occur during restoration, execution immediately trips kernel/panic.c or transitions control to kernel/panic_handler.c, preventing compromised block data from propagating into running kernel data structures.
+
+## Off-Host Restore Proof (IMP-20261230-11)
+
+### Scheduled Encrypted Snapshots
+- **Frequency**: Monthly (first Monday), additive only — no deletions
+- **Scope**: Non-secret state only — queue DB, configs, scoreboards
+- **Encryption**: AES-256-GCM with per-snapshot key; key wrapped by age public key (Google Drive headroom)
+- **Destination**: Existing Google Drive remote (rclone crypt remote `gdrive-crypt:/cios-backups/`)
+- **Secrets**: Excluded until on-host passphrase available; never transmitted via chat
+
+### Monthly Scratch Restore Drill
+- **Trigger**: Cron `@monthly` on CI runner (t3.micro load guard respected)
+- **Process**:
+  1. Download latest snapshot manifest + encrypted blobs
+  2. Decrypt using age private key (stored on-host only)
+  3. Verify SHA-256 hashes against manifest
+  4. Restore to temporary directory; mount read-only
+  5. Compare queue counts: `restored_queue_count` vs `live_queue_count` ±1 tolerance
+  6. Verify all 8 secret files absent (coverage 0/8 until passphrase present)
+  7. Generate coverage report: `8/8` only when all hashes match AND queue tolerance met
+- **Failure**: CI job fails; alert via existing logging; no auto-retry
+
+### Hard Guards (Unchanged)
+- Paper-only trading, no mainnet/real money
+- No firewall/allowlist changes
+- Shadow `executed=false` where applicable
+- Defensive only — no spending, no external sends
+- Proof-to-close requires live drill evidence; merge/green CI alone never closes
